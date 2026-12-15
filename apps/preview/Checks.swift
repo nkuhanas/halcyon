@@ -1,0 +1,239 @@
+import CoreGraphics
+import Foundation
+import OfflineDesktop
+
+// Interact through the same hit regions, keyboard controller and state owner as
+// the AppKit view, without constructing native events, windows or an app object.
+struct Checks {
+    let view = Preview()
+    let canvas: Bitmap
+    var scene: DesktopScene { view.scene }
+
+    static func run() throws {
+        try Checks(canvas: Bitmap(width: 1040, height: 660)).presentation()
+        try Checks(canvas: Bitmap(width: 1296, height: 784, scale: 2)).presentation()
+        try Checks(canvas: Bitmap()).editing()
+        try Checks(canvas: Bitmap()).delegation()
+        try Checks(canvas: Bitmap()).playback()
+        print("PASS · native drawing, notch, hit map, palette, editing, allocation and scenario replay")
+    }
+
+    private func require(_ valid: @autoclosure () -> Bool, _ message: String) throws {
+        if !valid() { throw PreviewError("\(message) • \(scene.scenario.rawValue) t\(scene.tick)") }
+    }
+
+    private func center(_ action: Action) throws -> CGPoint {
+        for item in view.targets where item.action == action {
+            let point = CGPoint(x: item.frame.midX, y: item.frame.midY)
+            if view.find(point)?.action == action { return point }
+        }
+        throw PreviewError("Missing hit target \(action) in \(String(describing: view.panel))")
+    }
+
+    private func click(_ action: Action) throws {
+        let point = try center(action)
+        view.mouseDown(point)
+        view.mouseUp(point)
+        canvas.draw(view)
+    }
+
+    private func press(_ key: Preview.Key) throws {
+        try require(view.key(key), "Unhandled local key")
+        canvas.draw(view)
+    }
+
+    private func invariant() throws {
+        try require(view.type.count <= TypeCache.capacity, "Glyph cache exceeded its bound")
+        let box = CGRect(origin: .zero, size: canvas.size)
+        for control in view.targets {
+            try require(box.contains(control.frame), "Control outside canvas \(control.label)")
+            if control.action == .dismiss || control.action == .inert { continue }
+            let point = CGPoint(x: control.frame.midX, y: control.frame.midY)
+            try require(view.find(point)?.action == control.action, "Control covered \(control.label)")
+        }
+    }
+
+    private func presentation() throws {
+        canvas.draw(view)
+        try invariant()
+        let first = view.targets
+        let bytes = canvas.context.bytesPerRow * canvas.context.height
+        guard let base = canvas.context.data else { throw PreviewError("No software pixels") }
+        let raster = Data(bytes: base, count: bytes)
+        canvas.draw(view)
+        try require(raster == Data(bytes: base, count: bytes) && view.targets == first, "Render changed under replay")
+        try require(raster.contains { $0 > 230 } && raster.contains { $0 < 40 }, "Empty bitmap")
+        let layout = Surface(view: view, canvas: Canvas(context: canvas.context, type: view.type), size: canvas.size)
+        let key = String(repeating: "A08g", count: 42)
+        let chunks = layout.c.wrapped(key, maxWidth: 270, size: 13)
+        try require(chunks.joined() == key && chunks.allSatisfy { layout.c.width($0, 13) <= 270 }, "Lost receipt text")
+        for (index, display) in scene.displays.enumerated() where !display.agent {
+            let frame = layout.screenBox(index)
+            let width = ceil(CGFloat(display.notch * display.scale) * frame.width / CGFloat(display.width))
+            let notch = CGRect(frame.midX - width / 2, frame.minY, width, Surface.railHeight)
+            let rail = CGRect(frame.minX, frame.minY, frame.width, Surface.railHeight)
+            var count = 0
+            for target in view.targets where rail.contains(target.frame) {
+                if case .dispatch(.run(.select)) = target.action { count += 1 }
+                try require(width == 0 || !notch.intersects(target.frame), "Notch covers \(target.label)")
+            }
+            try require(count == 10 && Surface.railHeight == 34, "Workspace rail coverage")
+        }
+        let prior = scene
+        view.mouseDown(try center(.dispatch(.run(.close))))
+        view.mouseUp(try center(.dispatch(.run(.newWindow))))
+        try require(scene == prior, "Press escaped its original target")
+        for sheet: Panel in [.scenarios, .telemetry, .send, .split, .agent, .history, .palette] {
+            try click(.open(sheet))
+            try invariant()
+            try require(view.panel == sheet, "Panel did not open")
+            try press(.escape)
+        }
+        if let id = scene.displays.first?.generation {
+            let tree = Panel.tree(id)
+            try click(.open(tree))
+            try require(view.panel == tree, "Tree inspector targeted the wrong display")
+            try press(.escape)
+        }
+        try require(scene == prior, "Opening inspectors changed the desktop")
+        try click(.open(.telemetry))
+        try click(.dispatch(.run(.volume(2))))
+        try require(scene.metrics.first { $0.module == .volume }?.value == "44%", "Shared volume update lost")
+        try click(.dispatch(.reset))
+        try require(scene == prior, "Reset failed to restore the provider seed")
+        try press(.commands)
+        try press(.text("workspace"))
+        try require(!view.items.isEmpty, "Palette lost workspace commands")
+        try click(.paletteMode(chords: true))
+        try require(view.items.count == 83, "Missing physical emissions")
+        try click(.page(1))
+        try require(view.row == Preview.pageSize, "Palette page failed")
+        try press(.up)
+        try require(view.row == Preview.pageSize - 1, "Palette selection failed")
+        view.scroll(10_000)
+        canvas.draw(view)
+        try invariant()
+        try require(view.row == 82, "Palette failed to reach final emission")
+        try press(.text("Caps+B"))
+        try require(view.items.first?.warning != nil, "Unsupported browser route appears enabled")
+        try press(.enter)
+        try require(scene == prior && view.panel == .palette, "Disabled chord ran")
+        try press(.escape)
+        try press(.tab)
+        try require(view.keyboard?.action == .open(.scenarios), "Tab skipped scenario selection")
+        try press(.enter)
+        try require(view.panel == .scenarios, "Tab and Return did not open the scenarios")
+        try press(.escape)
+        try press(.commands)
+        try click(.paletteMode(chords: true))
+        try press(.text("Option+1"))
+        try press(.enter)
+        try require(scene.selectedSlot == 11, "Simulated emission missed the registry")
+        try press(.commands)
+        try press(.text("workspace.4"))
+        try press(.enter)
+        try require(scene.selectedSlot == 4, "Palette did not share the registry with simulated chords")
+    }
+
+    private func editing() throws {
+        canvas.draw(view)
+        let slot = 4
+        try click(.dispatch(.run(.select(slot))))
+        try require(scene.selectedSlot == slot, "Slot activation")
+        try click(.dispatch(.run(.newWindow)))
+        guard let initial = scene.selectedWindow else { throw PreviewError("New window was not selected") }
+        try click(.open(.split))
+        try click(.dispatch(.run(.split(.right))))
+        guard let target = scene.selectedWindow else { throw PreviewError("Missing second window") }
+        try require(target != initial, "Split did not select the new window")
+        func current() -> SceneWindow? {
+            scene.displays.flatMap(\.windows).first { $0.id == target }
+        }
+        let original = current()?.frame.width
+        try click(.dispatch(.run(.resize(5))))
+        try require(current()?.frame.width != original, "Resize had no effect")
+        for (action, field) in [(DesktopAction.float, \SceneWindow.floating),
+                                 (.solo, \SceneWindow.solo), (.fullscreen, \SceneWindow.fullscreen)] {
+            try click(.dispatch(.run(action)))
+            try require(current()?[keyPath: field] == true, "Failed to enter \(action)")
+            try click(.dispatch(.run(action)))
+            try require(current()?[keyPath: field] == false, "Failed to exit \(action)")
+        }
+        try click(.open(.send))
+        try click(.dispatch(.run(.send(17))))
+        try require(scene.selectedSlot == slot && current() == nil, "Send stole focus or failed")
+        try click(.dispatch(.run(.select(17))))
+        try require(current() != nil, "Destination missing sent window")
+        try click(.dispatch(.run(.close)))
+        try require(current() == nil, "Close left the same window in view")
+        try click(.dispatch(.run(.secondary)))
+        try require(scene.displays.count == 1 && scene.selectedSlot == slot, "Detach changed the surviving laptop slot")
+        try click(.dispatch(.run(.switchBank)))
+        try require(scene.selectedSlot == 17, "Folded bank switch failed")
+        try click(.dispatch(.run(.secondary)))
+        try require(scene.displays.count == 2, "Reattachment failed")
+    }
+
+    private func delegation() throws {
+        canvas.draw(view)
+        let slot = scene.selectedSlot
+        try click(.dispatch(.run(.allocate)))
+        try require(scene.lease.active && scene.displays.contains(where: \.agent), "Missing allocation")
+        try click(.open(.agent))
+        try click(.dispatch(.run(.agentArrange)))
+        try click(.open(.agent))
+        try click(.dispatch(.run(.agentFocus)))
+        try require(scene.selectedSlot == slot && scene.events.first?.status == .refused, "Foreground escaped scope")
+        try click(.dispatch(.run(.revoke)))
+        try require(!scene.lease.active && scene.lease.widget == nil, "Revoke left a live widget")
+        try click(.open(.history))
+        guard let latest = scene.events.first else { throw PreviewError("Missing activity") }
+        try click(.open(.receipt(latest)))
+        try require(view.panel == .receipt(latest), "Receipt detail lost identity")
+    }
+
+    private func playback() throws {
+        canvas.draw(view)
+        try click(.open(.scenarios))
+        try click(.dispatch(.scenario(.revocation)))
+        try require(scene.paused && scene.tick == 0, "Playback did not reset")
+        try press(.play)
+        view.send(.tick)
+        try press(.play)
+        try require(scene.tick == 1 && scene.paused, "Play and pause mismatch")
+        try click(.dispatch(.next))
+        try require(scene.tick == 2 && scene.paused, "Step mismatch")
+        try click(.dispatch(.replay))
+        try require(scene.tick == 0 && view.needsClock, "Replay did not restart")
+        let seed = scene
+        view.setVisibility(false)
+        canvas.context.clear(CGRect(origin: .zero, size: canvas.size))
+        for _ in 0..<8 { view.send(.tick); canvas.draw(view) }
+        try require(!view.needsClock && scene == seed && view.targets.isEmpty, "Hidden preview advanced")
+        guard let pixels = canvas.context.data else { throw PreviewError("Missing offscreen pixels") }
+        let image = Data(bytes: pixels, count: canvas.context.bytesPerRow * canvas.context.height)
+        try require(image.allSatisfy { $0 == 0 }, "Hidden surface drew pixels")
+        view.setVisibility(true)
+        try require(view.needsClock, "Visible playback was not resumed")
+        for _ in 1...25 { view.send(.tick) }
+        canvas.draw(view)
+        try require(scene.lease.active && scene.lease.widget != nil, "Missing private widget")
+        let point = try center(.dispatch(.run(.revoke)))
+        view.mouseDown(point)
+        view.send(.tick)
+        canvas.draw(view)
+        let fenced = scene
+        view.mouseUp(point)
+        try require(!scene.lease.active && scene.lease.widget == nil && scene == fenced, "Stale click reached a new lease")
+        for _ in 27...40 { view.send(.tick) }
+        canvas.draw(view)
+        try require(scene.displays.count == 1 && !scene.lease.active, "Lost allocation reappeared on laptop")
+        try require(scene.metrics.contains { $0.module == .gpu && $0.freshness == .stale }, "Stale GPU status lost")
+        for _ in 41...60 { view.send(.tick) }
+        canvas.draw(view)
+        try require(scene.metrics.contains { $0.module == .gpu && $0.freshness == .unknown }, "Unknown GPU status lost")
+        try require(scene.displays.count == 2 && !scene.lease.active && scene.lease.widget == nil, "Grant reappeared")
+        try click(.dispatch(.reset))
+        try require(scene.paused && scene.tick == 0, "Reset mismatch")
+    }
+}

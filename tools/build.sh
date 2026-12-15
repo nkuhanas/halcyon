@@ -3,10 +3,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 configuration="${1:-release}"
-case "$configuration" in
-    debug|release) ;;
-    *) printf 'usage: tools/build.sh [debug|release]\n' >&2; exit 64 ;;
-esac
+if [[ "$configuration" != debug && "$configuration" != release ]] || (( $# > 2 )); then
+    printf 'usage: tools/build.sh [debug|release] [product]\n' >&2
+    exit 64
+fi
+# Restrict a preview-only build to its own graph. No automatic resolution.
+if [[ -n "${2:-}" ]]; then
+    set -- --product "$2"
+else
+    set --
+fi
 export MACOSX_DEPLOYMENT_TARGET=26.0
 compiler="$(xcrun swiftc --version)"
 sdk="$(xcrun --sdk macosx --show-sdk-version)"
@@ -16,4 +22,4 @@ if [[ "$(uname -m)" != arm64 || "$compiler" != *"Apple Swift version 6.3.3 "* ||
     exit 2
 fi
 xcrun swift build --disable-automatic-resolution --disable-dependency-cache \
-    -Xswiftc -warnings-as-errors -Xswiftc -strict-concurrency=complete -c "$configuration"
+    -Xswiftc -warnings-as-errors -Xswiftc -strict-concurrency=complete -c "$configuration" "$@"
