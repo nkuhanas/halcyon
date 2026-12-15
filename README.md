@@ -2,6 +2,12 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
+## Try the native shadow desktop
+
+Run `tools/shadow.sh` on Apple Silicon with macOS 26, Swift 6.3.3 and the macOS 26.5 SDK. Start with **Shadow → Try a fixture**, check **Editor** and **Terminal**, then **Split right**. For an owner-only read using existing permissions choose **Shadow → Read my windows**. The app cannot apply a proposal. In **Simulator** try revocation and fresh work on synthetic windows.
+
+Follow the [review guide](docs/phases/Shadow/README.md) for the walkthrough, evidence and manual checks. `tools/verify-shadow.sh` runs the headless suite including the offline checks. AeroSpace remains the sole live window manager.
+
 ## Run the offline desktop
 
 On Apple Silicon with macOS 26, Apple Swift 6.3.3 and the macOS 26.5 SDK, run `tools/preview.sh` from the checkout. One normal window contains both simulated displays. Select **Revocation** and press **Play**. Watch the owner editor as the agent works, loses its grant and disconnects. Choose **Success** for a verified run or **Workspace** to edit the desktop yourself. Quit to discard all simulated state.
