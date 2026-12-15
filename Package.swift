@@ -5,6 +5,7 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-delegation-ipc-check", targets: ["DelegationIPCChecks"]),
         .executable(name: "halcyon-workflows-check", targets: ["WorkflowChecks"]),
         .executable(name: "halcyon-plan-fixtures", targets: ["PlannerFixtures"]),
         .executable(name: "halcyon-delegation-check", targets: ["DelegationChecks"]),
@@ -15,6 +16,10 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
+        .executableTarget(
+            name: "DelegationIPCChecks",
+            dependencies: ["DesktopCore", "LocalSystem", "Delegation", "OfflineDesktop", "WindowPlanner", "PlatformSimulator", "OfflineMetrics"],
+            path: "tests/delegation-ipc"),
         .target(
             name: "AppWorkflows",
             dependencies: ["DesktopCore"],
