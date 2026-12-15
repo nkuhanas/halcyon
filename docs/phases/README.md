@@ -1,6 +1,6 @@
 # Phase register
 
-**Current milestone** · [G0.T technology selection and architectural qualification](G0.T/README.md). The owner accepted [P0 discovery](../discovery/README.md) as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. [D01–D22](G0.T/disposition.md) govern scope. [D23](G0.T/06-gate-decision.md) remains pending. Only after its acceptance does [R1](G0.T/roadmap.md) begin.
+**Current milestone** · [R1a–R1d · Read-only observation](R1/01-phase-specification.md). The owner accepted [P0 discovery](../discovery/README.md) as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. [D01–D22](G0.T/disposition.md) govern scope. The owner [accepted D23](R1/01-phase-specification.md) against `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [G0.T package](G0.T/README.md) records the prior proposal.
 
 ## Historical sequence
 

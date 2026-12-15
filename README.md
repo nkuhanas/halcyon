@@ -2,9 +2,9 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
-**[Review G0.T · Production technology selection](docs/phases/G0.T/README.md)**
+**[R1 · Read-only observation](docs/phases/R1/01-phase-specification.md)**
 
-P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) recommends Swift-first after comparing Swift, Rust and a hybrid. **D23 awaits owner approval.** R1 implementation has not started. The existing desktop and AeroSpace remain authoritative. This repository contains evidence, specifications, offline checks and isolated lab experiments.
+P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 
 | Start here | Purpose |
 | --- | --- |
