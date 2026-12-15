@@ -99,18 +99,22 @@ def check_boundaries(folder):
             assert not re.search(r"\bimport AppKit\b|NSApplication\.shared", code), path
 
 
+def images(directory):
+    results = {}
+    for path in directory.glob("*.png"):
+        png = path.read_bytes()
+        assert png.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" == png[12:16]
+        pixels = struct.unpack(">II", png[16:24])
+        assert pixels == ((1040, 660) if path.stem == "compact" else (1296, 784)), path
+        results[path.stem] = hashlib.sha256(png).digest()
+    assert set(results) == SCENES and len(set(results.values())) == len(SCENES)
+    return results
+
+
 def render(binary):
     with tempfile.TemporaryDirectory(dir=ROOT / ".build") as tmp:
         run(binary, "--render", tmp)
-        results = {}
-        for path in Path(tmp).glob("*.png"):
-            png = path.read_bytes()
-            assert png.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" == png[12:16]
-            pixels = struct.unpack(">II", png[16:24])
-            assert pixels == ((1040, 660) if path.stem == "compact" else (1296, 784))
-            results[path.stem] = hashlib.sha256(png).digest()
-        assert set(results) == SCENES and len(set(results.values())) == len(SCENES)
-        return results
+        return images(Path(tmp))
 
 
 def main():
@@ -131,6 +135,14 @@ def main():
             assert evidence == reference, "debug/release traces or same-host render bytes differ"
     print("PASS · signed offline products, isolated graphs, 83 emissions → 56 routes, 4 unsupported")
     print(f"PASS · identical replay traces and {len(SCENES)} distinct synthetic PNGs across debug and release")
+    # Fonts and rasterizers can change across OS releases. Same-host drift
+    # between builds above is always an error. Report gallery drift by name.
+    saved = images(ROOT / "docs/phases/Offline/renders")
+    changed = sorted(name for name in saved if saved[name] != reference[1][name])
+    if changed:
+        print("REVIEW · reference PNG bytes differ from this host:", ", ".join(changed))
+    else:
+        print("PASS · all reference PNGs reproduced byte for byte")
     for name, trace in zip(("A7", "desktop"), traces):
         print(name, "trace sha256", hashlib.sha256(trace).hexdigest())
 
