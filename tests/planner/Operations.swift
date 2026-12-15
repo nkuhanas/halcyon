@@ -16,6 +16,16 @@ func checkLocalEdits() throws {
     let three = state.trees[nine]!
     try require(three.bounds[a.id] == resized.bounds[a.id], "unrelated manual split moved")
     try require(three.parentShare(of: a.id)?.share == Fraction(3, 5), "lost manual ratio")
+    var nested = state
+    let patch = try advance(&nested, .resize(a, nine, Fraction(1, 3)))
+    let subtree = nested.trees[nine]!
+    try require(subtree.bounds[a.id] == PixelRect(-600, -49, 332, 703)
+                && subtree.bounds[b.id] == PixelRect(-265, -49, 666, 350)
+                && subtree.bounds[c.id] == PixelRect(-265, 304, 666, 350), "nested subtree partition")
+    try require(patch.changes.count == 3 && subtree.leaves == three.leaves, "incomplete nested delta")
+    let local = try advance(&nested, .resize(b, nine, Fraction(3, 5)))
+    try require(local.changes.count == 2 && nested.trees[nine]?.bounds[a.id] == subtree.bounds[a.id],
+                "unrelated ancestor moved")
     try advance(&state, .focus(a, nine, .right))
     try require(state.trees[nine]?.selected == b.id, "directional tie")
     try rejects(.refused(.boundary)) { _ = try proposal(state, .focus(a, nine, .left)) }

@@ -144,18 +144,29 @@ package struct WorkspaceTree: Equatable, Sendable {
         let canvas = try panel.usable.inset(policy.inset)
         leaves = []
         bounds = [:]
-        leaves.reserveCapacity(index.count)
         bounds.reserveCapacity(index.count)
-        var stack: [(Int, PixelRect)] = []
+        var clamped = false
         if let root {
             guard let min = minima[root], canvas.fits(min) else { throw .refused(.infeasible) }
-            stack.append((root, canvas))
+            let result = try partition(root, canvas, policy)
+            leaves = result.leaves
+            clamped = result.clamped
         }
+        for (id, f) in floats { bounds[id] = f.frame }
+        return clamped
+    }
+
+    private mutating func partition(_ start: Int, _ area: PixelRect, _ policy: LayoutPolicy)
+        throws(PlanError) -> (leaves: [ManagedWindow], clamped: Bool)
+    {
+        var ordered: [ManagedWindow] = []
+        if start == root { ordered.reserveCapacity(index.count) }
+        var stack = [(start, area)]
         var clamped = false
         while let (key, frame) = stack.popLast() {
             switch nodes[key] {
             case .leaf(let w):
-                leaves.append(w)
+                ordered.append(w)
                 bounds[w.id] = frame
             case .branch(let axis, let ratio, let lo, let hi):
                 guard let a = minima[lo], let b = minima[hi] else { throw .refused(.invalidTree) }
@@ -173,8 +184,7 @@ package struct WorkspaceTree: Equatable, Sendable {
             case nil: throw .refused(.invalidTree)
             }
         }
-        for (id, f) in floats { bounds[id] = f.frame }
-        return clamped
+        return (ordered, clamped)
     }
 
     private mutating func store(_ node: Node) throws(PlanError) -> Int {
@@ -272,12 +282,28 @@ package struct WorkspaceTree: Equatable, Sendable {
         return (share, key == a)
     }
 
-    mutating func resize(_ w: ManagedWindow, to share: Fraction) throws(PlanError) {
+    // The first and last leaves supply the outside corners of any BSP
+    // subtree. A ratio edit changes neither its outside frame nor membership.
+    private func corner(_ start: Int, high: Bool) -> PixelRect? {
+        var key = start
+        while case .branch(_, _, let a, let b) = nodes[key] { key = high ? b : a }
+        guard case .leaf(let w) = nodes[key] else { return nil }
+        return bounds[w.id]
+    }
+
+    mutating func resize(_ w: ManagedWindow, to share: Fraction, policy: LayoutPolicy)
+        throws(PlanError) -> (leaves: [ManagedWindow], clamped: Bool)
+    {
         guard share.valid else { throw .refused(.infeasible) }
         guard let key = index[w.id], let p = parent[key], case .branch(let axis, _, let a, let b) = nodes[p]
         else { throw .refused(.boundary) }
+        guard let lo = corner(a, high: false), let hi = corner(b, high: true) else {
+            throw .needsEvidence(.geometry)
+        }
+        let box = PixelRect(lo.x, lo.y, hi.x + hi.width - lo.x, hi.y + hi.height - lo.y)
         nodes[p] = .branch(axis, share, a, b)
         clamps[p] = nil
+        return try partition(p, box, policy)
     }
 
     mutating func select(_ id: WindowID) {

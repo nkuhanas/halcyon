@@ -12,7 +12,7 @@ package enum LayoutPlanner {
             step.state.version.tick = observation.tick
             step.state.version.revision += 1
             return .success(LayoutPlan(
-                intent: intent, next: step.state, changes: differences(prior, step.state, affected),
+                intent: intent, next: step.state, changes: differences(prior, step.state, affected, step.resized),
                 notes: step.notes, side: step.side, prior: prior, input: observation))
         } catch { return .failure(error) }
     }
@@ -54,7 +54,15 @@ package enum LayoutPlanner {
         return affected
     }
 
-    private static func differences(_ before: LayoutState, _ after: LayoutState, _ ids: [SpaceID]) -> [WindowEdit] {
+    private static func differences(
+        _ before: LayoutState, _ after: LayoutState, _ ids: [SpaceID], _ resized: [ManagedWindow]?
+    ) -> [WindowEdit] {
+        if let resized, ids.count == 1 {
+            return resized.sorted { $0.id.generation < $1.id.generation }.compactMap { w in
+                let a = before.placed(w, in: ids[0]), b = after.placed(w, in: ids[0])
+                return a == b ? nil : WindowEdit(before: a, after: b)
+            }
+        }
         // Join both ends of a send into a single edit keyed by the exact lifetime.
         var edits: [WindowID: WindowEdit] = [:]
         for id in ids {
@@ -98,6 +106,7 @@ private struct Transition {
     let cut: LayoutObservation
     var notes: [PlanNote] = []
     var side: Side?
+    var resized: [ManagedWindow]?
 
     private func checked(_ id: SpaceID, _ w: ManagedWindow? = nil) throws(PlanError) -> WorkspaceTree {
         guard let tree = state.trees[id] else { throw .refused(.missingWorkspace) }
@@ -153,8 +162,10 @@ private struct Transition {
             try save(dest)
         case .resize(let w, let id, let share):
             var tree = try checked(id, w)
-            try tree.resize(w, to: share)
-            try save(tree)
+            let partial = try tree.resize(w, to: share, policy: policy)
+            if partial.clamped { notes.append(.minimumClamped) }
+            resized = partial.leaves
+            try save(tree, reflow: false)
         case .move(let w, let id, let toward), .focus(let w, let id, let toward):
             var tree = try checked(id, w)
             let move = edit == .move(w, id, toward)
