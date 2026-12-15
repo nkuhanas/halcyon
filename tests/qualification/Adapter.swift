@@ -99,6 +99,15 @@ func adapterCases() throws {
     try check(
         desktop.expire(at: 2 * sec + 1) && desktop.state(.focus, at: 2 * sec + 1).quality == .stale,
         "partial evidence did not expire")
+    var reports = fresh(p)
+    try apply(try sample(body), 1, &reports)
+    var changed = try sample(body, counts: " 9 11 \n")
+    changed.publishedCounts = [slot(9): 1]
+    guard let pending = reports.begin(at: 1) else { throw Failure.mismatch("second report") }
+    try check(
+        reports.finish(pending, with: changed, at: 2) == nil
+            && reports.journal.last?.change == .reportsChanged,
+        "reported count mistaken for a membership event")
     try publicationCases()
     try rejected("unsupported policy") { _ = try Profile.parse(Data(#"{"version":2}"#.utf8)) }
     for invalid in [

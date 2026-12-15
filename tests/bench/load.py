@@ -77,10 +77,13 @@ def burst(binary, level, n, count, action, paced, reuse):
         failed = sum(r["failed"] for r in records)
         completed = metrics["elapsed"]["n"]
         assert offered == completed + rejected + failed
+        per_client = [len(r["elapsed"]) for r in records]
     emit("burst", level=level, clients=n, action=action, paced=paced, reuse=reuse, offered=offered, rejected=rejected,
          failed=failed, errors=dict(errors), completed=completed, successMs=metrics, observer=task,
-         goodput=round(completed/elapsed, 1), allOps=lab.health["operations"],
+         servedClients=sum(c > 0 for c in per_client), minCompleted=min(per_client),
+         maxCompleted=max(per_client), goodput=round(completed/elapsed, 1), allOps=lab.health["operations"],
          highBytes=lab.health["peakBytes"], refused=lab.health["refusedConnections"])
+    assert not failed and not lab.health["operations"]["undelivered"]
 
 
 def active(binary, level, seconds, run):

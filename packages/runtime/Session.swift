@@ -16,6 +16,8 @@ package final class ObservationSession {
     private var clients: [UInt64: Channel] = [:]
     private var order: [UInt64] = []
     private var serviceIndex = 0
+    private var nextIngress: UInt64 = 0
+    private var streamsFirst = false
     private var leases = 0
     private var leaseOwners: [PrincipalID: Int] = [:]
     private var pendingChecks = 0
@@ -120,8 +122,8 @@ package final class ObservationSession {
         }
     }
 
-    private func receive(_ c: Channel, signalled: Tick) throws {
-        guard let owner = c.principal, let r = try c.ingest(at: signalled) else { return }
+    private func receive(_ c: Channel) throws {
+        guard let owner = c.principal, let r = try c.ingest() else { return }
         let now = clock.now()
         let long = leases + queue.activeStreams
         let available = long < Admission.streams && long + queue.waiting < Admission.longLivedLimit
@@ -271,6 +273,13 @@ package final class ObservationSession {
     private func drain() {
         let stop = clock.now() + ms / 2
         var budget = Admission.width
+        // Alternate the first slice under persistent pressure. A stream cannot starve
+        // fresh completions or queued admissions, or vice versa.
+        streamsFirst.toggle()
+        if streamsFirst && queue.queued > 0 {
+            serveDue(stop: stop, limit: 8, budget: &budget)
+            if budget < Admission.width && clock.now() >= stop { return }
+        }
         while budget > 0, let ticket = queue.take() {
             guard let id = byTicket[ticket.id], let c = clients[id] else {
                 queue.finish(ticket, cancelled: true)
@@ -281,9 +290,13 @@ package final class ObservationSession {
             budget -= 1
             if clock.now() >= stop { return }
         }
+        serveDue(stop: stop, limit: budget, budget: &budget)
+    }
+    private func serveDue(stop: Tick, limit: Int, budget: inout Int) {
         // Round-robin between subscribers even when one projection consumes a turn.
+        let floor = max(0, budget - limit)
         for _ in 0..<order.count {
-            if budget == 0 || order.isEmpty { break }
+            if budget == floor || order.isEmpty { break }
             serviceIndex %= order.count
             let id = order[serviceIndex]
             serviceIndex += 1
@@ -323,17 +336,40 @@ package final class ObservationSession {
         if pollers[1].revents != 0 || pollers.dropFirst(3).contains(where: { $0.revents != 0 }) {
             guard try Login.current() == peer.login else { throw Reason.unauthorized }
         }
+        // Complete writes and cancellations first. An unread request occupies at
+        // most one bounded socket slot and still has its original deadline.
         for (index, id) in ids.enumerated() {
             let flags = pollers[index + 3].revents
             guard flags != 0, let c = clients[id] else { continue }
             do {
                 if flags & ended != 0 { throw Reason.disconnected }
-                if flags & readable != 0 { try receive(c, signalled: signalled) }
+                if flags & readable != 0 {
+                    if c.request != nil { try receive(c) } else { c.notice(at: signalled) }
+                }
                 if flags & writable != 0 { try send(c) }
             } catch {
                 if (error as? Reason) == .protocolError { feed.health.malformedClients += 1 }
                 remove(c)
             }
+        }
+        // Fair turns at the socket boundary as well as the admitted-work boundary.
+        // Bound header processing before checking control and egress again.
+        let first = ids.firstIndex(where: { $0 >= nextIngress }) ?? 0
+        let until = clock.now() + ms / 2
+        var remaining = 8
+        for offset in ids.indices {
+            let index = (first + offset) % ids.count
+            let id = ids[index]
+            guard pollers[index + 3].revents & readable != 0, let c = clients[id],
+                c.principal != nil && c.request == nil
+            else { continue }
+            nextIngress = id + 1
+            do { try receive(c) } catch {
+                if (error as? Reason) == .protocolError { feed.health.malformedClients += 1 }
+                remove(c)
+            }
+            remaining -= 1
+            if remaining == 0 || clock.now() >= until { break }
         }
         if pollers[1].revents & readable != 0 { try acceptSome(listener, peer: peer) }
         return true

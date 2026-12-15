@@ -82,7 +82,8 @@ private struct Evidence: Sendable {
 }
 
 package enum Change: String, Sendable, Codable {
-    case seed, refreshed, focusChanged, membershipChanged, topologyChanged, degraded, hinted, expired,
+    case seed, refreshed, focusChanged, membershipChanged, reportsChanged, topologyChanged, degraded, hinted,
+        expired,
         disconnected, reconnect
 }
 package struct Explanation: Equatable, Sendable, Codable {
@@ -348,7 +349,12 @@ package struct Desktop: Sendable {
             if windows.count != next.count && change == .refreshed { change = .membershipChanged }
             windows = next
             if sample.windows.indirect {
-                reportedCounts = sample.publishedCounts ?? [:]
+                let newCounts = sample.publishedCounts ?? [:]
+                // An expired candidate or a changed count cannot prove a window moved.
+                if change == .membershipChanged || (change == .refreshed && newCounts != reportedCounts) {
+                    change = .reportsChanged
+                }
+                reportedCounts = newCounts
                 membershipCoverage.removeAll()
             } else {
                 reportedCounts.removeAll()

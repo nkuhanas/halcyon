@@ -1,3 +1,4 @@
+import Darwin
 import DesktopCore
 import Foundation
 import LocalSystem
@@ -23,6 +24,7 @@ final class Channel {
     var output = Data()
     var offset = 0
     var terminal = false
+    private var tuned = false
 
     init(_ id: UInt64, _ socket: Socket, at now: Tick) {
         self.id = id
@@ -32,6 +34,7 @@ final class Channel {
         deadline = now + sec
     }
     func reset(at now: Tick) {
+        arrived = 0
         ticket = nil
         dispatched = nil
         request = nil
@@ -41,16 +44,19 @@ final class Channel {
         offset = 0
         deadline = min(opened + Client.lifetime, now + Client.idle)
     }
-    func ingest(at now: Tick) throws -> Request? {
+    // Even while a different principal has the turn, preserve the original receipt timestamp.
+    func notice(at now: Tick) {
+        if arrived == 0 {
+            arrived = now
+            deadline = min(deadline, now + sec)
+        }
+    }
+    func ingest() throws -> Request? {
         guard request == nil else {
             if try socket.read(upTo: 1) != nil { throw Reason.protocolError }
             return nil
         }
         guard let bytes = try socket.read(upTo: Wire.requestLimit + 6 - input.held) else { return nil }
-        if rounds > 0 && input.held == 0 {
-            arrived = now
-            deadline = now + sec
-        }
         try input.append(bytes)
         guard let payload = try input.pop() else { return nil }
         guard input.held == 0 else { throw Reason.protocolError }
@@ -82,6 +88,14 @@ final class Channel {
             guard let request else { throw Reason.protocolError }
             data = try Wire.encode(Reply(request, origin: reply.origin, error: .outputLimit))
             terminal = true
+        }
+        // On Darwin the default local stream may admit only 8 KiB. Let a single
+        // authenticated snapshot use up to 64 KiB, without enlarging any watch
+        // or unauthenticated channel. Refusal simply keeps the partial-write path.
+        if !tuned && request?.action == .snapshot && data.count > 8192 {
+            tuned = true
+            var bytes: Int32 = 65_536
+            _ = setsockopt(socket.fd, SOL_SOCKET, SO_SNDBUF, &bytes, socklen_t(MemoryLayout<Int32>.size))
         }
         output = Frames.encode(data)
         offset = 0

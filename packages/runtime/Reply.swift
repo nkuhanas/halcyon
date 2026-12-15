@@ -171,6 +171,7 @@ package enum Registry {
         out.quality = d.quality(at: now)
         let states = d.states(at: now)
         out.fieldStates = states
+        let membership = d.state(.membership, at: now)
         let times = states.compactMap { $0.lastGoodSequence == d.sequence ? $0.sampledAt : nil }
         let span: Tick? = times.count > 1 ? times.max()! - times.min()! : nil
         out.coverage = Reply.Coverage(
@@ -178,9 +179,9 @@ package enum Registry {
                 ?? d.desired.slots.count,
             verifiedFacets: states.filter { $0.quality == .verified }.map(\.field), latestReadSpanNs: span,
             streamHasFullHistory: false,
-            windowUniverse: d.state(.membership, at: now).reportSource == nil
-                ? "managedByProvider" : "focusHintOnly",
-            completeMembership: d.state(.membership, at: now).quality == .verified, bank: request.bank)
+            windowUniverse: !membership.hasEvidence
+                ? "unavailable" : (membership.reportSource == nil ? "managedByProvider" : "focusHintOnly"),
+            completeMembership: membership.quality == .verified, bank: request.bank)
         out.epoch = d.epoch
         out.sequence = d.sequence
         out.backendVersion = d.version
