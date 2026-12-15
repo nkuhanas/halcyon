@@ -71,7 +71,13 @@ def watchdog(retry, count):
     samples = []
     reaped = 0
     for _ in range(count):
-        row = json.loads(subprocess.check_output([CHECK, name], timeout=15))
+        run = subprocess.run([CHECK, name], stdout=subprocess.PIPE, timeout=15)
+        if run.returncode:
+            # The fixture summary contains only counters and relative times.
+            # Preserve it alongside the exact failed teardown assertion.
+            print(run.stdout.decode(errors="replace"), flush=True)
+            run.check_returncode()
+        row = json.loads(run.stdout)
         assert row["retry"] == retry and row["peak"] == 1 and not row["lateAccepted"]
         assert row["lateBuffered"] == retry and row["opened"] == row["reapedGroups"] == 1 + retry
         reaped += row["reapedGroups"]

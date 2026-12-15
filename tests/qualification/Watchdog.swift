@@ -302,9 +302,14 @@ func watchdogCase(retry: Bool) throws {
         lateBuffered: m.lateBuffered, lateAccepted: m.lateAccepted, totals: h.operations)
     print(String(decoding: try Wire.encode(report), as: UTF8.self))
     try check(m.error.isEmpty, m.error)
-    try check(
-        m.opened == (retry ? 2 : 1) && m.peak == 1 && m.active == 0 && m.reaps == m.opened
-            && m.groupGone && !m.lateAccepted, "leaked child, overlap or stale frame")
+    // Keep teardown failures distinguishable even when the outer driver
+    // captures stdout. Report only counts and flags, never process identities.
+    try check(m.opened == (retry ? 2 : 1), "unexpected worker count \(m.opened)")
+    try check(m.peak == 1, "overlapping workers, peak \(m.peak)")
+    try check(m.active == 0, "remaining active workers \(m.active)")
+    try check(!m.lateAccepted, "late or unidentifiable worker frame reached the reader")
+    try check(m.groupGone, "stalled worker or descendant did not clear its process group")
+    try check(m.reaps == m.opened, "verified \(m.reaps) reaps for \(m.opened) groups")
     try check(
         m.started < m.before && m.before < m.retiring && m.retiring <= m.cached && m.cached < m.answered
             && m.answered < m.cancelled && m.cancelled < m.reaped && m.drain + 90 * ms <= m.reaped,
