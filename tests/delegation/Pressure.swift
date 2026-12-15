@@ -189,6 +189,19 @@ func benchmark() throws {
         var samples: [Timings] = []
         samples.reserveCapacity(count)
         for i in 0..<warmups { _ = try pressure.turn(i) }
+        #if MEASURE_HEAP
+        // The calibration tool supplies the process-local meter. Retain the
+        // regular turn sequence and preallocated sample buffer for parity.
+        bench_begin("pressure.\(peers)", count)
+        for i in warmups..<(warmups + count) {
+            let start = nanos()
+            samples.append(try pressure.turn(i))
+            bench_sample(nanos() - start)
+        }
+        bench_end(UInt64(pressure.broker.totals.admitted), UInt64(samples.count), Int32(peers * 2),
+                  Int32(pressure.staleIssues), Int32(pressure.broker.totals.denied))
+        try pressure.finish()
+        #else
         let calibration = Stats(
             (0..<count).map { _ in
                 let start = nanos()
@@ -210,6 +223,7 @@ func benchmark() throws {
             verified: totals.verified, unknown: totals.unknown, cancelled: totals.cancelled,
             unresolved: totals.unresolved, staleIssues: pressure.staleIssues)
         print(String(decoding: try encoder.encode(report), as: UTF8.self))
+        #endif
     }
 }
 // Reuse one long-lived broker. Each pass fills its peer, operation and

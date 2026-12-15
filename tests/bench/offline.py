@@ -87,7 +87,7 @@ def verify(rows):
               ("owner-click", 2), ("owner-click-while-agent-held", 2)}
     simulator = {(op, n) for op in ("resize", "fold-reconnect") for n in SIZES}
     changes = {r["case"]: (r["ops"], int(r["digest"], 16)) for r in group("allocations")}
-    require(len(changes) == len(desktop), "missing allocation trials")
+    require(len(changes) == len(desktop) + 3, "missing allocation trials")
     for trial in TRIALS:
         for suite, keys, field in [("desktop", desktop, "windows"), ("render", render, "scale"),
                                    ("simulator", simulator, "windows")]:
@@ -103,6 +103,8 @@ def verify(rows):
         peers = group("delegation", trial)
         require({r["peers"] for r in peers} == {6, 24, 100}, "missing authority load")
         for r in peers:
+            key = f"pressure.{r['peers']}"
+            require(changes[key] == (r["samples"], r["admitted"]), f"profile mismatch {key}")
             turns = r["warmups"] + r["samples"]
             require(r["pendingHighWater"] == 2 * r["peers"] and r["bufferedHighWater"] == 4 * r["peers"]
                     and r["denied"] == turns and r["issued"] == turns + r["peers"]
