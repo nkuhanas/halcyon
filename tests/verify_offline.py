@@ -88,7 +88,7 @@ def check_boundaries(folder):
             imports = set(re.findall(r"^\s*import\s+(\w+)", path.read_text(), re.M))
             allowed = {"DesktopCore"}
             if folder == "packages/offline":
-                allowed.update({"WindowPlanner", "PlatformSimulator", "Delegation"})
+                allowed.update({"WindowPlanner", "PlatformSimulator", "Delegation", "AppWorkflows"})
             assert imports <= allowed, (path, imports)
     for path in (ROOT / "apps/preview").glob("*.swift"):
         code = path.read_text()
@@ -127,7 +127,7 @@ def main():
         check_chords(folder / "halcyon-desktop-check")
         traces = tuple(run(folder / name, "trace")
                        for name in ("halcyon-delegation-check", "halcyon-desktop-check"))
-        assert len(traces[0].splitlines()) >= 120 and traces[1].count(b"t120 owner=120") == 2
+        assert len(traces[0].splitlines()) >= 120 and traces[1].count(b"t120 editor=120/120 held=0 pending=0") == 2
         evidence = (traces, render(folder / "halcyon-preview"))
         if reference is None:
             reference = evidence

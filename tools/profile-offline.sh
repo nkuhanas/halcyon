@@ -44,7 +44,7 @@ profile_target() {
         tests/"$directory"/*.swift "${objects[@]}" "$work/meter.o" -o "$work/$name"
     HAL_LAB_ALLOCS=1 "$work/$name" benchmark
 }
-profile_target DesktopChecks offline DesktopCore WindowPlanner Delegation PlatformSimulator OfflineDesktop OfflineMetrics > "$work/rows"
+profile_target DesktopChecks offline DesktopCore WindowPlanner Delegation PlatformSimulator AppWorkflows OfflineDesktop OfflineMetrics > "$work/rows"
 profile_target DelegationChecks delegation DesktopCore Delegation OfflineMetrics >> "$work/rows"
 python3 -B -c '
 import json, sys

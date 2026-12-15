@@ -5,6 +5,7 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-workflows-check", targets: ["WorkflowChecks"]),
         .executable(name: "halcyon-plan-fixtures", targets: ["PlannerFixtures"]),
         .executable(name: "halcyon-delegation-check", targets: ["DelegationChecks"]),
         .executable(name: "halcyon-simulator-check", targets: ["SimulatorChecks"]),
@@ -14,6 +15,14 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
+        .target(
+            name: "AppWorkflows",
+            dependencies: ["DesktopCore"],
+            path: "packages/workflows"),
+        .executableTarget(
+            name: "WorkflowChecks",
+            dependencies: ["DesktopCore", "AppWorkflows"],
+            path: "tests/workflows"),
         .target(name: "DesktopCore", path: "packages/core"),
         .target(
             name: "LocalSystem", dependencies: ["DesktopCore"], path: "packages/system",
@@ -51,7 +60,7 @@ let package = Package(
             name: "SimulatorChecks", dependencies: ["PlatformSimulator", "DesktopCore", "OfflineMetrics"],
             path: "tests/simulator"),
         .target(
-            name: "OfflineDesktop", dependencies: ["DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator"],
+            name: "OfflineDesktop", dependencies: ["DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "AppWorkflows"],
             path: "packages/offline"),
         .executableTarget(
             name: "DesktopChecks", dependencies: ["OfflineDesktop", "DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "OfflineMetrics"],

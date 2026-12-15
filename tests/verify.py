@@ -27,7 +27,9 @@ assert targets == {
     "DelegationChecks": {"DesktopCore", "Delegation", "OfflineMetrics"},
     "PlatformSimulator": {"DesktopCore"},
     "SimulatorChecks": {"PlatformSimulator", "DesktopCore", "OfflineMetrics"},
-    "OfflineDesktop": {"DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator"},
+    "AppWorkflows": {"DesktopCore"},
+    "WorkflowChecks": {"DesktopCore", "AppWorkflows"},
+    "OfflineDesktop": {"DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "AppWorkflows"},
     "DesktopChecks": {"OfflineDesktop", "DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "OfflineMetrics"},
     "DesktopPreview": {"OfflineDesktop", "OfflineMetrics"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
@@ -49,7 +51,7 @@ for group in ["apps/cli", "packages", "integrations"]:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
+             "AppWorkflows", "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
              "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"

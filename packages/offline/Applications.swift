@@ -1,3 +1,4 @@
+import AppWorkflows
 import DesktopCore
 import WindowPlanner
 import Delegation
@@ -21,14 +22,7 @@ struct LaunchTicket: Sendable {
 }
 
 package struct SimulatedYazi: Equatable, Sendable {
-    package struct Address: Hashable, Sendable {
-        package let session, birth, tab: Int
-        package init(_ session: Int, birth: Int, tab: Int) {
-            self.session = session
-            self.birth = birth
-            self.tab = tab
-        }
-    }
+    package typealias Address = YaziTab
 
     package struct Tab: Equatable, Sendable {
         package let directory: String
@@ -53,15 +47,15 @@ package struct SimulatedYazi: Equatable, Sendable {
 
     @discardableResult
     package mutating func reveal(_ address: Address, directory: String, item: String, ignore: Bool = false) -> Bool {
-        guard var tab = tabs[address], tab.directory == directory, tab.entries.contains(item) else { return false }
-        let previous = tabs
-        // An explicit fixture load barrier precedes the simulated request.
-        if !tab.loaded { tab.loaded = true }
-        if !ignore { tab.hover = item }
-        tabs[address] = tab
-        guard let checked = tabs[address], checked.loaded, checked.hover == item,
-            checked.selection == previous[address]?.selection else { return false }
-        return previous.allSatisfy { $0.key == address || tabs[$0.key] == $0.value }
+        guard let row = tabs[address]?.entries.firstIndex(where: { $0.utf8.elementsEqual(item.utf8) })
+        else { return false }
+        let request = RevealRequest(operation: 1, tab: address, parent: directory,
+                                    file: YaziFile(item, identity: UInt64(row + 1)), deadline: 20)
+        var peer = FilePeer(tabs: tabs, ignore: ignore)
+        var reveal = YaziReveal(request)
+        let result = reveal.run(using: &peer)
+        tabs = peer.tabs
+        return result == .verified
     }
 }
 
