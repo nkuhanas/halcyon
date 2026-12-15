@@ -27,6 +27,8 @@ assert targets == {
     "DelegationChecks": {"DesktopCore", "Delegation", "OfflineMetrics"},
     "PlatformSimulator": {"DesktopCore"},
     "SimulatorChecks": {"PlatformSimulator", "DesktopCore", "OfflineMetrics"},
+    "OfflineDesktop": {"DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator"},
+    "DesktopChecks": {"OfflineDesktop", "DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "OfflineMetrics"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
     "Observer": {"DesktopCore", "LocalSystem"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem"},
     "Halcyon": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"},

@@ -8,6 +8,7 @@ let package = Package(
         .executable(name: "halcyon-plan-fixtures", targets: ["PlannerFixtures"]),
         .executable(name: "halcyon-delegation-check", targets: ["DelegationChecks"]),
         .executable(name: "halcyon-simulator-check", targets: ["SimulatorChecks"]),
+        .executable(name: "halcyon-desktop-check", targets: ["DesktopChecks"]),
         .executable(name: "halcyon-check", targets: ["Qualification"]),
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
@@ -48,6 +49,12 @@ let package = Package(
         .executableTarget(
             name: "SimulatorChecks", dependencies: ["PlatformSimulator", "DesktopCore", "OfflineMetrics"],
             path: "tests/simulator"),
+        .target(
+            name: "OfflineDesktop", dependencies: ["DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator"],
+            path: "packages/offline"),
+        .executableTarget(
+            name: "DesktopChecks", dependencies: ["OfflineDesktop", "DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "OfflineMetrics"],
+            path: "tests/offline"),
     ],
     swiftLanguageModes: [.v6]
 )
