@@ -259,31 +259,41 @@ package struct SimExecutor: Sendable {
         SimReceipt(operation: operation, outcome: outcome, reason: reason, acknowledged: ack, fence: fence)
     }
 
-    package mutating func issue(_ command: SimCommand, fault: SimFault = .normal) -> SimReceipt {
+    // Check a proposal before reserving an uncertain effect. Issue repeats
+    // this check at the actual device boundary even after a successful preflight.
+    package func refusal(_ command: SimCommand, fault: SimFault = .normal) -> SimReason? {
         let operation = command.operation
         guard command.fence.writerGeneration == writerGeneration, writer == .halcyon else {
-            return result(operation, .refused, .changedWriter)
+            return .changedWriter
         }
         guard command.fence == fence, confirmed == command.before, operation > lastIssued, !needsSurvey else {
-            return result(operation, .refused, .stalePlan)
+            return .stalePlan
         }
         do {
             try checkLifetimes(from: confirmed, to: command.desired, edits: command.edits, adoption: false)
             try checkIsolation(
                 command.edits, spaces: command.affectedSpaces, changesTopology: command.changesTopology)
         } catch {
-            return result(operation, .refused, error)
+            return error
         }
         if case .partial(let count) = fault {
             guard count >= 0, count < command.edits.count else {
-                return result(operation, .refused, .badFault)
+                return .badFault
             }
             guard device.canHoldPrefix(command.edits, count: count) else {
-                return result(operation, .refused, .capacity)
+                return .capacity
             }
         }
         guard device.canIssue(command.edits) else {
-            return result(operation, .refused, .interference)
+            return .interference
+        }
+        return nil
+    }
+
+    package mutating func issue(_ command: SimCommand, fault: SimFault = .normal) -> SimReceipt {
+        let operation = command.operation
+        if let reason = refusal(command, fault: fault) {
+            return result(operation, .refused, reason)
         }
         let transaction = SimTransaction(
             fence: fence, edits: command.edits, spaces: command.affectedSpaces,

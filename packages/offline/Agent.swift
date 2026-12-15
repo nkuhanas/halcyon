@@ -81,6 +81,7 @@ extension DesktopSession {
         let scope = try currentScope()
         let targets = try job.proposal.touched(in: scope)
         let available = machine.current(job.proposal)
+            && machine.platform.refusal(job.proposal.command, fault: fault) == nil
         let revision = state.version.revision
         var receipt: SimReceipt?
         let reached = broker.dispatch(

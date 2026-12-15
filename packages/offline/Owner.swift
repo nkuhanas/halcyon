@@ -80,6 +80,12 @@ extension DesktopSession {
             record(.unknown, "Partial resize", "One frame moved. The acknowledgement failed readback. Use Recover.")
         case .sourceGap:
             guard !activeLease, platform.completeMembership else { throw DesktopFault.unavailable }
+            // Placement and attention cannot span an unobserved lifetime.
+            broker.ownerIntent()
+            if launch != nil {
+                launch = nil
+                record(.cancelled, "Launch retired", "The source changed before a window could be matched.")
+            }
             machine.sourceGap()
             record(.unknown, "Observation gap", "Coverage is unknown. Use Recover for a complete new seed.")
         case .recover:

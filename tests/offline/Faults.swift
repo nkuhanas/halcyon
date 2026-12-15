@@ -103,6 +103,18 @@ func adapterBarriers() throws {
         try check(session.broker.receipts.first?.status == (verified ? .verified : .effectUnknown),
                   "historical receipt rewritten")
     }
+    for count in [-1, 3, Int.max] {
+        var session = DesktopSession()
+        session.send(.run(.allocate))
+        let writes = session.platformWrites
+        try check((try? session.agentResize(fault: .partial(count))) == nil
+                  && session.broker.receipts.first?.status == .cancelled
+                  && session.platformWrites == writes && session.broker.totals.issued == 0
+                  && session.broker.quarantined == 0 && session.broker.reservations == 0,
+                  "invalid fault caused an unrecoverable hold")
+        try session.agentResize(fault: .normal)
+        try check(session.broker.receipts.last?.status == .verified, "bad fault poisoned later work")
+    }
     try intentBarrier()
     print("PASS · nine shared-session layout barriers, all siblings, new edits and retired grants")
 }

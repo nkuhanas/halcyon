@@ -42,6 +42,17 @@ func inputAccounting() throws {
     workflow.send(.run(.select(9)))
     try advance(&workflow, to: 58)
     try check(workflow.scene.selectedWindow == selected, "same-slot owner navigation lost to delayed launch")
+    let stroke = workflow.editorInput()
+    let leaves = workflow.state.trees[nine]?.members
+    workflow.send(.run(.ghostty))
+    workflow.send(.run(.sourceGap))
+    workflow.send(.run(.recover))
+    let writes = workflow.platformWrites
+    workflow.deliver(stroke)
+    try advance(&workflow, to: 66)
+    try check(workflow.inputs.superseded == 1 && workflow.platformWrites == writes
+              && workflow.state.trees[nine]?.members == leaves && workflow.scene.selectedWindow == selected,
+              "pre-gap launch or input survived a provider restart")
     print("PASS · elapsed, attempted, delivered, withheld and superseded input are independent")
 }
 
