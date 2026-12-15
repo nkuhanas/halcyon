@@ -19,6 +19,7 @@ package final class Feed {
     private var slow = false
     private var needsEpoch = false
     private var following = false
+    private var lastObservation: Tick?
 
     package init(policy: DesktopPolicy, makePort: @escaping () throws -> any ObservationPort) {
         self.makePort = makePort
@@ -49,6 +50,15 @@ package final class Feed {
 
     // All concurrent readers join the same attempt. New hints can demand exactly one
     // trailing read. A TTL alone ages the data in place and never triggers a process.
+    package func demandIfDue(at now: Tick) {
+        // Partial by design is not a polling trigger. Limit cache demand to focus TTL.
+        if let last = lastObservation, !dirty, now >= last,
+            now - last < desk.desired.limits[.focus]!
+        {
+            return
+        }
+        demand()
+    }
     package func demand() {
         if requested || desk.pending != nil || attaching != nil {
             health.coalesced += 1
@@ -181,7 +191,8 @@ package final class Feed {
                     Trace.point("Published", sequence: job.stamp.sequence, revision: desk.revision)
                     health.cost = cost
                     health.lastRefreshNs = now - job.started
-                    health.lastFailure = desk.journal.last?.reason
+                    lastObservation = now
+                    health.lastFailure = desk.latestFailure
                     if observation.version.value == nil {
                         fail(health.lastFailure ?? .unavailable, at: now, recorded: true)
                         return

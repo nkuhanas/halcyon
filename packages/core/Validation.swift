@@ -1,8 +1,10 @@
 // Reject contradictory snapshots before inferring that any instance disappeared.
 extension Reading {
     func checked(_ pending: Pending, now: Tick) -> Self {
-        if case .value(_, let t) = self, t < pending.started || t > now {
-            return .conflict(.outOfOrder)
+        switch self {
+        case .value(_, let t), .reported(_, let t, _, _):
+            if t < pending.started || t > now { return .conflict(.outOfOrder) }
+        default: break
         }
         return self
     }
@@ -62,6 +64,13 @@ extension Observation {
         }
         if let rows = r.placement.value {
             let names = Set(rows.map(\.space.id))
+            if let counts = r.publishedCounts,
+                !r.windows.indirect || !Set(counts.keys).isSubset(of: names)
+                    || counts.values.contains(where: { !(0...16_384).contains($0) })
+            {
+                r.windows = .conflict(.inconsistentAssignment)
+                r.publishedCounts = nil
+            }
             if let f = r.focus.value, !rows.contains(where: { $0.space.id == f && $0.visible }) {
                 r.focus = .conflict(.ambiguousFocus)
             }
@@ -77,7 +86,7 @@ extension Observation {
                 }
             }
         } else {
-            if r.focus.value != nil { r.focus = .incomplete(.inconsistentAssignment) }
+            if r.focus.value != nil && !r.focus.indirect { r.focus = .incomplete(.inconsistentAssignment) }
             if r.windows.value != nil { r.windows = .incomplete(.inconsistentAssignment) }
         }
         return r

@@ -1,7 +1,4 @@
 {
   "version": ["--version"],
-  "monitors": ["list-monitors", "--json", "--format", "%{monitor-id} %{monitor-appkit-nsscreen-screens-id} %{monitor-is-main}"],
-  "spaces": ["list-workspaces", "--all", "--json", "--format", "%{workspace} %{monitor-id} %{monitor-appkit-nsscreen-screens-id} %{workspace-is-visible} %{workspace-is-focused}"],
-  "windows": ["list-windows", "--all", "--json", "--format", "%{window-id} %{window-id-native} %{app-pid} %{workspace} %{monitor-id}"],
   "hints": ["subscribe", "focus-changed", "focused-workspace-changed", "focused-monitor-changed", "window-detected"]
 }

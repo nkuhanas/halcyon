@@ -99,7 +99,8 @@ package enum Reason: String, Error, Codable, Sendable, CaseIterable {
     case missingDisplay, wrongEpoch, outOfOrder, unknown, invalidated, expired, reseedRequired
     case unauthorized, unavailable, unsupported, busy, cancelled, superseded, revoked
     case noSession, alreadyRunning, protocolError, disconnected, contextChanged, resourceLimit
-    case staleCursor, timedOutClient, providerSlow, interrupted, identityChanged, providerExit
+    case staleCursor, timedOutClient, providerSlow, interrupted, identityChanged
+    case indirectPublication, focusHint, incompleteInventory, untrustedPublication, providerExit
 }
 package enum Quality: String, Codable, Sendable {
     case verified, partial, conflicting, stale, unavailable
@@ -163,12 +164,21 @@ package struct WindowSample: Equatable, Codable, Sendable {
 
 package enum Reading<Value: Codable & Sendable>: Codable, Sendable {
     case value(Value, at: Tick)
+    // A publication or event can carry useful values without proving a complete snapshot.
+    // The original publication may predate the current request. A re-read cannot renew it.
+    case reported(Value, at: Tick, priorAge: Tick, reason: Reason)
     case failed(Reason)
     case conflict(Reason)
     case incomplete(Reason)
     package var value: Value? {
-        if case .value(let v, _) = self { return v }
-        return nil
+        switch self {
+        case .value(let v, _), .reported(let v, _, _, _): return v
+        default: return nil
+        }
+    }
+    package var indirect: Bool {
+        if case .reported = self { return true }
+        return false
     }
 }
 
@@ -178,6 +188,8 @@ package struct Observation: Codable, Sendable {
     package var placement: Reading<[PlacementSample]>
     package var focus: Reading<SpaceID>
     package var windows: Reading<[WindowSample]>
+    // A separate assertion from an upstream summary, never derived from a partial set of windows.
+    package var publishedCounts: [SpaceID: Int]?
     package init(
         version: Reading<String>, displays: Reading<[PanelSample]>, placement: Reading<[PlacementSample]>,
         focus: Reading<SpaceID>, windows: Reading<[WindowSample]>

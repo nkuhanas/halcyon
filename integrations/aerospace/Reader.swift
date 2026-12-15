@@ -57,6 +57,8 @@ package final class AeroSpacePort: ObservationPort {
 
 private struct Hint: Decodable {
     let _event: String
+    let workspace: String?
+    let windowId: UInt64?
 }
 
 private final class Subscription {
@@ -67,6 +69,7 @@ private final class Subscription {
         "focus-changed", "focused-workspace-changed", "focused-monitor-changed",
     ]
     var ready: Bool { initial.isEmpty }
+    private(set) var focus: FocusHint?
 
     init(_ tool: ValidatedTool) throws {
         let (read, write) = try Socket.pair()
@@ -74,7 +77,7 @@ private final class Subscription {
         child = try Child.command(.hints, tool: tool, output: write)
         write.closeNow()
     }
-    // Do not decode, store or log application, binding or window data.
+    // Discard app metadata. Only retain the most recent bounded focus hint in this worker.
     func drain() throws -> Bool {
         guard let bytes = try output.read() else { return false }
         buffer.append(bytes)
@@ -85,6 +88,14 @@ private final class Subscription {
                 let hint = try? JSONDecoder().decode(Hint.self, from: line),
                 Query.hints.arguments.dropFirst().contains(hint._event)
             else { throw Reason.malformed }
+            if hint._event == "focus-changed" || hint._event == "focused-workspace-changed" {
+                guard let space = hint.workspace, (1...512).contains(space.utf8.count) else {
+                    throw Reason.malformed
+                }
+                if hint._event == "focus-changed" || focus?.workspace != space {
+                    focus = FocusHint(space, alias: hint.windowId, received: monotonic())
+                }
+            }
             if initial.remove(hint._event) == nil { dirty = true }
             buffer.removeSubrange(...end)
         }
@@ -160,35 +171,50 @@ private final class Worker {
         throw Reason.timeout
     }
 
+    private func startSubscription(_ deadline: Tick) throws {
+        let sub = try Subscription(validated())
+        while !sub.ready {
+            var descriptors = [watches(control.fd), watches(sub.output.fd)]
+            guard monotonic() < deadline, try waitFor(&descriptors, until: deadline) > 0 else {
+                throw Reason.timeout
+            }
+            if descriptors[0].revents != 0 { throw Reason.interrupted }
+            if try sub.drain() { dirty = true }
+        }
+        subscription = sub
+    }
+
     private func observation(start: Tick) throws -> Observation {
         let deadline = start + 1_250 * ms
         var r = Observation(failure: .unavailable)
-        var reader = Normalizer(policy: policy, salt: salt)
+        let reader = Normalizer(policy: policy, salt: salt)
         let host = Host()
         let v = try Normalizer.verifyVersion(query(.version, deadline))
         r.version = .value(v, at: start)
+        // A finite read uses the same passive subscription and closes it at exit.
+        if subscription == nil {
+            let before = monotonic()
+            try startSubscription(deadline)
+            cost.commands += 1
+            cost.providerNs += monotonic() - before
+        }
         do {
             let t = monotonic()
-            let ds = try reader.monitors(query(.monitors, deadline), platform: host)
-            r.displays = .value(ds, at: t)
+            r.displays = .value(try host.panels(), at: t)
         } catch {
             r.displays = unavailable(error)
             return r
         }
-        do {
-            let t = monotonic()
-            let (rows, focus) = try reader.workspaces(query(.spaces, deadline))
-            r.placement = .value(rows, at: t)
-            if let id = focus.value { r.focus = .value(id, at: t) } else { r.focus = focus }
-        } catch {
-            r.placement = unavailable(error)
-            return r
+        if let hint = subscription?.focus, let key = try? reader.name(hint.workspace) {
+            let now = monotonic()
+            r.focus = .reported(key.id, at: now, priorAge: now - hint.received, reason: .focusHint)
         }
+        r.windows = .incomplete(.incompleteInventory)
         do {
-            let t = monotonic()
-            let rows = try reader.membership(query(.windows, deadline), platform: host)
-            r.windows = .value(rows, at: t)
-        } catch { r.windows = unavailable(error) }
+            let note = try Publication.read()
+            try reader.reconcile(note, focus: subscription?.focus, at: monotonic(), platform: host, into: &r)
+        } catch { r.placement = unavailable(error) }
+        guard monotonic() < deadline else { throw Reason.timeout }
         return r
     }
 
@@ -211,18 +237,8 @@ private final class Worker {
         subscription = nil
         do {
             let deadline = monotonic() + 1_000 * ms
-            let tool = try validated()
             _ = try Normalizer.verifyVersion(query(.version, deadline))
-            let sub = try Subscription(tool)
-            while !sub.ready {
-                var descriptors = [watches(control.fd), watches(sub.output.fd)]
-                guard monotonic() < deadline, try waitFor(&descriptors, until: deadline) > 0 else {
-                    throw Reason.timeout
-                }
-                if descriptors[0].revents != 0 { throw Reason.interrupted }
-                if try sub.drain() { dirty = true }
-            }
-            subscription = sub
+            try startSubscription(deadline)
             try emit(.connected)
         } catch {
             subscription = nil

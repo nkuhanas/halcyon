@@ -15,7 +15,7 @@ import signal
 import subprocess as sub
 import time
 
-from live import BINARY, emit, query, ready_source, session, vendor
+from live import BINARY, emit, query, ready, ready_source, session, vendor
 from meter import children, delta, fds, gone, memory, quantiles, sample, stamp, tree, usage
 
 CLI = Path("/opt/homebrew/Caskroom/aerospace/0.22.1-Beta/AeroSpace-v0.22.1-Beta/bin/aerospace")
@@ -23,25 +23,44 @@ PIN = "6e3ca3e32f42156e5a47aa18356e77f4023075fa69fe5cc51e6e4b68f2853406"
 MS = 1_000_000
 
 
-def reference():
+def independent_version():
     assert CLI.resolve() == CLI and hashlib.sha256(CLI.read_bytes()).hexdigest() == PIN
+    result = sub.run([CLI, "--version"], capture_output=True, check=True, timeout=2, stdin=sub.DEVNULL)
+    assert b"AeroSpace.app server version: 0.22.1-Beta" in result.stdout
 
-    def read(*args):
-        return sub.run([CLI, *args], capture_output=True, check=True, timeout=2, stdin=sub.DEVNULL).stdout
 
-    assert b"AeroSpace.app server version: 0.22.1-Beta" in read("--version")
-    monitors = json.loads(read("list-monitors", "--json", "--format", "%{monitor-id} %{monitor-is-main}"))
-    spaces = json.loads(read("list-workspaces", "--all", "--json", "--format",
-                            "%{workspace} %{monitor-id} %{workspace-is-visible} %{workspace-is-focused}"))
-    windows = json.loads(read("list-windows", "--all", "--json", "--format",
-                             "%{window-id-native} %{workspace} %{monitor-id}"))
-    graph = {str(s["workspace"]): (s["monitor-id"], s["workspace-is-visible"], s["workspace-is-focused"])
-             for s in spaces}
-    assert len(graph) == len(spaces) and set(map(str, range(1, 21))) <= set(graph)
-    assert len({w["window-id-native"] for w in windows}) == len(windows)
-    assert all(w["monitor-id"] == graph[str(w["workspace"])][0] for w in windows)
-    return {m["monitor-id"]: m["monitor-is-main"] for m in monitors}, graph, Counter(
-        str(w["workspace"]) for w in windows)
+def reference():
+    # Independent read of the existing rail's publications and CoreGraphics.
+    # No live command to refresh them. They cannot prove underlying WM truth.
+    import ctypes as ct
+
+    class Rect(ct.Structure):
+        _fields_ = [(name, ct.c_double) for name in ("x", "y", "width", "height")]
+
+    cg = ct.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    cg.CGDisplayBounds.restype = Rect
+    ids, n = (ct.c_uint32 * 64)(), ct.c_uint32()
+    assert cg.CGGetActiveDisplayList(64, ids, ct.byref(n)) == 0 and 0 < n.value < 64
+    displays = {}
+    for token in ids[:n.value]:
+        rect = cg.CGDisplayBounds(token)
+        displays[token] = (bool(cg.CGDisplayIsMain(token)), bool(cg.CGDisplayIsBuiltin(token)),
+                           rect.x, rect.y, rect.width, rect.height)
+    folder = sub.check_output(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], text=True, timeout=3).strip()
+    rail = Path(folder) / f"sketchybar-workspaces-{os.getuid()}"
+    assert not rail.is_symlink() and rail.is_dir() and rail.stat().st_uid == os.getuid()
+    def read(name):
+        f = rail/name
+        assert not f.is_symlink() and f.is_file() and f.stat().st_size <= 1 << 20
+        return f.read_text()
+    spaces = {}
+    for row in read("snapshot.tsv").splitlines():
+        label, screen, visible, focused = row.split("\t")
+        assert int(screen) in displays and label not in spaces
+        spaces[label] = (int(screen), visible == "true", focused == "true")
+    assert set(map(str, range(1, 21))) <= set(spaces)
+    counts = Counter(read("occupied.txt").split())
+    return displays, spaces, counts
 
 
 def desktop_identity():
@@ -56,38 +75,41 @@ def desktop_identity():
 
 
 def parity(binary):
-    for _ in range(4):
+    for _ in range(6):
         before = reference()
         r = query(binary, "snapshot", "--fresh")
         after = reference()
-        if before == after and r.get("quality") == "verified":
+        if before == after and r.get("quality") in ("partial","stale") and r.get("workspaces"):
             break
     else:
-        raise AssertionError("could not bracket a verified, stable read")
+        raise AssertionError("could not bracket stable passive evidence")
     assert r["origin"] == "finite"
-    main, spaces, windows = after
+    screens, spaces, counts = after
     rows = {a["id"]: a for a in r["workspaces"]}
-    assert len(rows) == len(spaces) and len(r["displays"]) == len(main)
-    assert sum(a["occupied"] for a in rows.values()) == len(r["windows"]) == sum(windows.values())
-    mapping = {}
+    assert len(rows) == len(spaces) and len(r["displays"]) == len(screens)
+    assert "windows" not in r and not r["coverage"]["completeMembership"]
+    assert r["coverage"]["windowUniverse"] == "focusHintOnly"
+    assert len(r.get("reportedWindows", [])) <= 1
+    base = {}
     for i in range(1, 21):
         key = f"owner.{i}"
         row = rows[key]
         assigned, visible, focus = spaces[str(i)]
-        mapping.setdefault(assigned, row["display"])
-        assert row["kind"] == "owner" and row["display"] == mapping[assigned]
+        base.setdefault(assigned, row["display"])
+        assert row["kind"] == "owner" and row["display"] == base[assigned]
         assert row["visible"] == visible and focus == (r.get("focus") == key)
-        assert row["occupied"] == windows[str(i)]
-    assert len(set(mapping.values())) == len(mapping)
-    for screen in r["displays"]:
-        for monitor, alias in mapping.items():
-            if screen["id"] == alias:
-                assert screen["main"] == main[monitor]
-    assert len({w["generation"] for w in r["windows"]}) == len(r["windows"])
+        assert row["reportedOccupied"] == counts[str(i)] and "occupied" not in row
+    assert len(set(base.values())) == len(base)
+    fields = ("main","builtIn","x","y","width","height")
+    projected = {s["id"]: tuple(s[k] for k in fields) for s in r["displays"]}
+    assert sorted(screens.values()) == sorted(projected.values())
+    for token, key in base.items():
+        assert projected[key] == screens[token]
     assert r["coverage"]["expectedOwnerSlots"] == 20
-    emit("bracket", owners=20, topologyCount=len(main), bankDisposition=[b["state"] for b in r["banks"]],
-         coverage=len(r["coverage"]["verifiedFacets"]), assignment="match", focus="match",
-         visibility="match", occupancy="match", windows="unique")
+    emit("bracket", owners=20, topologyCount=len(screens), bankDisposition=[b["state"] for b in r["banks"]],
+         coverage=len(r["coverage"]["verifiedFacets"]), assignment="publicationMatch",
+         focus="publicationMatch", visibility="publicationMatch", occupancy="reportedCountsMatch",
+         windows="incomplete", completeMembership=False)
 
 
 def batch(binary, *requests, ok=True):
@@ -132,7 +154,7 @@ def smoke(binary):
                          capture_output=True, check=True, timeout=6)
         events = [json.loads(s) for s in stream.stdout.splitlines()]
         assert [e["event"] for e in events] == ["change", "end"]
-        assert events[0]["quality"] == "stale" and "cursor" not in events[1]
+        assert events[0]["quality"] in ("stale", "partial", "conflicting") and "cursor" not in events[1]
         h = query(binary, "health")["health"]
         assert h["link"] == "hintsOnly" and h["operations"]["unresolved"] == 1
         assert len(tree(p.pid)) == 3
@@ -182,17 +204,19 @@ def faults(binary):
                     start = time.perf_counter_ns()
                     a = query(binary, "status")
                     stale.append(time.perf_counter_ns()-start)
-                    assert a["quality"] == "stale" and a["origin"] == "cached"
+                    assert a["quality"] != "verified" and a["origin"] == "cached"
+                    assert any(s["quality"] == "stale" for s in a["fieldStates"])
                     assert a["epoch"] == seed["epoch"]
-                    assert all(s.get("ageNs") is not None for s in a["fieldStates"])
+                    assert all(s.get("ageNs") is not None for s in a["fieldStates"]
+                               if "reportRevision" in s or "lastGoodRevision" in s)
                 data, _ = waiting.communicate(timeout=3)
                 delayed = json.loads(data)
-                assert delayed["quality"] == "stale" and delayed["clientNs"] < 2_000*MS
+                assert delayed["quality"] != "verified" and delayed["clientNs"] < 2_000*MS
                 assert max(stale) < 250*MS
-            recovered = wait_for(binary, lambda r: r["epoch"] > seed["epoch"] and r["quality"] == "verified")
+            recovered = wait_for(binary, lambda r: r["epoch"] > seed["epoch"] and ready(r))
             gone(owned)
             emit("suspendedWorker", cachedCliMs=quantiles(stale, MS), freshMs=delayed["clientNs"]/MS,
-                 recovery="verified", oldTreeExited=len(owned))
+                 recovery="passive", oldTreeExited=len(owned))
         finally:
             if p.poll() is None and reader in children(p.pid) and stamp(reader) == birth:
                 os.kill(reader, signal.SIGCONT)
@@ -200,7 +224,7 @@ def faults(binary):
         owned = {pid: stamp(pid) for pid in tree(reader)}
         assert reader in children(p.pid) and stamp(reader) == birth
         os.kill(reader, signal.SIGKILL)
-        h = wait_for(binary, lambda r: r["epoch"] > recovered["epoch"] and r["quality"] == "verified")
+        h = wait_for(binary, lambda r: r["epoch"] > recovered["epoch"] and ready(r))
         gone(owned)
         assert h["health"]["sourceGaps"] == 2
         emit("killedWorker", oldTreeExited=len(owned), epoch=h["epoch"], sourceGaps=h["health"]["sourceGaps"])
@@ -209,7 +233,7 @@ def faults(binary):
     assert query(binary, "status")["origin"] == "finite"
     with session(binary, stop=signal.SIGHUP, case="hangup"):
         ready_source(binary)
-    emit("staleEndpoint", oneShot="recovered", newSession="verified")
+    emit("staleEndpoint", oneShot="recovered", newSession="passive")
 
 
 def child_cpu():
@@ -232,7 +256,7 @@ def latencies(binary):
     emit("cold", cliMs=quantiles([x[0] for x in cold], MS), refreshMs=quantiles([x[1] for x in cold], MS),
          providerMs=quantiles([x[2] for x in cold], MS), quality=quality, tasksCpuS=round(child_cpu()-children_before, 6))
     assert all(a[0] < 2_000*MS for a in cold)
-    assert quality["verified"] > 0
+    assert quality["partial"] + quality["stale"] > 0 and quality["verified"] == 0
     with session(binary) as p:
         ready_source(binary)
         for _ in range(10):
@@ -373,7 +397,9 @@ if __name__ == "__main__":
     a = parser.parse_args()
     assert 10 <= a.seconds <= 180
     identity = desktop_identity()
-    assert query(a.binary,"capabilities")["origin"] == "local", "another observer is running"
+    cap = query(a.binary,"capabilities")
+    assert cap["origin"] == "local" and cap["catalog"]["observation"] == "passive only"
+    independent_version()
     try:
         for suite in [smoke, faults, latencies, resources, rates]:
             if a.case in ("all", suite.__name__):
@@ -383,5 +409,5 @@ if __name__ == "__main__":
                     suite(a.binary)
     finally:
         assert desktop_identity() == identity, "desktop process or config changed independently"
-        reference()
+        independent_version()
         emit("independence", originalWM="responsive", originalBar="running", configBytes="unchanged")

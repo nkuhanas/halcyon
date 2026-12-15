@@ -58,7 +58,7 @@ package enum OneShot {
         health.maxInFlight = 1
         health.attempts = 1
         health.lastRefreshNs = now - start
-        health.lastFailure = desk.journal.last?.reason
+        health.lastFailure = desk.latestFailure
         if request.action == .health { health.responder = ProcessUsage.sample() }
         return Registry.answer(request, desktop: desk, health: health, origin: .finite, at: now)
     }

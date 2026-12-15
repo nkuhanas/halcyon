@@ -39,6 +39,15 @@ for name in ["Qualification", "LabPort", "measurePressure", "Injector", "synthet
              "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"
 assert "_posix_spawn" in nm
+vectors = json.loads((root / "tests/fixtures/aerospace-read-profile.json").read_text())
+assert vectors == {"version": ["--version"], "hints": ["subscribe", "focus-changed",
+                  "focused-workspace-changed", "focused-monitor-changed", "window-detected"]}
+for name in ["list-monitors", "list-windows", "list-workspaces"]:
+    assert name.encode() not in (root/".build/release/halcyon").read_bytes()
+    for group in ["apps/cli", "packages", "integrations", "tests/bench"]:
+        for path in (root / group).rglob("*"):
+            if path.suffix in {".swift", ".py"}:
+                assert name not in path.read_text(), "command that can trigger vendor layout"
 print("PASS · dependency direction, read profile and production symbol guards")
 
 measurements = run(".build/release/halcyon-check", "costs")

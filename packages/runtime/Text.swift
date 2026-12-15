@@ -18,6 +18,7 @@ extension Reply {
                 "Batch · \(catalog.batchLimit) reads · \(catalog.batchLifetimeSeconds)s total · \(catalog.batchIdleSeconds)s idle"
             )
             lines.append(catalog.watchContract)
+            lines.append("AeroSpace · " + catalog.observation + " · " + catalog.membership)
             return lines.joined(separator: "\n")
         }
         let state = quality?.rawValue ?? "unknown"
@@ -77,6 +78,7 @@ extension Reply {
         }
         if workspaces == nil && (action == .snapshot || action == .status || event == .seed) {
             lines.append("Workspace evidence unavailable · occupancy unknown")
+            if let focus { lines.append("Focus hint " + focus.rawValue) }
         }
         if let workspaces {
             if state != "verified" {
@@ -86,26 +88,37 @@ extension Reply {
             lines.append(
                 "Focused \(focus?.rawValue ?? "—") · visible \(visible.joined(separator:", ")) · displays \(displays?.count ?? 0)"
             )
+            if coverage?.windowUniverse == "focusHintOnly" {
+                lines.append(
+                    "Partial inventory · ~ published count · ? unknown · w indicates a focus candidate")
+            }
             if let banks {
                 lines.append(banks.map { "\($0.role.rawValue) \($0.state)" }.joined(separator: " · "))
             }
             let owner = workspaces.filter { $0.kind == .owner }
+            let known = owner.compactMap(\.occupied)
+            let reported = owner.compactMap(\.reportedOccupied)
+            var occupancy = "unknown"
+            if !owner.isEmpty && known.count == owner.count {
+                occupancy = String(known.reduce(0, +))
+            } else if !owner.isEmpty && reported.count == owner.count {
+                occupancy = "~" + String(reported.reduce(0, +))
+            }
             lines.append(
-                "Owner slots \(owner.count) · other \(workspaces.count-owner.count) · occupancy \(owner.compactMap(\.occupied).isEmpty ? "unknown":String(owner.compactMap(\.occupied).reduce(0,+)))"
-            )
+                "Owner slots \(owner.count) · other \(workspaces.count-owner.count) · occupancy \(occupancy)")
             if action == .snapshot {
                 for screen in displays ?? [] {
                     lines.append(
                         "\(screen.id)  \(screen.builtIn ? "built-in":"external")  \(screen.width)×\(screen.height) at \(screen.x),\(screen.y)\(screen.main ? " main":"")"
                     )
                 }
-                let members = Dictionary(grouping: windows ?? [], by: \.workspace)
+                let members = Dictionary(grouping: windows ?? reportedWindows ?? [], by: \.workspace)
                 for row in workspaces {
                     let children = (members[row.id] ?? []).map {
                         "w\($0.generation)"
                     }.joined(separator: ",")
                     lines.append(
-                        "\(row.id.rawValue) \(row.kind.rawValue)  \(row.display ?? "—")  \(row.visible==true ? "visible":"—")  \(row.occupied.map(String.init) ?? "?")  \(children)"
+                        "\(row.id.rawValue) \(row.kind.rawValue)  \(row.display ?? "—")  \(row.visible==true ? "visible":"—")  \(row.occupied.map(String.init) ?? row.reportedOccupied.map { "~" + String($0) } ?? "?")  \(children)"
                     )
                 }
             }

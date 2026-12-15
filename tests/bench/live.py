@@ -75,14 +75,21 @@ def session(binary, *, command=None, stop=signal.SIGTERM, case="shutdown"):
                  clientGaps=h["clientGaps"], sourceGaps=h["sourceGaps"])
 
 
+def ready(r):
+    return (r.get("origin") == "cached" and r.get("backendVersion") == "0.22.1-Beta"
+            and "topology" in r.get("coverage", {}).get("verifiedFacets", [])
+            and r.get("health", {}).get("link") == "hintsOnly"
+            and not r["coverage"]["completeMembership"])
+
+
 def ready_source(binary):
     end = time.monotonic() + 3
     while time.monotonic() < end:
         r = query(binary, "health")
-        if r["origin"] == "cached" and r["quality"] == "verified":
+        if ready(r):
             return r
         time.sleep(0.1)
-    raise AssertionError("no verified cached sample")
+    raise AssertionError("no passive source with verified topology")
 
 
 def vendor():
@@ -130,5 +137,6 @@ if __name__ == "__main__":
     parser.add_argument("case", choices=["idle"])
     a = parser.parse_args()
     assert 1 <= a.seconds <= 3600 and 1 <= a.runs <= 10
-    if a.case == "idle":
-        idle(a.binary, a.seconds, a.runs)
+    capabilities = query(a.binary, "capabilities")
+    assert capabilities["origin"] == "local" and capabilities["catalog"]["observation"] == "passive only"
+    idle(a.binary, a.seconds, a.runs)

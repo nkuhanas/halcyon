@@ -37,6 +37,7 @@ package struct Reply: Codable, Sendable {
         package let latestReadSpanNs: Tick?
         package let streamHasFullHistory: Bool
         package let windowUniverse: String
+        package let completeMembership: Bool
         package let bank: Int?
     }
     package struct Screen: Codable, Sendable {
@@ -54,6 +55,7 @@ package struct Reply: Codable, Sendable {
         package let display: String?
         package let visible: Bool?
         package let occupied: Int?
+        package let reportedOccupied: Int?
     }
     package struct WindowRow: Codable, Sendable {
         package let generation: UInt64
@@ -63,6 +65,9 @@ package struct Reply: Codable, Sendable {
         package var actions = Action.allCases.map(\.descriptor)
         package var profile = "localReader"
         package var mutation = false
+        package var observation = "passive only"
+        package var membership = "incomplete, occupancy from published counts only"
+        package var providerEnabled = "unknown, version and hints alone cannot establish enabled state"
         package var permissions = ["sameLogin", "matchingBuild"]
         package var completion = "typed result or explicit failure"
         package var cancellation = "disconnect ends this request"
@@ -114,6 +119,7 @@ package struct Reply: Codable, Sendable {
     package var banks: [Assignment]?
     package var workspaces: [Row]?
     package var windows: [WindowRow]?
+    package var reportedWindows: [WindowRow]?
     package var catalog: Catalog?
     package var health: Health?
     package var journal: [Explanation]?
@@ -171,7 +177,10 @@ package enum Registry {
             expectedOwnerSlots: request.bank.map { d.desired.banks[$0 - 1].slots.count }
                 ?? d.desired.slots.count,
             verifiedFacets: states.filter { $0.quality == .verified }.map(\.field), latestReadSpanNs: span,
-            streamHasFullHistory: false, windowUniverse: "managedByProvider", bank: request.bank)
+            streamHasFullHistory: false,
+            windowUniverse: d.state(.membership, at: now).reportSource == nil
+                ? "managedByProvider" : "focusHintOnly",
+            completeMembership: d.state(.membership, at: now).quality == .verified, bank: request.bank)
         out.epoch = d.epoch
         out.sequence = d.sequence
         out.backendVersion = d.version
@@ -208,18 +217,23 @@ package enum Registry {
             Reply.Row(
                 id: $0.space.id, kind: $0.space.kind,
                 display: $0.display.map { "display.\($0.generation)" }, visible: $0.visible,
-                occupied: $0.occupied)
+                occupied: $0.occupied, reportedOccupied: $0.reportedOccupied)
         }
-        if request.action == .snapshot && d.state(.membership, at: now).lastGoodRevision != nil {
-            out.windows = view.windows.map {
+        let membership = d.state(.membership, at: now)
+        if request.action == .snapshot && membership.hasEvidence {
+            let leaves = view.windows.map {
                 Reply.WindowRow(generation: $0.id.generation, workspace: $0.workspace)
             }
+            if membership.reportSource == nil {
+                out.windows = leaves
+            } else if !leaves.isEmpty {
+                out.reportedWindows = leaves
+            }
         }
-        if d.state(.placement, at: now).lastGoodRevision == nil { out.workspaces = nil }
-        if d.state(.topology, at: now).lastGoodRevision == nil { out.displays = nil }
-        let placementsCurrent =
-            d.state(.topology, at: now).quality == .verified
-            && d.state(.placement, at: now).quality == .verified
+        let placement = d.state(.placement, at: now)
+        if !placement.hasEvidence { out.workspaces = nil }
+        if !d.state(.topology, at: now).hasEvidence { out.displays = nil }
+        let placementsCurrent = d.rolesCurrent(at: now)
         out.banks = d.desired.banks.enumerated().compactMap { index, bank in
             guard request.bank == nil || request.bank == index + 1 else { return nil }
             let ids = Set(bank.slots.compactMap { d.workspace($0, scope: scope)?.display })
@@ -237,7 +251,8 @@ package enum Registry {
             } else {
                 result = "unknown"
             }
-            return Reply.Assignment(role: bank.role, state: result)
+            let prefix = placement.reportSource != nil && result != "unknown" ? "reported-" : ""
+            return Reply.Assignment(role: bank.role, state: prefix + result)
         }
         return out
     }

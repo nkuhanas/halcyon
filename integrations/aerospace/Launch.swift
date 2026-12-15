@@ -6,25 +6,10 @@ import LocalSystem
 
 // Every possible provider invocation is enumerated here. No passthrough or user-supplied path.
 package enum Query: String, CaseIterable {
-    case version, monitors, spaces, windows, hints
+    case version, hints
     package var arguments: [String] {
         switch self {
         case .version: return ["--version"]
-        case .monitors:
-            return [
-                "list-monitors", "--json", "--format",
-                "%{monitor-id} %{monitor-appkit-nsscreen-screens-id} %{monitor-is-main}",
-            ]
-        case .spaces:
-            return [
-                "list-workspaces", "--all", "--json", "--format",
-                "%{workspace} %{monitor-id} %{monitor-appkit-nsscreen-screens-id} %{workspace-is-visible} %{workspace-is-focused}",
-            ]
-        case .windows:
-            return [
-                "list-windows", "--all", "--json", "--format",
-                "%{window-id} %{window-id-native} %{app-pid} %{workspace} %{monitor-id}",
-            ]
         case .hints:
             return [
                 "subscribe", "focus-changed", "focused-workspace-changed", "focused-monitor-changed",
@@ -35,9 +20,7 @@ package enum Query: String, CaseIterable {
     var size: Int {
         switch self {
         case .version: 4096
-        case .monitors, .hints: 16384
-        case .spaces: 1_048_576
-        case .windows: 4_194_304
+        case .hints: 16384
         }
     }
 }

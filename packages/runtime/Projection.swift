@@ -2,6 +2,16 @@ import DesktopCore
 import Foundation
 import LocalSystem
 
+extension Desktop {
+    func rolesCurrent(at now: Tick) -> Bool {
+        let placement = state(.placement, at: now)
+        return state(.topology, at: now).quality == .verified
+            && (placement.quality == .verified
+                || (placement.quality == .partial
+                    && placement.reason == .indirectPublication && placement.reportSource != nil))
+    }
+}
+
 // Only content invariant under changes of audience, clock and request may be shared.
 // Each cache is owned by one session. All reads have the same localReader profile in R1.
 // Extend the key with the authorized scope and grant generation BEFORE adding another profile.
@@ -11,6 +21,7 @@ struct ViewContent: Codable {
     var banks: [Reply.Assignment] = []
     var workspaces: [Reply.Row]?
     var windows: [Reply.WindowRow]?
+    var reportedWindows: [Reply.WindowRow]?
 
     func apply(to reply: inout Reply) {
         reply.focus = focus
@@ -18,6 +29,7 @@ struct ViewContent: Codable {
         reply.banks = banks
         reply.workspaces = workspaces
         reply.windows = windows
+        reply.reportedWindows = reportedWindows
     }
 }
 
@@ -33,9 +45,7 @@ struct ProjectionCache {
 
     mutating func project(_ r: Request, from d: Desktop, event: Reply.Event?, at now: Tick) throws -> Data? {
         guard r.action == .status || r.action == .snapshot || event == .seed else { return nil }
-        let current =
-            d.state(.placement, at: now).quality == .verified
-            && d.state(.topology, at: now).quality == .verified
+        let current = d.rolesCurrent(at: now)
         if revision != d.revision || current != rolesCurrent {
             content.removeAll(keepingCapacity: true)
             revision = d.revision
@@ -70,6 +80,11 @@ extension Wire {
                 reply.fieldStates?.first(where: { $0.field == .membership })?.lastGoodRevision != nil
             guard (reply.action == .snapshot && hasMembership) == (body.windows != nil) else {
                 throw Reason.protocolError
+            }
+            if body.reportedWindows != nil {
+                guard reply.action == .snapshot, body.windows == nil,
+                    reply.coverage?.windowUniverse == "focusHintOnly"
+                else { throw Reason.protocolError }
             }
             body.apply(to: &reply)
         }

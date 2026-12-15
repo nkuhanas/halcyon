@@ -8,6 +8,9 @@ package struct FieldState: Sendable, Equatable, Codable {
     package let lastGoodRevision: UInt64?
     package let lastGoodSequence: UInt64?
     package let attemptedSequence: UInt64?
+    package let reportRevision: UInt64?
+    package let reportSource: Reason?
+    package var hasEvidence: Bool { lastGoodRevision != nil || reportRevision != nil }
 }
 
 private struct Evidence: Sendable {
@@ -17,6 +20,13 @@ private struct Evidence: Sendable {
     var attempted: UInt64?
     var problem: Reason?
     var quality: Quality = .unavailable
+    var reportRevision: UInt64?
+    var reportSource: Reason?
+    var ageAtRead: Tick = 0
+
+    var aging: Bool {
+        quality == .verified || (quality == .partial && reportSource != nil && problem == reportSource)
+    }
 
     mutating func record<T>(_ result: Reading<T>, revision: UInt64, sequence: UInt64) {
         attempted = sequence
@@ -27,6 +37,18 @@ private struct Evidence: Sendable {
             sampled = time
             problem = nil
             quality = .verified
+            reportRevision = nil
+            reportSource = nil
+            ageAtRead = 0
+        case .reported(_, let time, let age, let reason):
+            good = nil
+            self.sequence = nil
+            sampled = time
+            ageAtRead = age
+            reportRevision = revision
+            reportSource = reason
+            quality = .partial
+            problem = reason
         case .failed(let reason):
             quality = sampled == nil ? .unavailable : .stale
             problem = reason
@@ -40,18 +62,22 @@ private struct Evidence: Sendable {
     }
 
     mutating func stale(_ reason: Reason) {
-        if quality == .verified {
+        if aging {
             quality = .stale
             problem = reason
         }
     }
     func state(_ facet: Facet, _ lifetime: Tick, at now: Tick) -> FieldState {
-        let age = sampled.map { now >= $0 ? now - $0 : 0 }
-        let expired = quality == .verified && (age ?? lifetime) >= lifetime
+        let age = sampled.map { sampled in
+            let delta = now >= sampled ? now - sampled : 0
+            return min(ageAtRead, Tick.max - delta) + delta
+        }
+        let expired = aging && (age ?? lifetime) >= lifetime
         return FieldState(
             field: facet, quality: expired ? .stale : quality,
             reason: expired ? .expired : problem, ageNs: age, validForNs: lifetime, sampledAt: sampled,
-            lastGoodRevision: good, lastGoodSequence: sequence, attemptedSequence: attempted)
+            lastGoodRevision: good, lastGoodSequence: sequence, attemptedSequence: attempted,
+            reportRevision: reportRevision, reportSource: reportSource)
     }
 }
 
@@ -74,6 +100,7 @@ package struct WorkspaceView: Sendable, Equatable {
     package let display: DisplayID?
     package let visible: Bool?
     package let occupied: Int?
+    package let reportedOccupied: Int?
 }
 package struct DisplayView: Sendable, Equatable {
     package let id: DisplayID
@@ -120,6 +147,7 @@ package struct Desktop: Sendable {
     private var assignments: [SpaceID: PlacementSample] = [:]
     private var windows: [UInt64: WindowEntry] = [:]
     private var counts: [SpaceID: Int] = [:]
+    private var reportedCounts: [SpaceID: Int] = [:]
     private var attached: [SpaceID: DisplayID] = [:]
     private var instanceBreak = false
     private var displayBreak = false
@@ -145,10 +173,16 @@ package struct Desktop: Sendable {
         return flags.contains(.stale) ? .stale : .verified
     }
 
+    package var latestFailure: Reason? {
+        guard let last = journal.last else { return nil }
+        return states(at: last.observedAt).first { $0.reason != nil && $0.reason != $0.reportSource }?.reason
+    }
+
     package var nextExpiry: Tick? {
         evidence.compactMap { key, item in
-            guard item.quality == .verified, let time = item.sampled else { return nil }
-            let (deadline, overflow) = time.addingReportingOverflow(desired.limits[key]!)
+            guard item.aging, let time = item.sampled else { return nil }
+            let limit = desired.limits[key]!
+            let (deadline, overflow) = time.addingReportingOverflow(limit - min(limit, item.ageAtRead))
             return overflow ? Tick.max : deadline
         }.min()
     }
@@ -187,6 +221,7 @@ package struct Desktop: Sendable {
         attached.removeAll()
         windows.removeAll()
         counts.removeAll()
+        reportedCounts.removeAll()
         membershipCoverage.removeAll()
         version = nil
         focused = nil
@@ -312,13 +347,20 @@ package struct Desktop: Sendable {
             }
             if windows.count != next.count && change == .refreshed { change = .membershipChanged }
             windows = next
-            membershipCoverage = Set(assignments.keys)
+            if sample.windows.indirect {
+                reportedCounts = sample.publishedCounts ?? [:]
+                membershipCoverage.removeAll()
+            } else {
+                reportedCounts.removeAll()
+                membershipCoverage = Set(assignments.keys)
+            }
             instanceBreak = false
         } else {
             instanceBreak = true
         }
-        let issue = states(at: now).compactMap(\.reason).first
-        note(issue == nil ? change : .degraded, at: now, reason: issue)
+        let fields = states(at: now)
+        let issue = fields.first { $0.reason != nil && $0.reason != $0.reportSource }?.reason
+        note(issue == nil ? change : .degraded, at: now, reason: issue ?? fields.compactMap(\.reason).first)
         return nil
     }
 
@@ -328,7 +370,8 @@ package struct Desktop: Sendable {
         let matched = panels[row.display]?.ref == assigned
         return WorkspaceView(
             space: row.space, display: scope.topology && matched ? assigned : nil,
-            visible: row.visible, occupied: membershipCoverage.contains(id) ? counts[id, default: 0] : nil)
+            visible: row.visible, occupied: membershipCoverage.contains(id) ? counts[id, default: 0] : nil,
+            reportedOccupied: reportedCounts[id])
     }
     package func project(_ scope: ViewScope) -> Projection {
         let ids = desired.slots + assignments.keys.filter { !desired.owner.contains($0) }.sorted()

@@ -179,7 +179,7 @@ package final class ObservationSession {
         if (r.action == .snapshot || r.action == .status || r.action == .watch)
             && feed.desk.quality(at: now) != .verified
         {
-            feed.demand()
+            feed.demandIfDue(at: now)
         }
         try respond(c, at: now)
     }

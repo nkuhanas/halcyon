@@ -5,45 +5,6 @@ import DesktopCore
 import Foundation
 import LocalSystem
 
-private struct Monitor: Decodable {
-    let index: Int
-    let display: UInt32
-    let main: Bool
-    enum CodingKeys: String, CodingKey {
-        case index = "monitor-id"
-        case display = "monitor-appkit-nsscreen-screens-id"
-        case main = "monitor-is-main"
-    }
-}
-private struct Alias: Decodable {
-    let name: String
-    let index: Int
-    let display: UInt32
-    let visible: Bool
-    let focused: Bool
-    enum CodingKeys: String, CodingKey {
-        case name = "workspace"
-        case index = "monitor-id"
-        case display = "monitor-appkit-nsscreen-screens-id"
-        case visible = "workspace-is-visible"
-        case focused = "workspace-is-focused"
-    }
-}
-private struct Leaf: Decodable {
-    let id: UInt64
-    let native: UInt32
-    let pid: Int32
-    let name: String
-    let index: Int
-    enum CodingKeys: String, CodingKey {
-        case id = "window-id"
-        case native = "window-id-native"
-        case pid = "app-pid"
-        case name = "workspace"
-        case index = "monitor-id"
-    }
-}
-
 package protocol PlatformEvidence {
     func panels() throws -> [PanelSample]
     func windows() throws -> [UInt32: Int32]
@@ -97,19 +58,18 @@ package struct Normalizer {
     private static let revision = "381b3e2b6436024636138a3df11d2922860b1830"
     private let labels: [String: Space]
     private let salt: String
-    private var screens: [Int: UInt32] = [:]
-    private var spaces: [String: (Space, Int)] = [:]
-
+    private let aliasLifetime: Tick
     package init(policy: DesktopPolicy, salt: String) {
         var table: [String: Space] = ["0": Space(SpaceID("internal.park"), .internalCandidate)]
         for (idx, id) in policy.slots.enumerated() {
             table[String(idx + 1)] = Space(id, .owner)
             table["solo\(idx+1)"] = Space(SpaceID("internal.solo.\(idx+1)"), .internalCandidate)
         }
+        aliasLifetime = policy.limits[.membership]!
         self.labels = table
         self.salt = salt
     }
-    private func name(_ value: String) throws -> Space {
+    func name(_ value: String) throws -> Space {
         guard !value.isEmpty, value.utf8.count <= 512 else { throw Reason.malformed }
         if let slot = labels[value] { return slot }
         // An unknown name might itself contain document data. Never use it as an agent grant.
@@ -122,73 +82,125 @@ package struct Normalizer {
     package static func verifyVersion(_ data: Data) throws -> String {
         let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
         let pin = "\(version) \(revision)"
+        guard !lines.contains(where: { $0.contains("Unknown. The server is not responding") }) else {
+            throw Reason.unreachable
+        }
         guard lines == ["aerospace CLI client version: \(pin)", "AeroSpace.app server version: \(pin)"]
         else { throw Reason.incompatible }
         return version
     }
 
-    package mutating func monitors(_ data: Data, platform: any PlatformEvidence) throws -> [PanelSample] {
-        screens.removeAll()
-        let rows = try JSONDecoder().decode([Monitor].self, from: data)
-        let ds = try platform.panels()
-        guard rows.count == ds.count, !rows.isEmpty, rows.count <= 64 else { throw Reason.missingDisplay }
-        var seen = Set<UInt32>()
-        for row in rows {
-            guard row.index > 0, screens[row.index] == nil, seen.insert(row.display).inserted else {
-                throw Reason.duplicateIdentity
-            }
-            guard ds.contains(where: { $0.token == row.display && $0.main == row.main }) else {
-                throw Reason.inconsistentAssignment
-            }
-            screens[row.index] = row.display
-        }
-        return ds
-    }
-
-    package mutating func workspaces(_ data: Data) throws -> ([PlacementSample], Reading<SpaceID>) {
-        spaces.removeAll()
-        let rows = try JSONDecoder().decode([Alias].self, from: data)
-        guard rows.count <= 4096 else { throw Reason.resourceLimit }
-        var placements: [PlacementSample] = []
-        var focus: [SpaceID] = []
-        for row in rows {
-            let space = try name(row.name)
-            guard spaces[row.name] == nil else { throw Reason.duplicateIdentity }
-            guard screens[row.index] == row.display else { throw Reason.inconsistentAssignment }
-            spaces[row.name] = (space, row.index)
-            placements.append(PlacementSample(space, display: row.display, visible: row.visible))
-            if row.focused { focus.append(space.id) }
-        }
-        return (placements, focus.count == 1 ? .value(focus[0], at: 0) : .conflict(.ambiguousFocus))
-    }
-
-    package func membership(_ data: Data, platform: any PlatformEvidence) throws -> [WindowSample] {
-        let rows = try JSONDecoder().decode([Leaf].self, from: data)
-        guard rows.count <= 16_384 else { throw Reason.resourceLimit }
-        let owners = try platform.windows()
-        var births: [Int32: UInt64] = [:]
-        var result: [WindowSample] = []
-        var found = Set<UInt32>()
-        for row in rows {
-            guard let (space, monitor) = spaces[row.name], monitor == row.index else {
-                throw Reason.inconsistentAssignment
-            }
-            guard row.id == row.native, owners[row.native] == row.pid else { throw Reason.unconfirmedWindow }
-            guard found.insert(row.native).inserted else { throw Reason.duplicateIdentity }
-            if births[row.pid] == nil { births[row.pid] = try platform.incarnation(row.pid) }
-            result.append(
-                WindowSample(row.id, process: row.pid, incarnation: births[row.pid]!, space: space.id))
-        }
-        return result
-    }
 }
 
 func unavailable<T>(_ error: any Error) -> Reading<T> {
     let reason = (error as? Reason) ?? .malformed
     switch reason {
-    case .missingDisplay, .missingSlot, .unconfirmedWindow: return .incomplete(reason)
+    case .missingDisplay, .missingSlot, .unconfirmedWindow, .incompleteInventory: return .incomplete(reason)
     case .inconsistentAssignment, .duplicateIdentity, .ambiguousFocus, .identityChanged:
         return .conflict(reason)
     default: return .failed(reason)
+    }
+}
+package struct FocusHint: Sendable {
+    package let workspace: String
+    package let alias: UInt64?
+    package let received: Tick
+    package init(_ name: String, alias: UInt64?, received: Tick) {
+        workspace = name
+        self.alias = alias
+        self.received = received
+    }
+}
+
+extension Normalizer {
+    private func reportedCounts(_ value: Data, rows: [PlacementSample]) throws -> [SpaceID: Int] {
+        guard let text = String(data: value, encoding: .utf8), text.hasPrefix(" "), text.hasSuffix(" \n"),
+            text.dropLast().allSatisfy({ $0 == " " || ($0.isASCII && $0.isNumber) })
+        else { throw Reason.malformed }
+        var counts: [SpaceID: Int] = [:]
+        for row in rows where row.space.kind == .owner { counts[row.space.id] = 0 }
+        let tokens = text.dropLast().split(separator: " ")
+        guard tokens.count <= 16_384 else { throw Reason.outputLimit }
+        for item in tokens {
+            guard let space = labels[String(item)], counts[space.id] != nil else {
+                throw Reason.inconsistentAssignment
+            }
+            counts[space.id, default: 0] += 1
+        }
+        return counts
+    }
+
+    // Projections must remain usable when this independently published cache is absent.
+    // The rail may rewrite placement on a focus change without resampling assignment.
+    package func reconcile(
+        _ note: Publication, focus: FocusHint?, at now: Tick,
+        platform: any PlatformEvidence, into r: inout Observation
+    ) throws {
+        guard let text = String(data: note.placements.data, encoding: .utf8), text.hasSuffix("\n")
+        else { throw Reason.malformed }
+        let lines = text.dropLast().split(separator: "\n", omittingEmptySubsequences: false)
+        guard (1...4096).contains(lines.count) else { throw Reason.outputLimit }
+        var rows: [PlacementSample] = []
+        var seen = Set<SpaceID>()
+        var current: [SpaceID] = []
+        for line in lines {
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count == 4, let display = UInt32(fields[1]), display != 0,
+                let visible = Bool(String(fields[2])), let selected = Bool(String(fields[3]))
+            else { throw Reason.malformed }
+            let key = try name(String(fields[0]))
+            guard seen.insert(key.id).inserted else { throw Reason.duplicateIdentity }
+            rows.append(PlacementSample(key, display: display, visible: visible))
+            if selected { current.append(key.id) }
+        }
+        r.placement = .reported(rows, at: now, priorAge: note.placements.age, reason: .indirectPublication)
+        var leaves: [WindowSample] = []
+        var age: Tick = 0
+        if let focus, focus.received <= now, let hint = try? name(focus.workspace) {
+            if current.count != 1 || current.first != hint.id {
+                r.focus = .conflict(.ambiguousFocus)
+            } else {
+                let hintAge = now - focus.received
+                if hintAge <= note.placements.age {
+                    r.focus = .reported(hint.id, at: now, priorAge: hintAge, reason: .focusHint)
+                } else {
+                    r.focus = .reported(
+                        hint.id, at: now, priorAge: note.placements.age, reason: .indirectPublication)
+                }
+                // The subscription ID can be opaque. A CG match is a candidate only.
+                // Never use it for authority or claim list completeness.
+                if hintAge < aliasLifetime, let value = focus.alias, let alias = UInt32(exactly: value),
+                    alias != 0,
+                    let pid = try? platform.windows()[alias], let birth = try? platform.incarnation(pid)
+                {
+                    leaves.append(WindowSample(value, process: pid, incarnation: birth, space: hint.id))
+                    age = hintAge
+                }
+            }
+        } else if current.count == 1 {
+            r.focus = .reported(
+                current[0], at: now, priorAge: note.placements.age, reason: .indirectPublication)
+        } else {
+            r.focus = .conflict(.ambiguousFocus)
+        }
+        if let file = note.occupancy {
+            do {
+                let counts = try reportedCounts(file.data, rows: rows)
+                if leaves.contains(where: { counts[$0.space] == 0 }) {
+                    r.windows = .conflict(.inconsistentAssignment)
+                    return
+                }
+                age = max(file.age, age)
+                r.publishedCounts = counts
+            } catch {
+                r.windows = unavailable(error)
+                return
+            }
+        }
+        if leaves.isEmpty && r.publishedCounts == nil {
+            r.windows = .incomplete(.incompleteInventory)
+        } else {
+            r.windows = .reported(leaves, at: now, priorAge: age, reason: .incompleteInventory)
+        }
     }
 }
