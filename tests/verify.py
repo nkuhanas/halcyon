@@ -20,8 +20,11 @@ pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
+    "OfflineMetrics": set(),
     "WindowPlanner": {"DesktopCore"},
     "PlannerFixtures": {"DesktopCore", "WindowPlanner"},
+    "Delegation": {"DesktopCore"},
+    "DelegationChecks": {"DesktopCore", "Delegation", "OfflineMetrics"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
     "Observer": {"DesktopCore", "LocalSystem"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem"},
     "Halcyon": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"},
