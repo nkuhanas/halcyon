@@ -31,20 +31,24 @@ The [recovery path](../../../packages/simulator/Recovery.swift) invalidates the 
 
 [Execution tests](../../../tests/simulator/Execution.swift) and [recovery tests](../../../tests/simulator/Recovery.swift) cover acknowledgement and readback disagreement, changed identities, owner progress under contention, stale issue, late resolution, crash during parking, blocked takeover and rollback with unchanged siblings. The repeated oracle checks 512 mixed operations, stale reissues and two replica barriers per step. Debug, release, Address Sanitizer and Thread Sanitizer runs passed separately. These tests use one sequential state owner. They provide no race or lifetime guarantee for a future asynchronous platform adapter.
 
+### PID reuse regression
+
+An adversarial replay on `62c25cad7a05eb74f01df1e8c0697684559e6523` exposed an order-dependent defect. One workspace had an unconfirmed addition for the same application as a confirmed sibling on another display. Closing that sibling and introducing a new process birth under the same PID could pass if the arrival sorted before the closure. The edit now fails with `invalidLifetime` in both orders. An independently observed replacement with a new window generation can be explicitly adopted. The [lifetime regression](../../../tests/simulator/Continuity.swift) covers both orders with and without the other transaction. The measurements below were repeated after the fix.
+
 ## Standalone measurements
 
 Apple M5, 16 GiB, macOS 26.6.2 arm64, Swift 6.3.3, SDK 26.5, optimized SwiftPM build. [Workload](../../../tests/simulator/Benchmark.swift) and [process counters](../../../tests/metrics/TaskSample.swift). Three process runs, each with 50 warmups and 1,000 timed commits per row. All 18,000 measured offers issued and verified. Zero rejections, cancellations, timeouts or unknown outcomes in these synchronous timing loops. Values are the worst per-run nearest-rank percentiles and maxima. The largest p95 for two adjacent clock reads was 42 ns. Timing includes measurement overhead.
 
 | Windows and change | Prepare through commit µs · p50 / p95 / p99 / max | p95 µs · prepare / issue with verification / separate full read | CPU ms per 1,000 | End footprint / RSS MiB |
 | --- | --- | --- | --- | --- |
-| 30 · resize pair | 12.1 / 15.5 / 17.0 / 26.5 | 10.2 / 5.2 / 4.7 | 18.3 | 1.92 / 6.53 |
-| 30 · fold or reconnect | 17.3 / 20.8 / 22.2 / 30.6 | 10.8 / 10.6 / 3.3 | 22.3 | 2.42 / 7.06 |
-| 150 · resize pair | 35.0 / 37.1 / 38.0 / 54.8 | 24.8 / 11.7 / 13.1 | 51.6 | 2.69 / 7.33 |
-| 150 · fold or reconnect | 71.5 / 76.9 / 83.8 / 204.9 | 38.4 / 38.8 / 13.5 | 88.3 | 4.59 / 9.23 |
-| 1,000 · resize pair | 222.8 / 242.0 / 267.5 / 384.1 | 164.9 / 79.3 / 150.5 | 385.1 | 4.61 / 9.25 |
-| 1,000 · fold or reconnect | 486.2 / 515.4 / 751.2 / 1241.1 | 252.9 / 271.8 / 146.3 | 636.5 | 8.41 / 13.05 |
+| 30 · resize pair | 9.2 / 15.6 / 15.8 / 25.4 | 10.4 / 5.3 / 4.4 | 16.2 | 1.88 / 6.48 |
+| 30 · fold or reconnect | 20.2 / 24.2 / 27.0 / 31.9 | 12.6 / 11.7 / 3.5 | 25.1 | 2.34 / 6.98 |
+| 150 · resize pair | 35.9 / 39.7 / 41.5 / 58.8 | 27.1 / 12.3 / 14.3 | 53.8 | 2.64 / 7.28 |
+| 150 · fold or reconnect | 74.0 / 77.8 / 80.8 / 97.1 | 39.0 / 39.0 / 13.9 | 89.8 | 4.31 / 8.94 |
+| 1,000 · resize pair | 225.5 / 236.3 / 258.5 / 284.5 | 157.8 / 76.5 / 145.5 | 387.4 | 4.34 / 8.97 |
+| 1,000 · fold or reconnect | 482.3 / 520.6 / 539.0 / 708.6 | 253.8 / 271.0 / 145.7 | 637.5 | 8.17 / 12.81 |
 
-The local case edits two rows. The topology case changes every row, folding a synthetic external workspace into a hidden owner slot, then reconnecting the same number with a new generation. Full scene validation and verification still scale with inventory size. Wall intervals begin with a prepared input image, include validation, diff, simulated issue, comparison and ledger publication, and end before materializing a separate sorted witness. Batch CPU includes fixture creation, the extra witness and assertions. Peak process footprint reached 8.41 MiB including the harness. Warm-to-final physical growth was at most 416 KiB. No interrupt or package wakeup increments occurred during these short active batches. Sampling live heap blocks cannot establish allocation rates or long-term retention.
+The local case edits two rows. The topology case changes every row, folding a synthetic external workspace into a hidden owner slot, then reconnecting the same number with a new generation. Full scene validation and verification still scale with inventory size. Wall intervals begin with a prepared input image, include validation, diff, simulated issue, comparison and ledger publication, and end before materializing a separate sorted witness. Batch CPU includes fixture creation, the extra witness and assertions. Peak process footprint reached 8.17 MiB including the harness. Warm-to-final physical growth was at most 464 KiB. No interrupt or package wakeup increments occurred during these short active batches. Sampling live heap blocks cannot establish allocation rates or long-term retention.
 
 These timings exclude R7 computation, R2 admission, presentation, queueing, external applications and real OS calls. The [existing targets](../G0.T/budgets.md) remain unchanged. Standalone execution cannot qualify whole-suite latency, idle wakeups, real display attribution, crash persistence, external writer exclusion or a working accessibility mechanism. The synthetic supervisor retains in-memory evidence across modeled failures. A real deployment still needs an independent supervisor, bounded durable undo data, fresh identities and a separately authorized recovery trial.
 

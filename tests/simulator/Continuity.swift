@@ -121,6 +121,21 @@ func lifetimes() throws {
     try execute(&sim, 3, scene(window(1, generation: 4, birth: 5)))
     try require(sim.snapshot.completeMembership && sim.readback == sim.snapshot.confirmed, "new incarnation")
 
+    // The unobserved addition and the owner sibling share one process.
+    // Exercise both insertion-before-removal and removal-before-insertion.
+    for alias: UInt64 in [1, 10] {
+        let prior = window(9, generation: 1)
+        let next = scene(window(alias, generation: 3, birth: 5))
+        sim = try SimExecutor(seed: scene(prior))
+        try rejects(.invalidLifetime) { try sim.prepare(operation: 1, desired: next) }
+        try execute(&sim, 1, scene(prior, left), .unobserved, expecting: .effectUnknown)
+        try rejects(.invalidLifetime) { try sim.prepare(operation: 2, desired: next) }
+        try require(sim.readback == scene(prior, left) && sim.writeCount == 1, "mixed process lifetimes")
+        try sim.externalChange(to: next)
+        try sim.reseed(next)
+        try require(sim.snapshot.confirmed == next && sim.snapshot.completeMembership, "observed PID reuse")
+    }
+
     sim = try SimExecutor(seed: baseline)
     let old = try sim.prepare(operation: 1, desired: adjusted)
     let paused = window(2, "agent.Q", screen: nil, x: -1200, visibility: .suspended)

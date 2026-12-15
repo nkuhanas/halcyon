@@ -151,11 +151,21 @@ package struct SimExecutor: Sendable {
         from prior: SimScene, to next: SimScene, edits: [SimEdit], adoption: Bool
     ) throws(SimReason) {
         // Retire by generation watermark, never by the reusable platform number.
+        var changedProcesses: [UInt64: UInt64] = [:]
         for edit in edits {
-            if let after = edit.after, after.id != edit.before?.id {
+            if let after = edit.after {
+                if let before = edit.before, before.id == after.id { continue }
                 guard (adoption || edit.before == nil), after.id.id.generation > lastWindow else {
                     throw .invalidLifetime
                 }
+            }
+            // Opening one alias and closing another cannot establish a PID
+            // restart. Require an independent observation before adoption, in
+            // either alias order and even when another scope is quarantined.
+            if !adoption, let id = (edit.before ?? edit.after)?.id,
+                let birth = changedProcesses.updateValue(id.birth, forKey: id.pid), birth != id.birth
+            {
+                throw .invalidLifetime
             }
         }
         for display in next.displays {
