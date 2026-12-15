@@ -114,6 +114,7 @@ private final class LabPort: ObservationPort {
             case 117: stall = false  // u
             case 108: return [.lost(.disconnected)]  // l
             case 98: interfere = true  // b
+            case 49, 57, 63: mode = opcode  // report one / report two / no inventory
             case 99, 112, 109: mode = opcode  // conflict / partial / malformed
             default: throw Reason.protocolError
             }
@@ -122,6 +123,12 @@ private final class LabPort: ObservationPort {
             changed.toggle()
             let t = monotonic()
             var sample = tier.sample(t, changed: changed)
+            if mode == 49 || mode == 57 {
+                let hint = WindowSample(9, process: 1, incarnation: 1, space: slot(9))
+                sample.windows = .reported([hint], at: t, priorAge: 0, reason: .incompleteInventory)
+                sample.publishedCounts = [slot(9): mode == 57 ? 2 : 1]
+            }
+            if mode == 63 { sample.windows = .incomplete(.incompleteInventory) }
             if mode == 99 { sample.focus = .conflict(.ambiguousFocus) }
             if mode == 112 { sample.windows = .incomplete(.unconfirmedWindow) }
             if mode == 109 { sample.placement = .failed(.malformed) }

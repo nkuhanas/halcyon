@@ -14,7 +14,9 @@ package enum SourceEvent: Codable, Sendable {
     case lost(Reason)
 }
 
-// Nonblocking, owned by the reactor. Provider execution never enters a reducer commit.
+// Transfer a fresh port to the reactor. All I/O methods except stop must be
+// nonblocking. A session detaches the port before stop, which owns final
+// teardown and must return only after reaping the supervised child.
 package protocol ObservationPort: AnyObject {
     var descriptor: Int32 { get }
     func subscribe() throws

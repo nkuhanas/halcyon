@@ -21,6 +21,7 @@ package struct Health: Codable, Sendable {
     package internal(set) var waitingReservations = 0, leases = 0
     package internal(set) var responder: ProcessUsage?
     package internal(set) var circuitOpen = false
+    package internal(set) var retiring = false
     package internal(set) var retryAtNs: Tick?
     package internal(set) var lastFailure: Reason?
     package internal(set) var attempts = 0, slowReads = 0, maxInFlight = 0, queuedFollowUp = false

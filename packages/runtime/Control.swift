@@ -50,7 +50,7 @@ package final class SessionControl: Sendable {
         }
         notify()
     }
-    private func notify() {
+    func notify() {
         channels.withLock { channel in
             var flag: UInt8 = 1
             while Darwin.send(channel.1.fd, &flag, 1, 0) < 0 && errno == EINTR {}

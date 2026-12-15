@@ -11,6 +11,8 @@ package struct FieldState: Sendable, Equatable, Codable {
     package let reportRevision: UInt64?
     package let reportSource: Reason?
     package var hasEvidence: Bool { lastGoodRevision != nil || reportRevision != nil }
+    // Only a supplied indirect sample explains its own partial quality.
+    fileprivate var failure: Reason? { quality == .partial && reportRevision != nil ? nil : reason }
 }
 
 private struct Evidence: Sendable {
@@ -25,7 +27,7 @@ private struct Evidence: Sendable {
     var ageAtRead: Tick = 0
 
     var aging: Bool {
-        quality == .verified || (quality == .partial && reportSource != nil && problem == reportSource)
+        quality == .verified || (quality == .partial && reportRevision != nil)
     }
 
     mutating func record<T>(_ result: Reading<T>, revision: UInt64, sequence: UInt64) {
@@ -53,7 +55,7 @@ private struct Evidence: Sendable {
             quality = sampled == nil ? .unavailable : .stale
             problem = reason
         case .incomplete(let reason):
-            quality = .partial
+            quality = reportRevision == nil ? .partial : .stale
             problem = reason
         case .conflict(let reason):
             quality = .conflicting
@@ -176,7 +178,7 @@ package struct Desktop: Sendable {
 
     package var latestFailure: Reason? {
         guard let last = journal.last else { return nil }
-        return states(at: last.observedAt).first { $0.reason != nil && $0.reason != $0.reportSource }?.reason
+        return states(at: last.observedAt).lazy.compactMap(\.failure).first
     }
 
     package var nextExpiry: Tick? {
@@ -297,6 +299,15 @@ package struct Desktop: Sendable {
         evidence[.placement, default: Evidence()].record(
             sample.placement, revision: newRevision, sequence: sequence)
         evidence[.focus, default: Evidence()].record(sample.focus, revision: newRevision, sequence: sequence)
+        // With no count or usable candidate, retire the entire indirect inventory.
+        // Its reason can be identical to the next attempt's missing-evidence reason.
+        if case .incomplete = sample.windows, evidence[.membership]?.reportRevision != nil {
+            evidence[.membership] = nil
+            reportedCounts.removeAll()
+            windows.removeAll()
+            counts.removeAll()
+            membershipCoverage.removeAll()
+        }
         evidence[.membership, default: Evidence()].record(
             sample.windows, revision: newRevision, sequence: sequence)
 
@@ -365,7 +376,7 @@ package struct Desktop: Sendable {
             instanceBreak = true
         }
         let fields = states(at: now)
-        let issue = fields.first { $0.reason != nil && $0.reason != $0.reportSource }?.reason
+        let issue = fields.lazy.compactMap(\.failure).first
         note(issue == nil ? change : .degraded, at: now, reason: issue ?? fields.compactMap(\.reason).first)
         return nil
     }

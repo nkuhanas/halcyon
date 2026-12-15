@@ -27,11 +27,11 @@ package final class ObservationSession {
 
     package init(
         policy: DesktopPolicy, control: SessionControl, clock: any ObservationClock = SystemClock(),
-        makePort: @escaping () throws -> any ObservationPort
+        makePort: @escaping () throws -> sending any ObservationPort
     ) {
         self.control = control
         self.clock = clock
-        feed = Feed(policy: policy, makePort: makePort)
+        feed = Feed(policy: policy, wake: { control.notify() }, makePort: makePort)
     }
 
     private func stats(at now: Tick) -> Health {
@@ -67,7 +67,7 @@ package final class ObservationSession {
     }
     private func shutdown() {
         for id in order { if let c = clients[id] { remove(c) } }
-        feed.stop()
+        feed.stop(at: clock.now())
     }
     private func processControl() throws -> Bool {
         let mail = try control.consume()
@@ -378,6 +378,17 @@ package final class ObservationSession {
     @discardableResult package func run(in directory: Directory, ready: () throws -> Void = {}) throws
         -> Health
     {
+        do {
+            // Keep the election lock until teardown has finished, including on
+            // error. The event loop has already closed all clients before joining.
+            defer { withExtendedLifetime(directory) { feed.joinRetirement() } }
+            try serve(in: directory, ready: ready)
+        }
+        Trace.log.info("Observation session stopped")
+        return stats(at: clock.now())
+    }
+
+    private func serve(in directory: Directory, ready: () throws -> Void) throws {
         let listener = try directory.listen()
         defer {
             listener.closeNow()
@@ -387,8 +398,5 @@ package final class ObservationSession {
         try ready()
         Trace.log.info("Observation session ready")
         while try autoreleasepool(invoking: { try step(listener: listener, peer: directory.identity) }) {}
-        shutdown()
-        Trace.log.info("Observation session stopped")
-        return stats(at: clock.now())
     }
 }

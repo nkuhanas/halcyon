@@ -57,6 +57,7 @@ extension Reply {
                 "Timed out \(health.timedOutClients) · refused \(health.refusedConnections) · peer denials \(health.rejectedPeers) · terminal \(q.terminal) · undelivered \(q.undelivered)",
                 "Offered \(q.offered) · admitted \(q.admitted) · rejected \(q.rejected) · completed \(q.completed) · cancelled \(q.cancelled) · unresolved \(q.unresolved)",
             ]
+            if health.retiring { lines.append("Waiting for provider cleanup before reconnect") }
             if health.circuitOpen {
                 lines.append("Automatic retries paused · use --fresh for a bounded retry")
             }

@@ -31,24 +31,38 @@ package enum OneShot {
         do {
             let source = try makePort()
             defer { source.stop() }
+            guard monotonic() < deadline else { throw Reason.timeout }
             try source.request()
             var receipt: Observation?
+            // A passive worker may signal a change during collection. Consume its
+            // matching receipt on this same deadline, even across poll turns.
+            var invalidated = false
             var items = [watches(source.descriptor)]
-            while receipt == nil {
+            while true {
                 guard monotonic() < deadline, try waitFor(&items, until: deadline) > 0 else {
                     throw Reason.timeout
                 }
-                for input in try source.receive() {
+                let batch = try source.receive()
+                guard monotonic() < deadline else { throw Reason.timeout }
+                guard batch.count <= 128 else { throw Reason.outputLimit }
+                for input in batch {
+                    guard receipt == nil else { throw Reason.protocolError }
                     switch input {
+                    case .invalidated:
+                        invalidated = true
+                        health.hints += 1
                     case .observation(let v, let cost):
-                        receipt = v
+                        receipt = invalidated ? Observation(failure: .invalidated) : v
                         health.cost = cost
                     case .lost(let reason): throw reason
-                    default: throw Reason.protocolError
+                    case .connected: throw Reason.protocolError
                     }
                 }
+                if let receipt {
+                    result = receipt
+                    break
+                }
             }
-            result = receipt!
         } catch {
             result = Observation(failure: (error as? Reason) ?? .providerExit)
         }

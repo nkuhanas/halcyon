@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import CryptoKit
 import Darwin
@@ -7,11 +8,23 @@ import LocalSystem
 
 package protocol PlatformEvidence {
     func panels() throws -> [PanelSample]
+    func screenOrder() throws -> [UInt32]
     func windows() throws -> [UInt32: Int32]
     func incarnation(_ pid: Int32) throws -> UInt64
 }
 
 struct Host: PlatformEvidence {
+    // The rail uses a one-based position in NSScreen.screens. Re-read the array
+    // in the supervised worker and keep all AppKit objects inside this call.
+    func screenOrder() throws -> [UInt32] {
+        try NSScreen.screens.map { screen in
+            guard let token = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
+                token != 0, CGDisplayIsInMirrorSet(token) == 0
+            else { throw Reason.inconsistentAssignment }
+            return token
+        }
+    }
+
     func panels() throws -> [PanelSample] {
         var ids = [CGDirectDisplayID](repeating: 0, count: 64)
         var n: UInt32 = 0
@@ -140,14 +153,22 @@ extension Normalizer {
         else { throw Reason.malformed }
         let lines = text.dropLast().split(separator: "\n", omittingEmptySubsequences: false)
         guard (1...4096).contains(lines.count) else { throw Reason.outputLimit }
+        let order = try platform.screenOrder()
+        let ids = Set(order)
+        guard let panels = r.displays.value, !panels.isEmpty, panels.count == order.count,
+            order.count <= 64, !ids.contains(0), ids.count == panels.count,
+            panels.filter(\.main).map(\.token) == [order[0]], ids == Set(panels.map(\.token))
+        else { throw Reason.inconsistentAssignment }
         var rows: [PlacementSample] = []
         var seen = Set<SpaceID>()
         var current: [SpaceID] = []
         for line in lines {
             let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
-            guard fields.count == 4, let display = UInt32(fields[1]), display != 0,
+            guard fields.count == 4, let ordinal = UInt32(fields[1]), ordinal != 0,
                 let visible = Bool(String(fields[2])), let selected = Bool(String(fields[3]))
             else { throw Reason.malformed }
+            guard ordinal <= order.count else { throw Reason.inconsistentAssignment }
+            let display = order[Int(ordinal) - 1]
             let key = try name(String(fields[0]))
             guard seen.insert(key.id).inserted else { throw Reason.duplicateIdentity }
             rows.append(PlacementSample(key, display: display, visible: visible))

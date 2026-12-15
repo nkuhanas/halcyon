@@ -1,12 +1,36 @@
 import DesktopCore
+import Dispatch
 import Foundation
 import LocalSystem
+import Synchronization
+
+// A fresh port enters the owner by transfer. Only the owner borrows it until
+// detach. After detach only the retirement lane may access or destroy it.
+private final class Port: Sendable {
+    private let storage: Mutex<(any ObservationPort)?>
+    init(_ source: sending any ObservationPort) { storage = Mutex(source) }
+    var descriptor: Int32? { storage.withLock { $0?.descriptor } }
+    func use<Result: Sendable>(_ body: (any ObservationPort) throws -> Result) throws -> Result {
+        try storage.withLock {
+            guard let source = $0 else { throw Reason.disconnected }
+            return try body(source)
+        }
+    }
+    func reap() {
+        let detached = storage.withLock { $0.take() }
+        detached?.stop()
+    }
+}
 
 // All transitions, deadlines and hints run on the owner lane. The port only forwards
 // commands and bounded evidence. Nothing in a reducer commit waits on the provider.
 package final class Feed {
-    private let makePort: () throws -> any ObservationPort
-    private var port: (any ObservationPort)?
+    private let makePort: () throws -> sending any ObservationPort
+    private var port: Port?
+    private let retirement = DispatchQueue(label: "local.halcyon.provider.retirement")
+    private let reaped = DispatchGroup()
+    private let wake: @Sendable () -> Void
+    private var stopped = false
     package private(set) var desk: Desktop
     package internal(set) var health = Health()
     package private(set) var completions: UInt64 = 0
@@ -21,8 +45,12 @@ package final class Feed {
     private var following = false
     private var lastObservation: Tick?
 
-    package init(policy: DesktopPolicy, makePort: @escaping () throws -> any ObservationPort) {
+    package init(
+        policy: DesktopPolicy, wake: @escaping @Sendable () -> Void = {},
+        makePort: @escaping () throws -> sending any ObservationPort
+    ) {
         self.makePort = makePort
+        self.wake = wake
         desk = Desktop(
             policy: policy, session: SessionID(UUID().uuidString.lowercased()),
             provider: SourceID("AeroSpace"))
@@ -30,7 +58,10 @@ package final class Feed {
     }
     package var descriptor: Int32? { port?.descriptor }
     package var deadline: Tick? {
+        guard !stopped else { return nil }
         var due = desk.nextExpiry
+        // A passed retry deadline must not make poll spin during a long reap.
+        if health.retiring { return due }
         func include(_ at: Tick) { due = min(due ?? at, at) }
         if let attaching {
             include(attaching)
@@ -43,9 +74,36 @@ package final class Feed {
         }
         return due
     }
-    package func stop() {
-        port?.stop()
+    private func retire() {
+        guard let detached = port else { return }
         port = nil
+        health.retiring = true
+        reaped.enter()
+        retirement.async { [reaped, wake] in
+            Trace.stage("ProviderReap") { detached.reap() }
+            reaped.leave()
+            wake()
+        }
+    }
+
+    package func stop(at now: Tick) {
+        stopped = true
+        attaching = nil
+        retry = nil
+        health.retryAtNs = nil
+        health.link = .disconnected
+        health.queuedFollowUp = false
+        if let job = desk.pending {
+            _ = desk.finish(job.stamp, with: Observation(failure: .interrupted), at: now)
+            health.lastFailure = .interrupted
+        }
+        retire()
+    }
+
+    // Session lifetime barrier. Never join from a live poll turn.
+    package func joinRetirement() {
+        reaped.wait()
+        health.retiring = false
     }
 
     // All concurrent readers join the same attempt. New hints can demand exactly one
@@ -93,7 +151,7 @@ package final class Feed {
         health.circuitOpen = retry == nil
         health.retryAtNs = retry
         if !connecting { Trace.point("SourceGap", revision: desk.revision) }
-        stop()
+        retire()
     }
     private func newPending(at now: Tick) -> Pending? {
         desk.begin(at: now)
@@ -101,7 +159,12 @@ package final class Feed {
     }
 
     package func advance(at now: Tick) {
+        guard !stopped else { return }
         desk.expire(at: now)
+        if health.retiring {
+            guard reaped.wait(timeout: .now()) == .success else { return }
+            health.retiring = false
+        }
         if let attaching {
             if now >= attaching { fail(.timeout, at: now) }
             return
@@ -121,12 +184,13 @@ package final class Feed {
         health.retryAtNs = nil
         health.circuitOpen = false
         do {
-            if port == nil {
+            guard let port else {
                 attaching = now + 1_200 * ms
                 health.attempts += 1
                 health.link = .connecting
-                port = try makePort()
-                try port?.subscribe()
+                let attached = try Port(makePort())
+                self.port = attached
+                try attached.use { try $0.subscribe() }
                 return
             }
             guard let job = desk.begin(at: now) else { throw Reason.busy }
@@ -140,20 +204,21 @@ package final class Feed {
             health.refreshes += 1
             nextStart = now + 250 * ms
             Trace.point("DispatchRead", sequence: job.sequence)
-            try port?.request()
+            try port.use { try $0.request() }
         } catch { fail(error as? Reason ?? .providerExit, at: now) }
     }
 
     package func receive(clock: any ObservationClock, observing: Bool) {
         guard let port else { return }
         do {
-            let batch = try port.receive()
+            let batch = try port.use { try $0.receive() }
             guard batch.count <= 128 else { throw Reason.outputLimit }
             for event in batch {
                 let now = clock.now()
                 switch event {
                 case .connected:
-                    guard attaching != nil else { throw Reason.protocolError }
+                    guard let deadline = attaching else { throw Reason.protocolError }
+                    guard now < deadline else { throw Reason.timeout }
                     if needsEpoch {
                         desk.reconnect(at: now)
                         needsEpoch = false

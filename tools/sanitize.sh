@@ -9,5 +9,7 @@ for mode in address thread; do
         --scratch-path "$directory" --sanitize "$mode" -c debug --product halcyon-check \
         -Xswiftc -warnings-as-errors -Xswiftc -strict-concurrency=complete
     "$directory/debug/halcyon-check" core
-    "$directory/debug/halcyon-check" sanitized-session
+    for scenario in sanitized-session finite-worker watchdog-stop watchdog-retry; do
+        "$directory/debug/halcyon-check" "$scenario"
+    done
 done

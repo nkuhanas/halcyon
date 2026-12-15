@@ -7,8 +7,9 @@ import Observer
 private struct Platform: PlatformEvidence {
     var main = true
     var missing = false
+    func screenOrder() throws -> [UInt32] { [1] }
     func panels() throws -> [PanelSample] {
-        [PanelSample(42, builtIn: true, main: main, x: 0, y: 0, width: 1600, height: 900)]
+        [PanelSample(1, builtIn: true, main: main, x: 0, y: 0, width: 1600, height: 900)]
     }
     func windows() throws -> [UInt32: Int32] { missing ? [:] : [56: 7] }
     func incarnation(_ pid: Int32) throws -> UInt64 { 9 }
@@ -43,24 +44,24 @@ func adapterCases() throws {
     try check(Query.allCases == [.version, .hints], "unexpected provider command")
     let reader = Normalizer(policy: p, salt: "test")
     let names = (1...20).map(String.init) + ["0", "solo3", "test-secret"]
-    let body = names.map { "\($0)\t42\t\($0 == "9")\t\($0 == "9")\n" }.joined()
+    let body = names.map { "\($0)\t1\t\($0 == "9")\t\($0 == "9")\n" }.joined()
     func sample(
         _ data: String, counts: String? = " 9 9 11 \n", focus: String = "9", age: Tick = 0,
-        missing: Bool = false
+        missing: Bool = false, at t: Tick = 1
     ) throws -> Observation {
         var r = Observation(failure: .unavailable)
-        r.version = .value("fixture", at: 1)
-        r.displays = .value(try Platform().panels(), at: 1)
+        r.version = .value("fixture", at: t)
+        r.displays = .value(try Platform().panels(), at: t)
         let c = counts.map { Publication.File(Data($0.utf8), age: age) }
         let note = Publication(Publication.File(Data(data.utf8), age: age), counts: c)
         try reader.reconcile(
-            note, focus: FocusHint(focus, alias: 56, received: 1), at: 1,
+            note, focus: FocusHint(focus, alias: 56, received: t), at: t,
             platform: Platform(missing: missing), into: &r)
         return r
     }
     try rejected("duplicate slot") { _ = try sample(body + body) }
     try rejected("truncation") { _ = try sample(String(body.dropLast())) }
-    try rejected("bad flag") { _ = try sample(body + "new\t42\tfalse\tbad\n") }
+    try rejected("bad flag") { _ = try sample(body + "new\t1\tfalse\tbad\n") }
     let hidden = try sample(body, counts: nil, missing: true)
     try check(hidden.windows.value == nil && hidden.publishedCounts == nil, "invented empty evidence")
     let conflict = try sample(body, focus: "2")
@@ -108,6 +109,9 @@ func adapterCases() throws {
         reports.finish(pending, with: changed, at: 2) == nil
             && reports.journal.last?.change == .reportsChanged,
         "reported count mistaken for a membership event")
+    try missingReportCases(p) { counts, missing, t in
+        try sample(body, counts: counts, missing: missing, at: t)
+    }
     try publicationCases()
     try rejected("unsupported policy") { _ = try Profile.parse(Data(#"{"version":2}"#.utf8)) }
     for invalid in [
@@ -180,4 +184,117 @@ private func publicationCases() throws {
     try fm.removeItem(at: snapshot)
     try fm.createSymbolicLink(at: snapshot, withDestinationURL: counts)
     try rejected("link placement") { _ = try Publication.read(beneath: fd) }
+}
+
+// All missing publications arrive before the original 5 s TTL. A missing read cannot
+// refresh a report even when the two readings happen to share the same reason.
+private func missingReportCases(
+    _ policy: DesktopPolicy, sample: (String?, Bool, Tick) throws -> Observation
+) throws {
+    var d = fresh(policy)
+    func reply(_ action: Action, _ t: Tick, bank: Int? = nil) throws -> Reply {
+        var request = Request(action)
+        request.bank = bank
+        let value = Registry.answer(request, desktop: d, health: Health(), origin: .cached, at: t)
+        let decoded = try JSONDecoder().decode(Reply.self, from: Wire.encode(value))
+        try check(decoded.coverage?.completeMembership == false, "complete membership claimed")
+        try check(decoded.text == value.text, "text/JSON divergence")
+        return decoded
+    }
+    try apply(sample(" 9 9 \n", false, ms), ms, &d)
+    let seed = try reply(.snapshot, ms)
+    try check(
+        seed.workspaces?[8].reportedOccupied == 2 && seed.reportedWindows?.count == 1
+            && seed.text.contains("~2"), "missing seed")
+    d.invalidate(at: 2 * ms)
+    try check(d.state(.membership, at: 2 * ms).quality == .stale, "hint ignored")
+
+    for t in [3 * ms, 100 * ms, 4 * sec] {
+        try apply(sample(nil, true, t), t, &d)
+        let snapshot = try reply(.snapshot, t)
+        let status = try reply(.status, t, bank: 1)
+        let explanation = try reply(.explain, t)
+        let state = d.state(.membership, at: t)
+        let row = snapshot.text.split(separator: "\n").first { $0.hasPrefix("owner.9 ") } ?? ""
+        let transition = explanation.journal?.last
+        try check(
+            state.quality == .partial && state.reason == .incompleteInventory
+                && state.attemptedSequence == d.sequence && !state.hasEvidence
+                && state.reportSource == nil && state.ageNs == nil
+                && snapshot.coverage?.windowUniverse == "unavailable"
+                && snapshot.reportedWindows == nil && snapshot.windows == nil
+                && snapshot.workspaces?.count == 23 && status.workspaces?.count == 10
+                && [snapshot, status].allSatisfy {
+                    $0.workspaces?.allSatisfy { $0.occupied == nil && $0.reportedOccupied == nil } == true
+                        && $0.text.contains("occupancy unknown")
+                }
+                && row.contains("?") && !row.contains("~")
+                && transition?.change == .degraded && transition?.reason == .incompleteInventory
+                && transition?.source.sequence == d.sequence && d.latestFailure == .incompleteInventory
+                && explanation.text.contains("degraded · incompleteInventory"),
+            "missing report \(t): \(row) age=\(String(describing: state.ageNs)) journal=\(transition?.change.rawValue ?? "?")"
+        )
+    }
+    try apply(sample(nil, false, 4 * sec + ms), 4 * sec + ms, &d)
+    let candidate = try reply(.snapshot, 4 * sec + ms)
+    try check(
+        candidate.reportedWindows?.count == 1
+            && candidate.reportedWindows?.first?.generation != seed.reportedWindows?.first?.generation
+            && candidate.workspaces?[8].reportedOccupied == nil, "candidate revived an old count or alias")
+    try apply(sample(" 9 \n", true, 4 * sec + 2 * ms), 4 * sec + 2 * ms, &d)
+    let replacement = try reply(.snapshot, 4 * sec + 2 * ms)
+    try check(
+        replacement.workspaces?[8].reportedOccupied == 1 && replacement.text.contains("~1")
+            && d.latestFailure == nil
+            && d.state(.membership, at: 4 * sec + 2 * ms).reportRevision == d.revision,
+        "replacement report not recognized")
+    print("PASS · owner.9 ~2 → hint → three missing publications → candidate only → ~1, JSON/text/journal")
+}
+
+func ordinalCases() throws {
+    struct Screens: PlatformEvidence {
+        let order: [UInt32]
+        let tokens: [UInt32]
+        func screenOrder() throws -> [UInt32] { order }
+        func panels() throws -> [PanelSample] {
+            // Even two valid tokens in the opposite order must not silently swap banks.
+            [
+                PanelSample(tokens[0], builtIn: true, main: false, x: 100, y: 0, width: 100, height: 80),
+                PanelSample(tokens[1], builtIn: false, main: true, x: 0, y: 0, width: 100, height: 80),
+            ]
+        }
+        func windows() throws -> [UInt32: Int32] { [:] }
+        func incarnation(_ pid: Int32) throws -> UInt64 { throw Reason.unavailable }
+    }
+    let policy = try Profile.load()
+    let reader = Normalizer(policy: policy, salt: "test")
+    func sample(order: [UInt32], secondary: Int = 2, tokens: [UInt32] = [1, 2]) throws -> Observation {
+        let host = Screens(order: order, tokens: tokens)
+        var r = Observation(failure: .unavailable)
+        r.version = .value("fixture", at: 1)
+        r.displays = .value(try host.panels(), at: 1)
+        let lines = (1...20).map {
+            "\($0)\t\($0 <= 10 ? secondary : 1)\t\($0 == 1 || $0 == 11)\t\($0 == 1)\n"
+        }.joined()
+        let note = Publication(Publication.File(Data(lines.utf8), age: 0), counts: nil)
+        try reader.reconcile(note, focus: nil, at: 1, platform: host, into: &r)
+        return r
+    }
+    var d = fresh(policy)
+    try apply(sample(order: [2, 1]), 1, &d)
+    let view = Registry.answer(Request(.snapshot), desktop: d, health: Health(), origin: .finite, at: 2)
+    try check(
+        view.banks?.map(\.state) == ["reported-matched", "reported-matched"]
+            && view.workspaces?.first?.display == view.displays?.first(where: \.builtIn)?.id
+            && view.coverage?.completeMembership == false,
+        "rail ordinals mistaken for display IDs \(view.banks?.map(\.state) ?? [])")
+    let arbitrary = try sample(order: [755, 42], tokens: [42, 755])
+    try check(
+        arbitrary.placement.value?.map(\.display) == Array(repeating: 42, count: 10)
+            + Array(repeating: 755, count: 10), "nonordinal display IDs")
+    for order: [UInt32] in [[], [2], [1, 2], [2, 2], [2, 77], [2, 1, 77]] {
+        try rejected("incoherent display samples") { _ = try sample(order: order) }
+    }
+    try rejected("ordinal outside current screen list") { _ = try sample(order: [2, 1], secondary: 3) }
+    print("PASS · one-based rail ordinals resolve to checked display tokens or fail closed")
 }

@@ -1,32 +1,46 @@
 import DesktopCore
 import LocalSystem
 import Observer
+import Synchronization
 
 private struct Now: ObservationClock {
     let time: Tick
     func now() -> Tick { time }
 }
 
-private final class Script: ObservationPort {
-    var descriptor: Int32 { -1 }
-    var attaches = 0, reads = 0, active = 0, stops = 0
-    var events: [SourceEvent] = []
-    func subscribe() throws { attaches += 1 }
-    func request() throws {
-        guard active == 0 else { throw Failure.mismatch("two in flight") }
-        active += 1
-        reads += 1
+private final class Script: ObservationPort, Sendable {
+    private struct State: Sendable {
+        var attaches = 0, reads = 0, active = 0, stops = 0
+        var events: [SourceEvent] = []
     }
-    func receive() throws -> [SourceEvent] { events }
+    private let state = Mutex(State())
+    var descriptor: Int32 { -1 }
+    var attaches: Int { state.withLock { $0.attaches } }
+    var reads: Int { state.withLock { $0.reads } }
+    var active: Int { state.withLock { $0.active } }
+    var stops: Int { state.withLock { $0.stops } }
+    func subscribe() throws { state.withLock { $0.attaches += 1 } }
+    func request() throws {
+        try state.withLock {
+            guard $0.active == 0 else { throw Failure.mismatch("two in flight") }
+            $0.active += 1
+            $0.reads += 1
+        }
+    }
+    func receive() throws -> [SourceEvent] { state.withLock { $0.events } }
     func stop() {
-        active = 0
-        stops += 1
+        state.withLock {
+            $0.active = 0
+            $0.stops += 1
+        }
     }
     func send(_ batch: [SourceEvent], to feed: Feed, at t: Tick, subscriber: Bool = true) {
-        events = batch
-        for case .observation in events { active -= 1 }
+        state.withLock {
+            $0.events = batch
+            for case .observation in batch { $0.active -= 1 }
+        }
         feed.receive(clock: Now(time: t), observing: subscriber)
-        events = []
+        state.withLock { $0.events = [] }
     }
 }
 
@@ -73,6 +87,8 @@ func feedCases() throws {
     feed.advance(at: 65 * sec)
     try check(feed.health.link == .disconnected && feed.health.lastFailure == .timeout, "provider stall")
     try check(feed.desk.quality(at: 65 * sec) == .stale && feed.desk.focused != nil, "last good retained")
+    // Virtual time can cross the retry deadline before the native lane is scheduled.
+    feed.joinRetirement()
     feed.advance(at: 66 * sec)
     script.send([.connected], to: feed, at: 66 * sec)
     try check(feed.desk.epoch == 2 && feed.desk.focused == nil, "no stale identity across epochs")
@@ -81,16 +97,19 @@ func feedCases() throws {
     try check(feed.desk.project(ViewScope()).windows.first?.id != first, "new process aliases")
     script.send([.lost(.disconnected)], to: feed, at: 67 * sec)
     for i in 1...3 {
+        feed.joinRetirement()
         let next = Tick(67 + i * 4) * sec
         feed.advance(at: next)
         script.send([.lost(.unreachable)], to: feed, at: next)
     }
+    feed.joinRetirement()
     feed.advance(at: 200 * sec)
     try check(script.attaches == 5 && script.stops == 5 && feed.deadline == nil, "retry storm")
     feed.demand()
     feed.advance(at: 201 * sec)
     try check(script.attaches == 6, "bounded retry can still be requested")
-    feed.stop()
+    feed.stop(at: 202 * sec)
+    feed.joinRetirement()
     for failure in [Reason.absent, .malformed, .disabled, .incompatible, .outputLimit, .unauthorized] {
         let missing = try Feed(policy: Profile.load(), makePort: { throw failure })
         missing.advance(at: 10)
@@ -98,5 +117,41 @@ func feedCases() throws {
             missing.health.lastFailure == failure && missing.desk.quality(at: 11) == .unavailable,
             "typed startup failure")
     }
+    try lateFeedCases()
     print("PASS · 10,001 hints, coalesced refresh, age, stall, timeout, epoch, bounded retry and recovery")
+}
+
+private func lateFeedCases() throws {
+    for duringAttach in [true, false] {
+        let script = Script()
+        let feed = try Feed(policy: Profile.load(), makePort: { script })
+        feed.advance(at: 0)
+        if duringAttach {
+            script.send([.connected], to: feed, at: 1_200 * ms)
+        } else {
+            script.send([.connected], to: feed, at: 1)
+            feed.advance(at: 2)
+            script.send([.observation(example(4), ReadCost())], to: feed, at: 2 + 1_500 * ms)
+        }
+        try check(
+            feed.health.lastFailure == .timeout && feed.health.retiring && feed.descriptor == nil
+                && feed.desk.pending == nil && feed.desk.version == nil && feed.completions == 1,
+            "deadline race accepted a late frame")
+        feed.stop(at: 2 * sec)
+        feed.joinRetirement()
+        feed.advance(at: 20 * sec)
+        try check(script.stops == 1 && script.attaches == 1 && feed.deadline == nil, "restart after stop")
+    }
+
+    let script = Script()
+    let feed = try Feed(policy: Profile.load(), makePort: { script })
+    feed.advance(at: 0)
+    script.send([.connected], to: feed, at: 1)
+    feed.advance(at: 2)
+    feed.stop(at: 3)
+    feed.stop(at: 4)
+    feed.joinRetirement()
+    try check(
+        script.stops == 1 && feed.desk.pending == nil && feed.health.lastFailure == .interrupted
+            && !feed.health.retiring, "shutdown left pending work")
 }

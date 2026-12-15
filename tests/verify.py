@@ -36,13 +36,16 @@ for group in ["apps/cli", "packages", "integrations"]:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
+             "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
              "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"
 assert "_posix_spawn" in nm
 vectors = json.loads((root / "tests/fixtures/aerospace-read-profile.json").read_text())
 assert vectors == {"version": ["--version"], "hints": ["subscribe", "focus-changed",
                   "focused-workspace-changed", "focused-monitor-changed", "window-detected"]}
-for name in ["list-monitors", "list-windows", "list-workspaces"]:
+# Only the two fixed read vectors are accepted. Scan for the prefix too so a
+# newly added list verb cannot escape the individual binary-string checks.
+for name in ["list-", "list-monitors", "list-windows", "list-workspaces"]:
     assert name.encode() not in (root/".build/release/halcyon").read_bytes()
     for group in ["apps/cli", "packages", "integrations", "tests/bench"]:
         for path in (root / group).rglob("*"):

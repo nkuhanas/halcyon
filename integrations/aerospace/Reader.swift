@@ -270,7 +270,10 @@ private final class Worker {
                     let op = Operation(rawValue: byte)
                 else { return }
                 switch op {
-                case .read: try refresh()
+                case .read:
+                    // This long-lived worker has no AppKit run loop to drain
+                    // autoreleased screen and window metadata between samples.
+                    try autoreleasepool { try refresh() }
                 case .subscribe: try attach()
                 }
             }
