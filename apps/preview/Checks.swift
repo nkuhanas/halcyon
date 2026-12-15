@@ -14,6 +14,7 @@ struct Checks {
         try Checks(canvas: Bitmap(width: 1296, height: 784, scale: 2)).presentation()
         try Checks(canvas: Bitmap()).editing()
         try Checks(canvas: Bitmap()).delegation()
+        try Checks(canvas: Bitmap()).deviceChange()
         try Checks(canvas: Bitmap()).playback()
         try Checks(canvas: Bitmap(width: 1040, height: 660)).incremental()
         try Checks(canvas: Bitmap(width: 1296, height: 784, scale: 2)).incremental()
@@ -203,6 +204,28 @@ struct Checks {
         try invariant()
         try click(.dispatch(.run(.recover)))
         try require(!scene.lease.cleanupPending && !scene.displays[1].agent, "Visible recovery failed")
+    }
+
+    private func deviceChange() throws {
+        view.send(.scenario(.recovery))
+        for _ in 1...44 { view.send(.next) }
+        canvas.draw(view)
+        try click(.open(.telemetry))
+        let command = Action.dispatch(.run(.volume(2)))
+        for tick in [45, 75] {
+            let point = try center(command)
+            let generation = scene.outputGeneration
+            view.mouseDown(point)
+            for _ in scene.tick..<tick { view.send(.next) }
+            canvas.draw(view)
+            let now = scene
+            view.mouseUp(point)
+            try require(view.panel == .telemetry && scene == now && generation != scene.outputGeneration,
+                        "A held control reached a replacement audio device")
+            try invariant()
+        }
+        try click(command)
+        try require(scene.metrics.first { $0.module == .volume }?.value == "44%", "Speakers did not resume")
     }
 
     private func incremental() throws {

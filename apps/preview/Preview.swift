@@ -162,6 +162,7 @@ final class Preview {
         }
         let lease = scene.lease
         let context = HitContext(scene)
+        let output = scene.outputGeneration
         desktop.send(command)
         scene = desktop.scene
         if replacement {
@@ -178,6 +179,10 @@ final class Preview {
             type.invalidate()
             invalidateInput()
         } else if context != HitContext(scene) {
+            invalidateInput()
+        } else if output != scene.outputGeneration, panel == .telemetry || panel == .palette {
+            // A volume button held through a default-device change must be
+            // pressed again against the new output, even if its label matches.
             invalidateInput()
         }
         if command != .tick || scene.hud != nil {

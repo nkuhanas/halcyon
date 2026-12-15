@@ -70,6 +70,16 @@ extension DesktopSession {
                 case 22: dispatch(.resize(5))
                 case 30: dispatch(.sourceGap)
                 case 38: dispatch(.recover)
+                case 45, 60, 75, 90:
+                    var facts = FixtureProviders.Conditions()
+                    facts.power = tick == 45 ? .battery : (tick == 60 ? .noBattery : .pluggedIn)
+                    facts.link = tick != 45
+                    facts.tunnel = tick == 60 ? .failed : (tick == 75 ? .starting : .connected)
+                    facts.storage = tick == 90
+                    facts.highPressure = tick < 75
+                    facts.fixedOutput = tick < 75
+                    facts.utc = tick < 90
+                    providers.observe(facts)
                 default: break
                 }
             case .sandbox: break

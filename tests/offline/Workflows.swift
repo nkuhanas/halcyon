@@ -173,6 +173,57 @@ func providerCoverage() throws {
     try check(reading(.volume) == "100%" && reading(.sleep) == "Awake" && session.platformWrites == 0,
               "unbounded volume or effectful telemetry")
     try check(session.scene.events.count == 64, "activity retention")
+
+    // Demand, device, transport and application status are independent. Inject
+    // two changes in the same turn and require one new sample per dirty module.
+    var fixtures = FixtureProviders()
+    fixtures.subscribe(Set(Module.allCases))
+    fixtures.update(at: 0, revision: 1)
+    var facts = FixtureProviders.Conditions()
+    facts.storage = false
+    facts.tunnel = .offline
+    fixtures.observe(facts)
+    facts.link = false
+    fixtures.observe(facts)
+    fixtures.update(at: 1, revision: 1)
+    func metric(_ m: Module) -> SceneMetric? { fixtures.values.first { $0.module == m } }
+    for m in Module.allCases {
+        let changed = [.network, .vpn, .disk].contains(m)
+        try check(fixtures.counts[m] == (changed ? 2 : 1), "duplicate or missed hardware event")
+    }
+    try check(metric(.disk)?.freshness == .stale && metric(.network)?.value == "Down"
+              && metric(.vpn)?.value == "Off", "mixed sources")
+    fixtures.update(at: 51, revision: 1)
+    try check(metric(.disk)?.freshness == .unknown, "unavailable volume renewed itself")
+    fixtures.subscribe([])
+    fixtures.observe(.init())
+    fixtures.subscribe([.disk])
+    fixtures.update(at: 52, revision: 1)
+    try check(metric(.disk)?.freshness == .current && fixtures.values.count == 1, "resubscribe from stale sample")
+
+    session = DesktopSession(scenario: .recovery)
+    session.send(.run(.sleep))
+    session.send(.run(.volume(2)))
+    try advance(&session, to: 45)
+    let before = session.platformWrites
+    try check(reading(.sleep) == "Auto" && reading(.battery) == "9%" && reading(.clock) == "17:41"
+              && reading(.memory) == "94%" && reading(.network) == "Down" && reading(.vpn) == "VPN"
+              && session.scene.metrics.first { $0.module == .vpn }?.detail.contains("no usable route") == true,
+              "status misrepresented power or exit reachability")
+    for control in [DesktopAction.volume(2), .mute] {
+        session.send(.run(control))
+        try check(session.scene.events.first?.status == .refused && reading(.volume) == "Fixed",
+                  "fixed output accepted volume")
+    }
+    try advance(&session, to: 60)
+    try check(reading(.battery) == "N/A" && reading(.vpn) == "?" && reading(.sleep) == "Awake",
+              "absent battery or failed VPN")
+    try advance(&session, to: 75)
+    try check(reading(.volume) == "44%" && session.scene.outputGeneration == 3 && reading(.vpn) == "Starting",
+              "reconnected speakers inherited refused changes")
+    try advance(&session, to: 90)
+    try check(reading(.clock) == "09:41" && reading(.disk) == "58%" && reading(.vpn) == "VPN"
+              && before == session.platformWrites, "provider read caused platform execution")
 }
 
 func reflowDuringRevocation() throws {

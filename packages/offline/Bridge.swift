@@ -5,7 +5,7 @@ import PlatformSimulator
 
 enum DesktopFault: String, Error, Sendable, CustomStringConvertible {
     case noSelection, noSecondary, unavailable, allocationBusy, staleDisplay, noGrant, ownerOnSecondary
-    case uncertain, unsupported, scopeMismatch, stalePlan, presentationMissing, bounded, failedReadback
+    case fixedOutput, uncertain, unsupported, scopeMismatch, stalePlan, presentationMissing, bounded, failedReadback
 
     var description: String {
         switch self {
@@ -17,6 +17,7 @@ enum DesktopFault: String, Error, Sendable, CustomStringConvertible {
         case .noGrant: "Allocate an agent workspace to issue this request."
         case .ownerOnSecondary: "Select a laptop workspace before allocating the second display."
         case .uncertain: "Evidence is incomplete. Use Recover before retrying."
+        case .fixedOutput: "The simulated display has fixed volume. Speaker controls are unavailable."
         case .unsupported: "The selected window cannot perform that action."
         case .scopeMismatch: "The target is outside the permitted workspace."
         case .stalePlan: "The layout has changed. Discard the earlier request."

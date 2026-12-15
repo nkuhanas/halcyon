@@ -112,6 +112,7 @@ package struct DesktopScene: Equatable, Sendable {
     package let displays: [SceneDisplay]
     package let slots: [SceneSlot]  // 1...20 in bank order
     package let metrics: [SceneMetric]
+    package let outputGeneration: UInt64
     package let lease: SceneLease
     package let actions: [SceneAction]
     package let chords: [SceneChord]

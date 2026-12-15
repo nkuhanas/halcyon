@@ -17,7 +17,8 @@ extension DesktopSession {
         }
         let latest = events.first
         return DesktopScene(
-            displays: displays, slots: slots, metrics: providers.values, lease: allocationView(),
+            displays: displays, slots: slots, metrics: providers.values,
+            outputGeneration: providers.outputGeneration, lease: allocationView(),
             actions: Registry.descriptors, chords: Registry.chords,
             events: events, scenario: scenario, tick: tick, length: Self.duration, paused: paused,
             selectedSlot: Fixture.number(state.selected) ?? 1, selectedWindow: selectedWindow?.id.generation,

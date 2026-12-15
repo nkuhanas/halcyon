@@ -98,6 +98,15 @@ enum Headless {
         view.hover(nil)
         try write("providers")
         view.key(.escape)
+        view.send(.scenario(.recovery))
+        for _ in 1...45 { view.send(.next) }
+        bitmap.draw(view)
+        view.mouseDown(point)
+        view.mouseUp(point)
+        view.hover(nil)
+        guard view.panel == .telemetry else { throw PreviewError("Missing changed provider set") }
+        try write("conditions")
+        view.key(.escape)
         view.send(.scenario(.sandbox))
         for action: DesktopAction in [.allocate, .fault, .secondary] { view.send(.run(action)) }
         try write("fenced")
