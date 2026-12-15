@@ -32,6 +32,7 @@ extension Measurements {
         case full = "playback-full-2x"
         case adaptive = "playback-damage-2x"
         case draft = "shadow-resize-2x"
+        case draftDamage = "shadow-resize-damage-2x"
     }
 
     static func profile() throws {
@@ -46,7 +47,7 @@ extension Measurements {
         let runner = Checks(canvas: bitmap, supportsShadow: true)
         let preview = runner.view
         bitmap.draw(preview)
-        if mode == .draft {
+        if mode == .draft || mode == .draftDamage {
             try runner.click(.open(.source))
             try runner.click(.mode(.fixture))
             guard let rows = preview.shadow?.scene.snapshot?.windows.filter(\.eligible), rows.count >= 2 else {
@@ -74,10 +75,11 @@ extension Measurements {
                 var damage: [CGRect]?
                 let counters = preview.type.profile
                 let before = DispatchTime.now().uptimeNanoseconds
-                if mode == .draft {
+                if mode == .draft || mode == .draftDamage {
                     let point = try runner.center(.plan(.resize(i.isMultiple(of: 2) ? 5 : -5)))
                     preview.mouseDown(point)
-                    preview.mouseUp(point)
+                    let affected = preview.mouseUp(point)
+                    if mode == .draftDamage { damage = affected }
                 } else if preview.scene.paused {
                     preview.send(.replay)
                     preview.send(.tick)
@@ -88,7 +90,7 @@ extension Measurements {
                 let middle = DispatchTime.now().uptimeNanoseconds
                 bitmap.draw(preview, damage: damage)
                 let end = DispatchTime.now().uptimeNanoseconds
-                if mode == .draft {
+                if mode == .draft || mode == .draftDamage {
                     guard preview.shadow?.scene.phase == .proposed, let originalWidth,
                           let width = preview.shadow?.scene.rows.first?.proposed?.width,
                           i.isMultiple(of: 2) ? width > originalWidth : width == originalWidth else {
@@ -122,7 +124,8 @@ extension Measurements {
         for i in 0..<count { try frame(i, measured: true) }
         let after = TaskSample.read()
         guard let values = preview.type.profile, total.count == count, values.textDraws > 0,
-              mode != .adaptive || partial >= count * 3 / 4 else {
+              mode != .adaptive || partial >= count * 3 / 4,
+              mode != .draftDamage || partial == count else {
             throw PreviewError("Missing profile records or partial draws")
         }
         try emit(Work(

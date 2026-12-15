@@ -81,6 +81,7 @@ extension Surface {
         inventoryList(model, left)
         draft(model, right.inset(13, 12))
         let footer = CGRect(pad, bounds.height - 39, main.width, 36)
+        draftDamage?.append(footer)
         let hint = view.keyboard?.label
             ?? view.pointer.flatMap { point in controls.last { $0.frame.contains(point) }?.label }
         c.dot(footer.minX + 5, footer.midY, 3.5, .violet)
@@ -201,6 +202,10 @@ extension Surface {
         let controls = CGRect(box.minX, table.minY - 43, box.width, 32)
         let diagram = CGRect(box.minX, banner.maxY + 9, box.width, controls.minY - banner.maxY - 19)
         let half = floor((diagram.width - 11) / 2)
+        // Only these regions can change on a successful, same-selection
+        // resize. Publish them with this layout's controls. The footer also
+        // changes as the pressed control is released.
+        draftDamage = [diagram.right(half), controls.union(table)]
         sketch(model, proposed: false, box: diagram.left(half))
         sketch(model, proposed: true, box: diagram.right(half))
         draftTools(model, controls)

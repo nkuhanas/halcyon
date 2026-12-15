@@ -47,6 +47,7 @@ package final class Surface {
     // Playback invalidates only the value regions published by this layout.
     var leaseLabels: [CGRect] = []
     var clockLabel: CGRect?
+    var draftDamage: [CGRect]?
     var layout: Workbench { Workbench(size: bounds.size) }
     var compact: Bool { layout.compact }
     var pad: CGFloat { layout.pad }

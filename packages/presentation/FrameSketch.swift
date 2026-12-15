@@ -7,6 +7,7 @@ import WindowInventory
 // above or left of the primary. Never mix in local backing-pixel coordinates.
 extension Surface {
     func sketch(_ model: ShadowModel, proposed: Bool, box: CGRect) {
+        guard c.paints(box) else { return } // Diagram only. No hit targets.
         let plan = model.scene
         let inventory = plan.snapshot
         let destination = model.display(plan.display)

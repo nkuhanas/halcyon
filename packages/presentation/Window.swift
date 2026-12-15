@@ -195,18 +195,20 @@ private final class PreviewView: NSView {
     override func mouseDown(with event: NSEvent) {
         let receipt = FrameTiming.now
         _ = link?.age()
-        preview.mouseDown(local(event))
+        let damage = preview.mouseDown(local(event))
         committed(event, receipt)
         synchronizeRails()
-        needsDisplay = true
+        if let damage {
+            for frame in damage { setNeedsDisplay(frame) }
+        } else { needsDisplay = true }
     }
 
     override func mouseUp(with event: NSEvent) {
         let receipt = FrameTiming.now
         _ = link?.age()
-        preview.mouseUp(local(event))
+        let damage = preview.mouseUp(local(event))
         committed(event, receipt)
-        redraw()
+        redraw(damage: damage)
     }
 
     override func scrollWheel(with event: NSEvent) {

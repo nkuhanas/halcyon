@@ -61,6 +61,7 @@ package final class Preview {
     package private(set) var targets: [Control] = []
     private var leaseLabels: [CGRect] = []
     private var clockLabel: CGRect?
+    private var draftDamage: [CGRect]?
     package private(set) var panel: Panel?
     private(set) var chords = false
     private(set) var query = ""
@@ -172,6 +173,7 @@ package final class Preview {
         targets = surface.controls
         leaseLabels = surface.leaseLabels
         clockLabel = surface.clockLabel
+        draftDamage = surface.draftDamage
         if let keyboard, targets.contains(keyboard) {
             surface.c.outline(keyboard.frame, .blue, 7, 2)
         }
@@ -184,6 +186,7 @@ package final class Preview {
         targets = []
         leaseLabels = []
         clockLabel = nil
+        draftDamage = nil
         cancelPress()
         keyboard = nil
     }
@@ -349,18 +352,33 @@ package final class Preview {
         return changed
     }
 
-    package func mouseDown(_ point: CGPoint) {
+    // A nil damage list means full repaint. In particular, a source
+    // invalidation or resize discards both the press and its dirty regions.
+    @discardableResult
+    package func mouseDown(_ point: CGPoint) -> [CGRect]? {
+        let previous = pointer.flatMap(find)
+        let focus = keyboard
         hover(point)
         keyboard = nil
         pressed = find(point)
         downOn = pressed == nil ? nil : HitContext(scene)
+        guard panel == nil, let pressed, case .plan(.resize) = pressed.action,
+              let footer = draftDamage?.last, previous == nil || previous == pressed, focus == nil
+        else { return nil }
+        return [pressed.frame.insetBy(dx: -3, dy: -3), footer]
     }
 
-    package func mouseUp(_ point: CGPoint) {
+    @discardableResult
+    package func mouseUp(_ point: CGPoint) -> [CGRect]? {
         hover(point)
         defer { pressed = nil; downOn = nil }
-        guard let start = pressed, find(point) == start, downOn == HitContext(scene) else { return }
+        guard let start = pressed, find(point) == start, downOn == HitContext(scene) else { return nil }
+        let affected = draftDamage
+        let previous = shadow?.scene.phase
         perform(start.action)
+        guard case .plan(.resize) = start.action, previous == .proposed, shadow?.scene.phase == .proposed
+        else { return nil }
+        return affected?.map { $0.insetBy(dx: -3, dy: -3).integral }
     }
 
     func cancelPress() {

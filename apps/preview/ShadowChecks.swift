@@ -15,6 +15,7 @@ extension Checks {
             let runner = try Checks(canvas: Bitmap(width: w, height: h, scale: scale), supportsShadow: true)
             try runner.shadowWorkflow()
             try runner.manualDelegation()
+            try Checks(canvas: runner.canvas, supportsShadow: true).draftUpdates()
         }
         try Checks(canvas: Bitmap(), supportsShadow: true).observationLifecycle()
         try Checks(canvas: Bitmap()).inputOrdinals()
@@ -171,6 +172,41 @@ extension Checks {
         try write("agent-new-work")
     }
 
+    private func draftUpdates() throws {
+        let full = try Bitmap(width: Int(canvas.size.width), height: Int(canvas.size.height),
+                              scale: canvas.context.width / Int(canvas.size.width))
+        guard let pixels = canvas.context.data, let reference = full.context.data else {
+            throw PreviewError("Missing offscreen pixels")
+        }
+        canvas.draw(view)
+        try click(.open(.source))
+        try click(.mode(.fixture))
+        guard let windows = view.shadow?.scene.snapshot?.windows.filter(\.eligible) else {
+            throw PreviewError("No draft rows")
+        }
+        for row in windows.prefix(2) { try click(.plan(.toggle(row.id))) }
+        try click(.plan(.split(.right)))
+        func compare(_ damage: [CGRect]?) throws {
+            try require(damage != nil, "Missed a local redraw")
+            canvas.draw(view, damage: damage)
+            let targets = view.targets
+            full.draw(view)
+            try require(memcmp(pixels, reference, canvas.context.bytesPerRow * canvas.context.height) == 0,
+                        "Draft redraw diverged from full repaint")
+            try require(targets == view.targets, "Draft redraw changed hit geometry")
+        }
+        for index in 0..<20 {
+            let point = try center(.plan(.resize(index.isMultiple(of: 2) ? 5 : -5)))
+            try compare(view.mouseDown(point))
+            try compare(view.mouseUp(point))
+        }
+        // A drag to another control must not commit a resize.
+        let prior = view.shadow?.scene.rows
+        view.mouseDown(try center(.plan(.resize(5))))
+        let damage = view.mouseUp(try center(.plan(.resize(-5))))
+        try require(damage == nil && prior == view.shadow?.scene.rows, "Applied mismatched pointer gesture")
+    }
+
     private func largeInventory() throws {
         var evidence = InventoryFixture.evidence()
         for i in 0..<21 {
@@ -220,6 +256,18 @@ extension Checks {
         }
         try require(page.count == 7, "Missing long-name window")
         for id in page { try click(.plan(.toggle(id))) }
+        try click(.inventoryPage(1))
+        let next = view.targets.compactMap { target -> WindowID? in
+            if case .plan(.toggle(let id)) = target.action { return id }
+            return nil
+        }
+        try require(next.count >= 2, "Missing final inventory rows")
+        try click(.plan(.toggle(next[0])))
+        let eight = model.scene.selected
+        try click(.plan(.toggle(next[1])))
+        try require(eight.count == 8 && model.scene.selected == eight && model.scene.phase == .withheld
+                    && model.scene.reason.contains("Limit of 8"), "Selection exceeded the draft bound")
+        try click(.inventoryPage(-1))
         try click(.framesPage(1))
         try click(.framesPage(1))
         try click(.plan(.select(page[6])))
