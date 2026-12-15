@@ -5,6 +5,7 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-inventory-check", targets: ["InventoryChecks"]),
         .executable(name: "halcyon-delegation-ipc-check", targets: ["DelegationIPCChecks"]),
         .executable(name: "halcyon-workflows-check", targets: ["WorkflowChecks"]),
         .executable(name: "halcyon-plan-fixtures", targets: ["PlannerFixtures"]),
@@ -16,6 +17,18 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
+        .target(
+            name: "WindowInventory",
+            dependencies: ["DesktopCore"],
+            path: "packages/inventory"),
+        .target(
+            name: "NativeObservation",
+            dependencies: ["WindowInventory", "DesktopCore"],
+            path: "integrations/native"),
+        .executableTarget(
+            name: "InventoryChecks",
+            dependencies: ["NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"],
+            path: "tests/inventory"),
         .executableTarget(
             name: "DelegationIPCChecks",
             dependencies: ["DesktopCore", "LocalSystem", "Delegation", "OfflineDesktop", "WindowPlanner", "PlatformSimulator", "OfflineMetrics"],

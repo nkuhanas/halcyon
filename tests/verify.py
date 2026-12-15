@@ -20,6 +20,9 @@ pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
+    "WindowInventory": {"DesktopCore"},
+    "NativeObservation": {"WindowInventory", "DesktopCore"},
+    "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
     "OfflineMetrics": set(),
     "WindowPlanner": {"DesktopCore"},
     "PlannerFixtures": {"DesktopCore", "WindowPlanner"},
@@ -47,13 +50,28 @@ for path in (root / "packages/core").glob("*.swift"):
 for group in ["apps/cli", "packages", "integrations"]:
     for path in (root / group).rglob("*.swift"):
         text = path.read_text()
-        assert not re.search(r"\b(AF_INET6?|URLSession|NSAppleScript|CGEvent|IOHIDManager|AXUIElement|"
-                             r"NSWorkspace|Process|Shell|NSTask|dlopen|dlsym)\b|@unchecked|@preconcurrency", text), path
+        assert not re.search(r"\b(AF_INET6?|URLSession|NSAppleScript|CGEvent|IOHIDManager|"
+                             r"Process|Shell|NSTask|dlopen|dlsym)\b|@unchecked|@preconcurrency", text), path
+        if path != root / "integrations/native/NativeSources.swift":
+            assert "NSWorkspace" not in text, path
+        if path != root / "integrations/native/Accessibility.swift":
+            assert "AXUIElement" not in text, path
+        if path.parent == root / "integrations/native":
+            assert set(re.findall(r"\bAX\w+", text)) <= {
+                "AXError", "AXIsProcessTrusted", "AXObserver", "AXObserverAddNotification",
+                "AXObserverCreate", "AXObserverGetRunLoopSource", "AXUIElement",
+                "AXUIElementCopyAttributeValues", "AXUIElementCopyMultipleAttributeValues",
+                "AXUIElementCreateApplication", "AXUIElementGetPid", "AXUIElementGetTypeID",
+                "AXUIElementSetMessagingTimeout", "AXValue", "AXValueGetTypeID", "AXValueGetValue",
+            }, path
+            assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", text)) <= {
+                "runningApplications", "notificationCenter"
+            }, path
         if path.name != "Launch.swift":
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
+             "WindowInventory", "NativeObservation", "InventoryChecks", "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
              "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"
