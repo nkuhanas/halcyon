@@ -117,9 +117,18 @@ def active(binary, level, seconds, run):
         if left > 0:
             time.sleep(left)
         elapsed = time.monotonic()-start
+        # Freeze the cost interval first. Expose any backlog at the first post-window
+        # sample and bound catch-up separately from the offered window.
         task = delta(before, sample([lab.pid]), elapsed)
         consumers = delta(before_clients, sample(cohort), elapsed)
         h = lab.query("health")["health"]
+        outstanding = rate*seconds - (h["hints"] - h0["hints"])
+        drain_ms = 0
+        if outstanding:
+            tail = time.monotonic()
+            h = lab.wait(lambda r: r["health"]["hints"] >= h0["hints"] + rate*seconds,
+                         timeout=.5)["health"]
+            drain_ms = round((time.monotonic()-tail)*1000, 4)
         count = h["hints"]-h0["hints"]
         records = gather(group)
         changes = sum(r["changes"] for r in records)
@@ -127,12 +136,15 @@ def active(binary, level, seconds, run):
         latency = quantiles([v for r in records for v in r["publication"]], 1e6)
     emit("active", level=level, run=run, clients=n, offeredHints=rate*seconds, receivedHints=count,
          batches=100*seconds, lateMs=quantiles(late, .001), observer=task, consumers=consumers,
+         backlogHints=outstanding, drainMs=drain_ms, seeds=sum(r["seeds"] for r in records),
+         minChanges=min(r["changes"] for r in records), maxChanges=max(r["changes"] for r in records),
          setupRejections=h0["operations"]["rejected"],
          refreshes=h["refreshes"]-h0["refreshes"], coalesced=h["coalesced"]-h0["coalesced"],
          sourceGaps=lab.health["sourceGaps"], clientGaps=gaps, changes=changes,
          publicationToDecodeMs=latency, totals=lab.health["operations"], peakBytes=lab.health["peakBytes"])
     assert count == rate*seconds and h["watches"] == n and not lab.health["sourceGaps"]
-    assert changes > 0 and lab.health["operations"]["rejected"] == h0["operations"]["rejected"]
+    assert all(r["seeds"] == 1 and r["changes"] == len(r["publication"]) > 0 for r in records)
+    assert 0 <= outstanding <= count and changes > 0 and lab.health["operations"]["rejected"] == h0["operations"]["rejected"]
     assert lab.health["operations"]["cancelled"] == 0 and not gaps
 
 

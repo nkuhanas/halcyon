@@ -5,18 +5,21 @@ aggregate measurements, fixed domain labels and test outcomes.
 """
 import argparse
 import contextlib
+import ctypes
 from collections import Counter
 import hashlib
 import json
 import os
 from pathlib import Path
 import resource
+import select
 import signal
 import subprocess as sub
+import sys
 import time
 
-from live import BINARY, emit, query, ready, ready_source, session, vendor
-from meter import children, delta, fds, gone, memory, quantiles, sample, stamp, tree, usage
+from live import BINARY, accountable, emit, query, ready, ready_source, session, vendor
+from meter import children, delta, fds, gone, lib, memory, quantiles, sample, stamp, tree, usage
 
 CLI = Path("/opt/homebrew/Caskroom/aerospace/0.22.1-Beta/AeroSpace-v0.22.1-Beta/bin/aerospace")
 PIN = "6e3ca3e32f42156e5a47aa18356e77f4023075fa69fe5cc51e6e4b68f2853406"
@@ -236,6 +239,150 @@ def faults(binary):
     emit("staleEndpoint", oneShot="recovered", newSession="passive")
 
 
+def record(pipe, timeout=4):
+    assert select.select([pipe], [], [], timeout)[0], "lifecycle response deadline"
+    line = pipe.readline()
+    assert line, "lifecycle response missing"
+    return json.loads(line)
+
+
+def audit_launches(owner, binary):
+    # Inspect only registered descendants. Keep process arguments in memory,
+    # reduce them to a fixed comparison and discard. No environment capture.
+    def matches(parent, pid, expected):
+        try:
+            born = stamp(pid)
+            if pid not in children(parent):
+                return False
+            observed = sub.run(["/bin/ps", "-ww", "-p", str(pid), "-o", "command="],
+                               stdin=sub.DEVNULL, capture_output=True, timeout=2)
+            if stamp(pid) != born or pid not in children(parent) or observed.returncode:
+                return False
+            # macOS may spell the same directory /var or /private/var.
+            # Normalize only argv[0]. Keep the argument tail exact.
+            suffix = os.fsencode(" " + " ".join(expected[1:]))
+            line = observed.stdout.rstrip(b"\n")
+            if not line.endswith(suffix):
+                return False
+            application = Path(os.fsdecode(line[:-len(suffix)]))
+            return application.is_absolute() and application.resolve(strict=True) == expected[0].resolve(strict=True)
+        except ProcessLookupError:
+            return False
+
+    profile = json.loads((Path(__file__).resolve().parents[1]/"fixtures/aerospace-read-profile.json").read_text())
+    worker, birth = own_worker(owner)
+    assert matches(owner.pid, worker, [binary.resolve(), "--observation-worker"])
+    subscriber, = children(worker)
+    assert matches(worker, subscriber, [CLI, *profile["hints"]])
+    seen = 0
+    for _ in range(4):
+        with sub.Popen([binary, "health", "--fresh", "--json"], stdin=sub.DEVNULL,
+                       stdout=sub.PIPE, stderr=sub.DEVNULL) as check:
+            until = time.monotonic() + 3
+            while check.poll() is None and time.monotonic() < until:
+                group = children(worker)
+                assert len(group) <= 2 and subscriber in group
+                if len(group) == 2:
+                    version, = set(group) - {subscriber}
+                    if matches(worker, version, [CLI, *profile["version"]]):
+                        seen += 1
+                        break
+                time.sleep(.002)
+            output, _ = check.communicate(timeout=3)
+            assert check.returncode == 0 and json.loads(output)["origin"] == "refreshed"
+        assert stamp(worker) == birth
+    # Sampling may miss the very short version process. Never infer an
+    # observed argument match from the static allowlist.
+    emit("launchSample", worker=True, subscription=True, checkedRefreshes=4, sampledVersions=seen)
+
+
+def ownership(binary):
+    # The wrapper disappears without forwarding a signal. Its child has the same
+    # output pipe, which stays open for the final health summary after reparenting.
+    parent = """
+import os, subprocess, sys
+subprocess.Popen([sys.argv[1], 'observe', '--json'], stdin=subprocess.DEVNULL)
+sys.stdin.buffer.read(1)
+os._exit(0)
+"""
+    wrapper = sub.Popen([sys.executable, "-I", "-c", parent, binary],
+                        stdout=sub.PIPE, stdin=sub.PIPE, stderr=sub.DEVNULL, bufsize=0)
+    try:
+        assert record(wrapper.stdout)["session"] == "ready"
+        ready_source(binary)
+        owner, = children(wrapper.pid)
+        owned = {pid: stamp(pid) for pid in tree(owner)}
+        assert len(owned) == 3
+        start = time.monotonic()
+        wrapper.stdin.close()
+        assert wrapper.wait(timeout=3) == 0
+        summary = record(wrapper.stdout)
+        assert summary["session"] == "stopped"
+        health = summary["health"]
+        accountable(health["operations"], True)
+        assert health["bufferedBytes"] == health["connections"] == health["watches"] == 0
+        gone(owned)
+        emit("parentExit", retired=len(owned), cleanupMs=round((time.monotonic()-start)*1000, 3),
+             totals=health["operations"])
+    finally:
+        wrapper.stdin.close()
+        wrapper.wait(timeout=3)
+        wrapper.stdout.close()
+
+    contenders = []
+    try:
+        for _ in range(12):
+            contenders.append(sub.Popen([binary, "observe", "--json"], stdin=sub.DEVNULL,
+                                        stdout=sub.PIPE, stderr=sub.DEVNULL, bufsize=0))
+        answers = [record(p.stdout) for p in contenders]
+        winners = [p for p, a in zip(contenders, answers) if a.get("session") == "ready"]
+        assert len(winners) == 1 and sum(a.get("error") == "alreadyRunning" for a in answers) == 11
+        owner, = winners
+        for p in contenders:
+            if p != owner:
+                assert p.wait(timeout=2) == 1
+        ready_source(binary)
+        audit_launches(owner, binary)
+        owned = {pid: stamp(pid) for pid in tree(owner.pid)}
+        assert len(owned) == 3
+        owner.terminate()
+        summary = record(owner.stdout)
+        assert owner.wait(timeout=3) == 0 and summary["session"] == "stopped"
+        gone(owned)
+        accountable(summary["health"]["operations"], True)
+        emit("election", contenders=len(contenders), observers=1, rejectedOwners=11,
+             retired=len(owned), totals=summary["health"]["operations"])
+    finally:
+        for p in contenders:
+            if p.poll() is None:
+                p.terminate()
+            p.communicate(timeout=4)
+
+    # Simultaneous one-shots may each be the sole reader in turn or fail closed
+    # while the lock is held. No release of that lock on behalf of another PID.
+    group = []
+    results = Counter()
+    try:
+        for _ in range(12):
+            group.append(sub.Popen([binary, "health", "--json"], stdin=sub.DEVNULL,
+                                   stdout=sub.PIPE, stderr=sub.DEVNULL))
+        for p in group:
+            data, _ = p.communicate(timeout=4)
+            r = json.loads(data)
+            if p.returncode == 0:
+                assert r["origin"] == "finite" and not r["coverage"]["completeMembership"]
+                results["finite"] += 1
+            else:
+                assert p.returncode == 1 and r["error"] == "busy"
+                results["busy"] += 1
+        assert results["finite"] and sum(results.values()) == len(group)
+        assert query(binary, "watch", ok=False)["error"] == "noSession"
+        emit("finiteRace", attempts=len(group), outcomes=dict(results), collector="absent")
+    finally:
+        for p in group:
+            p.communicate(timeout=4)
+
+
 def child_cpu():
     r = resource.getrusage(resource.RUSAGE_CHILDREN)
     return r.ru_utime + r.ru_stime
@@ -355,6 +502,66 @@ def rates(binary, seconds):
             emit("frequency", mode=mode, period=period, vendor=delta(app_base,app_end,elapsed), **report)
 
 
+def watched(binary, seconds):
+    # Passive natural traffic only. Do not synthesize changes on the desktop.
+    wm = vendor()
+    assert len(wm) == 1
+    lib.clock_gettime_nsec_np.restype = ctypes.c_uint64
+    with session(binary) as p:
+        ready_source(binary)
+        h0 = query(binary, "health")["health"]
+        cohort = tree(p.pid)
+        assert len(cohort) == 3
+        before = sample(cohort)
+        app = sample(wm)
+        cpu = child_cpu()
+        events, latency = Counter(), []
+        revision = None
+        buffer = b""
+        start = time.monotonic()
+        with sub.Popen([binary, "watch", "--seconds", str(seconds), "--limit", "1000", "--json"],
+                       stdin=sub.DEVNULL, stdout=sub.PIPE, stderr=sub.DEVNULL, bufsize=0) as stream:
+            deadline = start + seconds + 5
+            try:
+                while True:
+                    assert select.select([stream.stdout], [], [], max(0, deadline-time.monotonic()))[0]
+                    chunk = os.read(stream.stdout.fileno(), 65536)
+                    if not chunk:
+                        break
+                    buffer += chunk
+                    while b"\n" in buffer:
+                        raw, buffer = buffer.split(b"\n", 1)
+                        event = json.loads(raw)
+                        kind = event["event"]
+                        events[kind] += 1
+                        if kind == "seed":
+                            assert revision is None and not event["coverage"]["completeMembership"]
+                            revision = event["revision"]
+                        elif kind == "change":
+                            assert event["revision"] == revision + 1
+                            revision = event["revision"]
+                            latency.append(lib.clock_gettime_nsec_np(6) - event["publishedNs"])
+                        else:
+                            assert kind == "end" and "cursor" not in event
+                    assert len(buffer) <= 256*1024
+                assert stream.wait(timeout=3) == 0 and not buffer
+            finally:
+                if stream.poll() is None:
+                    stream.terminate()
+        elapsed = time.monotonic()-start
+        cpu = child_cpu()-cpu
+        app_end = sample(wm)
+        cost = delta(before,sample(cohort),elapsed)
+        assert tree(p.pid) == cohort
+        h = query(binary,"health")["health"]
+        emit("passiveStream", seconds=seconds, tree=cost, cliCpuS=round(cpu,6), events=dict(events),
+             hints=h["hints"]-h0["hints"], refreshes=h["refreshes"]-h0["refreshes"],
+             sourceGaps=h["sourceGaps"]-h0["sourceGaps"], clientGaps=h["clientGaps"]-h0["clientGaps"],
+             decodedMs=quantiles(latency,MS), vendor=delta(app, app_end, elapsed))
+        assert events["seed"] == events["end"] == 1 and h["watches"] == 0
+        assert h["sourceGaps"] == h0["sourceGaps"] and h["clientGaps"] == h0["clientGaps"]
+
+
 def resources(binary):
     # Sample short-lived children separately from timing runs. Peak sampled sum is a lower
     # bound. The sum of per-task peaks for simultaneous tasks is also reported.
@@ -393,7 +600,7 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true", required=True)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--binary", type=Path, default=BINARY)
-    parser.add_argument("case", choices=["smoke","faults","latencies","rates","resources","all"])
+    parser.add_argument("case", choices=["smoke","faults","ownership","latencies","rates","watched","resources","all"])
     a = parser.parse_args()
     assert 10 <= a.seconds <= 180
     identity = desktop_identity()
@@ -401,9 +608,9 @@ if __name__ == "__main__":
     assert cap["origin"] == "local" and cap["catalog"]["observation"] == "passive only"
     independent_version()
     try:
-        for suite in [smoke, faults, latencies, resources, rates]:
+        for suite in [smoke, faults, ownership, latencies, resources, rates, watched]:
             if a.case in ("all", suite.__name__):
-                if suite == rates:
+                if suite in (rates, watched):
                     suite(a.binary, a.seconds)
                 else:
                     suite(a.binary)
