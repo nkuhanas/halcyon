@@ -39,7 +39,8 @@ extension DesktopSession {
             active: activeLease, suspended: suspended, cleanupPending: cleanupPending,
             generation: lease?.generation ?? 0,
             expires: Int(lease?.expires ?? 0), widget: lease.flatMap { broker.widget($0) }, summary: summary,
-            outstanding: totals.unresolved, quarantined: broker.quarantined)
+            outstanding: totals.unresolved, quarantined: broker.quarantined,
+            heldIssue: activeLease ? delayedLayout?.job.id ?? waiting?.id : nil)
     }
 
     private func display(_ panel: Panel) -> SceneDisplay? {

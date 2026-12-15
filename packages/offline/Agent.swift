@@ -212,6 +212,7 @@ extension DesktopSession {
             broker.revoke(channel, reason: reason, didFence: didFence)
         } else if broker.active(channel) { throw DesktopFault.noGrant }
         grant = nil
+        inspectionCursor = nil
         suspended = false
         if delayedLayout != nil { try finishAgentLayout() }
         if let pending = waiting {

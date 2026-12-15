@@ -47,6 +47,19 @@ extension DesktopSession {
         switch action {
         case .agentArrange: try arrange()
         case .agentFault: try agentResize(fault: .partial(1))
+        case .agentEdit: try agentModel(suppressReadback: false)
+        case .agentDelay:
+            guard waiting == nil, delayedLayout == nil else { throw DesktopFault.bounded }
+            try agentResize(fault: .delay)
+        case .agentFinish:
+            guard activeLease, delayedLayout != nil else { throw DesktopFault.stalePlan }
+            try finishAgentLayout()
+        case .agentCancel:
+            guard let lease, let job = delayedLayout?.job ?? waiting,
+                  cancelHeld(channel: lease, id: job.id) else { throw DesktopFault.stalePlan }
+            if broker.lookup(lease, id: job.id)?.status == .cancelled {
+                record(.cancelled, "Queued resize cancelled", "Cancelled before issue. No layout sent.")
+            }
         case .agentFocus: try requestForeground()
         case .allocate: try allocate()
         case .revoke: try revoke()

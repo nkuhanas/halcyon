@@ -8,6 +8,7 @@ package enum DesktopAction: Equatable, Sendable {
     case select(Int), switchBank, pick(UInt64), newWindow, close, split(Direction)
     case resize(Int), float, fullscreen, solo, move(Direction), focus(Direction), send(Int)
     case secondary, allocate, revoke, agentArrange, agentFocus, agentFault
+    case agentDelay, agentFinish, agentCancel, agentEdit
     case yazi, ghostty, terminal, volume(Int), mute, sleep
     case fault, sourceGap, recover
 }
@@ -107,6 +108,7 @@ package struct SceneLease: Equatable, Sendable {
     package let widget: String?
     package let summary: String
     package let outstanding, quarantined: Int
+    package let heldIssue: UInt64?
 }
 
 package struct DesktopScene: Equatable, Sendable {

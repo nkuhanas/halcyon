@@ -91,6 +91,7 @@ package struct DesktopSession: Sendable {
     var launch: LaunchTicket?
     var nextTicket: UInt64 = 1
     var lease: LeaseChannel?
+    var inspectionCursor: LeaseCursor?
     var grant: LeaseScope?
     var leaseBaseline: LeaseTotals?
     var currentAttempt: UInt64 = 3
