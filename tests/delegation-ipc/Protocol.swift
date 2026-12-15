@@ -77,7 +77,7 @@ enum Answer: Codable, Equatable {
 enum ClientJob: Codable {
     case connect(AgentLaunch)
     case request(AgentRequest)
-    case fragment, stall, drain, runTraffic, stopTraffic, replayRequest, tornRequest
+    case fragment, stall, drain, runTraffic(reader: Int), stopTraffic, replayRequest, tornRequest
     case sample, quit, die
 }
 
@@ -85,6 +85,7 @@ enum ClientResult: Codable {
     case answer(Answer, elapsed: UInt64)
     case sample(TaskSample)
     case numbers(UInt64)
+    case traffic(Distribution)
     case closed
 }
 

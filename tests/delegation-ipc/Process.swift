@@ -126,22 +126,24 @@ struct Client {
                 guard case .rows = try link.receive(Answer.self) else { throw Problem("wrong queued data") }
             }
             throw Problem("all queued requests drained before revocation")
-        case .runTraffic:
+        case .runTraffic(let reader):
             // A separate process remains active while the owner drives
             // interactive work and another client refuses to read.
             try control.send(ClientResult.numbers(0))
-            var count: UInt64 = 0
+            let expected = (1...readerRows(reader)).map { Row(window: UInt64(reader * 1000 + $0), revision: 1) }
+            var times: [UInt64] = []
             var pollers = [watches(control.socket.fd)]
             while try waitFor(&pollers, until: monotonic()) == 0 {
-                guard case .rows(let rows, _) = try submit(.projection).receive(Answer.self),
-                    rows.count == 192
+                let start = sampleTime()
+                guard case .rows(let rows, nil) = try submit(.projection).receive(Answer.self),
+                    rows == expected, times.count < 65_536
                 else { throw Problem("missing scoped projection under load") }
-                count += 1
+                times.append(sampleTime() - start)
             }
             guard case .stopTraffic = try control.receive(ClientJob.self) else {
                 throw Problem("unexpected traffic command")
             }
-            return .numbers(count)
+            return .traffic(Distribution(times))
         case .sample: return .sample(TaskSample.read())
         case .stopTraffic, .quit, .die: throw Problem("unexpected client job")
         }

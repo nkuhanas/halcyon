@@ -138,7 +138,7 @@ func pressureBarrier() throws {
     try owner.enroll(reader, .reader(2))
     _ = try stalled.run(.stall)
     _ = try owner.until { $0.blockedWriters == 1 }
-    _ = try reader.run(.runTraffic)
+    _ = try reader.run(.runTraffic(reader: 2))
     try agent.proposal(.arrange, "verified")
     try agent.proposal(.queueResize, "queued")
     for _ in 1...20 { try owner.command(.input) }
@@ -149,7 +149,7 @@ func pressureBarrier() throws {
             && cut.receipts == ["verified", "cancelled"], "owner delayed by stalled sender")
     try owner.command(.disconnect(slow.binding.connection))
     guard case .closed = try stalled.run(.drain) else { throw Problem("partial projection completed") }
-    guard case .numbers(let count) = try reader.run(.stopTraffic), count > 0 else {
+    guard case .traffic(let sample) = try reader.run(.stopTraffic), sample.count > 0 else {
         throw Problem("no independent reader progress")
     }
     try owner.finish()

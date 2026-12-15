@@ -21,6 +21,7 @@ private struct Measurement: Encodable {
     let clients, stalled, readers, warmups, iterations: Int
     let clientNs: [String: Distribution]
     let brokerNs: [String: Distribution]
+    let readerNs: [Distribution]
     let idle, busy: Usage
     let projectionsUnderLoad, peerHighWater, peerBytesHighWater, cacheHits, skippedSamples: Int
     let offered, admitted, rejected, cancelled, verified, unknown, unresolved, lateSends: Int
@@ -83,12 +84,14 @@ private func profile(clients: Int, warmups: Int, iterations: Int, cache: Bool) t
         _ = try blocked.run(.stall)
         _ = try owner.until { $0.blockedWriters == 1 }
     }
-    for reader in readers { _ = try reader.run(.runTraffic) }
+    for (offset, reader) in readers.enumerated() { _ = try reader.run(.runTraffic(reader: offset + 1)) }
     for _ in 0..<iterations { try cycle() }
-    var projections = 0
+    var readerTimes: [Distribution] = []
     for reader in readers {
-        guard case .numbers(let n) = try reader.run(.stopTraffic), n > 0 else { throw Problem("starved reader") }
-        projections += Int(n)
+        guard case .traffic(let series) = try reader.run(.stopTraffic), series.count > 0 else {
+            throw Problem("starved reader")
+        }
+        readerTimes.append(series)
     }
     let audit = try owner.audit()
     try expect(
@@ -122,8 +125,8 @@ private func profile(clients: Int, warmups: Int, iterations: Int, cache: Bool) t
     return Measurement(
         cachedEncoding: cache, clients: clients, stalled: stalled == nil ? 0 : 1, readers: readers.count,
         warmups: warmups, iterations: iterations,
-        clientNs: clientTimes, brokerNs: report.times, idle: idle, busy: busy,
-        projectionsUnderLoad: projections, peerHighWater: report.highWaterPeers,
+        clientNs: clientTimes, brokerNs: report.times, readerNs: readerTimes, idle: idle, busy: busy,
+        projectionsUnderLoad: readerTimes.reduce(0) { $0 + $1.count }, peerHighWater: report.highWaterPeers,
         peerBytesHighWater: report.highWaterBytes, cacheHits: report.cacheHits,
         skippedSamples: report.skippedSamples,
         offered: offered, admitted: admitted, rejected: report.denied,
@@ -135,7 +138,7 @@ func benchmark(cache: Bool = true) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     for clients in (cache ? [1, 6] : [6]) {
-        let result = try profile(clients: clients, warmups: 16, iterations: 128, cache: cache)
+        let result = try profile(clients: clients, warmups: 32, iterations: 1_024, cache: cache)
         print(String(decoding: try encoder.encode(result), as: UTF8.self))
     }
 }

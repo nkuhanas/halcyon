@@ -143,6 +143,9 @@ final class Broker {
                 if case .redeem = frame.request, result == .accepted {
                     metrics.add("enrollmentAdmission", sampleTime() - accepted)
                 }
+                if case .queueResize = frame.request, case .receipt(_, "queued") = result, frame.sent <= accepted {
+                    metrics.add("sendToAdmission", sampleTime() - frame.sent)
+                }
                 try peer.queue(result)
             }
             metrics.highWaterBytes = max(metrics.highWaterBytes, peer.bytes)
