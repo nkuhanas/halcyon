@@ -290,6 +290,20 @@ extension Checks {
             if page < 3 { try click(.inventoryPage(1)) }
         }
         try require(all == Set(inventory.snapshot.windows.map(\.id)) && all.count == 26, "Unreachable inventory row")
+        try click(.candidates)
+        try invariant()
+        try require(!view.targets.contains { $0.action == .inventoryPage(-1) }, "Filter kept a stale inventory page")
+        let ready = Set(inventory.snapshot.windows.filter(\.eligible).map(\.id))
+        var filtered = Set<WindowID>()
+        for page in 0..<4 {
+            for target in view.targets {
+                if case .plan(.toggle(let id)) = target.action { filtered.insert(id) }
+            }
+            if page < 3 { try click(.inventoryPage(1)) }
+        }
+        try require(filtered == ready && filtered.count < all.count, "Candidate filter lost identities or admitted a refusal")
+        try click(.candidates)
+        for _ in 0..<3 { try click(.inventoryPage(1)) }
         try click(.open(.inventory))
         try click(.page(1))
         try invariant()
@@ -329,6 +343,10 @@ extension Checks {
         canvas.draw(view)
         view.mouseUp(held)
         try require(model.scene.selected.isEmpty && model.scene.phase == .invalidated, "Gap retained draft or press")
+        try click(.candidates)
+        try require(!view.targets.contains { if case .plan(.toggle) = $0.action { true } else { false } },
+                    "Gap left selectable candidates")
+        try click(.candidates)
         try invariant()
     }
 

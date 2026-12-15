@@ -92,15 +92,19 @@ extension Surface {
 
     private func inventoryList(_ model: ShadowModel, _ box: CGRect) {
         let scene = model.scene
-        let windows = scene.snapshot?.windows ?? []
+        let windows = model.listed
         let header = CGRect(box.minX + 14, box.minY + 11, box.width - 24, 29)
         c.text("Windows", header.left(96), 16, .text, .bold)
         let count = scene.snapshot?.displays.count ?? 0
         button(header.right(124), .open(.inventory), "\(count) display" + (count == 1 ? "" : "s"), icon: .screen,
                hint: "Display coverage, topology, freshness and issues", tint: .blue, flat: true)
         let n = scene.selected.count
-        let label = "\(n) selected  ·  \(max(0, windows.count - n)) outside the draft"
-        c.text(label, header.offsetBy(dx: 0, dy: 27), 12, .note)
+        let label = "\(n) of \(scene.snapshot?.windows.count ?? 0) selected"
+        let filter = header.offsetBy(dx: 0, dy: 29)
+        c.text(label, filter.dropping(trailing: 124), 12, .note)
+        button(filter.right(114), .candidates, model.filtered ? "Show all" : "Eligible only",
+               hint: model.filtered ? "Show all windows, including refusals" : "Show only current draft candidates",
+               tint: .violet, selected: model.filtered, flat: !model.filtered)
         let footer = CGRect(box.minX + 15, box.maxY - 47, box.width - 27, 33)
         let first = ShadowModel.windowsPerPage * model.page
         let last = min(windows.count, first + ShadowModel.windowsPerPage)
@@ -108,6 +112,7 @@ extension Surface {
         if windows.isEmpty {
             let available = model.scene.snapshot != nil
             let message = view.needsRestart ? "The source stopped while hidden. Choose Restart to begin a new observation."
+                : model.filtered && available ? "No current candidates. Choose Show all to inspect missing evidence."
                 : available ? "No windows in this sample. Open Displays to check coverage or try a fixture under Shadow."
                 : "Collecting an inventory with existing permissions. You can switch to a fixture under Shadow."
             c.paragraph(message, rows.inset(9, 15))
@@ -118,7 +123,7 @@ extension Surface {
             inventoryRow(windows[i], model, frame)
         }
         let range = windows.isEmpty ? "0" : "\(first + 1)–\(last)"
-        c.text("\(range) of \(windows.count) windows", footer.dropping(trailing: 82), 12.5, .dim, .medium)
+        c.text("\(range) of \(windows.count) " + (model.filtered ? "eligible" : "windows"), footer.dropping(trailing: 82), 12.5, .dim, .medium)
         if first > 0 { button(footer.right(76).left(35), .inventoryPage(-1), icon: .left, hint: "Previous windows") }
         if last < windows.count { button(footer.right(35), .inventoryPage(1), icon: .right, hint: "More windows") }
     }

@@ -17,7 +17,7 @@ package enum Action: Equatable {
     case dismiss, inert
     case paletteMode(chords: Bool)
     case page(Int)
-    case mode(ShadowSource?), plan(ShadowAction), refresh, inventoryPage(Int), framesPage(Int)
+    case mode(ShadowSource?), plan(ShadowAction), refresh, candidates, inventoryPage(Int), framesPage(Int)
 }
 
 package struct Control: Equatable {
@@ -218,6 +218,9 @@ package final class Preview {
             guard let shadow else { return }
             needsRestart = false
             shadow.reload()
+            invalidateInput()
+        case .candidates:
+            shadow?.toggleCandidates()
             invalidateInput()
         case .inventoryPage(let delta):
             shadow?.changePage(by: delta, frames: false)

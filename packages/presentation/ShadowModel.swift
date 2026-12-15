@@ -16,6 +16,11 @@ package final class ShadowModel {
     private(set) var page = 0
     private(set) var framesPage = 0
     private(set) var refreshSequence = 0
+    // Optional presentation-only index. Filtering changes neither draft
+    // membership nor the full inventory used for identity and refusals.
+    private var candidates: [ObservedWindow]?
+    var filtered: Bool { candidates != nil }
+    var listed: [ObservedWindow] { candidates ?? scene.snapshot?.windows ?? [] }
     private var applications: [ProcessIdentity: ObservedApplication] = [:]
     private var windows: [WindowID: ObservedWindow] = [:]
     static let windowsPerPage = 7
@@ -50,12 +55,7 @@ package final class ShadowModel {
         metrics = observation.metrics
         if before.snapshot != inventory {
             planner.observe(inventory, at: latest)
-            windows.removeAll(keepingCapacity: true)
-            applications.removeAll(keepingCapacity: true)
-            for item in scene.snapshot?.applications ?? [] { applications[item.id] = item }
-            for item in scene.snapshot?.windows ?? [] { windows[item.id] = item }
-            changePage(by: 0, frames: false)
-            changePage(by: 0, frames: true)
+            indexSnapshot()
         }
         let prior = before.snapshot, next = scene.snapshot
         return before.phase != scene.phase || before.selected != scene.selected
@@ -71,7 +71,28 @@ package final class ShadowModel {
         now = time
         guard let snapshot = scene.snapshot, snapshot.coherent, !snapshot.isCurrent(at: time) else { return false }
         planner.observe(snapshot.aged(at: time), at: time)
+        indexSnapshot()
         return true
+    }
+
+    private func indexSnapshot() {
+        windows.removeAll(keepingCapacity: true)
+        applications.removeAll(keepingCapacity: true)
+        for item in scene.snapshot?.applications ?? [] { applications[item.id] = item }
+        for item in scene.snapshot?.windows ?? [] { windows[item.id] = item }
+        if filtered { candidates = currentCandidates() }
+        changePage(by: 0, frames: false)
+        changePage(by: 0, frames: true)
+    }
+
+    private func currentCandidates() -> [ObservedWindow] {
+        guard let snapshot = scene.snapshot, snapshot.isCurrent(at: now) else { return [] }
+        return snapshot.windows.filter(\.eligible)
+    }
+
+    func toggleCandidates() {
+        candidates = filtered ? nil : currentCandidates()
+        page = 0
     }
 
     // In the absence of another callback schedule a single expiry, never a
@@ -101,6 +122,7 @@ package final class ShadowModel {
     func reload() {
         if source == .fixture {
             planner = ShadowSession()
+            candidates = nil
             page = 0
             framesPage = 0
             receive(InventoryFixture.desktop())
@@ -120,7 +142,7 @@ package final class ShadowModel {
             let last = max(0, scene.rows.count - 1) / Self.framesPerPage
             framesPage = max(0, min(last, framesPage + delta))
         } else {
-            let last = max(0, (scene.snapshot?.windows.count ?? 0) - 1) / Self.windowsPerPage
+            let last = max(0, listed.count - 1) / Self.windowsPerPage
             page = max(0, min(last, page + delta))
         }
     }
