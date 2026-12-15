@@ -158,7 +158,7 @@ extension Surface {
         } else if !window.eligible {
             detail = window.issues.first?.displayName ?? window.match.label
         } else {
-            let focus = window.focused == true ? "  ·  focused" : ""
+            let focus = window.focused == true ? "  ·  app focus" : ""
             detail = window.match == .metadataOnly ? "metadata only" : "paired" + focus
         }
         c.text("\(display)  ·  \(detail)", row.offsetBy(dx: 0, dy: 10), 11.5,

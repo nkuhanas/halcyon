@@ -130,17 +130,19 @@ package enum WindowMetadata {
             let frame = (row[kCGWindowBounds] as? NSDictionary).flatMap {
                 CGRect(dictionaryRepresentation: $0)
             }.flatMap(PointRect.init)
-            // Missing or malformed opacity makes visibility unknown, even
-            // if the on-screen field is present. Keep other rows useful.
-            let visible = row[kCGWindowIsOnscreen] as? NSNumber
-            let opacity = row[kCGWindowAlpha] as? NSNumber
+            // CGWindow.h defines absence as not ordered on screen. Malformed
+            // evidence is different from absence. Opacity is an independent
+            // condition and cannot change the reported ordering.
+            let ordered = row[kCGWindowIsOnscreen]
             let reported: Bool?
-            if let visible, CFGetTypeID(visible) == CFBooleanGetTypeID(),
-               let opacity, CFGetTypeID(opacity) != CFBooleanGetTypeID(),
+            if let flag = ordered as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() {
+                reported = flag.boolValue
+            } else { reported = ordered == nil ? false : nil }
+            let transparent: Bool?
+            if let opacity = row[kCGWindowAlpha] as? NSNumber, CFGetTypeID(opacity) != CFBooleanGetTypeID(),
                (0.0...1.0).contains(opacity.doubleValue) {
-                reported = visible.boolValue
-            } else { reported = nil }
-            let transparent = opacity?.doubleValue == 0
+                transparent = opacity.doubleValue == 0
+            } else { transparent = nil }
             rows.append(ServerWindow(
                 number: number, pid: pid, frame: frame,
                 onScreen: reported, transparent: transparent))

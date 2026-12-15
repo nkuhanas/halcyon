@@ -45,9 +45,9 @@ package struct ServerWindow: Equatable, Sendable {
     package let pid: Int32
     package let frame: PointRect?
     package let onScreen: Bool?
-    package let transparent: Bool
+    package let transparent: Bool?
 
-    package init(number: UInt32, pid: Int32, frame: PointRect?, onScreen: Bool?, transparent: Bool = false) {
+    package init(number: UInt32, pid: Int32, frame: PointRect?, onScreen: Bool?, transparent: Bool? = false) {
         self.number = number
         self.pid = pid
         self.frame = frame
@@ -63,7 +63,8 @@ package struct AccessWindow: Equatable, Sendable {
     package let pid: Int32
     package let frame: PointRect?
     package let role: ObservedRole
-    package let minimized, focused: Bool?
+    package let minimized: Bool?
+    package var focused: Bool?
 
     package init(
         token: UInt64, pid: Int32, frame: PointRect?, role: ObservedRole = .standard,

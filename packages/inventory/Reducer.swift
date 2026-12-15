@@ -189,6 +189,7 @@ package struct InventoryReducer: Sendable {
             if pid <= 0 || process.birth == 0 { issues.append(.missingBirth) }
             if server?.onScreen == false { issues.append(.notOnScreen) }
             if server?.onScreen == nil { issues.append(.visibilityUnknown) }
+            if let server, server.transparent == nil { issues.append(.opacityUnknown) }
             if server?.transparent == true { issues.append(.transparent) }
             if app?.hidden == true { issues.append(.hidden) }
             if ax?.minimized == true { issues.append(.minimized) }

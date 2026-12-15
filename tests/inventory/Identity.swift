@@ -119,6 +119,12 @@ private func conflictCases() throws {
         return reducer.snapshot
     }
 
+    let uncertain = sample {
+        $0.server[0] = ServerWindow(number: 21, pid: 100, frame: base.server[0].frame, onScreen: true, transparent: nil)
+    }.windows[0]
+    try check(uncertain.onScreen == true && uncertain.issues == [.opacityUnknown] && !uncertain.eligible,
+              "opacity was used to infer ordering or admit a window")
+
     for state in [AccessibilityState.denied, .timedOut, .unresponsive, .unsupported] {
         let view = sample {
             $0.applications[0] = ObservedApplication(process: base.applications[0].id, name: "App", access: state)
@@ -196,7 +202,7 @@ func metadataChecks() throws {
     selfRow[kCGWindowOwnerPID as String] = 3
     let ignored = [kCGWindowLayer as String: 8]
     let parsed = try WindowMetadata.decode([selfRow, ignored, row], excluding: 3)
-    try check(parsed.count == 1 && parsed[0].pid == 101 && parsed[0].number == 14 && parsed[0].transparent
+    try check(parsed.count == 1 && parsed[0].pid == 101 && parsed[0].number == 14 && parsed[0].transparent == true
               && parsed[0].onScreen == true && parsed[0].frame == PointRect(-101, 8, 81, 52), "parser or rounding")
     for (field, value) in [
         (kCGWindowIsOnscreen, 2 as Any?), (kCGWindowIsOnscreen, -1), (kCGWindowIsOnscreen, nil),
@@ -207,8 +213,29 @@ func metadataChecks() throws {
         malformed[kCGWindowAlpha as String] = 1
         malformed[field as String] = value
         let candidate = try WindowMetadata.decode([malformed], excluding: 3)
-        try check(candidate.first?.onScreen == nil, "inferred visibility from malformed metadata")
+        if field == kCGWindowIsOnscreen {
+            let ordering: Bool? = value == nil ? false : nil
+            try check(candidate.first?.onScreen == ordering && candidate.first?.transparent == false,
+                      "absent or malformed ordering changed opacity")
+        } else {
+            try check(candidate.first?.onScreen == true && candidate.first?.transparent == nil,
+                      "bad opacity changed reported ordering")
+        }
     }
+    let sameFrame = PointRect(0, 0, 510, 730)
+    let peer = AccessWindow(token: 9, pid: 33, frame: sameFrame, focused: true)
+    let left = AccessWindow(token: 8, pid: 2, frame: sameFrame)
+    let right = AccessWindow(token: 9, pid: 2, frame: sameFrame)
+    var rows = [left, right, peer]
+    WindowFocus.annotate(pid: 2, before: 9, after: 9, windows: &rows)
+    try check(rows.map(\.focused) == [false, true, true], "app focus leaked or depended on geometry")
+    for (before, after): (UInt64?, UInt64?) in [(9, 8), (7, 7), (nil, nil), (9, nil), (nil, 9)] {
+        WindowFocus.annotate(pid: 2, before: before, after: after, windows: &rows)
+        try check(rows.map(\.focused) == [nil, nil, true], "inferred focused window from missing or changing focus")
+    }
+    rows.append(right)
+    WindowFocus.annotate(pid: 2, before: 9, after: 9, windows: &rows)
+    try check(rows.map(\.focused) == [nil, nil, true, nil], "focused an ambiguous window")
     let badIDs: [Any] = [false, true, 1.25, Double.nan, Double.infinity, UInt64.max, -1, 0]
     for number in badIDs {
         var malformed = row

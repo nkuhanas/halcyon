@@ -60,6 +60,24 @@ private final class Watch {
     }
 }
 
+// AXFocused describes a UI element. Bind AXFocusedWindow from the app
+// proxy to a unique window in this enumeration, never to a child control,
+// a frame or the separate NSWorkspace frontmost signal.
+package enum WindowFocus {
+    package static func annotate(
+        pid: Int32, before: UInt64?, after: UInt64?, windows: inout [AccessWindow]
+    ) {
+        let matched: UInt64?
+        if let before, before != 0, before == after,
+           windows.count(where: { $0.pid == pid && $0.token == before }) == 1 {
+            matched = before
+        } else { matched = nil }
+        for index in windows.indices where windows[index].pid == pid {
+            windows[index].focused = matched.map { $0 == windows[index].token }
+        }
+    }
+}
+
 struct AccessBook {
     private var watchers: [ProcessIdentity: Watch] = [:]
     private var elements: [ProcessIdentity: [Element: UInt64]] = [:]
@@ -67,7 +85,7 @@ struct AccessBook {
     private var serial: UInt64 = 0
     private static let attributes = [
         kAXPositionAttribute, kAXSizeAttribute, kAXRoleAttribute, kAXSubroleAttribute,
-        kAXMinimizedAttribute, kAXFocusedAttribute,
+        kAXMinimizedAttribute,
     ]
 
     // Keep handles only from fully enumerated applications in the current
@@ -90,6 +108,18 @@ struct AccessBook {
         return number.boolValue
     }
 
+    private func focus(_ app: AXUIElement, pid: pid_t) -> (status: AXError, element: Element?) {
+        var value: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)
+        guard status == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return (status, nil)
+        }
+        let handle = value as! AXUIElement
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(handle, &owner) == .success, owner == pid else { return (.invalidUIElement, nil) }
+        return (.success, Element(handle: handle))
+    }
+
     mutating func inspect(
         _ id: ProcessIdentity, run: ObservationRun, deadline: Tick, rows: inout [AccessWindow]
     ) -> AccessibilityState {
@@ -100,6 +130,11 @@ struct AccessBook {
         guard AXUIElementSetMessagingTimeout(app, 0.020) == .success else { return .unsupported }
         if watchers[id] == nil { watchers[id] = Watch(app, pid: id.pid, run: run, deadline: cutoff) }
         var next: [Element: UInt64] = [:]
+        guard NativeSession.now < cutoff, !run.retired else { return .timedOut }
+        let first = focus(app, pid: id.pid)
+        if first.status == .apiDisabled || first.status == .cannotComplete {
+            return state(first.status, deadline: cutoff)
+        }
         guard NativeSession.now < cutoff, !run.retired else { return .timedOut }
         var result: CFArray?
         let maximum = min(InventoryEvidence.maxAXPerApp, InventoryEvidence.maxWindows - rows.count)
@@ -131,10 +166,18 @@ struct AccessBook {
             let role = classify(attributes[2] as? String, attributes[3] as? String)
             observed.append(AccessWindow(
                 token: token, pid: id.pid, frame: frame, role: role,
-                minimized: boolean(attributes[4]),
-                focused: boolean(attributes[5])))
+                minimized: boolean(attributes[4])))
         }
         guard NativeSession.now < cutoff, !run.retired else { return .timedOut }
+        if let handle = first.element, let before = next[handle] {
+            let last = focus(app, pid: id.pid)
+            if last.status == .apiDisabled || last.status == .cannotComplete {
+                return state(last.status, deadline: cutoff)
+            }
+            guard NativeSession.now < cutoff, !run.retired else { return .timedOut }
+            WindowFocus.annotate(pid: id.pid, before: before,
+                                 after: last.element.flatMap { next[$0] }, windows: &observed)
+        }
         elements[id] = next
         rows.append(contentsOf: observed)
         return .observed

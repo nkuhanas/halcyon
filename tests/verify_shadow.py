@@ -19,7 +19,7 @@ SCENES = {
 # Imported entry points, independent of source spelling and module boundaries.
 READERS = set("""
 _AXIsProcessTrusted _AXObserverAddNotification _AXObserverCreate _AXObserverGetRunLoopSource
-_AXUIElementCopyAttributeValues _AXUIElementCopyMultipleAttributeValues _AXUIElementCreateApplication
+_AXUIElementCopyAttributeValue _AXUIElementCopyAttributeValues _AXUIElementCopyMultipleAttributeValues _AXUIElementCreateApplication
 _AXUIElementGetPid _AXUIElementGetTypeID _AXUIElementSetMessagingTimeout _AXValueGetTypeID
 _AXValueGetValue _CGDisplayBounds _CGDisplayIsBuiltin _CGDisplayIsInMirrorSet _CGDisplayIsMain
 _CGWindowListCopyWindowInfo
@@ -57,6 +57,7 @@ def check_sources():
             assert not re.search(r"@unchecked|@preconcurrency|list-|NSSelectorFromString|NSClassFromString", source), path
             if folder == "integrations/native":
                 assert not re.search(r"print\(|\.write\(|NSUserDefaults|UserDefaults|InventoryFixture", source), path
+                assert "kAXFocusedAttribute" not in source, "AXFocused identifies an element, not app window focus"
             if folder in {"packages/inventory", "packages/shadow", "packages/workflows"}:
                 imports = set(re.findall(r"^\s*import\s+(\w+)", source, re.M))
                 allowed = {"DesktopCore"}

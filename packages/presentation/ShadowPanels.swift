@@ -98,8 +98,8 @@ extension Surface {
             ("Lifetime", "epoch \(id.epoch) · g\(id.generation) · process birth " + (item.app.birth > 0 ? "known" : "unknown")),
             ("Evidence", "\(item.match.label) · \(item.role.rawValue) · AX \(access)"),
             ("Frame", (item.frame?.label ?? "unknown") + " · pt · " + display),
-            ("Visibility", "On screen \(answer(item.onScreen)) · hidden \(answer(item.hidden)) · minimized \(answer(item.minimized))"),
-            ("Attention", "App frontmost \(answer(app?.frontmost)) · window focused \(answer(item.focused))"),
+            ("Visibility", "Ordered \(answer(item.onScreen)) · hidden \(answer(item.hidden)) · minimized \(answer(item.minimized))"),
+            ("Attention", "App frontmost \(answer(app?.frontmost)) · focused in app \(answer(item.focused))"),
             ("Membership", "Unknown · " + slot),
         ]
         for (i, pair) in rows.enumerated() {

@@ -69,7 +69,8 @@ extension Surface {
             } else if !windows.isEmpty {
                 for window in windows {
                     guard let frame = window.frame else { continue }
-                    tile(transform(frame), model: model, id: window.id, accent: .blue, active: window.focused == true)
+                    let focused = window.focused == true && model.application(window.app)?.frontmost == true
+                    tile(transform(frame), model: model, id: window.id, accent: .blue, active: focused)
                 }
             } else {
                 // Overview only. Requested membership is empty. Cap paint cost
