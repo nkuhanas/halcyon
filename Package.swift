@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .executable(name: "halcyon-inventory-check", targets: ["InventoryChecks"]),
+        .executable(name: "halcyon-shadow-check", targets: ["ShadowChecks"]),
         .executable(name: "halcyon-delegation-ipc-check", targets: ["DelegationIPCChecks"]),
         .executable(name: "halcyon-workflows-check", targets: ["WorkflowChecks"]),
         .executable(name: "halcyon-plan-fixtures", targets: ["PlannerFixtures"]),
@@ -29,6 +30,14 @@ let package = Package(
             name: "InventoryChecks",
             dependencies: ["NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"],
             path: "tests/inventory"),
+        .target(
+            name: "ShadowPlanning",
+            dependencies: ["DesktopCore", "WindowInventory", "WindowPlanner"],
+            path: "packages/shadow"),
+        .executableTarget(
+            name: "ShadowChecks",
+            dependencies: ["DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning", "OfflineMetrics"],
+            path: "tests/shadow"),
         .executableTarget(
             name: "DelegationIPCChecks",
             dependencies: ["DesktopCore", "LocalSystem", "Delegation", "OfflineDesktop", "WindowPlanner", "PlatformSimulator", "OfflineMetrics"],

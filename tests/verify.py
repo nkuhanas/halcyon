@@ -23,6 +23,8 @@ assert targets == {
     "WindowInventory": {"DesktopCore"},
     "NativeObservation": {"WindowInventory", "DesktopCore"},
     "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
+    "ShadowPlanning": {"DesktopCore", "WindowInventory", "WindowPlanner"},
+    "ShadowChecks": {"DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning", "OfflineMetrics"},
     "OfflineMetrics": set(),
     "WindowPlanner": {"DesktopCore"},
     "PlannerFixtures": {"DesktopCore", "WindowPlanner"},
@@ -71,7 +73,8 @@ for group in ["apps/cli", "packages", "integrations"]:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "WindowInventory", "NativeObservation", "InventoryChecks", "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
+             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks",
+              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
              "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"
