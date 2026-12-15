@@ -17,7 +17,7 @@ private final class PreviewView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        preview.draw(context, size: bounds.size)
+        preview.draw(context, size: bounds.size) { self.needsToDraw($0) }
     }
 
     override func updateTrackingAreas() {
@@ -60,8 +60,8 @@ private final class PreviewView: NSView {
 
     @objc private func step() {
         let previous = preview.hud
-        preview.send(.tick)
-        redraw(resetHUD: previous != preview.hud)
+        let damage = preview.advancePlayback(in: bounds.size)
+        redraw(resetHUD: previous != preview.hud, damage: damage)
     }
 
     @objc private func expireHUD() {
@@ -70,7 +70,7 @@ private final class PreviewView: NSView {
         needsDisplay = true
     }
 
-    private func redraw(resetHUD: Bool = true) {
+    private func redraw(resetHUD: Bool = true, damage: [CGRect]? = nil) {
         if resetHUD {
             clear?.invalidate()
             clear = nil
@@ -80,7 +80,9 @@ private final class PreviewView: NSView {
             }
         }
         updateVisibility()
-        needsDisplay = true
+        if let damage {
+            for rect in damage { setNeedsDisplay(rect) }
+        } else { needsDisplay = true }
     }
 
     private func local(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }

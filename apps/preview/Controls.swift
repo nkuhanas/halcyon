@@ -40,7 +40,7 @@ extension Surface {
     func inspectors(_ box: CGRect) {
         let right = box.right(floor(box.width * 0.33))
         let left = box.dropping(trailing: right.width + spacing)
-        for panel in [left, right] {
+        for panel in [left, right] where c.paints(panel) {
             c.fill(panel, .panel, 12)
             c.outline(panel, .edge.opacity(0.82), 12)
         }
@@ -64,6 +64,7 @@ extension Surface {
     func receiptRow(_ event: SceneEvent, in frame: CGRect, highlighted: Bool = false) {
         let action = Action.open(.receipt(event))
         let hover = bind(action, frame, "Inspect \(event.title) at tick \(event.tick)")
+        guard c.paints(frame) else { return }
         if hover || highlighted { c.fill(frame, .raised, 6) }
         let row = frame.inset(8, 0)
         c.text("t\(event.tick)", row.left(46), 11.5, .dim, .mono)
@@ -99,7 +100,9 @@ extension Surface {
                 c.fill(tile.inset(0.8, 0.8), .amber.opacity(win.selected ? 0.85 : 0.38), 2)
             }
             let scope = "\(display.workspace)  ·  \(display.windows.count) windows  ·  \(max(0, grant.expires - scene.tick)) ticks left"
-            c.text(scope, strip.dropping(54), 12, .note, .medium)
+            let countdown = strip.dropping(54)
+            leaseLabels.append(countdown.integral)
+            c.text(scope, countdown, 12, .note, .medium)
         }
         let tools = CGRect(box.minX, box.maxY - 36, box.width, 32)
         let message = active ? "Workspace only  ·  expires at t\(grant.expires)" : "No shared keyboard, pointer or clipboard"

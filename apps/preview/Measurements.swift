@@ -116,9 +116,14 @@ enum Measurements {
         let warmups = app.scene.length
         func frame() {
             autoreleasepool {
-                if app.scene.paused { app.send(.replay) }
-                app.send(.tick)
-                surface.draw(app)
+                if app.scene.paused {
+                    app.send(.replay)
+                    app.send(.tick)
+                    surface.draw(app)
+                } else {
+                    let damage = app.advancePlayback(in: surface.size)
+                    surface.draw(app, damage: damage)
+                }
             }
         }
         for _ in 0..<warmups { frame() }

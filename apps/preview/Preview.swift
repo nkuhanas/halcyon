@@ -54,6 +54,7 @@ final class Preview {
     private var desktop: DesktopSession
     private(set) var scene: DesktopScene
     private(set) var targets: [Control] = []
+    private var leaseLabels: [CGRect] = []
     private(set) var panel: Panel?
     private(set) var chords = false
     private(set) var query = ""
@@ -98,16 +99,19 @@ final class Preview {
             cancelPress()
             clearHUD()
             targets = []
+            leaseLabels = []
             keyboard = nil
         }
     }
 
-    func draw(_ context: CGContext, size: CGSize, railsOnly: Bool = false) {
+    func draw(_ context: CGContext, size: CGSize, railsOnly: Bool = false, needsDraw: ((CGRect) -> Bool)? = nil) {
         guard visible else { return }
-        let surface = Surface(view: self, canvas: Canvas(context: context, type: type), size: size)
+        let canvas = Canvas(context: context, type: type, needsDraw: needsDraw)
+        let surface = Surface(view: self, canvas: canvas, size: size)
         if railsOnly { surface.drawRails(); return }
         surface.draw()
         targets = surface.controls
+        leaseLabels = surface.leaseLabels
         if let keyboard, targets.contains(keyboard) {
             surface.c.outline(keyboard.frame, .blue, 7, 2)
         }
@@ -152,6 +156,7 @@ final class Preview {
             // Drop shaped private text and retired hit targets at the same boundary.
             type.invalidate()
             targets = []
+            leaseLabels = []
             cancelPress()
             keyboard = nil
         }
@@ -163,6 +168,41 @@ final class Preview {
         }
         // Rows in an open history or capability palette can disappear on the next tick.
         changeRow(0)
+    }
+
+    // On steady playback turns use the previous layout's value regions.
+    // Grant transitions, new activity and overlays require a complete redraw,
+    // including removal of private content.
+    func advancePlayback(in size: CGSize) -> [CGRect]? {
+        let before = scene, message = hud
+        send(.tick)
+        guard visible, panel == nil, pressed == nil, !targets.isEmpty, !scene.paused, message == hud,
+            before.lease.generation == scene.lease.generation, before.lease.active == scene.lease.active,
+            before.lease.summary == scene.lease.summary,
+            before.events == scene.events, before.slots == scene.slots,
+            before.displays.count == scene.displays.count, before.selectedWindow == scene.selectedWindow
+        else { return nil }
+        var dirty = [CGRect(0, 0, size.width, 64), CGRect(0, size.height - 42, size.width, 42)]
+        if scene.lease.active {
+            guard !leaseLabels.isEmpty else { return nil }
+            dirty.append(contentsOf: leaseLabels)
+        }
+        if before.metrics != scene.metrics { dirty.append(CGRect(0, 108, size.width, Surface.railHeight)) }
+        for (old, current) in zip(before.displays, scene.displays) where old != current {
+            guard old.generation == current.generation, old.workspace == current.workspace, old.tree == current.tree,
+                old.windows.count == current.windows.count else { return nil }
+            for (previous, win) in zip(old.windows, current.windows) where previous != win {
+                guard win.id == previous.id, win.app == .editor, win.frame == previous.frame,
+                    let button = targets.first(where: { $0.action == .dispatch(.run(.pick(win.id))) })
+                else { return nil }
+                // Only the inner text and status change. Keep clipping
+                // inside the tile, away from neighboring antialiased edges.
+                let box = button.frame
+                guard box.width >= 95, box.height > 48 else { return nil }
+                dirty.append(CGRect(box.minX + 8, box.minY + 31, box.width - 16, box.height - 34).integral)
+            }
+        }
+        return dirty
     }
 
     func clearHUD() { hud = nil }

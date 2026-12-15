@@ -15,6 +15,8 @@ struct Checks {
         try Checks(canvas: Bitmap()).editing()
         try Checks(canvas: Bitmap()).delegation()
         try Checks(canvas: Bitmap()).playback()
+        try Checks(canvas: Bitmap(width: 1040, height: 660)).incremental()
+        try Checks(canvas: Bitmap(width: 1296, height: 784, scale: 2)).incremental()
         print("PASS · native drawing, notch, hit map, palette, editing, allocation and scenario replay")
     }
 
@@ -201,6 +203,31 @@ struct Checks {
         try invariant()
         try click(.dispatch(.run(.recover)))
         try require(!scene.lease.cleanupPending && !scene.displays[1].agent, "Visible recovery failed")
+    }
+
+    private func incremental() throws {
+        let full = try Bitmap(width: Int(canvas.size.width), height: Int(canvas.size.height),
+                              scale: canvas.context.width / Int(canvas.size.width))
+        guard let pixels = canvas.context.data, let reference = full.context.data else {
+            throw PreviewError("Missing offscreen pixels")
+        }
+        for scenario in Scenario.allCases {
+            var partial = 0
+            view.send(.scenario(scenario))
+            view.send(.playPause)
+            canvas.draw(view)
+            for _ in 1...120 {
+                let damage = view.advancePlayback(in: canvas.size)
+                if damage != nil { partial += 1 }
+                canvas.draw(view, damage: damage)
+                let targets = view.targets
+                full.draw(view)
+                try require(memcmp(pixels, reference, canvas.context.bytesPerRow * canvas.context.height) == 0,
+                            "Incremental frame diverged from full repaint")
+                try require(targets == view.targets, "Partial redraw changed hit regions")
+            }
+            try require(partial >= 90, "No sustained incremental redraws")
+        }
     }
 
     private func playback() throws {

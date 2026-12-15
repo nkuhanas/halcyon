@@ -36,6 +36,8 @@ final class Surface {
     let scene: DesktopScene
     let bounds: CGRect
     var controls: [Control] = []
+    // Playback invalidates only the value regions published by this layout.
+    var leaseLabels: [CGRect] = []
     var compact: Bool { bounds.width < 1200 }
     var pad: CGFloat { compact ? 18 : 24 }
     var spacing: CGFloat { compact ? 14 : 18 }
@@ -103,6 +105,7 @@ final class Surface {
         flat: Bool = false
     ) {
         let hover = bind(action, frame, hint.isEmpty ? label : hint)
+        guard c.paints(frame) else { return }
         let foreground: Ink = primary ? .white : (hover ? .text : tint)
         let background: Ink =
             if primary { hover ? Ink(0x557aff) : .blueAction }

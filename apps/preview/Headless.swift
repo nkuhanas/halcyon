@@ -26,9 +26,14 @@ struct Bitmap {
         surface.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
     }
 
-    func draw(_ view: Preview, railsOnly: Bool = false) {
+    func draw(_ view: Preview, railsOnly: Bool = false, damage: [CGRect]? = nil) {
         context.saveGState()
-        view.draw(context, size: size, railsOnly: railsOnly)
+        if let damage {
+            context.clip(to: damage)
+            view.draw(context, size: size) { frame in damage.contains(where: { frame.intersects($0) }) }
+        } else {
+            view.draw(context, size: size, railsOnly: railsOnly)
+        }
         context.restoreGState()
         context.flush()
     }
@@ -96,8 +101,9 @@ enum Headless {
         view.send(.scenario(.sandbox))
         for action: DesktopAction in [.allocate, .fault, .secondary] { view.send(.run(action)) }
         try write("fenced")
-        for (scenario, time, name) in [(Scenario.workflow, 7, "workflow"), (.recovery, 7, "partial"),
-                                       (.recovery, 30, "gap"), (.success, 120, "success")] {
+        for (scenario, time, name) in [(Scenario.workflow, 7, "workflow"), (.workflow, 26, "terminal"),
+                                       (.recovery, 7, "partial"), (.recovery, 30, "gap"),
+                                       (.success, 24, "verified"), (.success, 120, "success")] {
             view.send(.scenario(scenario))
             for _ in 0..<min(time, view.scene.length) { view.send(.next) }
             try write(name)

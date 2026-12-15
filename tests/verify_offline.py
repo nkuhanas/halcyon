@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = {
     "workspace", "agent", "tree", "revoked", "compact", "detached", "reconnected",
-    "success", "workflow", "partial", "gap", "palette", "providers", "fenced",
+    "success", "workflow", "partial", "gap", "palette", "providers", "fenced", "terminal", "verified",
 }
 STATIC = {
     "close-window.sh": "window.close",

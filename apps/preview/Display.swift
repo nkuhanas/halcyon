@@ -8,10 +8,12 @@ extension Surface {
         c.clip(frame) {
             // A tiling scene exposes only narrow gutters. Avoid rasterizing a
             // wallpaper under opaque windows on every interaction.
-            if display.windows.allSatisfy(\.floating) {
-                wallpaper(content, agent: display.agent)
-            } else {
-                c.fill(content, display.agent ? Ink(0x633E43) : Ink(0x37477C))
+            if c.paints(content) {
+                if display.windows.allSatisfy(\.floating) {
+                    wallpaper(content, agent: display.agent)
+                } else {
+                    c.fill(content, display.agent ? Ink(0x633E43) : Ink(0x37477C))
+                }
             }
             rail(display, frame)
             c.clip(content) {
@@ -45,6 +47,7 @@ extension Surface {
         }
         // Cover only the four corners. A rounded clipping mask on this
         // entire screen would be blended into every individual leaf.
+        guard c.paints(frame) else { return }
         c.context.setFillColor(Ink.base.color)
         c.context.addRect(frame)
         c.context.addPath(frame.path(12))
@@ -108,6 +111,7 @@ extension Surface {
         let selection: Action = agent ? .open(.agent) : .dispatch(.run(.pick(win.id)))
         let selected = win.selected
         let hover = bind(selection, box, agent ? "Inspect the allocation" : "Select \(win.title)")
+        guard c.paints(box) else { return }
         let headerHeight: CGFloat = min(30, box.height)
         let title = CGRect(box.minX, box.minY, box.width, headerHeight)
         let radius = min(8, min(box.width, box.height) / 2)
@@ -233,13 +237,15 @@ extension Surface {
     }
 
     private func widgetView(_ message: String, in rect: CGRect) {
-        let width = min(rect.width - 24, max(265, c.width(message, 12, .medium) + 45))
+        let width = min(rect.width - 24, 265)
         let frame = CGRect(rect.midX - width / 2, rect.maxY - 91, width, 49)
         let over = bind(.open(.agent), frame, "Inspect the private status widget")
         c.fill(frame, Ink(0x31282B), 9)
         c.outline(frame, .amber.opacity(over ? 0.9 : 0.55), 9)
         c.icon(.spark, frame.left(37).center(16), .amber)
         c.text("PRIVATE WIDGET", CGRect(frame.minX + 36, frame.minY + 6, width - 46, 14), 10, .amber, .bold)
-        c.text(message, CGRect(frame.minX + 36, frame.minY + 20, width - 46, 22), 12, .text, .medium)
+        let label = CGRect(frame.minX + 36, frame.minY + 20, width - 46, 22)
+        leaseLabels.append(label.integral)
+        c.text(message, label, 12, .text, .medium)
     }
 }

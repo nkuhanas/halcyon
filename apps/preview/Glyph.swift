@@ -9,7 +9,7 @@ enum Glyph {
 extension Canvas {
     func icon(_ glyph: Glyph, _ bounds: CGRect, _ ink: Ink = .text) {
         let box = bounds.center(min(bounds.width, bounds.height))
-        guard !box.isEmpty else { return }
+        guard !box.isEmpty, paints(box) else { return }
         context.saveGState()
         defer { context.restoreGState() }
         context.translateBy(x: box.minX, y: box.minY)

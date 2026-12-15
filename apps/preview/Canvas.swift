@@ -128,6 +128,11 @@ enum Align { case left, center, right }
 struct Canvas {
     let context: CGContext
     let type: TypeCache
+    var needsDraw: ((CGRect) -> Bool)?
+
+    // Query in view coordinates, before applying any glyph transform. Hit
+    // regions are emitted even when painting their contents can be skipped.
+    func paints(_ rect: CGRect) -> Bool { needsDraw?(rect.insetBy(dx: -3, dy: -3)) ?? true }
 
     func fill(_ rect: CGRect, _ ink: Ink, _ radius: CGFloat = 0) {
         guard !rect.isEmpty else { return }
@@ -198,7 +203,7 @@ struct Canvas {
         _ value: String, _ rect: CGRect, _ size: CGFloat = 13, _ color: Ink = .text, _ face: Face = .body,
         _ align: Align = .left
     ) {
-        guard rect.width > 3, rect.height >= size, !value.isEmpty else { return }
+        guard rect.width > 3, rect.height >= size, !value.isEmpty, paints(rect) else { return }
         let run = type.run(value, size, face)
         var (line, length) = (run.line, run.width)
         if length > rect.width {
