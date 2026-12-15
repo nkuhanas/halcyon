@@ -57,6 +57,8 @@ Five effect offers produced two denials, three admissions and two issues. Termin
 
 ## Separate R2 measurements
 
+These are earlier component trials. Use the [integrated review measurements](performance.md) for the current implementation, including the repeat runs of this component.
+
 Measured on Apple M5, 16 GiB, macOS 26.6.2 (25G83), arm64, Swift 6.3.3, Swift 6 mode, SDK 26.5. The [pressure driver](../../../tests/delegation/Pressure.swift) keeps every synthetic peer at two reservations, one issued, and four queued frames. Each turn rejects excess work, invalidates a pending foreground ticket, delivers an owner ordinal, cancels and refills a second peer, revokes the first, rejects the stale callback, reconciles and replaces the peer. These are deterministic interleavings on one state owner. The short, unpaced test measures gate overhead under bounded pressure. It cannot estimate physical input, arbitrary concurrent OS calls, rendering or scheduler latency.
 
 Three serial optimized runs per tier each used 100 warmups and 512 measured turns. Each cell gives the worst trial's nearest-rank **p50 / p95 / p99 / maximum in nanoseconds**, maximized separately per statistic. A back-to-back `CLOCK_UPTIME_RAW` pair measured 0 / 42 / 42 / 42 ns. Timings include that cost. Interpret sub-microsecond deltas with care.

@@ -37,6 +37,8 @@ An adversarial replay on `62c25cad7a05eb74f01df1e8c0697684559e6523` exposed an o
 
 ## Standalone measurements
 
+These are earlier component trials. Use the [integrated review measurements](performance.md) for the current implementation, including the repeat runs of this component.
+
 Apple M5, 16 GiB, macOS 26.6.2 arm64, Swift 6.3.3, SDK 26.5, optimized SwiftPM build. [Workload](../../../tests/simulator/Benchmark.swift) and [process counters](../../../tests/metrics/TaskSample.swift). Three process runs, each with 50 warmups and 1,000 timed commits per row. All 18,000 measured offers issued and verified. Zero rejections, cancellations, timeouts or unknown outcomes in these synchronous timing loops. Values are the worst per-run nearest-rank percentiles and maxima. The largest p95 for two adjacent clock reads was 42 ns. Timing includes measurement overhead.
 
 | Windows and change | Prepare through commit µs · p50 / p95 / p99 / max | p95 µs · prepare / issue with verification / separate full read | CPU ms per 1,000 | End footprint / RSS MiB |

@@ -2,9 +2,19 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
-**[Integrated offline desktop · authorized scope](docs/deltas/HAL-DELTA-0004.md)** · [Passive R1 review](docs/phases/R1-review/README.md)
+## Run the offline desktop
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/R1-review/native-wm.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. Live activation requires a separate decision.
+On Apple Silicon with macOS 26, Apple Swift 6.3.3 and the macOS 26.5 SDK, run `tools/preview.sh` from the checkout. One normal window contains both simulated displays. Select **Revocation** and press **Play**. Watch the owner editor as the agent works, loses its grant and disconnects. Choose **Success** for a verified run or **Workspace** to edit the desktop yourself. Quit to discard all simulated state.
+
+[![Two simulated displays with concurrent owner and agent activity](docs/phases/Offline/renders/agent.png)](docs/phases/Offline/README.md)
+
+Run `tools/verify-offline.sh` for the headless checks. This never opens the preview. See [the review guide](docs/phases/Offline/README.md) for controls, prerequisites, rendered examples, [measurements](docs/phases/Offline/performance.md) and [qualification limits](docs/phases/Offline/qualification.md).
+
+## Current scope
+
+[Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
+
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. Live activation requires a separate decision.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 
@@ -29,7 +39,7 @@ tools/build.sh
 printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon batch --json
 ```
 
-**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. Halcyon inspects the existing rail's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check. A report may be stale, partial or unavailable. After loss of a reported count, `?` means unknown. A standalone read invalidated in flight returns `invalidated` without publishing the torn view. Shared clients can still read aged evidence while `health.retiring` indicates worker cleanup. Check field quality before using a result. No command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
+**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. Halcyon inspects the existing rail's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check. A report may be stale, partial or unavailable. After loss of a reported count, `?` means unknown. A standalone read invalidated in flight returns `invalidated` without publishing the torn view. Shared clients can still read aged evidence while `health.retiring` indicates worker cleanup. Check field quality before using a result. No observer command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
 
 | Start here | Purpose |
 | --- | --- |
