@@ -82,6 +82,15 @@ func controlParity() throws {
         s.send(.invoke("workspace.\(n)"))
         try check(s.scene.selectedSlot == n && s.state.version.navigation > nav, "slot \(n) or repeated selection")
     }
+    var clip = DesktopSession()
+    clip.send(.run(.select(14)))
+    clip.send(.run(.float))
+    let original = clip.state.trees[fourteen]?.bounds
+    clip.send(.run(.secondary))
+    clip.send(.run(.secondary))
+    try check(clip.state.trees[fourteen]?.bounds == original && clip.readback == clip.platform.confirmed
+              && clip.scene.displays[1].generation == 3, "dock cycle clipped floating terminal")
+
     var s = DesktopSession()
     let initialState = s.state
     for command: DesktopCommand in [.run(.select(0)), .invoke("unregistered"), .chord(525), .run(.pick(999))] {

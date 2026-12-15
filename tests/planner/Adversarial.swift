@@ -17,6 +17,14 @@ func checkAdversarial() throws {
                 "new leaf cannot erase predecessor")
     cut.arrivals.append(Arrival(win(11, generation: 10), in: nine))
     try rejects(.refused(.ambiguousTarget)) { _ = try proposal(state, edit, cut: cut) }
+    for pid in [w.process, win(10).process] {
+        let conflict = ManagedWindow(id: win(11).id, alias: 11, process: pid, birth: 2)
+        var pending = observe(state, for: edit)
+        pending.arrivals.append(Arrival(conflict, in: nine))
+        try rejects(.refused(.staleIdentity)) { _ = try proposal(state, edit, cut: pending) }
+        pending.arrivals.reverse()
+        try rejects(.refused(.staleIdentity)) { _ = try proposal(state, edit, cut: pending) }
+    }
     let reused = ManagedWindow(id: win(10).id, alias: 10, process: w.process, birth: w.birth + 1)
     try rejects(.refused(.staleIdentity)) { _ = try proposal(state, .insert(reused, nine, .init())) }
     try rejects(.refused(.staleIdentity)) {
@@ -56,6 +64,18 @@ func checkAdversarial() throws {
                 && moved.bounds[y.id] == original.bounds[y.id] && moved.bounds[x.id] == original.bounds[wide.id],
                 "relaxed minimum shifted unrelated frames")
 
+    var restored = swap.next
+    try advance(&restored, .toggleFloat(bystander, nine))
+    try advance(&restored, .toggleFloat(bystander, nine))
+    try require(restored.trees[nine]?.bounds == moved.bounds, "float round trip forgot resolved split")
+    let shift = screen(rect: .init(1, -10, 1600, 1000))
+    try advance(&restored, .screens([shift]))
+    for (id, old) in moved.bounds {
+        try require(restored.trees[nine]?.bounds[id] == PixelRect(old.x + 1, old.y - 10, old.width, old.height),
+                    "translation changed a cut")
+    }
+    try checkFloatReflow()
+
     var implicit = try LayoutState(session: session, epoch: 1, policy: .init(), panels: [p],
                                    seeds: [blank(nine, .owner, w)], selected: nine)
     try advance(&implicit, .insert(x, nine, .init(direction: .left)))
@@ -70,4 +90,41 @@ func checkAdversarial() throws {
         _ = try LayoutState(session: session, epoch: 2, policy: .init(), panels: [p],
                             seeds: [implicit.trees[nine]!])
     }
+}
+private func checkFloatReflow() throws {
+    let laptop = screen()
+    let external = screen(2, builtIn: false, main: false, model: "S", scale: 1,
+                          rect: .init(-1600, 34, 1600, 966))
+    let tight = screen(2, builtIn: false, main: false, model: "S", scale: 1,
+                       rect: .init(-400, 34, 400, 966))
+    let tile = win(1, min: .init(400, 100))
+    var state = try LayoutState(session: session, epoch: 1, policy: .init(inset: 12), panels: [laptop, external],
+                                seeds: [blank(fourteen, .owner, tile)], selected: fourteen)
+    try advance(&state, .toggleFloat(tile, fourteen))
+    let base = state.placed(tile, in: fourteen)?.frame
+    try require(base == PixelRect(-1588, 46, 1576, 942), "wrong float baseline")
+    var folded = state
+    for generation in 3...10 {
+        try advance(&folded, .screens([laptop]))
+        try require(folded.placed(tile, in: fourteen)?.frame == laptop.usable, "lost scale conversion")
+        let reattached = screen(UInt64(generation), number: 2, builtIn: false, main: false, model: "S",
+                                scale: 1, rect: external.usable)
+        try advance(&folded, .screens([laptop, reattached]))
+        try require(folded.placed(tile, in: fourteen)?.frame == base, "clipping persisted after reattach")
+    }
+
+    var masked = state
+    try advance(&masked, .toggleSolo(tile, fourteen))
+    try rejects(.refused(.infeasible)) { _ = try proposal(masked, .screens([laptop, tight])) }
+    try advance(&state, .send(tile, from: fourteen, to: nine, .init()))
+    try advance(&state, .screens([laptop, tight]))
+    try rejects(.refused(.staleAnchor)) {
+        _ = try proposal(state, .send(tile, from: nine, to: fourteen, .init(anchor: win(9).id, required: true)))
+    }
+    let sent = try advance(&state, .send(tile, from: nine, to: fourteen, .init(anchor: win(9).id)))
+    try require(sent.notes.contains(.staleHint), "float forgot missing optional anchor")
+    try require(state.placed(tile, in: fourteen)?.frame?.width == 400, "unmasked float below minimum")
+    try rejects(.refused(.infeasible)) { _ = try proposal(state, .toggleSolo(tile, fourteen)) }
+    try advance(&state, .toggleFullscreen(tile, fourteen))
+    try require(state.placed(tile, in: fourteen)?.frame == tight.usable, "fullscreen underestimated room")
 }

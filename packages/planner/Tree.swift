@@ -5,16 +5,24 @@ package enum Node: Equatable, Sendable {
     case branch(Axis, Fraction, Int, Int)
 }
 
+struct ResolvedCut: Equatable, Sendable {
+    let span, size: Int
+}
+
 struct RestorePoint: Equatable, Sendable {
     let sibling: Int
     let axis: Axis
     let share: Fraction
     let low: Bool
+    var resolved: ResolvedCut?
 }
 
 struct Floating: Equatable, Sendable {
     let window: ManagedWindow
-    var frame: PixelRect
+    // Preserve the unclipped baseline. Repeated scale changes must not
+    // accumulate rounding or permanent shrinkage on a smaller attachment.
+    let original: PixelRect
+    let origin: Panel
     var restore: RestorePoint?
 }
 
@@ -29,12 +37,9 @@ package struct WorkspaceTree: Equatable, Sendable {
     package internal(set) var mask: Mask?
     private var next: Int
     private var minima: [Int: Minimum] = [:]
-    private struct Clamp: Sendable, Equatable {
-        let span, size: Int
-    }
     // Keep the resolved cut when minima relax after a local edit. A resize
     // or changed span reconsiders the original manual fraction.
-    private var clamps: [Int: Clamp] = [:]
+    private var clamps: [Int: ResolvedCut] = [:]
     private var parent: [Int: Int] = [:]
     private var index: [WindowID: Int] = [:]
     package private(set) var leaves: [ManagedWindow] = []
@@ -141,14 +146,8 @@ package struct WorkspaceTree: Equatable, Sendable {
             }
             return false
         }
-        if let old = lastPanel, old != panel {
-            for id in floats.keys.sorted(by: { $0.generation < $1.generation }) {
-                guard var f = floats[id] else { continue }
-                f.frame = try f.frame.translated(from: old, to: panel, minimum: f.window.minimum)
-                floats[id] = f
-            }
-        }
-        if lastPanel?.usable != panel.usable { clamps.removeAll() }
+        // partition checks each pin against its own axis span. Translating
+        // the canvas cannot invalidate an otherwise identical split.
         lastPanel = panel
         let canvas = try panel.usable.inset(policy.inset)
         leaves = []
@@ -161,7 +160,9 @@ package struct WorkspaceTree: Equatable, Sendable {
             leaves = result.leaves
             clamped = result.clamped
         }
-        for (id, f) in floats { bounds[id] = f.frame }
+        for (id, f) in floats {
+            bounds[id] = try f.original.translated(from: f.origin, to: panel, minimum: f.window.minimum)
+        }
         return clamped
     }
 
@@ -184,8 +185,8 @@ package struct WorkspaceTree: Equatable, Sendable {
                 let result = try frame.split(axis, ratio, policy.gap, a, b, pinned: pin)
                 if result.clamped {
                     clamped = true
-                    clamps[key] = Clamp(span: span, size: axis == .horizontal ? result.0.width : result.0.height)
-                } else if clamps[key] != nil {
+                    clamps[key] = ResolvedCut(span: span, size: axis == .horizontal ? result.0.width : result.0.height)
+                } else if pin != nil {
                     clamps[key] = nil
                 }
                 stack.append((hi, result.1))
@@ -229,6 +230,7 @@ package struct WorkspaceTree: Equatable, Sendable {
             try replace(key, by: branch)
             parent[leaf] = branch
             parent[key] = branch
+            if let resolved = point.resolved { clamps[branch] = resolved }
             try repair(from: branch, gap: policy.gap)
         } else {
             guard root == nil else { throw .refused(.invalidTree) }
@@ -249,9 +251,9 @@ package struct WorkspaceTree: Equatable, Sendable {
         try replace(p, by: sibling)
         nodes[p] = nil
         minima[p] = nil
-        clamps[p] = nil
+        let resolved = clamps.removeValue(forKey: p)
         try repair(from: parent[sibling], gap: policy.gap)
-        return RestorePoint(sibling: sibling, axis: axis, share: share, low: a == key)
+        return RestorePoint(sibling: sibling, axis: axis, share: share, low: a == key, resolved: resolved)
     }
 
     mutating func remove(_ w: ManagedWindow, policy: LayoutPolicy) throws(PlanError) -> Floating? {
@@ -280,9 +282,9 @@ package struct WorkspaceTree: Equatable, Sendable {
             try attach(w, at: point, policy: policy)
             return f.restore != nil || point != nil
         }
-        guard let frame = bounds[w.id] else { throw .needsEvidence(.geometry) }
-        let origin = try detachTile(w, policy: policy)
-        addFloat(Floating(window: w, frame: frame, restore: origin))
+        guard let frame = bounds[w.id], let panel = lastPanel else { throw .needsEvidence(.geometry) }
+        let point = try detachTile(w, policy: policy)
+        addFloat(Floating(window: w, original: frame, origin: panel, restore: point))
         return false
     }
 
@@ -323,6 +325,13 @@ package struct WorkspaceTree: Equatable, Sendable {
 }
 
 extension WorkspaceTree {
+    func resolveAnchor(_ placement: Placement, notes: inout [PlanNote]) throws(PlanError) -> Int? {
+        if let id = placement.anchor, let key = index[id] { return key }
+        if placement.required { throw .refused(.staleAnchor) }
+        if placement.anchor != nil { notes.append(.staleHint) }
+        return nil
+    }
+
     // A sampled pointer is advice. It cannot cross display generations.
     mutating func insert(
         _ w: ManagedWindow, using p: Placement, cut: LayoutObservation, policy: LayoutPolicy,
@@ -335,11 +344,7 @@ extension WorkspaceTree {
             else { return nil }
             return sample
         }
-        var key = p.anchor.flatMap { index[$0] }
-        if key == nil {
-            if p.required { throw .refused(.staleAnchor) }
-            if p.anchor != nil { notes.append(.staleHint) }
-        }
+        var key = try resolveAnchor(p, notes: &notes)
         guard root != nil else {
             try attach(w, at: nil, policy: policy)
             return nil

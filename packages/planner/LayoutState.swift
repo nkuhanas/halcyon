@@ -113,8 +113,26 @@ package struct LayoutState: Equatable, Sendable {
         }
     }
 
+    // Pending arrivals belong to one observation cut. A second pending
+    // lifetime for a PID invalidates that cut even if the requested ID matches.
+    func validatePending(_ arrivals: [Arrival]) throws(PlanError) {
+        guard arrivals.count <= 256 else { throw .refused(.capacity) }
+        var seen = Set<WindowID>(), numbers = Set<UInt64>()
+        var pending: [UInt64: UInt64] = [:]
+        for arrival in arrivals {
+            let w = arrival.window
+            try w.validate(version)
+            guard seen.insert(w.id).inserted, numbers.insert(w.alias).inserted else {
+                throw .refused(.ambiguousTarget)
+            }
+            guard aliases[w.alias] == nil, w.id.generation > windowWatermark,
+                (processes[w.process]?.birth ?? pending[w.process] ?? w.birth) == w.birth
+            else { throw .refused(.staleIdentity) }
+            pending[w.process] = w.birth
+        }
+    }
+
     mutating func register(_ w: ManagedWindow) throws(PlanError) {
-        try w.validate(version)
         guard aliases.count < 16_384 else { throw .refused(.capacity) }
         guard w.id.generation > windowWatermark, aliases[w.alias] == nil else { throw .refused(.staleIdentity) }
         windowWatermark = w.id.generation

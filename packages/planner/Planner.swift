@@ -40,6 +40,7 @@ package enum LayoutPlanner {
             throw .refused(.conflictingVisibility)
         }
         guard case .trees(let evidence) = cut.inventory else { throw .needsEvidence(.completeMembership) }
+        if !cut.arrivals.isEmpty { try prior.validatePending(cut.arrivals) }
         let affected = intent.edit.affected(in: prior).sorted()
         for id in affected {
             guard let tree = prior.trees[id] else { throw .refused(.missingWorkspace) }
@@ -127,6 +128,13 @@ private struct Transition {
         if reflow, try tree.layout(on: state.panel(for: tree.space.id), policy: state.policy) {
             notes.append(.minimumClamped)
         }
+        // A floating surface may fit the full display but exceed the
+        // inset solo area. Recheck overlays on entry and on every reflow.
+        if let mask = tree.mask, let panel = state.panel(for: tree.space.id) {
+            guard let target = tree.window(mask.target) else { throw .refused(.staleIdentity) }
+            let frame = mask == .solo(mask.target) ? try panel.usable.inset(state.policy.inset) : panel.usable
+            guard frame.fits(target.minimum) else { throw .refused(.infeasible) }
+        }
         tree.version += 1
         state.trees[tree.space.id] = tree
     }
@@ -136,10 +144,8 @@ private struct Transition {
         switch edit {
         case .insert(let w, let id, let placement):
             var tree = try checked(id)
-            guard cut.arrivals.count <= 256 else { throw .refused(.capacity) }
-            let arrivals = cut.arrivals.filter { $0.window.alias == w.alias || $0.window.id == w.id }
-            guard arrivals.count <= 1 else { throw .refused(.ambiguousTarget) }
-            guard let arrival = arrivals.first else { throw .needsEvidence(.missingArrival) }
+            guard let arrival = cut.arrivals.first(where: { $0.window.alias == w.alias || $0.window.id == w.id })
+            else { throw .needsEvidence(.missingArrival) }
             guard arrival.space == id, arrival.window == w else { throw .refused(.staleIdentity) }
             guard arrival.eligible else { throw .refused(.joinDenied) }
             try state.register(w)
@@ -155,10 +161,9 @@ private struct Transition {
             var source = try checked(from, w)
             var dest = try checked(to)
             if var f = try source.remove(w, policy: policy) {
-                guard let origin = state.panel(for: from), let target = state.panel(for: to) else {
-                    throw .needsEvidence(.displayBinding)
-                }
-                f.frame = try f.frame.translated(from: origin, to: target, minimum: w.minimum)
+                // A send preserves floating size and offset. Required
+                // destination evidence still has to name an eligible tile.
+                _ = try dest.resolveAnchor(placement, notes: &notes)
                 f.restore = nil
                 dest.addFloat(f)
             } else {
