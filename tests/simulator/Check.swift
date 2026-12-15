@@ -78,6 +78,7 @@ func scene(_ windows: SimWindow...) -> SimScene {
             try readback()
             try isolation()
             try stream()
+            try coldReset()
             try bounds()
             try lifetimes()
             try handoff()

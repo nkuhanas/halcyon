@@ -5,21 +5,21 @@ func handoff() throws {
     var sim = try SimExecutor(seed: baseline, writer: .reference)
     let initial = sim.snapshot.fence
     try rejects(.changedWriter) { try sim.prepare(operation: 1, desired: adjusted) }
-    try rejects(.writerActive) { try sim.acquire(.halcyon, generation: initial.writerGeneration) }
+    try rejects(.writerActive) { try sim.acquire(.halcyon, against: initial) }
     try rejects(.writerUnconfirmed) {
-        try sim.quiesce(generation: initial.writerGeneration, stopped: false)
+        try sim.quiesce(against: initial, stopped: false)
     }
     try rejects(.writerUnconfirmed) { try sim.recover() }
-    try rejects(.changedWriter) { try sim.quiesce(generation: initial.writerGeneration, stopped: true) }
+    try rejects(.changedWriter) { try sim.quiesce(against: initial, stopped: true) }
     try require(sim.snapshot.fence.writer == .blocked && sim.writeCount == 0, "unsafe takeover")
-    try sim.quiesce(generation: sim.snapshot.fence.writerGeneration, stopped: true)
+    try sim.quiesce(against: sim.snapshot.fence, stopped: true)
     try require(sim.snapshot.fence.writer == .none, "writer not fenced")
-    try rejects(.changedWriter) { try sim.acquire(.halcyon, generation: initial.writerGeneration) }
-    try sim.acquire(.halcyon, generation: sim.snapshot.fence.writerGeneration)
+    try rejects(.changedWriter) { try sim.acquire(.halcyon, against: initial) }
+    try sim.acquire(.halcyon, against: sim.snapshot.fence)
     let blocked = try sim.prepare(operation: 1, desired: adjusted)
     sim.competingWriter()
     try require(sim.issue(blocked).reason == .changedWriter && sim.writeCount == 0, "competing writer")
-    try sim.quiesce(generation: sim.snapshot.fence.writerGeneration, stopped: true)
+    try sim.quiesce(against: sim.snapshot.fence, stopped: true)
     try sim.recover()
     try require(sim.issue(blocked).reason == .changedWriter, "old writer after takeover")
     try execute(&sim, 1, adjusted)
@@ -30,8 +30,8 @@ func handoff() throws {
     sim.crash()
     try require(sim.updates(after: prior.cursor) == .gap, "cursor survived restart")
     try rejects(.writerUnconfirmed) { try sim.recover(to: .reference) }
-    try sim.quiesce(generation: sim.snapshot.fence.writerGeneration, stopped: true)
-    try rejects(.needsAdoption) { try sim.acquire(.reference, generation: sim.snapshot.fence.writerGeneration) }
+    try sim.quiesce(against: sim.snapshot.fence, stopped: true)
+    try rejects(.needsAdoption) { try sim.acquire(.reference, against: sim.snapshot.fence) }
     let seed = sim.snapshot
     try sim.recover(to: .reference)
     try require(sim.readback == adjusted && sim.snapshot.confirmed == adjusted, "park recovery changed sibling")
@@ -46,7 +46,7 @@ func handoff() throws {
     sim = try SimExecutor(seed: adjusted)
     try execute(&sim, 1, parkedScene, .unobserved, expecting: .effectUnknown)
     sim.crash()
-    try sim.quiesce(generation: sim.snapshot.fence.writerGeneration, stopped: true)
+    try sim.quiesce(against: sim.snapshot.fence, stopped: true)
     try sim.recover(to: .reference)
     try require(sim.readback == adjusted, "crash during unconfirmed park")
 
@@ -86,11 +86,11 @@ func replay() throws {
         case 1: try execute(&sim, operation, target, .partial(1), expecting: .diverged)
         case 2: try execute(&sim, operation, target, .unobserved, expecting: .effectUnknown)
         case 3, 4:
-            try execute(&sim, operation, target, .delay, expecting: .pending)
+            let held = try execute(&sim, operation, target, .delay, expecting: .pending)
             if operation % 8 == 3 {
-                try require(sim.abandon(operation: operation).outcome == .effectUnknown, "missing terminal")
+                try require(sim.abandon(held).outcome == .effectUnknown, "missing terminal")
             } else {
-                try require(sim.settle(operation: operation).outcome == .verified, "bad delayed verification")
+                try require(sim.settle(held).outcome == .verified, "bad delayed verification")
                 expected = target
             }
         default:

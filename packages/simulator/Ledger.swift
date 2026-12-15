@@ -4,13 +4,21 @@ package enum SimWriter: String, Sendable {
     case reference, halcyon, rescue, none, blocked
 }
 
+// A cold reconstruction may start at the same numeric sequence and login.
+// Keep the in-memory producer witness out of replay and wire representations.
+package final class SimOrigin: Equatable, Sendable {
+    package static func == (lhs: SimOrigin, rhs: SimOrigin) -> Bool { lhs === rhs }
+}
+
 package struct SimCursor: Equatable, Sendable {
+    package let origin: SimOrigin
     package let session: SessionID
     package let context: UInt64
     package let epoch: UInt64
     package let sequence: UInt64
 
-    package init(session: SessionID, context: UInt64 = 1, epoch: UInt64, sequence: UInt64) {
+    package init(origin: SimOrigin, session: SessionID, context: UInt64 = 1, epoch: UInt64, sequence: UInt64) {
+        self.origin = origin
         self.session = session
         self.context = context
         self.epoch = epoch
@@ -96,7 +104,7 @@ struct SimHistory: Sendable {
     }
 
     func updates(after cursor: SimCursor, current: SimCursor) -> SimUpdates {
-        guard cursor.session == current.session, cursor.context == current.context, cursor.epoch == current.epoch,
+        guard cursor.origin == current.origin, cursor.session == current.session, cursor.context == current.context, cursor.epoch == current.epoch,
             cursor.sequence <= current.sequence, current.sequence - cursor.sequence <= UInt64(ring.count)
         else { return .gap }
         var result: [SimChange] = []
@@ -128,7 +136,7 @@ package struct SimReplica: Sendable {
         var state = snapshot
         for change in changes {
             let cursor = change.status.fence.cursor
-            guard cursor.session == state.cursor.session, cursor.context == state.cursor.context,
+            guard cursor.origin == state.cursor.origin, cursor.session == state.cursor.session, cursor.context == state.cursor.context,
                 cursor.epoch == state.cursor.epoch
             else {
                 needsSeed = true

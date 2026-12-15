@@ -68,6 +68,7 @@ private struct Conflicts {
 // timer or asynchronous sender. Issuing and resolving a transaction are
 // separate from R2's subject, scope and final capability checks.
 package struct SimExecutor: Sendable {
+    private let origin = SimOrigin()
     let session: SessionID
     let epoch: UInt64
     var device: SimDevice
@@ -95,6 +96,9 @@ package struct SimExecutor: Sendable {
         session = display.id.session
         epoch = display.id.epoch
         try seed.validate(in: session, epoch: epoch)
+        if writer == .reference, seed.windows.contains(where: { $0.mode == .parked }) {
+            throw .needsAdoption
+        }
         device = SimDevice(seed)
         confirmed = seed
         history = SimHistory(limit: retention)
@@ -113,7 +117,7 @@ package struct SimExecutor: Sendable {
 
     var fence: SimFence {
         SimFence(
-            cursor: SimCursor(session: session, context: epoch, epoch: ledgerEpoch, sequence: ledgerSequence),
+            cursor: SimCursor(origin: origin, session: session, context: epoch, epoch: ledgerEpoch, sequence: ledgerSequence),
             source: Stamp(epoch: sourceEpoch, sequence: sourceSequence), writer: writer,
             writerGeneration: writerGeneration, topology: topology, policy: policy)
     }
@@ -321,8 +325,10 @@ package struct SimExecutor: Sendable {
 
     // Only a disjoint transaction may have committed between issue and readback.
     // Merge just the held edits over those commits. Never restore a stale scene.
-    package mutating func settle(operation: UInt64) -> SimReceipt {
-        guard let transaction = transactions[operation], transaction.outcome == .pending else {
+    package mutating func settle(_ issue: SimReceipt) -> SimReceipt {
+        let operation = issue.operation
+        guard issue.outcome == .pending, issue.fence.cursor.origin == origin,
+            let transaction = transactions[operation], transaction.outcome == .pending else {
             return result(operation, .refused, .lateResult)
         }
         guard writer == .halcyon, writerGeneration == transaction.fence.writerGeneration,
@@ -330,12 +336,14 @@ package struct SimExecutor: Sendable {
             !needsSurvey, device.canIssue(transaction.edits),
             let expected = confirmed.merging(transaction.edits, displays: transaction.nextDisplays),
             (try? expected.validate(in: session, epoch: epoch)) != nil
-        else { return abandon(operation: operation) }
+        else { return abandon(issue) }
         return observeIssue(operation, transaction, expected: expected, fault: .normal)
     }
 
-    package mutating func abandon(operation: UInt64) -> SimReceipt {
-        guard transactions[operation]?.outcome == .pending else {
+    package mutating func abandon(_ issue: SimReceipt) -> SimReceipt {
+        let operation = issue.operation
+        guard issue.outcome == .pending, issue.fence.cursor.origin == origin,
+            transactions[operation]?.outcome == .pending else {
             return result(operation, .refused, .lateResult)
         }
         transactions[operation]?.outcome = .effectUnknown

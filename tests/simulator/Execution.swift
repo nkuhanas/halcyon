@@ -55,7 +55,7 @@ func readback() throws {
     let missing = try execute(&sim, 4, baseline, .unobserved, expecting: .effectUnknown)
     try require(!missing.acknowledged && sim.readback == baseline, "unobservable fault")
     try require(sim.snapshot.confirmed == adjusted && !sim.snapshot.completeMembership, "invented evidence")
-    try require(sim.settle(operation: 4).reason == .lateResult, "blind retry")
+    try require(sim.settle(missing).reason == .lateResult, "blind retry")
     try sim.recover()
     try require(sim.readback == adjusted, "lost acknowledgement rescue")
 
@@ -68,7 +68,7 @@ func readback() throws {
     try require(sim.snapshot.fence.writer == .none && sim.writeCount == writes, "overwrote changed bounds")
     try rejects(.needsAdoption) { try sim.reseed(old) }
     try sim.reseed(intermediate)
-    try sim.acquire(.halcyon, generation: sim.snapshot.fence.writerGeneration)
+    try sim.acquire(.halcyon, against: sim.snapshot.fence)
     try require(sim.snapshot.confirmed == intermediate && sim.snapshot.completeMembership, "adoption")
     print("PASS · ignored ack, prefix, dropped ack, unknown, partial frame and independent readback")
 }
@@ -86,16 +86,16 @@ func isolation() throws {
     }
     try execute(&sim, 2, ownerOnly)
     try require(sim.readback == ownerOnly && sim.snapshot.status.pending == [1], "owner progress")
-    let final = sim.settle(operation: 1)
+    let final = sim.settle(held)
     let combined = scene(changedOwner, wide, narrow)
     try require(final.outcome == .verified && sim.snapshot.completeMembership, "delayed issue")
     try require(sim.readback == combined && sim.snapshot.confirmed == combined, "stale owner overwrite")
     let writes = sim.writeCount
-    try require(sim.settle(operation: 1).reason == .lateResult && sim.writeCount == writes, "double settle")
+    try require(sim.settle(held).reason == .lateResult && sim.writeCount == writes, "double settle")
 
-    try execute(&sim, 3, ownerOnly, .delay, expecting: .pending)
-    try require(sim.abandon(operation: 3).outcome == .effectUnknown, "lost issue labelled cancelled")
-    try require(sim.settle(operation: 3).reason == .lateResult && sim.writeCount == writes, "stale issue")
+    let lost = try execute(&sim, 3, ownerOnly, .delay, expecting: .pending)
+    try require(sim.abandon(lost).outcome == .effectUnknown, "lost issue labelled cancelled")
+    try require(sim.settle(lost).reason == .lateResult && sim.writeCount == writes, "stale issue")
     try execute(&sim, 4, adjusted)
     try sim.recover()
     try require(sim.readback == adjusted && sim.snapshot.completeMembership, "uncertain blocked owner")
@@ -107,12 +107,12 @@ func isolation() throws {
     try sim.recover()
     try require(sim.readback == combined && sim.snapshot.completeMembership, "restore changed owner")
 
-    try execute(&sim, 7, ownerOnly, .delay, expecting: .pending)
+    let fencedIssue = try execute(&sim, 7, ownerOnly, .delay, expecting: .pending)
     let unissued = try sim.prepare(operation: 8, desired: adjusted)
     sim.invalidatePolicy()
     let fenced = sim.snapshot
     try require(sim.issue(unissued).reason == .stalePlan, "stale policy issued")
-    try require(sim.settle(operation: 7).reason == .lateResult && sim.snapshot == fenced, "late result")
+    try require(sim.settle(fencedIssue).reason == .lateResult && sim.snapshot == fenced, "late result")
     try sim.recover()
     try require(sim.readback == combined, "revoked delayed request took effect")
 
@@ -121,12 +121,12 @@ func isolation() throws {
     sim = try SimExecutor(seed: baseline)
     let ownerScope: Set<SpaceID> = [SpaceID("owner.9")]
     try rejects(.invalidScene) { try sim.prepare(operation: 1, desired: adjusted, covering: ownerScope) }
-    try execute(&sim, 1, adjusted, .delay, expecting: .pending)
+    let navigation = try execute(&sim, 1, adjusted, .delay, expecting: .pending)
     try rejects(.busy) { try sim.prepare(operation: 2, desired: baseline) }
     try rejects(.busy) { try sim.prepare(operation: 2, desired: baseline, covering: [SpaceID("agent.Q")]) }
     let repeated = try sim.prepare(operation: 2, desired: baseline, covering: ownerScope)
     try require(sim.issue(repeated).outcome == .verified && sim.writeCount == 0, "logical owner navigation")
-    try require(sim.settle(operation: 1).outcome == .verified, "disjoint logical navigation")
+    try require(sim.settle(navigation).outcome == .verified, "disjoint logical navigation")
 
     // With no visible workspace yet, two grants could otherwise each put
     // their first window on the same apparently free screen.

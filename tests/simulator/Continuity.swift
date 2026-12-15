@@ -29,10 +29,10 @@ func stream() throws {
     try require(client.needsSeed && client.snapshot == s41, "filled hole without reseed")
     try require(sim.updates(after: first.cursor) == .gap, "slow consumer overrun")
     for bad in [
-        SimCursor(session: login, epoch: 1, sequence: .max),
-        SimCursor(session: SessionID("other"), epoch: 1, sequence: 44),
-        SimCursor(session: login, context: 2, epoch: 1, sequence: 44),
-        SimCursor(session: login, epoch: 2, sequence: 44),
+        SimCursor(origin: seed.cursor.origin, session: login, epoch: 1, sequence: .max),
+        SimCursor(origin: seed.cursor.origin, session: SessionID("other"), epoch: 1, sequence: 44),
+        SimCursor(origin: seed.cursor.origin, session: login, context: 2, epoch: 1, sequence: 44),
+        SimCursor(origin: seed.cursor.origin, session: login, epoch: 2, sequence: 44),
     ] {
         try require(sim.updates(after: bad) == .gap, "wrong cursor returned data")
     }
@@ -95,7 +95,7 @@ func bounds() throws {
     sim.crash()
     try require(sim.snapshot.status.quarantined.count == 32, "missing interruption outcomes")
     try require(sim.snapshot.status.quarantined.values.allSatisfy { $0 == .effectUnknown }, "false cancellation")
-    try sim.quiesce(generation: sim.snapshot.fence.writerGeneration, stopped: true)
+    try sim.quiesce(against: sim.snapshot.fence, stopped: true)
     try sim.recover()
     try require(sim.writeCount == 0 && sim.snapshot.status.pending.isEmpty, "pending after rescue")
     try require(sim.snapshot.completeMembership && sim.snapshot.confirmed == start, "recovery coverage")
@@ -111,10 +111,10 @@ func lifetimes() throws {
     try require(sim.issue(prior).reason == .stalePlan && sim.readback == newProcess, "PID reuse")
     try require(sim.snapshot.confirmed == scene(owner), "replacement auto-adopted")
     try sim.reseed(newProcess)
-    try execute(&sim, 1, scene(window(1, x: 10, generation: 2, birth: 5)), .delay, expecting: .pending)
+    let delayed = try execute(&sim, 1, scene(window(1, x: 10, generation: 2, birth: 5)), .delay, expecting: .pending)
     let replacement = scene(window(1, generation: 3, birth: 5))
     try sim.externalChange(to: replacement)
-    try require(sim.settle(operation: 1).reason == .lateResult && sim.readback == replacement, "alias reuse")
+    try require(sim.settle(delayed).reason == .lateResult && sim.readback == replacement, "alias reuse")
     try sim.reseed(replacement)
     try execute(&sim, 2, scene())
     try rejects(.invalidLifetime) { try sim.prepare(operation: 3, desired: replacement) }
@@ -151,4 +151,32 @@ func lifetimes() throws {
     try execute(&sim, 3, renumbered)
     try require(sim.snapshot.confirmed == renumbered, "renumbering")
     print("PASS · PID and birth, same-process alias reuse, closure, display loss and recycling")
+}
+
+func coldReset() throws {
+    var first = try SimExecutor(seed: baseline)
+    var second = try SimExecutor(seed: baseline)
+    let old = try first.prepare(operation: 1, desired: adjusted)
+    let ticket = first.issue(old, fault: .delay)
+    let before = second.snapshot
+    try require(second.issue(old).reason == .stalePlan && second.snapshot == before, "replayed command")
+    try rejects(.changedWriter) { try second.quiesce(against: old.fence, stopped: true) }
+    let other = scene(window(1, x: 50), left, right)
+    let pending = try execute(&second, 1, other, .delay, expecting: .pending)
+    try require(second.settle(ticket).reason == .lateResult && second.abandon(ticket).reason == .lateResult,
+                "foreign operation matched")
+    try require(second.writeCount == 0 && second.snapshot.status.pending == [1], "replayed result")
+    try require(first.settle(ticket).outcome == .verified && second.settle(pending).outcome == .verified,
+                "did not settle valid issues")
+    let a = first.snapshot, b = second.snapshot
+    try require(a.cursor.sequence == b.cursor.sequence && a.confirmed != b.confirmed, "invalid fixture")
+    var replica = SimReplica(seed: a)
+    replica.receive(second.updates(after: a.cursor))
+    try require(replica.needsSeed && replica.snapshot == a, "equal-numbered foreign cursor")
+    var mixed = SimReplica(seed: first.snapshot)
+    mixed.receive(second.updates(after: before.cursor))
+    try require(mixed.needsSeed && mixed.snapshot == a, "foreign changes applied")
+    let parked = scene(window(1, "internal.park", mode: .parked, visibility: .hidden))
+    try rejects(.needsAdoption) { try SimExecutor(seed: parked, writer: .reference) }
+    print("PASS · cold reset rejects old commands, late callbacks, writer and cursor reuse")
 }

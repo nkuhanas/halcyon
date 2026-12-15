@@ -80,8 +80,8 @@ extension SimExecutor {
         publish()
     }
 
-    package mutating func quiesce(generation: UInt64, stopped: Bool) throws(SimReason) {
-        guard writerGeneration == generation, writer != .none else { throw .changedWriter }
+    package mutating func quiesce(against prior: SimFence, stopped: Bool) throws(SimReason) {
+        guard fence == prior, writer != .none else { throw .changedWriter }
         interruptDelayed()
         guard stopped else {
             select(.blocked)
@@ -90,8 +90,8 @@ extension SimExecutor {
         select(.none)
     }
 
-    package mutating func acquire(_ next: SimWriter, generation: UInt64) throws(SimReason) {
-        guard writerGeneration == generation else { throw .changedWriter }
+    package mutating func acquire(_ next: SimWriter, against prior: SimFence) throws(SimReason) {
+        guard fence == prior else { throw .changedWriter }
         guard writer == .none else { throw .writerActive }
         guard next == .reference || next == .halcyon else { throw .changedWriter }
         guard !needsSurvey, transactions.isEmpty, device.matches(confirmed) else { throw .needsAdoption }
@@ -133,7 +133,7 @@ extension SimExecutor {
         guard successor == .halcyon || successor == .reference else { throw .changedWriter }
         guard writer == .none || writer == .halcyon else { throw .writerUnconfirmed }
         guard status.pending.isEmpty else { throw .busy }
-        if writer == .halcyon { try quiesce(generation: writerGeneration, stopped: true) }
+        if writer == .halcyon { try quiesce(against: fence, stopped: true) }
         guard !needsSurvey, device.displays == confirmed.displays,
             transactions.values.allSatisfy({ device.canRestore($0.edits) })
         else { throw .needsAdoption }
@@ -161,6 +161,6 @@ extension SimExecutor {
         confirmed = rescued
         publish(edits)
         select(.none)
-        try acquire(successor, generation: writerGeneration)
+        try acquire(successor, against: fence)
     }
 }
