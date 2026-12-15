@@ -39,6 +39,7 @@ private struct Peer {
     var queuedAt: UInt64
     let issueTime: UInt64
     let scope: LeaseScope
+    let cursor: LeaseCursor
     let first, second: LeaseWindow
 
     init(_ broker: inout DelegationBroker, index: Int, turn: Int) throws {
@@ -52,7 +53,7 @@ private struct Peer {
         channel = try require(broker.enroll(identity: identity, scope: scope, expires: .max))
         let models = [first: UInt64(1), second: 1]
         try expect(broker.publish(channel, current: scope, models: models))
-        _ = try require(broker.subscribe(channel))
+        cursor = try require(broker.subscribe(channel)).cursor
         try expect(broker.updateWidget(channel, text: "Working"))
         for _ in 1...4 {
             let frame = try require(broker.beginEncoding(channel))
@@ -210,4 +211,52 @@ func benchmark() throws {
             unresolved: totals.unresolved, staleIssues: pressure.staleIssues)
         print(String(decoding: try encoder.encode(report), as: UTF8.self))
     }
+}
+// Reuse one long-lived broker. Each pass fills its peer, operation and
+// subscription budgets, overruns each cursor, then disconnects or revokes.
+func retention() throws {
+    struct Result: Encodable {
+        let warmups, cycles, peers, gaps, cancelled, unknown, remaining: Int
+        let warm, settled, after: TaskSample
+    }
+    var broker = DelegationBroker(login: login)
+    let count = DelegationBroker.channelLimit
+    let warmups = 10, cycles = 100
+    var gaps = 0
+    func cycle(_ n: Int) throws {
+        broker.advance(to: UInt64(n))
+        var peers: [Peer] = []
+        for i in 0..<count { peers.append(try Peer(&broker, index: i, turn: n)) }
+        try expect(broker.pendingFrames == 4 * count && broker.reservations == 2 * count)
+        for (i, p) in peers.enumerated() {
+            for value in UInt64(2)...10 {
+                try expect(broker.publish(p.channel, current: p.scope, models: [p.first: 1, p.second: value]))
+            }
+            guard case .gap = broker.replay(p.channel, after: p.cursor) else { throw Failure("missing gap") }
+            gaps += 1
+            try expect(broker.revoke(p.channel, reason: i.isMultiple(of: 2) ? .disconnected : .revoked))
+            try expect(broker.reconcile(p.channel, id: p.issued, action: .editModel,
+                                        target: p.first, observedRevision: 2))
+        }
+        try expect(broker.pendingFrames == 0 && broker.activeCount == 0 && broker.queuedBytes == 0)
+        try expect(broker.quarantined == 0 && broker.reservations == 0 && broker.totals.unresolved == 0)
+        try expect(broker.receipts.count <= DelegationBroker.historyLimit)
+    }
+    for i in 0..<warmups { try cycle(i) }
+    let warm = TaskSample.read()
+    let base = broker.totals
+    gaps = 0
+    for i in warmups..<(warmups + cycles) { try cycle(i) }
+    let settled = TaskSample.read()
+    Thread.sleep(forTimeInterval: 60)
+    let after = TaskSample.read()
+    let totals = broker.totals
+    try checkAccounting(broker)
+    let result = Result(
+        warmups: warmups, cycles: cycles, peers: count, gaps: gaps, cancelled: totals.cancelled - base.cancelled,
+        unknown: totals.unknown - base.unknown, remaining: totals.unresolved, warm: warm, settled: settled, after: after)
+    try expect(gaps == count * cycles && result.cancelled == gaps && result.unknown == gaps)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    print(String(decoding: try encoder.encode(result), as: UTF8.self))
 }

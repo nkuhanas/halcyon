@@ -1,3 +1,4 @@
+import Darwin
 import DesktopCore
 import Dispatch
 import Foundation
@@ -20,7 +21,7 @@ private struct Distribution: Encodable {
 private struct Measurement: Encodable {
     let workload: String
     let windows, warmups, count, changed: Int
-    let latencyNs: Distribution
+    let latencyNs, threadCPUNs: Distribution
     let before, after: TaskSample
 }
 
@@ -28,18 +29,23 @@ private func timed(_ name: String, _ windows: Int, iterations: Int = 1_000,
                    _ sample: (Int) throws -> Int) throws {
     let warmups = 64
     var times = [UInt64]()
+    var cpu = [UInt64]()
+    cpu.reserveCapacity(iterations)
     times.reserveCapacity(iterations)
     for i in 0..<warmups { _ = try sample(i) }
     var total = 0
     let before = TaskSample.read()
     for i in 0..<iterations {
+        let c = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         let t = DispatchTime.now().uptimeNanoseconds
         total += try sample(i)
         times.append(DispatchTime.now().uptimeNanoseconds - t)
+        cpu.append(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - c)
     }
     let after = TaskSample.read()
     let row = Measurement(workload: name, windows: windows, warmups: warmups, count: iterations,
-                          changed: total, latencyNs: Distribution(times), before: before, after: after)
+                          changed: total, latencyNs: Distribution(times), threadCPUNs: Distribution(cpu),
+                          before: before, after: after)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     print(String(decoding: try encoder.encode(row), as: UTF8.self))
@@ -66,7 +72,8 @@ private func workload(_ count: Int, skew: Bool) throws -> LayoutState {
             next += 2
         }
     }
-    let tree = WorkspaceTree(space: Space(fourteen, .owner), root: 1, nodes: nodes)
+    let tree = WorkspaceTree(space: Space(fourteen, .owner), root: 1, nodes: nodes,
+                             history: [WindowID(session: session, epoch: 1, generation: UInt64(count))])
     return try LayoutState(
         session: session, epoch: 1, policy: .init(gap: 1), panels: [mainPanel(count), extraPanel(count, 2)],
         seeds: [tree], selected: fourteen)
@@ -83,24 +90,47 @@ private func extraPanel(_ count: Int, _ gen: UInt64) -> Panel {
           usable: .init(-count * 32, 34, count * 32 - 1, 800))
 }
 
-private func layoutCost(_ count: Int, skew: Bool, reflow: Bool, integrated: Bool) throws {
+private enum Operation: String, CaseIterable {
+    case resize, focus, move, joinClose, send, topology
+}
+
+private func layoutCost(_ count: Int, skew: Bool, operation: Operation, integrated: Bool) throws {
     var state = try workload(count, skew: skew)
     var desktop = try DesktopMachine(seed: state)
     let window = state.trees[fourteen]!.leaves.last!
-    // A distinct inventory, built once while membership is constant. R8 below
-    // reconstructs its evidence from independent readback on every turn.
-    let identities = Set(state.trees[fourteen]!.leaves.reversed())
+    let sibling = state.trees[fourteen]!.leaves[count - 2]
+    // Update a distinct inventory on each membership change. R8 rebuilds
+    // evidence from independent readback for every integrated turn.
+    var identities = Set(state.trees[fourteen]!.leaves.reversed())
+    var other = Set<ManagedWindow>()
+    var newest = window
     var gen: UInt64 = 2
     let path = integrated ? "bridge" : "planner"
     let kind = skew ? "skew" : "balanced"
-    let operation = reflow ? "topology" : "resize"
-    try timed("\(path)-\(kind)-\(operation)", count, iterations: integrated ? 256 : 1_000) { i in
+    try timed("\(path)-\(kind)-\(operation.rawValue)", count, iterations: integrated ? 256 : 1_000) { i in
         let edit: LayoutEdit
-        if reflow {
-            if i.isMultiple(of: 2) { edit = .screens([mainPanel(count)]) }
+        let forward = i.isMultiple(of: 2)
+        var arrival: [Arrival] = []
+        switch operation {
+        case .topology:
+            if forward { edit = .screens([mainPanel(count)]) }
             else { gen += 1; edit = .screens([mainPanel(count), extraPanel(count, gen)]) }
-        } else {
-            edit = .resize(window, fourteen, i.isMultiple(of: 2) ? Fraction(2, 5) : Fraction(3, 5))
+        case .resize:
+            edit = .resize(window, fourteen, forward ? Fraction(2, 5) : Fraction(3, 5))
+        case .focus:
+            edit = .focus(forward ? window : sibling, fourteen, forward ? .left : .right)
+        case .move:
+            edit = .move(window, fourteen, forward ? .left : .right)
+        case .send:
+            edit = forward ? .send(window, from: fourteen, to: nine, .init())
+                : .send(window, from: nine, to: fourteen, .init(direction: .right, anchor: sibling.id, required: true))
+        case .joinClose:
+            if forward {
+                let id = WindowID(session: window.id.session, epoch: 1, generation: state.version.revision + UInt64(count))
+                newest = ManagedWindow(id: id, alias: id.generation, process: 1, birth: 7, minimum: .init(8, 10))
+                arrival = [Arrival(newest, in: fourteen)]
+                edit = .insert(newest, fourteen, .init(direction: .right, anchor: window.id, required: true))
+            } else { edit = .remove(newest, fourteen) }
         }
         let changes: Int
         if integrated {
@@ -113,19 +143,34 @@ private func layoutCost(_ count: Int, skew: Bool, reflow: Bool, integrated: Bool
             var evidence: [SpaceID: TreeEvidence] = [:]
             for space in edit.affected(in: state) {
                 guard let tree = state.trees[space] else { throw CheckFailure("missing tree") }
-                evidence[space] = TreeEvidence(version: tree.version, members: space == fourteen ? identities : [],
+                evidence[space] = TreeEvidence(version: tree.version, members: space == fourteen ? identities : other,
                                                membership: .verified, geometry: .verified)
             }
             let cut = LayoutObservation(
                 base: v, stamp: .init(epoch: 1, sequence: v.source.sequence + 1), tick: v.tick + 1,
                 topology: .verified, visible: Set(state.visible.map { VisibleSlot($0.key, $0.value) }),
-                inventory: .trees(evidence))
+                inventory: .trees(evidence), arrivals: arrival)
             let intent = LayoutIntent(cause: v.revision, expected: v, edit: edit)
             let plan = try LayoutPlanner.plan(prior: state, observation: cut, intent: intent, policy: state.policy).get()
             state = try plan.applying(to: state, observation: cut, policy: state.policy)
             changes = plan.changes.count
         }
-        guard changes == (reflow ? count : 2) else { throw CheckFailure("vacuous benchmark \(changes)") }
+        switch operation {
+        case .joinClose:
+            if forward { identities.insert(newest) } else { identities.remove(newest) }
+        case .send:
+            if forward { identities.remove(window); other.insert(window) }
+            else { other.remove(window); identities.insert(window) }
+        case .focus:
+            guard changes == 0 && state.trees[fourteen]?.selected == (forward ? sibling : window).id else {
+                throw CheckFailure("missed logical focus")
+            }
+            return 0
+        default: break
+        }
+        guard changes == (operation == .topology ? count : 2) else {
+            throw CheckFailure("\(operation) unexpected delta \(changes)")
+        }
         return changes
     }
 }
@@ -161,12 +206,10 @@ func costs(short: Bool) throws {
     try timed("clock-pair", 0) { _ in 0 }
     for n in [30, 150, 1_000] {
         for skew in [false, true] {
-            try layoutCost(n, skew: skew, reflow: false, integrated: false)
-            if !short {
-                try layoutCost(n, skew: skew, reflow: true, integrated: false)
-                if !skew {
-                    try layoutCost(n, skew: skew, reflow: false, integrated: true)
-                    try layoutCost(n, skew: skew, reflow: true, integrated: true)
+            for op in Operation.allCases where !short || op == .resize {
+                try layoutCost(n, skew: skew, operation: op, integrated: false)
+                if !short && !skew && (op == .resize || op == .topology) {
+                    try layoutCost(n, skew: false, operation: op, integrated: true)
                 }
             }
         }
