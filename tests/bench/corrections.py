@@ -6,6 +6,28 @@ from collections import Counter
 
 from isolated import CHECK, Lab
 from meter import quantiles
+from production import rail_spaces
+
+
+def parity_reference():
+    # Exercise the live bracket's independent join using only made-up rows.
+    def rows(first):
+        return "".join(f"{i}\t{first if i <= 10 else 1}\tfalse\tfalse\n" for i in range(1, 21))
+
+    displays = {1: (False,), 2: (True,)}
+    for ids, order, first in [
+        (displays, [2, 1], 2), ({99: (True,)}, [99], 1),
+        ({4: (False,), 57: (True,), 41: (False,)}, [57, 41, 4], 3),
+    ]:
+        spaces = rail_spaces(rows(first), ids, order)
+        assert spaces["9"][0] == order[-1] and spaces["20"][0] == order[0]
+    for order, first in [([2, 1], 0), ([2, 1], 3), ([1, 2], 1), ([2, 2], 1), ([2], 1), ([2, 9], 1)]:
+        try:
+            rail_spaces(rows(first), displays, order)
+        except AssertionError:
+            continue
+        raise AssertionError("reference accepted an ambiguous screen")
+    print("PASS · independent one/two/three-screen parity oracle on synthetic ordinals", flush=True)
 
 
 def report_loss():
@@ -86,6 +108,7 @@ if __name__ == "__main__":
         parser.error("expected 1 through 100 trials per watchdog case")
     subprocess.run([CHECK, "core"], check=True, timeout=30)
     subprocess.run([CHECK, "finite-worker"], check=True, timeout=10)
+    parity_reference()
     report_loss()
     for extended in (False, True):
         watchdog(extended, args.trials)

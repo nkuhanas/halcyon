@@ -32,6 +32,20 @@ def independent_version():
     assert b"AeroSpace.app server version: 0.22.1-Beta" in result.stdout
 
 
+def rail_spaces(text, displays, order):
+    # The publication identifies a one-based screen position, never a CG token.
+    assert 0 < len(order) == len(displays) < 64 and 0 not in order and set(order) == set(displays)
+    assert [token for token, fields in displays.items() if fields[0]] == [order[0]]
+    spaces = {}
+    for row in text.splitlines():
+        label, screen, visible, focused = row.split("\t")
+        assert screen.isascii() and screen.isdecimal() and 1 <= int(screen) <= len(order)
+        assert label not in spaces and visible in ("true", "false") and focused in ("true", "false")
+        spaces[label] = (order[int(screen)-1], visible == "true", focused == "true")
+    assert set(map(str, range(1, 21))) <= set(spaces)
+    return spaces
+
+
 def reference():
     # Independent read of the existing rail's publications and CoreGraphics.
     # No live command to refresh them. They cannot prove underlying WM truth.
@@ -46,6 +60,7 @@ def reference():
     assert cg.CGGetActiveDisplayList(64, ids, ct.byref(n)) == 0 and 0 < n.value < 64
     displays = {}
     for token in ids[:n.value]:
+        assert not cg.CGDisplayIsInMirrorSet(token)
         rect = cg.CGDisplayBounds(token)
         displays[token] = (bool(cg.CGDisplayIsMain(token)), bool(cg.CGDisplayIsBuiltin(token)),
                            rect.x, rect.y, rect.width, rect.height)
@@ -56,12 +71,12 @@ def reference():
         f = rail/name
         assert not f.is_symlink() and f.is_file() and f.stat().st_size <= 1 << 20
         return f.read_text()
-    spaces = {}
-    for row in read("snapshot.tsv").splitlines():
-        label, screen, visible, focused = row.split("\t")
-        assert int(screen) in displays and label not in spaces
-        spaces[label] = (int(screen), visible == "true", focused == "true")
-    assert set(map(str, range(1, 21))) <= set(spaces)
+    # Independent of the Halcyon executable. Outside measured requests. Do not
+    # infer screen order from an unordered Core Graphics dictionary.
+    probe = Path(__file__).with_name("ScreenOrder.swift")
+    raw = sub.check_output(["/usr/bin/xcrun", "swift", probe, "--live"],
+                           text=True, timeout=30, stdin=sub.DEVNULL)
+    spaces = rail_spaces(read("snapshot.tsv"), displays, [int(x) for x in raw.splitlines()])
     counts = Counter(read("occupied.txt").split())
     return displays, spaces, counts
 
@@ -596,6 +611,8 @@ def resources(binary):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("qualification requires assertions")
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true", required=True)
     parser.add_argument("--seconds", type=int, default=60)

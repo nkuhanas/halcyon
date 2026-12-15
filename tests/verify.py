@@ -13,6 +13,9 @@ def run(*args):
     return sub.run(args, check=True, cwd=root, capture_output=True, text=True, timeout=90).stdout
 
 
+# Compile the opt-in native comparator without executing it or sampling a display.
+run("xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
+    "-typecheck", "-warnings-as-errors", "tests/bench/ScreenOrder.swift")
 pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
