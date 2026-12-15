@@ -117,8 +117,13 @@ extension Surface {
         let line = CGRect(box.minX, tools.minY - 26, box.width, 23)
         c.text(grant.workload, line, 12, grant.quarantined > 0 ? .amber : grant.outstanding > 0 ? .violet : .dim, .medium)
         button(tools.left(110), .open(.agent), "Inspect", icon: .inspect, hint: "Inspect allocation, grant and activity")
-        if grant.cleanupPending || (grant.quarantined > 0 && !active) {
+        if !active && grant.needsRecovery {
             button(tools.right(137), .dispatch(.run(.recover)), "Recover", tint: .amber, selected: true)
+            return
+        }
+        if !active && !grant.canAllocate {
+            c.text(scene.displays.count == 1 ? "Attach display" : "Select laptop",
+                   tools.right(137), 12, .dim, .medium, .center)
             return
         }
         button(tools.right(active ? 116 : 137), .dispatch(.run(active ? .revoke : .allocate)),

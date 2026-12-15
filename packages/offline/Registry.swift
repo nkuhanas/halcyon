@@ -106,9 +106,31 @@ enum Registry {
     static let chords = routes.flatMap(\.inputs).sorted { $0.position < $1.position }
     static let byID = Dictionary(uniqueKeysWithValues: routes.map { ($0.id, $0) })
     static let byPosition = Dictionary(uniqueKeysWithValues: routes.flatMap { r in r.inputs.map { ($0.position, r) } })
-    static let descriptors: [SceneAction] = routes.map {
-        SceneAction(id: $0.id, title: $0.title, chord: $0.inputs.first?.label ?? "",
-                    enabled: $0.action != nil, reason: $0.warning)
+    // Only build the palette on demand. Availability is advisory, never
+    // permission to bypass the broker at issue or delivery time.
+    static func descriptors(for lease: SceneLease) -> [SceneAction] {
+        routes.map { route in
+            let reason = route.warning ?? route.action.flatMap { blocker($0, lease) }
+            return SceneAction(id: route.id, title: route.title, chord: route.inputs.first?.label ?? "",
+                               enabled: route.action != nil && reason == nil, reason: reason)
+        }
+    }
+
+    private static func blocker(_ action: DesktopAction, _ lease: SceneLease) -> String? {
+        switch action {
+        case .allocate: return lease.allocationReason
+        case .revoke, .agentFocus:
+            return lease.active ? nil : DesktopFault.noGrant.description
+        case .agentCancel:
+            return lease.heldIssue == nil ? "No queued or issued layout." : nil
+        case .agentFinish:
+            return lease.awaitingReadback ? nil : "No issued layout awaiting readback."
+        case .agentArrange, .agentEdit, .agentDelay, .agentFault:
+            guard lease.active else { return DesktopFault.noGrant.description }
+            guard !lease.needsRecovery else { return DesktopFault.uncertain.description }
+            return lease.heldIssue == nil ? nil : "Finish or cancel the pending layout first."
+        default: return nil
+        }
     }
 
     static func route(_ action: DesktopAction) -> Route? {

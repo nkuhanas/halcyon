@@ -15,12 +15,18 @@ extension DesktopSession {
             windows: Set(tree.members.map(\.lease)))
     }
 
+    var allocationTarget: Result<Panel, DesktopFault> {
+        guard !activeLease, grant == nil, !cleanupPending else { return .failure(.allocationBusy) }
+        guard tick <= Int.max - 100 else { return .failure(.bounded) }
+        guard let target = state.panels.values.first(where: { !$0.builtIn }) else { return .failure(.noSecondary) }
+        guard state.panel(for: state.selected)?.id != target.id else { return .failure(.ownerOnSecondary) }
+        guard lost == nil, heldLayout == nil, broker.quarantined == 0, platform.status.quality != .stale
+        else { return .failure(.uncertain) }
+        return .success(target)
+    }
+
     mutating func allocate() throws {
-        guard !activeLease, grant == nil, !cleanupPending else { throw DesktopFault.allocationBusy }
-        guard tick <= Int.max - 100 else { throw DesktopFault.bounded }
-        guard let target = state.panels.values.first(where: { !$0.builtIn }) else { throw DesktopFault.noSecondary }
-        guard state.panel(for: state.selected)?.id != target.id else { throw DesktopFault.ownerOnSecondary }
-        guard lost == nil, heldLayout == nil, broker.quarantined == 0 else { throw DesktopFault.uncertain }
+        let target = try allocationTarget.get()
         // The display reservation and enrollment commit as one owner turn.
         let previous = machine
         try ownerEdit(.allocate(Fixture.agent, target.id))
@@ -235,8 +241,8 @@ extension DesktopSession {
             try ownerEdit(.suspend(Fixture.agent, keepFold: preserveFold))
             cleanupPending = false
         } catch {
-            record(.unknown, "Grant revoked · cleanup pending",
-                   "Widget removed. Check available room, then use Recover. \(error)")
+            record(.pending, "Grant revoked · cleanup pending",
+                   "Widget removed. Use Recover to verify the frames. \(error)")
             return
         }
         let title = expired ? "Grant expired" : "Access revoked"

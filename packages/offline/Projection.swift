@@ -19,7 +19,7 @@ extension DesktopSession {
         return DesktopScene(
             displays: displays, slots: slots, metrics: providers.values,
             outputGeneration: providers.outputGeneration, lease: allocationView(),
-            actions: Registry.descriptors, chords: Registry.chords,
+            chords: Registry.chords,
             events: events, scenario: scenario, tick: tick, length: horizon, paused: paused,
             selectedSlot: Fixture.number(state.selected) ?? 1, selectedWindow: selectedWindow?.id.generation,
             inputs: inputs, hud: latest?.tick == tick ? latest?.title : nil, task: task.summary)
@@ -28,19 +28,24 @@ extension DesktopSession {
     private func allocationView() -> SceneLease {
         let totals = broker.totals
         let summary: String
-        if cleanupPending { summary = "Grant fenced · cleanup pending" }
-        else if let start = leaseBaseline {
+        if let start = leaseBaseline {
             let good = totals.verified - start.verified
             let unknown = totals.unknown - start.unknown
             let cancelled = totals.cancelled - start.cancelled
             summary = "\(good) verified · \(unknown) unknown · \(cancelled) cancelled"
         } else { summary = "Ready for a scoped workspace" }
+        let blocker: DesktopFault?
+        switch allocationTarget {
+        case .failure(let reason): blocker = reason
+        case .success: blocker = nil
+        }
         return SceneLease(
             active: activeLease, suspended: suspended, cleanupPending: cleanupPending,
             generation: lease?.generation ?? 0,
             expires: Int(lease?.expires ?? 0), widget: lease.flatMap { broker.widget($0) }, summary: summary,
             outstanding: totals.unresolved, quarantined: broker.quarantined,
-            heldIssue: activeLease ? delayedLayout?.job.id ?? waiting?.id : nil)
+            heldIssue: activeLease ? delayedLayout?.job.id ?? waiting?.id : nil,
+            awaitingReadback: activeLease && delayedLayout != nil, allocationBlocker: blocker)
     }
 
     private func display(_ panel: Panel) -> SceneDisplay? {

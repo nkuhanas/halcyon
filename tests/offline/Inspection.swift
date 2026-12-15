@@ -97,3 +97,41 @@ func interruptedRecoveryReel() throws {
               "uninterrupted scenario recovery failed")
     print("PASS · scripted rescue owns its fault cut, never a replacement failure or manual issue")
 }
+
+func grantPalette() throws {
+    var desk = DesktopSession()
+    func allowed() throws -> Set<String> {
+        let actions = desk.scene.actions.filter { $0.id.hasPrefix("lease.") || $0.id.hasPrefix("agent.") }
+        try check(actions.count == 9 && actions.allSatisfy { $0.enabled == ($0.reason == nil) },
+                  "missing delegate route or refusal reason")
+        return Set(actions.filter(\.enabled).map(\.id))
+    }
+    let available: Set<String> = ["lease.allocate"]
+    let ready: Set<String> = ["lease.revoke", "agent.arrange", "agent.delay", "agent.partial", "agent.edit", "agent.focus"]
+    let idle = try allowed()
+    try check(idle == available, "ungranted commands")
+    desk.send(.run(.secondary))
+    let offline = try allowed()
+    try check(offline.isEmpty, "allocated absent display")
+    desk.send(.run(.secondary))
+    desk.send(.run(.select(14)))
+    let busy = try allowed()
+    try check(busy.isEmpty, "allocation would evict the owner")
+    desk.send(.run(.select(9)))
+    desk.send(.run(.allocate))
+    let initial = try allowed()
+    try check(initial == ready, "new agent cannot work")
+    desk.send(.run(.agentDelay))
+    let issued = try allowed()
+    try check(issued == ["lease.revoke", "agent.cancel", "agent.finish", "agent.focus"], "conflicting layout available")
+    desk.send(.run(.revoke))
+    let fenced = try allowed()
+    try check(fenced.isEmpty && desk.scene.lease.needsRecovery, "retired grant still offers commands")
+    desk.send(.run(.recover))
+    let recovered = try allowed()
+    try check(recovered == available, "could not allocate after recovery")
+    desk = DesktopSession(scenario: .revocation)
+    try advance(&desk, to: 22)
+    let queued = try allowed()
+    try check(queued == issued.subtracting(["agent.finish"]), "queued layout appeared issued")
+}

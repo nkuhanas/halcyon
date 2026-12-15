@@ -124,7 +124,8 @@ extension Surface {
     private func agent(_ box: CGRect) {
         let lease = scene.lease
         let title = CGRect(box.minX, box.minY, box.width, 30)
-        let state = lease.active ? "Active until tick \(lease.expires)" : (lease.suspended ? "Suspended" : "No active grant")
+        let state = lease.active ? "Active until tick \(lease.expires)" :
+            lease.cleanupPending ? "Grant fenced · cleanup pending" : lease.suspended ? "Suspended" : "No active grant"
         c.text(state, title, 15, lease.active ? .amber : .note, .bold)
         if lease.active { tag(title.right(116).inset(0, 4), "Generation \(lease.generation)", .amber) }
         c.text(lease.summary, CGRect(box.minX, box.minY + 30, box.width, 25), 13.5, .note)
@@ -153,7 +154,7 @@ extension Surface {
         let primary = CGRect(box.minX, box.maxY - 139, box.width, 36)
         let controls = primary.offsetBy(dx: 0, dy: 46)
         if lease.active && !lease.cleanupPending && lease.heldIssue != nil {
-            let issued = view.inspection?.awaitingReadback == true
+            let issued = lease.awaitingReadback
             let message = issued ? "Already issued. Cancelling or revoking now requires fresh readback."
                 : "Still queued. Cancelling now prevents the resize from being issued."
             c.text(message, primary, 13, .note)
@@ -175,15 +176,15 @@ extension Surface {
             button(controls.dropping(193).left(212), .dispatch(.run(.agentFault)), "Partial layout",
                    hint: "Withhold readback after a partial sibling edit", tint: .amber)
         } else {
-            let blocked = lease.cleanupPending || lease.quarantined > 0
-            c.text(blocked ? "Recover to check each hold against fresh evidence." : "Allocate a fresh workspace to give the agent work.",
-                   controls, 13, .note)
+            let detail = lease.needsRecovery ? "Recover to check each hold against fresh evidence." :
+                lease.allocationReason ?? "Allocate a fresh workspace to give the agent work."
+            c.text(detail, controls, 13, .note)
         }
         let actions = CGRect(box.minX, box.maxY - 47, box.width, 36)
-        if lease.cleanupPending || lease.quarantined > 0 {
+        if lease.needsRecovery {
             button(actions.left(168), .dispatch(.run(.recover)), "Recover", tint: .amber, selected: true)
         }
-        if !lease.cleanupPending {
+        if lease.active || lease.canAllocate {
             button(actions.right(187), .dispatch(.run(lease.active ? .revoke : .allocate)),
                    lease.active ? "Revoke" : "Allocate", tint: lease.active ? .coral : .amber, selected: true)
         }

@@ -159,6 +159,8 @@ extension Checks {
         try click(.dispatch(.run(.revoke)))
         try require(!scene.lease.active && scene.lease.widget == nil && scene.lease.quarantined > 0,
                     "Revoke lost the hold or retained a private widget")
+        try require(scene.lease.summary == "0 verified · 1 unknown · 0 cancelled"
+                    && scene.events.first?.status == .pending, "Fencing conflated cleanup and agent outcomes")
         try write("agent-fenced")
         try click(.dispatch(.run(.recover)))
         try require(scene.lease.quarantined == 0 && scene.events.contains(unknown), "Recovery rewrote uncertainty")
@@ -372,10 +374,18 @@ extension Checks {
         let stale: [Action] = [.dispatch(.run(.agentArrange)), .dispatch(.run(.agentFault)),
                                .dispatch(.run(.agentFocus)), .dispatch(.run(.agentDelay)),
                                .dispatch(.run(.agentFinish)), .dispatch(.run(.agentCancel)),
-                               .dispatch(.run(.agentEdit)), .dispatch(.run(.revoke))]
+                               .dispatch(.run(.agentEdit)), .dispatch(.run(.revoke)), .dispatch(.run(.allocate))]
         try require(scene == fenced && !scene.lease.active && scene.lease.widget == nil && scene.lease.outstanding == 0
                     && view.inspection == nil && scene.lease.quarantined == 1 && !view.targets.contains { stale.contains($0.action) },
                     "Stale agent controls remained after the playback fence")
+        try press(.escape)
+        try press(.commands)
+        try press(.text("agent.finish"))
+        try require(view.items.count == 1 && view.items.first?.warning != nil &&
+                    !view.targets.contains { $0.action == .dispatch(.invoke("agent.finish")) },
+                    "Palette retained an enabled action for a fenced layout")
+        try press(.enter)
+        try require(scene == fenced && view.panel == .palette, "Return invoked a stale grant")
         try press(.escape)
         for _ in 27...120 { view.send(.next) }
         canvas.draw(view)

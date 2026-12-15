@@ -135,6 +135,8 @@ package final class Preview {
         let lease: UInt64
         let active: Bool
         let heldIssue: UInt64?
+        let needsRecovery: Bool
+        let canAllocate: Bool
         let displays: [UInt64]
 
         init(_ scene: DesktopScene) {
@@ -143,6 +145,8 @@ package final class Preview {
             lease = scene.lease.generation
             active = scene.lease.active
             heldIssue = scene.lease.heldIssue
+            needsRecovery = scene.lease.needsRecovery
+            canAllocate = scene.lease.canAllocate
             displays = scene.displays.map(\.generation)
         }
     }
@@ -315,6 +319,8 @@ package final class Preview {
         guard visible, panel == nil, pressed == nil, !targets.isEmpty, let clockLabel,
             before.paused == scene.paused, before.lease.generation == scene.lease.generation,
             before.lease.active == scene.lease.active, before.slots == scene.slots,
+            before.lease.cleanupPending == scene.lease.cleanupPending,
+            before.lease.canAllocate == scene.lease.canAllocate,
             before.displays.count == scene.displays.count, before.selectedWindow == scene.selectedWindow
         else { return nil }
         let layout = Workbench(size: size)

@@ -29,6 +29,7 @@ import OfflineDesktop
                 print("PASS · two 120-tick controls, exact layout, receipts, independent readback and replay")
                 try inputAccounting()
                 try inspectionChecks()
+                try grantPalette()
                 try interruptedRecoveryReel()
                 try foldedExpiry()
                 try failures()

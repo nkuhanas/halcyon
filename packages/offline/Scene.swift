@@ -109,6 +109,11 @@ package struct SceneLease: Equatable, Sendable {
     package let summary: String
     package let outstanding, quarantined: Int
     package let heldIssue: UInt64?
+    package let awaitingReadback: Bool
+    let allocationBlocker: DesktopFault?
+    package var canAllocate: Bool { allocationBlocker == nil }
+    package var allocationReason: String? { allocationBlocker?.description }
+    package var needsRecovery: Bool { cleanupPending || quarantined > 0 || allocationBlocker == .uncertain }
 }
 
 package struct DesktopScene: Equatable, Sendable {
@@ -117,7 +122,7 @@ package struct DesktopScene: Equatable, Sendable {
     package let metrics: [SceneMetric]
     package let outputGeneration: UInt64
     package let lease: SceneLease
-    package let actions: [SceneAction]
+    package var actions: [SceneAction] { Registry.descriptors(for: lease) }
     package let chords: [SceneChord]
     package let events: [SceneEvent]  // newest first
     package let scenario: Scenario
