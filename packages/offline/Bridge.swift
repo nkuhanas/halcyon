@@ -41,6 +41,7 @@ extension LayoutState {
     // R8 diffs against its own ledger and verifies a third, independent readback.
     func simulated() throws -> SimScene {
         var windows: [SimWindow] = []
+        windows.reserveCapacity(trees.values.reduce(0) { $0 + $1.members.count })
         try forEachPlacement { row, kind in
             let panel = row.display.flatMap { panels[$0]?.simulated }
             guard (panel == nil) == (row.frame == nil) else { throw DesktopFault.stalePlan }
@@ -100,22 +101,22 @@ package struct DesktopMachine: Sendable {
         }
         let affected = edit.affected(in: state)
         guard snapshot.uncertainSpaces.isDisjoint(with: affected) else { throw DesktopFault.uncertain }
-        let readback = platform.readback
-        guard readback.displays == snapshot.confirmed.displays,
-            readback.windows.filter({ affected.contains($0.space) })
-                == snapshot.confirmed.windows.filter({ affected.contains($0.space) })
-        else { throw DesktopFault.failedReadback }
+        guard platform.confirms(snapshot, covering: affected) else { throw DesktopFault.failedReadback }
 
-        var inventory: [SpaceID: TreeEvidence] = [:]
-        for id in affected {
-            guard let tree = state.trees[id] else { throw PlanError.refused(.missingWorkspace) }
-            inventory[id] = TreeEvidence(version: tree.version, members: [], membership: .verified, geometry: .verified)
-        }
-        for row in readback.windows where affected.contains(row.space) {
+        // Build sets directly, then publish a single value per workspace.
+        // Repeated optional writeback through TreeEvidence allocates per row.
+        var groups: [SpaceID: Set<ManagedWindow>] = [:]
+        for row in snapshot.confirmed.windows where affected.contains(row.space) {
             guard let w = state.trees[row.space]?.window(row.id.id), w.simulated == row.id else {
                 throw DesktopFault.stalePlan
             }
-            inventory[row.space]?.members.insert(w)
+            groups[row.space, default: []].insert(w)
+        }
+        var inventory: [SpaceID: TreeEvidence] = [:]
+        for id in affected {
+            guard let tree = state.trees[id] else { throw PlanError.refused(.missingWorkspace) }
+            inventory[id] = TreeEvidence(version: tree.version, members: groups[id] ?? [],
+                                         membership: .verified, geometry: .verified)
         }
         var arrivals: [Arrival] = []
         if case .insert(let w, let space, _) = edit { arrivals = [Arrival(w, in: space)] }

@@ -111,6 +111,18 @@ package struct SimExecutor: Sendable {
     package var writeCount: UInt64 { device.writes }
     package var snapshot: SimSnapshot { SimSnapshot(status: status, confirmed: confirmed) }
 
+    // Compare every clean row to the independently stored platform image,
+    // including its population and display generations. This also verifies an
+    // empty workspace without sorting or copying the entire device again.
+    package func confirms(_ view: SimSnapshot, covering spaces: Set<SpaceID>) -> Bool {
+        guard !spaces.isEmpty, view == snapshot, writer == .halcyon,
+            view.status.quality == .verified || view.status.quality == .partial,
+            view.uncertainSpaces.isDisjoint(with: spaces),
+            !transactions.values.contains(where: \.changesTopology)
+        else { return false }
+        return device.matches(view.confirmed, excluding: view.uncertainSpaces)
+    }
+
     package func updates(after cursor: SimCursor) -> SimUpdates {
         history.updates(after: cursor, current: fence.cursor)
     }

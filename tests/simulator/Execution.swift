@@ -46,6 +46,11 @@ func readback() throws {
     try require(sim.snapshot.confirmed == baseline, "partial committed")
     try require(sim.snapshot.status.quarantined[2] == .diverged, "lost mismatch")
     try require(sim.snapshot.uncertainSpaces == [SpaceID("agent.Q")], "scope of uncertainty")
+    try require(!sim.confirms(sim.snapshot, covering: [SpaceID("agent.Q")]), "quarantine became evidence")
+    try require(!sim.confirms(released, covering: [owner.space]), "stale snapshot became evidence")
+    try require(sim.confirms(sim.snapshot, covering: [owner.space, SpaceID("owner.1")]),
+                "disjoint verified or empty workspace blocked")
+    try require(!sim.confirms(sim.snapshot, covering: []), "unscoped readback")
     try sim.recover()
     try require(sim.readback == baseline && sim.snapshot.completeMembership, "partial compensation")
     let noAck = try execute(&sim, 3, adjusted, .lostAcknowledgement)
