@@ -116,7 +116,8 @@ final class Preview {
 
     func find(_ point: CGPoint) -> Control? { targets.last { $0.frame.contains(point) } }
 
-    private func invalidateInput() {
+    // The host also calls this when replacing the content geometry, before the next paint.
+    func invalidateInput() {
         targets = []
         leaseLabels = []
         cancelPress()

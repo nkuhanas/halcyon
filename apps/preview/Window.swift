@@ -190,7 +190,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let view = PreviewView(frame: NSRect(x: 0, y: 0, width: 1224, height: 724))
         view.wantsLayer = true
-        view.layerContentsRedrawPolicy = .onSetNeedsDisplay
+        view.layerContentsRedrawPolicy = .duringViewResize
         view.layer?.drawsAsynchronously = false
         let host = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
                             backing: .buffered, defer: false)
@@ -207,6 +207,11 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         host.makeFirstResponder(view)
         NSApp.activate()
         view.updateVisibility()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        content?.preview.invalidateInput()
+        content?.needsDisplay = true
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) { content?.updateVisibility() }

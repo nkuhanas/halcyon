@@ -12,6 +12,7 @@ struct Checks {
     static func run() throws {
         try Checks(canvas: Bitmap(width: 1040, height: 660)).presentation()
         try Checks(canvas: Bitmap(width: 1296, height: 784, scale: 2)).presentation()
+        try Checks(canvas: Bitmap()).resizing()
         try Checks(canvas: Bitmap()).editing()
         try Checks(canvas: Bitmap()).delegation()
         try Checks(canvas: Bitmap()).deviceChange()
@@ -136,6 +137,24 @@ struct Checks {
         try press(.text("workspace.4"))
         try press(.enter)
         try require(scene.selectedSlot == 4, "Palette did not share the registry with simulated chords")
+    }
+
+    private func resizing() throws {
+        canvas.draw(view)
+        let menu = Action.open(.scenarios)
+        let point = try center(menu)
+        view.mouseDown(point)
+        view.invalidateInput()
+        try require(view.find(point) == nil && view.pressed == nil, "Resize retained obsolete hit targets")
+        let smaller = try Bitmap(width: 1296, height: 704)
+        smaller.draw(view)
+        // This target has the same action and coordinates in both layouts.
+        try require(view.find(point)?.action == menu, "Missing stationary menu after resize")
+        view.mouseUp(point)
+        try require(view.panel == nil, "A press survived layout replacement")
+        view.mouseDown(point)
+        view.mouseUp(point)
+        try require(view.panel == .scenarios, "Fresh menu press failed after resize")
     }
 
     private func editing() throws {
