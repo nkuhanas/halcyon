@@ -141,3 +141,22 @@ The 10 Hz cadence includes deliberate wakeups and paints at most one scenario at
 ## Recheck after the window resize correction
 
 Three additional `.build/release/halcyon-preview --benchmark` processes at `7a3140053c7f285d302d5291782dd59041f63ad3` gave worst-trial p95 of 0.088 ms for both rails, 1.087 / 3.298 ms for full 1× / 2× drawing and 3.543 ms for advance plus 2× repaint. The 2× resize click measured 3.536 ms alone and 3.666 ms with the agent held. The longest combined advance and repaint was 18.749 ms. A further 600.010 s idle check used 0.129 ms of task CPU, one interrupt wakeup, zero package wakeups and 22.14 MiB ending physical footprint. This repeats the offscreen checks after the host change. The window delegate itself is outside these measurements. These rechecks are separate from the primary cohort.
+
+## Independent clean-checkout repeat
+
+A fresh clone at `b61b68029234442cf89337dc7b594e11710fabb0` ran the documented `--run` command serially after the full headless suite. This build includes the AppKit resize correction. [The second cohort](repeat.jsonl) stands alone. Repacking the raw trials produced identical normalized bytes. Both 247-row files are independently validated. Each comparison uses the worst trial p95 in its own cohort. One unusually quiet or busy interval can shift a tail.
+
+| Path | First | Repeat |
+| --- | ---: | ---: |
+| Owner switch with held work, µs | 21.08 | 20.04 |
+| Owner resize with held work, µs | 22.12 | 22.17 |
+| Revoke through owner view, µs | 69.58 | 49.75 |
+| Resize click with held work through 2× bitmap, ms | 3.695 | 3.680 |
+| Most expensive planner case at 30 / 150 / 1,000 windows, µs | 39.33 / 165.75 / 655.46 | 41.33 / 122.21 / 694.92 |
+| Topology through readback at 30 / 150 / 1,000 windows, µs | 81.88 / 305.33 / 1,958.58 | 80.08 / 300.08 / 1,987.63 |
+
+At 1,000 windows the balanced topology planner reached 1.439 ms p99 and 9.058 ms maximum. The stress bridge reached 2.204 ms p99 and 2.213 ms maximum. The full 2× frame maximum was 27.432 ms. All 51 measured allocation counts and byte totals matched the first cohort. There were zero stale issues and zero unresolved reservations under saturation. Preemption p99 reached 0.625 µs. The preview ended at 22.09 MiB physical after the 60 s recovery interval. After 1,000 cycles it ended at 22.61 MiB, with a stable live block count from cycle 400. The separate 100-peer process settled to 3.17 MiB.
+
+A second 600.008 s playback delivered every owner tick with zero missed 100 ms slots. The distribution was 6.005 / 14.474 / 17.670 / 24.727 ms at p50 / p95 / p99 / max. It used 39.714 s of task CPU (6.62% of one core), 6,000 interrupt wakeups, 442 package idle wakeups and an estimated 19.74 mW. Physical peak was 24.77 MiB. Ending physical footprint and RSS were 23.77 and 36.08 MiB respectively.
+
+The three further quiet intervals lasted 600.011 / 600.010 / 600.004 s. They used 0.144 / 0.648 / 0.087 ms of task CPU with 1 / 2 / 1 interrupt wakeups and 1 / 0 / 0 package wakeups. End physical footprint remained between 22.15 and 22.19 MiB. The repeated archive has SHA-256 `b8e140a6a760edf84372538647f172bcaa7522019a038fe6b7d35e1d34f77e64`. The same exclusions on live operation, matched power and foreground latency apply.
