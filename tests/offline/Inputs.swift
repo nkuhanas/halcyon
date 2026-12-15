@@ -69,3 +69,37 @@ func inputTrace() throws {
         }
     }
 }
+
+func foldedExpiry() throws {
+    for inject in [false, true] {
+        var session = DesktopSession()
+        session.send(.run(.allocate))
+        try advance(&session, to: 99)
+        session.send(.run(.select(14)))
+        let prior = session.scene.displays[0]
+        let navigation = session.state.version.navigation
+        try check(prior.slot == 14 && prior.windows.count == 2, "second bank not folded")
+        if inject { session.send(.run(.agentFault)) }
+        try advance(&session, to: 100)
+        if inject {
+            try check(session.scene.lease.cleanupPending && !session.activeLease, "expiry skipped fence")
+            session.send(.run(.recover))
+        }
+        let scene = session.scene
+        try check(!session.activeLease && scene.lease.widget == nil && scene.displays[0] == prior
+                  && scene.displays[1].slot == nil && scene.displays[1].windows.isEmpty
+                  && session.state.allocations.isEmpty && session.state.version.navigation == navigation,
+                  "expiry moved owner, asserted navigation or leaked private surfaces")
+        session.send(.run(.select(15)))
+        try check(session.scene.displays[0].slot == 15, "owner pulled off display")
+        session.send(.run(.select(14)))
+        session.send(.run(.switchBank))
+        let returned = session.scene
+        try check(returned.displays[0].slot == 9 && returned.displays[1].slot == 14
+                  && returned.selectedSlot == 9 && session.state.standby == nil,
+                  "explicit bank return did not reflow")
+        session.send(.run(.allocate))
+        try check(session.activeLease, "expired grant blocked new work")
+    }
+    print("PASS · folded second-bank attention survives grant expiry and delayed recovery")
+}

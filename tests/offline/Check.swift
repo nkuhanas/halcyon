@@ -26,6 +26,7 @@ import OfflineDesktop
                 try verifyScenario(.success)
                 print("PASS · two 120-tick controls, exact layout, receipts, independent readback and replay")
                 try inputAccounting()
+                try foldedExpiry()
                 try failures()
                 try adapterBarriers()
                 try reflowDuringRevocation()

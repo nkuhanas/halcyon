@@ -68,6 +68,7 @@ package struct DesktopSession: Sendable {
     package internal(set) var scenario: Scenario
     package internal(set) var paused = true
     package internal(set) var tick = 0
+    var horizon = Self.duration
     package internal(set) var inputs = EditorInputs()
     package var ownerTicks: Int { inputs.delivered }
     package internal(set) var yazi = SimulatedYazi()
@@ -103,6 +104,7 @@ package struct DesktopSession: Sendable {
     var scriptedGrant: UInt64?
     var scriptedDetach = false
     package internal(set) var cleanupPending = false
+    var preserveFold = false
 
     package var state: LayoutState { machine.state }
     package var platform: SimSnapshot { machine.platform.snapshot }
@@ -136,7 +138,7 @@ package struct DesktopSession: Sendable {
             self = DesktopSession(scenario: scenario)
             paused = false
         case .playPause:
-            if tick == Self.duration { self = DesktopSession(scenario: scenario) }
+            if tick == horizon { self = DesktopSession(scenario: scenario) }
             paused.toggle()
         case .next:
             paused = true

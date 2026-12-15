@@ -20,7 +20,7 @@ extension DesktopSession {
             displays: displays, slots: slots, metrics: providers.values,
             outputGeneration: providers.outputGeneration, lease: allocationView(),
             actions: Registry.descriptors, chords: Registry.chords,
-            events: events, scenario: scenario, tick: tick, length: Self.duration, paused: paused,
+            events: events, scenario: scenario, tick: tick, length: horizon, paused: paused,
             selectedSlot: Fixture.number(state.selected) ?? 1, selectedWindow: selectedWindow?.id.generation,
             inputs: inputs, hud: latest?.tick == tick ? latest?.title : nil, task: task.summary)
     }
@@ -43,6 +43,13 @@ extension DesktopSession {
     }
 
     private func display(_ panel: Panel) -> SceneDisplay? {
+        if state.standby == panel.id {
+            return SceneDisplay(number: panel.number, generation: panel.id.generation, name: panel.model,
+                                workspace: "Standby", width: panel.usable.width,
+                                height: panel.usable.height + 34 * panel.scale, scale: panel.scale,
+                                notch: 0, agent: false, slot: nil, windows: [],
+                                tree: "Bank two stays on the laptop until owner navigation")
+        }
         guard let home = state.visible[panel.id], let tree = state.trees[home] else { return nil }
         let agent = home == Fixture.agent
         let uncertain = platform.uncertainSpaces.contains(home) ? readback.windows : []
@@ -75,30 +82,6 @@ extension DesktopSession {
             number: panel.number, generation: panel.id.generation, name: panel.model, workspace: home.rawValue,
             width: panel.usable.width, height: panel.usable.height + 34 * panel.scale, scale: panel.scale,
             notch: panel.builtIn ? 180 : 0, agent: agent, slot: Fixture.number(home), windows: windows,
-            tree: agent && !activeLease ? "Grant fenced · cleanup pending" : tree.descriptionForInspector)
-    }
-}
-
-extension WorkspaceTree {
-    // A flat traversal also handles deliberately skewed test trees.
-    var descriptionForInspector: String {
-        enum Token { case visit(Int), text(String) }
-        var stack = root.map { [Token.visit($0)] } ?? []
-        var label = root == nil ? "Empty" : ""
-        while let token = stack.popLast() {
-            switch token {
-            case .text(let value): label += value
-            case .visit(let key):
-                switch nodes[key] {
-                case .leaf(let w): label += "#\(w.id.generation)"
-                case .branch(let axis, let share, let low, let high):
-                    label += "\(axis == .horizontal ? "H" : "V") \(share.numerator)/\(share.denominator) ("
-                    stack.append(contentsOf: [.text(")"), .visit(high), .text(", "), .visit(low)])
-                case nil: return "Incomplete tree"
-                }
-            }
-        }
-        for w in floating { label += "  float #\(w.id.generation)" }
-        return label
+            tree: agent && !activeLease ? "Grant fenced · cleanup pending" : tree.descriptionForInspector { "#\($0.id.generation)" })
     }
 }

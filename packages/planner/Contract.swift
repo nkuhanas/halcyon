@@ -205,7 +205,7 @@ package enum LayoutEdit: Equatable, Sendable {
     case navigate(SpaceID)
     case screens([Panel])
     case allocate(SpaceID, DisplayID)
-    case suspend(SpaceID)
+    case suspend(SpaceID, keepFold: Bool = false)
 }
 
 package struct LayoutIntent: Equatable, Sendable {

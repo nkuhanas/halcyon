@@ -94,7 +94,7 @@ extension LayoutEdit {
             var spaces = Set(state.policy.banks.flatMap(\.slots))
             spaces.formUnion(state.allocations.keys)
             if case .allocate(let id, _) = self { spaces.insert(id) }
-            if case .suspend(let id) = self { spaces.insert(id) }
+            if case .suspend(let id, _) = self { spaces.insert(id) }
             return spaces
         case .navigate(let id), .pick(_, let id):
             var spaces = Set([id, state.selected])
@@ -213,7 +213,7 @@ private struct Transition {
             switch edit {
             case .screens(let panels): try state.setPanels(panels)
             case .allocate(let id, let display): try state.allocate(id, to: display)
-            case .suspend(let id): try state.allocate(id, to: nil)
+            case .suspend(let id, let keepFold): try state.allocate(id, to: nil, keepFold: keepFold)
             default: throw .refused(.topology)
             }
             if state.allocations.count < previous.allocations.count { notes.append(.displaySuspended) }
@@ -221,7 +221,7 @@ private struct Transition {
                 if let tree = state.trees[id] { try save(tree) }
             }
             state.version.topology += 1
-            state.version.navigation += 1
+            if state.standby == nil { state.version.navigation += 1 }
         }
     }
 }

@@ -10,6 +10,8 @@ package struct LayoutState: Equatable, Sendable {
     package private(set) var visible: [DisplayID: SpaceID] = [:]
     package private(set) var remembered: [Bank.Role: SpaceID]
     package private(set) var selected: SpaceID
+    // Expiry cannot pull the active owner bank off its surviving display.
+    package private(set) var standby: DisplayID?
     private var displayWatermark: UInt64 = 0
     private var windowWatermark: UInt64 = 0
     private var aliases: [UInt64: WindowID] = [:]
@@ -191,13 +193,20 @@ package struct LayoutState: Equatable, Sendable {
         try rebind()
     }
 
-    mutating func allocate(_ id: SpaceID, to panel: DisplayID?) throws(PlanError) {
+    mutating func allocate(_ id: SpaceID, to panel: DisplayID?, keepFold: Bool = false) throws(PlanError) {
         guard trees[id]?.space.kind == .allocated else { throw .refused(.scope) }
         if let panel {
             guard let screen = panels[panel], !screen.builtIn, !screen.main, allocations[id] == nil,
                 !allocations.values.contains(panel) else { throw .refused(.scope) }
         } else if allocations[id] == nil { throw .refused(.suspended) }
+        let released = allocations[id]
         allocations[id] = panel
+        if keepFold, panel == nil, let released, standby == nil,
+           bindings[.laptop] == bindings[.external], policy.role(selected) == .external {
+            visible[released] = nil
+            standby = released
+            return
+        }
         try rebind()
     }
 
@@ -208,6 +217,7 @@ package struct LayoutState: Equatable, Sendable {
     }
 
     private mutating func rebind() throws(PlanError) {
+        standby = nil
         let reserved = Set(allocations.values)
         let available = panels.values.filter { !reserved.contains($0.id) }
         guard !available.isEmpty else { throw .needsEvidence(.displayLoss) }

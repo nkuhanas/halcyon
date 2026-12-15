@@ -113,6 +113,15 @@ func verifyScenario(_ scenario: Scenario, trace: Bool = false) throws {
     demo.send(.replay)
     for _ in 1...120 { demo.send(.tick) }
     try check(demo.scene == final && demo.paused, "nondeterministic playback")
+    demo.send(.run(.allocate))
+    demo.send(.run(.agentArrange))
+    demo.send(.next)
+    try check(demo.scene.length == 220 && demo.tick == 121 && demo.activeLease
+              && demo.inputs == final.inputs && demo.broker.receipts.last?.status == .verified
+              && demo.broker.receipts.last?.generation != 7, "manual work after completed replay")
+    for _ in 121..<220 { demo.send(.next) }
+    try check(!demo.activeLease && demo.broker.quarantined == 0 && demo.scene.lease.outstanding == 0,
+              "extended enrollment never expired")
 }
 
 func failures() throws {

@@ -85,19 +85,21 @@ extension DesktopSession {
         case .recover:
             let reseeding = platform.status.quality == .stale
             try recoverEffects()
-            if !activeLease && state.allocations[Fixture.agent] != nil { try ownerEdit(.suspend(Fixture.agent)) }
+            if !activeLease && state.allocations[Fixture.agent] != nil {
+                try ownerEdit(.suspend(Fixture.agent, keepFold: preserveFold))
+            }
             if cleanupPending { suspended = false }
             cleanupPending = false
             let detail = reseeding ? "Reconciled with a new source epoch." : "Exclusive rescue verified the confirmed frames."
             record(.verified, "Recovered", detail)
         case .select(let number):
             broker.ownerIntent()
-            try ownerEdit(.navigate(Fixture.slot(number)), title: title)
+            try navigate(to: Fixture.slot(number), title: title)
         case .switchBank:
             let other: Bank.Role = (Fixture.number(slot) ?? 1) > 10 ? .laptop : .external
             guard let target = state.remembered[other] else { throw DesktopFault.unavailable }
             broker.ownerIntent()
-            try ownerEdit(.navigate(target), title: title)
+            try navigate(to: target, title: title)
         case .pick(let id):
             let (home, w) = try selectedOwner(id)
             broker.ownerIntent()
@@ -138,6 +140,18 @@ extension DesktopSession {
                 try close(window, in: home)
             } else {
                 try open(kind: .terminal, title: "tmux", detail: "Build · pane 3", direction: .right)
+            }
+        }
+    }
+
+    private mutating func navigate(to target: SpaceID, title: String) throws {
+        try ownerEdit(.navigate(target), title: title)
+        // Committing navigation first lets the owner continue even if the
+        // external display is too small for the other bank's minimum sizes.
+        if state.standby != nil, state.policy.banks[0].slots.contains(target) {
+            do { try ownerEdit(.screens(Array(state.panels.values))) }
+            catch {
+                record(.refused, "Bank two still folded", "Navigation succeeded. External reflow held · \(error)")
             }
         }
     }

@@ -17,7 +17,7 @@ extension DesktopSession {
 
     mutating func allocate() throws {
         guard !activeLease, grant == nil, !cleanupPending else { throw DesktopFault.allocationBusy }
-        guard tick < Self.duration else { throw DesktopFault.unavailable }
+        guard tick <= Int.max - 100 else { throw DesktopFault.bounded }
         guard let target = state.panels.values.first(where: { !$0.builtIn }) else { throw DesktopFault.noSecondary }
         guard state.panel(for: state.selected)?.id != target.id else { throw DesktopFault.ownerOnSecondary }
         guard lost == nil, heldLayout == nil, broker.quarantined == 0 else { throw DesktopFault.uncertain }
@@ -31,11 +31,15 @@ extension DesktopSession {
         let identity = broker.issueIdentity(
             principal: PrincipalID("A"), project: task.project, task: task.task, attempt: currentAttempt,
             session: SessionID("U.\(currentAttempt)"))
-        let expiry = UInt64(min(tick + 100, Self.duration))
+        // A manual enrollment at the end of replay extends the logical clock
+        // without resetting identities, receipts or the original input script.
+        let end = tick == horizon ? tick + 100 : horizon
+        let expiry = UInt64(min(tick + 100, end))
         guard let channel = broker.enroll(identity: identity, scope: scope, expires: expiry) else {
             machine = previous
             throw DesktopFault.noGrant
         }
+        horizon = end
         lease = channel
         leaseBaseline = broker.totals
         grant = scope
@@ -209,13 +213,14 @@ extension DesktopSession {
         }
         if lost != nil { record(.unknown, "Effect unknown", "An issued edit lost its acknowledgement. Target quarantined.") }
         cleanupPending = true
+        preserveFold = expired || disconnected
         if lostDisplay {
             // Fencing is final. The separate topology commit can still fail.
             record(.verified, "Grant fenced", "Widget removed · waiting for display readback")
             return
         }
         do {
-            try ownerEdit(.suspend(Fixture.agent))
+            try ownerEdit(.suspend(Fixture.agent, keepFold: preserveFold))
             cleanupPending = false
         } catch {
             record(.unknown, "Grant revoked · cleanup pending",
@@ -223,7 +228,9 @@ extension DesktopSession {
             return
         }
         let title = expired ? "Grant expired" : "Access revoked"
-        record(.verified, title, "Widget removed · \(broker.reservations) reserved targets · owner attention preserved")
+        let detail = state.standby == nil ? "Widget removed · \(broker.reservations) reserved targets · owner attention preserved"
+            : "Bank two stays here. Select a laptop slot to return bank two to the free display."
+        record(.verified, title, detail)
     }
 
     package mutating func lateCallback() {

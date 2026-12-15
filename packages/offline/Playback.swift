@@ -6,7 +6,7 @@ extension DesktopSession {
     // Each step is one serialized turn. Expiry and owner revocation win ties
     // with pending work. No synthetic clock is advanced by a render or read.
     mutating func step() {
-        guard tick < Self.duration else { paused = true; return }
+        guard tick < horizon else { paused = true; return }
         tick += 1
         broker.advance(to: UInt64(tick))
         let original = scriptedGrant != nil && scriptedGrant == lease?.generation
@@ -22,7 +22,7 @@ extension DesktopSession {
 
         // Only a scenario's explicit input schedule can advance editor
         // delivery or supersede an outstanding attention request.
-        if scenario == .revocation || scenario == .success || (scenario == .workflow && tick <= 4) {
+        if tick <= Self.duration, scenario == .revocation || scenario == .success || (scenario == .workflow && tick <= 4) {
             deliver(editorInput())
         }
         task.step()
@@ -87,6 +87,6 @@ extension DesktopSession {
         if let channel = lease, broker.active(channel), tick.isMultiple(of: 2) {
             broker.updateWidget(channel, text: "Task T · \(min(100, tick * 2))%")
         }
-        if tick == Self.duration { paused = true }
+        if tick == horizon { paused = true }
     }
 }
