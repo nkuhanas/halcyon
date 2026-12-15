@@ -30,7 +30,7 @@
 | 12 | Human and JSON parity | Same [typed answer](../../../packages/runtime/Reply.swift). Verified the complete action names and projected workspace IDs in real text, parsed JSON for every read, six-request reusable lease, sequential ordinals and stream framing. Bad batch lines, nested sessions and unknown actions fail | Projections at different instants may have different ages or revisions. No external ABI promise |
 | 13 | Read-only enforcement | [Launch vectors](../../../tests/fixtures/aerospace-read-profile.json), parser rejections, [source and symbol guards](../../../tests/verify.py), immutable policy, no synthetic effect symbol or injectable production profile. Publication tests reject symlinks, hard links, nonregular entries, oversized files and malformed content | Pin and static checks reduce risk. They cannot prove purity of every OS or future vendor build |
 | 14 | Resources | [Measured](performance.md) release path, CPU, physical ledger, RSS, wakeups, churn, response quantiles, admission, connection setup, consumption by rate and latency under coalescing | System power, allocation rate, causal attribution of latency outliers and signed distribution remain unqualified. See [native profiling](profiling.md) |
-| 15 | Independent desktop | Existing WM and bar retained process identity and start times. Hashes of the WM, Karabiner and bar configuration files remained equal. Independent version requests still reached the WM after client, worker and owner faults | Checks are point-in-time. No synthetic keys, pointer moves, live WM replacement or proof of every shortcut |
+| 15 | Independent desktop | Existing WM and bar retained process identity and start times. Hashes of the WM, Karabiner and bar configuration files remained equal. Independent version requests still reached the WM after client, worker and owner faults | Point-in-time checks. The [later independent timeouts](05-verification-evidence.md#supplemental-clean-checkout-and-observed-backend-delay) show that provider availability can fail independently. No proof of every shortcut |
 
 ### Live fault and ownership details
 
@@ -39,6 +39,27 @@
 - A sample of test-owned process arguments confirmed the private child, exact subscription and all four short version requests across four refreshes. No arguments were retained. The first harness compared literal executable paths and stopped because macOS spelled the same directory `/var` and `/private/var`. The corrected check resolves only the executable and compares the complete argument suffix exactly. This was a test fix. The executable and launch vectors were unchanged.
 - A per-test process restriction hid console metadata. Access failed as `unauthorized`. Denying file reads of the pinned tool yielded 30/30 typed unavailable results and reason `incompatible`. The shared owner made one initial attempt and three retries, opened the circuit with no reader children left, then made one more attempt on demand. Independently hiding only the published rail files kept the real version and direct topology, with unknown occupancy and bank disposition. Removing the child restriction restored a normal finite read. No real permission, application or file was changed.
 - The CLI format and output checks in [the demonstration](03-implementation-report.md#observed-demonstration) were run again from the build directory after the measured observer exited. The three live idle intervals had no consumer calls inside them. End-of-window health queries and the repeated CLI demonstration are excluded from those timings.
+
+### Supplemental clean checkout and observed backend delay
+
+After the 227 archived aggregates, a clean local clone of [c164b2b](https://github.com/nkuhanas/halcyon/tree/c164b2b4e35128c8c11911423fc15854238b71aa) rebuilt both arm64 products and passed debug, release, all three oracle blocks, the symbol checks and the historical verifiers. The checkout stayed clean. Executable source was identical to `fef346f`. The separate release had a different ad hoc CDHash. The following additional checks stay outside the earlier distributions.
+
+**Observed vendor timeouts.** An independent, pinned CLI version check timed out after the first cross-build session had closed. An intervening standalone version check succeeded in 10.61 ms. Another timed out on preflight, with no Halcyon process running. Both failed checks used a two-second subprocess deadline. The first attempt had already rejected the mismatched client and recorded complete observer cleanup. No WM recovery action was performed.
+
+The follow-up measured four serial groups. Each group consisted of a direct version request and two finite `halcyon health --json` reads, with 700 ms after each sample. Below are all wall times in ms including process launch, verification or decode, and cleanup. Every direct version call exceeded its two-second deadline. Every Halcyon response returned `origin=finite`, `quality=unavailable`, `lastFailure=timeout` and no verified facets. No complete result was inferred. The incident occurred naturally. Do not induce a hang or repeatedly probe an unresponsive server.
+
+| Group | Independent check | First finite read | Second finite read |
+| --- | ---: | ---: | ---: |
+| 1 | 2,006.548 | 1,296.492 | 1,282.865 |
+| 2 | 2,010.456 | 1,283.634 | 1,281.936 |
+| 3 | 2,012.155 | 1,286.605 | 1,289.626 |
+| 4 | 2,011.319 | 1,283.043 | 1,285.549 |
+
+WM, bar and configuration identities stayed equal throughout those 12 samples. The independently running WM had 23 more open descriptors at the end of that short interval than at its start. Other desktop clients existed. Attribution, peak and internal cause are unknown. Stop rechecking on persistent failure. A later sample found 13 vendor descriptors, no observer and a successful standalone response in 10.988 ms. There was no new WM crash report in the checked local diagnostic directory. Neither observation rules out a hang. A stopped Halcyon tree does not guarantee that the external WM can answer immediately.
+
+**After recovery**, each of the two production builds hosted a session in turn. Its own client read state. The other build got `unauthorized` and no view. Each host counted one rejected peer, four offers and four completions, no unresolved work and all three processes retired. The post-exit version checks succeeded and the WM and bar kept their identities. Vendor descriptors measured 13 before this pair, 14 just after each run and 13 again after settling. An [isolated repeat](../../../tests/bench/build_identity.py) with the two qualification builds also passed in both directions with zero view bytes for the rejected client. A same-build negative control exited 2 as unqualified.
+
+**Disposition.** Preserve the separate availability failure alongside the passing deadline checks. Attribute it to an unavailable dependency at the interface. Neither a crash nor a cause was established. No restarts, changes to power policy, application activation or new privileges. Investigate another naturally occurring stall with bounded, private native diagnostics before relying on continuously current state. Retain the passive snapshot and sequence requirement for the next backend.
 
 ### Boundaries and negative evidence
 
@@ -77,6 +98,8 @@ python3 -B tests/bench/suite.py active
 python3 -B tests/bench/suite.py mixed
 python3 -B tests/bench/suite.py recheck
 ```
+
+To check peer identity without a vendor, build the same revision from a second trusted checkout using `tools/build.sh`. Then run `python3 -B tests/bench/build_identity.py --other "$OTHER_CHECKOUT/.build/release/halcyon-check"` from the first checkout. The script requires distinct CDHashes and runs each owner in a private namespace. It never attempts to change a signature.
 
 The [suite runner](../../../tests/bench/suite.py) orchestrates the same small drivers used here. `isolated` includes pressure, spoofing, frames, overload, 100 churn cycles, paced and burst reads and discovery. `active` takes about 33 minutes and includes up to 100 processes in a subscriber cohort. `mixed` takes about five minutes. It combines healthy and blocked readers, synthetic stalls, hints and three concurrent readers, three repetitions at each of two request rates per tier. `recheck` repeats discovery separately with paired stage measurements. They use unique socket namespaces removed on teardown. Keep any results with gaps, rejections or failed deadlines. Avoid combining independent percentiles. For a controlled performance comparison, run suites serially, match system conditions and record any unrelated load.
 

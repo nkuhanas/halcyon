@@ -36,6 +36,8 @@ The warmed loop used 3.957 s of client CPU across the 1,000 separate CLI process
 
 **Separate failure path.** Denying only the test child's access to the pinned CLI returned `unavailable` in 30/30 finite reads. p50 14.223, p95 16.364, maximum 16.653 ms including the restriction launcher. These are safe failures. The healthy-provider sample above still has limited coverage. After the fourth failed shared attach, a cached response took 1.568 ms. Hiding only the rail returned a partial snapshot in 100.814 ms. No zero inventory was inferred.
 
+**Separate later incident.** During a [real provider delay](05-verification-evidence.md#supplemental-clean-checkout-and-observed-backend-delay), every one of eight additional finite reads reported a timeout and no verified facets in 1,281.936–1,296.492 ms. All four interleaved independent version checks timed out. The deadline held while availability failed. Keep this event outside the earlier healthy and restricted-child distributions.
+
 ### Cost of evidence freshness
 
 Five adjacent 60 s windows with the same running WM. One-second demand used `status`. Explicit checks used `status --fresh`. No provider hints or source gaps during these observation windows. CPU for the tree includes exited helper CPU. Vendor CPU is the separate long-running AeroSpace task. The driver samples fields on the answer. File publication and actual observation times can differ.
