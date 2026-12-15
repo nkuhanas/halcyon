@@ -2,7 +2,9 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
-**[R1 · Read-only observation](docs/phases/R1/01-phase-specification.md)**
+**[R1 corrective candidate · owner review pending](docs/phases/R1-review/README.md)**
+
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The proposed [R7 planner](docs/phases/R1-review/native-wm.md) runs on fixtures with AeroSpace absent. R2 delegation, R7 planning and R8 execution all need further review before implementation.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 
@@ -27,16 +29,18 @@ tools/build.sh
 printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon batch --json
 ```
 
-**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. Halcyon inspects the existing rail's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check and can still return stale or partial evidence. Check field quality before using a result. No command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
+**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. Halcyon inspects the existing rail's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check. A report may be stale, partial or unavailable. After loss of a reported count, `?` means unknown. A standalone read invalidated in flight returns `invalidated` without publishing the torn view. Shared clients can still read aged evidence while `health.retiring` indicates worker cleanup. Check field quality before using a result. No command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
 
 | Start here | Purpose |
 | --- | --- |
-| [R1 usage and design](docs/phases/R1/03-implementation-report.md) · [Read contracts](docs/phases/R1/02-contract-bundle.md) | Current executable, lifetimes, failure handling and boundaries |
-| [R1 evidence](docs/phases/R1/05-verification-evidence.md) · [Gate](docs/phases/R1/06-gate-decision.md) | Reproduction, measured limits and remaining decisions |
+| [Correction results](docs/phases/R1-review/qualification.md) · [Suite migration](docs/phases/R1-review/suite.md) | Current regression evidence, performance limits and ownership transfers |
+| [Delegation](docs/phases/R1-review/delegation.md) · [Shadow planner](docs/phases/R1-review/native-wm.md) · [Native execution](docs/phases/R1-review/executor.md) | Proposed R2, R7 and R8 gates. Design only |
+| [R1 usage and design](docs/phases/R1/03-implementation-report.md) · [Read contracts](docs/phases/R1/02-contract-bundle.md) | Original R1 lifetimes, behavior and boundaries, subject to the corrective review above |
+| [R1 evidence](docs/phases/R1/05-verification-evidence.md) · [Gate](docs/phases/R1/06-gate-decision.md) | Historical R1 archive, measured limits and prior recommendations |
 | [Concurrent graphical probes](docs/phases/R1/graphics.md) · [Profiling](docs/phases/R1/profiling.md) | Safe fixture results, live proposal and tool requirements |
-| [Master specification](SPEC.md) · [Disposition](docs/phases/G0.T/disposition.md) | Current direction, decisions and authorization boundaries |
+| [Master specification](SPEC.md) · [Disposition](docs/phases/G0.T/disposition.md) | Accepted basis, as amended by D23, R1-D01 and D24 |
 | [Technology decision](docs/decisions/HAL-ADR-0001.md) · [Measured results](docs/phases/G0.T/performance.md) | Selection, counterargument and comparative data |
-| [Runtime and proposed tree](docs/phases/G0.T/architecture.md) · [Roadmap](docs/phases/G0.T/roadmap.md) | Shared session, read-only R1 and transfer gates |
+| [Runtime and proposed tree](docs/phases/G0.T/architecture.md) · [Roadmap](docs/phases/G0.T/roadmap.md) | Earlier design and gates, subject to the current review package |
 | [Sovereignty](docs/phases/G0.T/sovereignty.md) · [Graphics](docs/phases/G0.T/graphics.md) · [Remote](docs/phases/G0.T/remote.md) | Mature ownership, concurrent use, trust and feasibility limits |
 | [P0 discovery](docs/discovery/README.md) · [AeroSpace stabilization](docs/runbooks/aerospace.md) | Original behavioral evidence and existing recovery |
 | [Original specification](SPEC-0.1.0.md) · [P0.0 review bundle](docs/phases/P0.0/02-contract-bundle.md) | Historical draft inputs and original hash inventory |
@@ -50,7 +54,7 @@ printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon 
 tools/verify.sh
 ```
 
-The offline suite builds debug and release, checks replay against an independent oracle, verifies wait and admission bounds and audits the read profile. Additional isolated and live tests have separate entry points in the [evidence](docs/phases/R1/05-verification-evidence.md).
+The offline suite builds debug and release, checks replay against an independent oracle, verifies wait and admission bounds and audits the read profile. See [corrective qualification](docs/phases/R1-review/qualification.md) for the separate clean-checkout, sanitizer, isolated worker and strict archive commands. The historical archive has known numerical misses. Keep live tests gated.
 
 ## Check the historical bundles
 

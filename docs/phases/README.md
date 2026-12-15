@@ -1,12 +1,12 @@
 # Phase register
 
-**Current milestone** · [R1a–R1d · Read-only observation](R1/01-phase-specification.md). The owner accepted [P0 discovery](../discovery/README.md) as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. [D01–D22](G0.T/disposition.md) govern scope. The owner [accepted D23](R1/01-phase-specification.md) against `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [G0.T package](G0.T/README.md) records the prior proposal.
+**Current milestone** · [R1 corrective review](R1-review/README.md) against the [R1a–R1d scope](R1/01-phase-specification.md). The owner accepted [P0 discovery](../discovery/README.md) as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. [D01–D22](G0.T/disposition.md) govern scope. The owner [accepted D23](R1/01-phase-specification.md) against `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [G0.T package](G0.T/README.md) records the prior proposal.
 
-The [R1 executable](R1/03-implementation-report.md) is ready for [owner review](R1/06-gate-decision.md). [R1-D01](R1/04-delta-register.md) requires passive reads and accepts incomplete membership. Review the [qualification matrix](R1/05-verification-evidence.md) and [performance misses](R1/performance.md) separately from scope. No automatic deployment is authorized.
+[D24](../deltas/HAL-DELTA-0003.md) selects native Swift window management at S4 and supersedes the derivative alternatives. The [new qualification](R1-review/qualification.md) and [suite roadmap](R1-review/README.md#proposed-sequence) accompany the correction to the [R1 executable](R1/03-implementation-report.md). R1 disposition is pending. The [earlier review](R1/06-gate-decision.md) remains historical. [R1-D01](R1/04-delta-register.md) requires passive reads and accepts incomplete membership. Review the [qualification matrix](R1/05-verification-evidence.md) and [performance misses](R1/performance.md) separately from scope. No automatic deployment is authorized.
 
 ## Historical sequence
 
-The progression below preserves the earlier proposal. It has been superseded by the [current roadmap](G0.T/roadmap.md). P0.0 covers specifications and offline checks. Live stabilization is recorded in the [AeroSpace runbook](../runbooks/aerospace.md). Each package keeps its review decision separate from technical evidence.
+The progression below preserves the earlier proposal. It has been superseded by the [G0.T roadmap](G0.T/roadmap.md) and [R1 review amendments](R1-review/README.md). P0.0 covers specifications and offline checks. Live stabilization is recorded in the [AeroSpace runbook](../runbooks/aerospace.md). Each package keeps its review decision separate from technical evidence.
 
 | Gate | Package | Status | Prior gate |
 | --- | --- | --- | --- |
@@ -18,4 +18,4 @@ The progression below preserves the earlier proposal. It has been superseded by 
 | G0.5 | [P0.5 — Window backend decision and trial](P0.5/01-phase-specification.md) | Planned | G0.4 |
 | G0.6 | [P0.6 — Daily-driver qualification](P0.6/01-phase-specification.md) | Planned | G0.5 |
 
-The earlier option to retain AeroSpace as the mature endpoint is superseded. S4 policy and S3–S4 execution are now the direction. No actual handoff is approved.
+The earlier option to retain AeroSpace as the mature endpoint is superseded. D24 closes fork, vendoring and derivative work. Halcyon will own S4 policy, layout, membership and execution. No actual handoff is approved.

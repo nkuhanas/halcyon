@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "baseline": "4d6c1a679602f33092754dc827a69ad20b6e5b0b",
+  "source": "8349b00c293617a713d9d0620fdb57671f66d586",
+  "ownerRunnerSHA256": "daf88714dfe19bb0bbbe1c5aa17671e40de94f13f7988d68a639da75cf6abc2c",
+  "dateUTC": "2026-12-15",
+  "platform": "arm64 Apple M5 16 GiB macOS 26.6.2 (25G83)",
+  "build": "Swift 6.3.3 SwiftPM 6.3.3 SDK 26.5 (25F70) Swift 6 strict concurrency complete release -O",
+  "scope": "Isolated qualification only. Synthetic inputs. No new live records.",
+  "binarySHA256": {
+    "halcyon": "420a56add92b88fb59970d93ae40038f16dca5bdbaec147bb80f536dd70fb261",
+    "halcyon-check": "5da6dc83c8671697aa69c4066d116bec7768e3898a9e3e2db90f11ab776e0708",
+    "baseline-check": "8ae0abddb9f641ccf1f45dbee73d1b362db9340e30237b0b944057c29328329c"
+  },
+  "sha256": {
+    "active.jsonl": "f3d5726da74a99e1936ec162cb52d9ba0085940d304592b6f08f4d6269da7cad",
+    "cleanup.jsonl": "c2e9dc80c1d96a5c9ba9e20b100f2fe3b82fceef3420098605b5f27d5daf6987",
+    "interaction.jsonl": "3fb9ea990985307da908d25065cdba25eb9c3915f674497f886d80b24ae214a6",
+    "isolated.jsonl": "3ef5b8a397fc7724b162adf7fdea3cea0f861345065e07688e24fc50653aad49",
+    "mixed.jsonl": "563418ec8b0d9f9a28681061dabf8e2bd58f74cbbe49d23f797e33fd7eddb7dc",
+    "recheck.jsonl": "e615ead676640b4a80af450c36cb8a12c9eeaf59d05c32473bf04b1ee86f872a"
+  }
+}
