@@ -2,7 +2,7 @@
 
 **For particular operations there is a credible path. The full two-display scenario remains unqualified.** On the reference Mac, two independent hidden editors could accept semantic edits, render different revisions and return verified results concurrently. A visible app can still activate, move focus or open a global dialog. The current WM couples normal workspace navigation to focus. The first useful trial should hold one already visible secondary workspace fixed.
 
-[Prior study](../G0.T/graphics.md) · [Aggregate observations](evidence/graphics.jsonl) · [Fixture source](../../../tests/graphics) · [Gate](06-gate-decision.md)
+[Prior study](../G0.T/graphics.md) · [Aggregate observations](evidence/graphics.jsonl) · [Fixture source](../../../tests/graphics/Background.swift) · [Gate](06-gate-decision.md)
 
 ## Observed scope
 

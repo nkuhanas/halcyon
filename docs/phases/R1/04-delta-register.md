@@ -4,6 +4,8 @@
 
 ## R1-D01 · Passive reads only · Accepted
 
+[HAL-DELTA-0002](../../deltas/README.md) applies to R1b, R1c, R1d and the read requirements at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The change landed in [4cf9768](https://github.com/nkuhanas/halcyon/commit/4cf9768cacd99693b1e8b452114205e33d9975a5).
+
 **Owner decision on 2026-12-14 Pacific, 2026-12-15 UTC.** “Keep all production reads passive. Accept incomplete membership until the WM provides a side-effect-free query.” This supersedes the full inventory assumption in the [G0.T roadmap](../G0.T/roadmap.md). The earlier owner authorizations for Swift, R1a–d and observation stand. No other new authority follows. This is an in-flight decision after revision `2145861`. It does not imply review or acceptance of that commit or R1.
 
 ### Why the boundary moved
@@ -23,3 +25,7 @@ The shipping [launch table](../../../integrations/aerospace/Launch.swift) contai
 Cross-check active displays with Core Graphics. Compare current workspace evidence to two existing read-only publications of the [rail](../../discovery/P0-01-behavior.md#b05--shell-and-signals). They are independent, can be missing or old and do not identify every window. Keep counts in `reportedOccupied` and at most one candidate in `reportedWindows`. Mark uncertain reports partial, stale or conflicting. Never convert an absent file or unmatched alias into zero windows. A later complete source must satisfy the original identity and coverage gates against an independent reference. No production writer may rely on the reports.
 
 A reliable side-effect-free snapshot with provider epoch, membership, identity, synchronization point and changes since that point is now a concrete requirement for backend selection. A qualified upstream extension or maintained WM derivative could provide it. Keep the eventual S3–S4 direction. No source change to AeroSpace, SketchyBar or the dotfiles was made. Migrating away from the rail requires replacing or explicitly retiring its evidence first.
+
+## Compatibility and recovery
+
+Retire every earlier read client and session before testing a new build. Keep older revisions for source comparison only. Clients must check `completeMembership`, inspect each field's age, and tolerate missing projected rows. Consumers that need a complete inventory should stop with an explicit coverage failure. The [qualification matrix](05-verification-evidence.md) records the new evidence. If a vendor change or observation issue invalidates the checks, close Halcyon and use the existing desktop independently. Never roll back to commands that may change layout or focus.

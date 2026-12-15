@@ -6,8 +6,34 @@ A personal, agent-native macOS desktop environment and machine control plane. Th
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 
+## Use the observer
+
+On an Apple Silicon Mac running macOS 26 with Swift 6.3.3 and the macOS 26.5 SDK, build in Terminal. Use the same executable from the current local graphical login. No installation or configuration change is required.
+
+```sh
+tools/build.sh
+.build/release/halcyon capabilities
+.build/release/halcyon status
+.build/release/halcyon snapshot --bank 1 --json
+.build/release/halcyon observe
+```
+
+`observe` stays in the foreground. In another terminal in this checkout run any of these commands. Ctrl-C in the first terminal stops collection. A standalone read uses a temporary reader when the owner is absent. No unattended service starts.
+
+```sh
+.build/release/halcyon health
+.build/release/halcyon explain --json
+.build/release/halcyon watch --json --limit 4 --seconds 10
+printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon batch --json
+```
+
+**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. Halcyon inspects the existing rail's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check and can still return stale or partial evidence. Check field quality before using a result. No command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
+
 | Start here | Purpose |
 | --- | --- |
+| [R1 usage and design](docs/phases/R1/03-implementation-report.md) · [Read contracts](docs/phases/R1/02-contract-bundle.md) | Current executable, lifetimes, failure handling and boundaries |
+| [R1 evidence](docs/phases/R1/05-verification-evidence.md) · [Gate](docs/phases/R1/06-gate-decision.md) | Reproduction, measured limits and remaining decisions |
+| [Concurrent graphical probes](docs/phases/R1/graphics.md) · [Profiling](docs/phases/R1/profiling.md) | Safe fixture results, live proposal and tool requirements |
 | [Master specification](SPEC.md) · [Disposition](docs/phases/G0.T/disposition.md) | Current direction, decisions and authorization boundaries |
 | [Technology decision](docs/decisions/HAL-ADR-0001.md) · [Measured results](docs/phases/G0.T/performance.md) | Selection, counterargument and comparative data |
 | [Runtime and proposed tree](docs/phases/G0.T/architecture.md) · [Roadmap](docs/phases/G0.T/roadmap.md) | Shared session, read-only R1 and transfer gates |
@@ -18,7 +44,19 @@ P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f216
 | [Contracts](contracts/README.md) · [Glossary](docs/ontology/glossary.md) | Original invariants, definitions and examples |
 | [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) | Review and development workflow |
 
-## Check the draft
+## Check R1 offline
+
+```sh
+tools/verify.sh
+```
+
+The offline suite builds debug and release, checks replay against an independent oracle, verifies wait and admission bounds and audits the read profile. Additional isolated and live tests have separate entry points in the [evidence](docs/phases/R1/05-verification-evidence.md).
+
+## Check the historical bundles
+
+The original draft and later review packets remain available for reproducible verification. Their recorded authorization statements belong to those revisions.
+
+### Check the draft
 
 Use Python 3.11+ from the root. Only environment preparation requires package access. With dependencies already available, run just the last three commands.
 
@@ -30,4 +68,4 @@ python3 -m venv .venv
 .venv/bin/python -B docs/phases/G0.T/verify.py
 ```
 
-The checks consume archived inputs, synthetic examples and recorded aggregates offline. They require no desktop permissions and grant no approval. [G0.T benchmarking](docs/phases/G0.T/lab/README.md) and [P0 probes](docs/discovery/probes/README.md) are separate and opt-in.
+The checks consume archived inputs, synthetic examples and recorded aggregates offline. They require no desktop permissions and grant no approval. **Do not run the historical P0 or G0.T live probes on the active desktop.** Earlier vendor commands can trigger layout and focus changes.

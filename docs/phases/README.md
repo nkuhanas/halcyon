@@ -2,6 +2,8 @@
 
 **Current milestone** · [R1a–R1d · Read-only observation](R1/01-phase-specification.md). The owner accepted [P0 discovery](../discovery/README.md) as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. [D01–D22](G0.T/disposition.md) govern scope. The owner [accepted D23](R1/01-phase-specification.md) against `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [G0.T package](G0.T/README.md) records the prior proposal.
 
+The [R1 executable](R1/03-implementation-report.md) is ready for [owner review](R1/06-gate-decision.md). [R1-D01](R1/04-delta-register.md) requires passive reads and accepts incomplete membership. Review the [qualification matrix](R1/05-verification-evidence.md) and [performance misses](R1/performance.md) separately from scope. No automatic deployment is authorized.
+
 ## Historical sequence
 
 The progression below preserves the earlier proposal. It has been superseded by the [current roadmap](G0.T/roadmap.md). P0.0 covers specifications and offline checks. Live stabilization is recorded in the [AeroSpace runbook](../runbooks/aerospace.md). Each package keeps its review decision separate from technical evidence.

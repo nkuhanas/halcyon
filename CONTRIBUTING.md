@@ -8,7 +8,7 @@ For a change to an accepted contract, document the [delta](docs/deltas/TEMPLATE.
 
 ## Verification
 
-Run the [offline checks](README.md#check-the-draft) from a clean environment. For a changed requirement, include a positive case and a failure case. Keep offline, live, observation-only and control tests distinct. Record the target build, test setup, results, cleanup and unresolved cases. Avoid full desktop installation for a source check.
+Run the [R1 offline checks](README.md#check-r1-offline) and [historical validators](README.md#check-the-historical-bundles) from a clean environment. For a changed requirement, include a positive case and a failure case. Keep offline, live, observation-only and control tests distinct. Record the target build, test setup, results, cleanup and unresolved cases. Avoid full desktop installation for a source check. [R1-D01](docs/phases/R1/04-delta-register.md) requires passive reads. Do not run superseded live probes, add fallback inspection commands or silently drop the incomplete-coverage flag. Keep qualification-only effects outside the production link graph.
 
 ## Commits
 
