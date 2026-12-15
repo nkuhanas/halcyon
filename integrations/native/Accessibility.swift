@@ -60,9 +60,9 @@ private final class Watch {
     }
 }
 
-// AXFocused describes a UI element. Bind AXFocusedWindow from the app
-// proxy to a unique window in this enumeration, never to a child control,
-// a frame or the separate NSWorkspace frontmost signal.
+// Read kAXFocusedWindowAttribute from the application. Bind its
+// proxy to a unique window in this enumeration. Child controls, frames
+// and the frontmost app each convey different evidence.
 package enum WindowFocus {
     package static func annotate(
         pid: Int32, before: UInt64?, after: UInt64?, windows: inout [AccessWindow]

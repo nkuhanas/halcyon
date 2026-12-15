@@ -62,10 +62,16 @@ for group in ["apps/cli", "packages", "integrations"]:
         if path != root / "integrations/native/Accessibility.swift":
             assert "AXUIElement" not in text, path
         if path.parent == root / "integrations/native":
+            # The single-value reader is limited to the focused window of an
+            # app. Keep titles and other arbitrary attributes out of this path.
+            single = re.findall(r"\bAXUIElementCopyAttributeValue\b[^\n]*", text)
+            expected = ["AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)"]
+            assert single == (expected if path.name == "Accessibility.swift" else []), path
             assert set(re.findall(r"\bAX\w+", text)) <= {
                 "AXError", "AXIsProcessTrusted", "AXObserver", "AXObserverAddNotification",
                 "AXObserverCreate", "AXObserverGetRunLoopSource", "AXUIElement",
-                "AXUIElementCopyAttributeValues", "AXUIElementCopyMultipleAttributeValues",
+                "AXUIElementCopyAttributeValue", "AXUIElementCopyAttributeValues",
+                "AXUIElementCopyMultipleAttributeValues",
                 "AXUIElementCreateApplication", "AXUIElementGetPid", "AXUIElementGetTypeID",
                 "AXUIElementSetMessagingTimeout", "AXValue", "AXValueGetTypeID", "AXValueGetValue",
             }, path
