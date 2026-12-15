@@ -90,10 +90,14 @@ package struct ShadowSession: Sendable {
                 if let index = selected.firstIndex(of: id) {
                     if var next = draft, next.includes(id) {
                         try next.change(action, anchor: id)
-                        draft = next
+                        // Pending arrivals do not keep a vacated tree alive.
+                        // The next split seeds the remaining checked set.
+                        draft = next.isEmpty ? nil : next
                     }
                     selected.remove(at: index)
-                    if anchor == id { anchor = selected.first }
+                    if anchor == id {
+                        anchor = selected.first { draft?.includes($0) == true } ?? selected.first
+                    }
                     if selected.isEmpty { draft = nil }
                 } else {
                     guard selected.count < 8 else {
@@ -118,6 +122,11 @@ package struct ShadowSession: Sendable {
                     guard draft.includes(anchor) else { throw PlanError.refused(.staleAnchor) }
                     proposal = draft
                 } else {
+                    guard draft?.hasSolo != true else { throw PlanError.refused(.masked) }
+                    guard draft?.hasFloating != true else {
+                        publish(.withheld, "Return floating members to tiles before rebuilding the split.")
+                        return
+                    }
                     proposal = try Draft(displays: snapshot.displays, slot: slot)
                 }
                 // New members must join the exact selected leaf. If one
@@ -184,6 +193,8 @@ package struct ShadowSession: Sendable {
     private mutating func present() {
         if let draft, selected.allSatisfy(draft.includes) {
             publish(.proposed, "Hypothetical slot \(slot) · checked windows only. No workspace or effect verified.")
+        } else if draft != nil {
+            publish(.choosing, "Select an existing tile as the anchor, then split to add the new windows.")
         } else {
             publish(.choosing, "Check two or more windows, then choose a split. All other windows stay unmanaged.")
         }

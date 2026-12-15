@@ -32,7 +32,7 @@ extension ShadowPhase {
 }
 
 extension ShadowScene {
-    var retained: Bool { phase == .withheld && rows.contains { $0.proposed != nil } }
+    var retained: Bool { (phase == .withheld || phase == .choosing) && rows.contains { $0.proposed != nil } }
 }
 
 extension WindowMatch {
@@ -173,11 +173,13 @@ extension Surface {
         c.text("Draft workspace \(scene.slot)", title.left(180), 16, .text, .bold)
         button(title.right(72), .plan(.clear), "Clear", hint: "Discard the entire hypothetical selection")
         let split = title.right(214).left(133)
-        button(split, .plan(.split(.right)), "Split right", icon: .split,
-               hint: "Plan the checked windows in order, splitting right", primary: true)
+        let rebuild = !scene.rows.isEmpty && scene.rows.allSatisfy { $0.proposed != nil }
+        let operation = rebuild ? "Rebuild the checked tree from scratch" : "Split the selected tile"
+        button(split, .plan(.split(.right)), rebuild ? "Rebuild right" : "Split right", icon: .split,
+               hint: operation + " toward the right", primary: true)
         for (index, side) in [Side.left, .up, .down].enumerated() {
             let item = title.right(396 - CGFloat(index) * 60).left(54)
-            button(item, .plan(.split(side)), side.rawValue.capitalized, hint: "Plan a split \(side.rawValue)")
+            button(item, .plan(.split(side)), side.rawValue.capitalized, hint: operation + " · " + side.rawValue)
         }
         let banner = CGRect(box.minX, title.maxY + 10, box.width, 50)
         let phase = scene.phase

@@ -100,6 +100,8 @@ extension Checks {
         try press(.escape)
         try click(.plan(.select(second.id)))
         try click(.plan(.toggle(primary[2].id)))
+        try require(model.scene.phase == .choosing && model.scene.rows[2].proposed == nil
+                    && model.scene.rows[1] == proposed.rows[1], "Late arrival erased the proposed anchor")
         try click(.plan(.split(.down)))
         try require(model.scene.phase == .proposed && model.scene.rows.count == 3
                     && model.scene.rows.first { $0.id == first.id }?.proposed == proposed.rows.first { $0.id == first.id }?.proposed,

@@ -70,6 +70,15 @@ private func examples(trace: Bool) throws {
     let ambiguous = source.windows.first { $0.match == .ambiguous }!
     draft.send(.toggle(ambiguous.id), at: now)
     try expect(draft.scene.phase == .withheld && draft.scene.selected == pair.selected, "ambiguous join")
+    var replacing = draft
+    let last = source.windows.first { $0.match == .metadataOnly }!.id
+    replacing.send(.toggle(ids[2]), at: now)
+    replacing.send(.toggle(last), at: now)
+    replacing.send(.toggle(ids[0]), at: now)
+    replacing.send(.toggle(ids[1]), at: now)
+    replacing.send(.split(.down), at: now)
+    try expect(replacing.scene.phase == .proposed && replacing.scene.selected == [ids[2], last]
+               && replacing.scene.tree == "V 1/2 (W3, W5)", "retired draft required a nonexistent anchor")
     var joined = draft
     joined.send(.resize(5), at: now)
     joined.send(.toggle(ids[2]), at: now)
@@ -89,11 +98,17 @@ private func examples(trace: Bool) throws {
     let three = draft.scene
     draft.send(.solo, at: now)
     try expect(draft.scene.rows.map(\.masked) == [false, true, true], "solo overlap")
+    let solo = draft.scene.rows
+    draft.send(.split(.left), at: now)
+    try expect(draft.scene.phase == .withheld && draft.scene.rows == solo, "split silently discarded solo")
     draft.send(.solo, at: now)
     try expect(draft.scene.rows == three.rows, "restoration")
     draft.send(.select(ids[2]), at: now)
     draft.send(.float, at: now)
     try expect(draft.scene.rows[2].floating && draft.scene.snapshot == source, "float touched observed snapshot")
+    let floating = draft.scene.rows
+    draft.send(.split(.up), at: now)
+    try expect(draft.scene.phase == .withheld && draft.scene.rows == floating, "split silently discarded floating state")
     draft.send(.float, at: now)
     try expect(draft.scene.rows == three.rows, "floating restoration")
     draft.send(.toggle(ids[2]), at: now)

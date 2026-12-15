@@ -45,6 +45,9 @@ struct Draft: Sendable {
     }
 
     var tree: String { state.trees[home]?.descriptionForInspector { "W\($0.alias)" } ?? "" }
+    var isEmpty: Bool { members.isEmpty }
+    var hasSolo: Bool { state.trees[home]?.mask != nil }
+    var hasFloating: Bool { state.trees[home]?.floating.isEmpty == false }
     func includes(_ id: WindowID) -> Bool { members[id] != nil }
 
     func project(_ row: ObservedWindow, current: PointRect) -> ShadowRow? {
