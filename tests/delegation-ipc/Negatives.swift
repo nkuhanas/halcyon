@@ -1,3 +1,4 @@
+import Delegation
 import Foundation
 
 private func credentials() throws {
@@ -178,7 +179,26 @@ private func reconcileWhileConnected() throws {
     try owner.finish()
 }
 
+// Pending work has independent retention. Newer terminal receipts must
+// never evict a cancellation capability that the broker can still honor.
+private func cancellationAfterHistoryPressure() throws {
+    let owner = try Owner()
+    let agent = try owner.child()
+    try owner.enroll(agent, .primary)
+    let original = try agent.proposal(.arrange, "verified")
+    let pending = try agent.proposal(.queueResize, "queued")
+    for _ in 0..<DelegationBroker.retryLimit { try agent.proposal(.increment, "verified") }
+    try agent.request(.lookup(original), expecting: .denied)
+    try agent.request(.lookup(pending), expecting: .receipt(pending, status: "queued"))
+    try agent.request(.cancel(pending), expecting: .receipt(pending, status: "cancelled"))
+    let cut = try owner.audit()
+    try expect(cut.reservations == 0 && cut.unresolved == 0, "history evicted cancellation")
+    try owner.command(.revoke)
+    try owner.finish()
+}
+
 func negatives() throws {
+    try cancellationAfterHistoryPressure()
     try reconcileWhileConnected()
     try credentials()
     try expiry()

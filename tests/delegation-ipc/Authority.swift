@@ -40,8 +40,12 @@ final class Enrollment {
         return true
     }
 
-    func track(_ id: UInt64) -> UUID {
-        if handles.count == DelegationBroker.retryLimit { handles.removeFirst() }
+    func track(_ id: UInt64, in broker: DelegationBroker) -> UUID {
+        // Bounded by the terminal ring plus the independent in-flight
+        // reservations. Eviction follows settlement order, never issue order.
+        if handles.count >= DelegationBroker.retryLimit {
+            handles.removeAll { !broker.retainsReceipt(channel, id: $0.1) }
+        }
         let handle = UUID()
         handles.append((handle, id))
         return handle
@@ -208,7 +212,7 @@ extension Broker {
             case .arrange: metrics.add("planAdmitIssueVerify", duration)
             default: break
             }
-            return receipt(grant, grant.track(id))
+            return receipt(grant, grant.track(id, in: session.broker))
         }
     }
 }

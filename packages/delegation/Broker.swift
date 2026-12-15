@@ -434,6 +434,13 @@ package struct DelegationBroker: Sendable {
         return grant.history.first { $0.record.id == id }
     }
 
+    // Transport handles must follow the same retention policy as receipts.
+    // Asking what to retain never acknowledges a terminal outcome.
+    package func retainsReceipt(_ channel: LeaseChannel, id: UInt64) -> Bool {
+        guard allows(channel, .receipt), let grant = grants[channel.generation] else { return false }
+        return retry(id, for: grant) != nil
+    }
+
     // Client lookup reveals no global counters, internal revisions or hints
     // distinguishing an absent receipt from someone else's.
     package mutating func lookup(_ channel: LeaseChannel, id: UInt64) -> ClientReceipt? {
