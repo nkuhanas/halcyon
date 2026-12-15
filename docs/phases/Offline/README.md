@@ -48,8 +48,8 @@ All images are private bitmap renders from the shared drawing code. Recreate the
 | [WindowPlanner](planner.md) | Pure Swift over DesktopCore. Validates complete evidence, transitions the workspace trees and proposes only the changed placements. Includes a separately buildable JSON oracle |
 | [Delegation](delegation.md) | Authenticates test identities in memory, scopes grants, filters data and controls each final dispatch and terminal receipt |
 | [PlatformSimulator](simulator.md) | Keeps an independent device image and confirmed ledger. Injects lag, disagreement, crash and writer loss. Verifies a scoped plan before commit |
-| [OfflineDesktop](../../../packages/offline) | A single `DesktopSession` serializes owner requests, scripted turns, grants, bounded fixture providers, application lifetimes, planning and readback |
-| [DesktopPreview](../../../apps/preview) | AppKit, Core Animation backing and Core Graphics drawing. The same controls, projection and renderer run against a software bitmap without opening a window |
-| [DesktopChecks](../../../tests/offline) | Exercises the shared session, compares each tick with an owner-only control and checks exact effects, replay and failures |
+| [OfflineDesktop](../../../packages/offline/Desktop.swift) | A single `DesktopSession` serializes owner requests, scripted turns, grants, bounded fixture providers, application lifetimes, planning and readback |
+| [DesktopPreview](../../../apps/preview/Window.swift) | AppKit, Core Animation backing and Core Graphics drawing. The same controls, projection and renderer run against a software bitmap without opening a window |
+| [DesktopChecks](../../../tests/offline/Check.swift) | Exercises the shared session, compares each tick with an owner-only control and checks exact effects, replay and failures |
 
 The [manifest](../../../Package.swift) keeps all of these outside `halcyon` and the passive R1 runtime. [Qualification](qualification.md) records the actual checks, historical exceptions and proposed next trial. [Performance](performance.md) separates planning, independent execution, broker pressure and whole-preview costs.
