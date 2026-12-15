@@ -30,6 +30,7 @@ import OfflineDesktop
                 try failures()
                 try adapterBarriers()
                 try modelRecovery()
+                try interruptedQueue()
                 try reflowDuringRevocation()
                 print("PASS · partial application, revocation, replacement, expiry, blocked cleanup, recovery")
                 try applications()

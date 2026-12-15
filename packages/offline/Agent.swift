@@ -133,6 +133,16 @@ extension DesktopSession {
         try complete(job, outcome)
     }
 
+    // A prepared callback carries its exact platform cut. Once that cut is
+    // superseded, retaining reservations cannot lead to a valid handoff.
+    mutating func retireStaleLayout() {
+        guard let pending = waiting, !machine.current(pending.proposal) else { return }
+        waiting = nil
+        if broker.cancel(pending.channel, id: pending.id) {
+            record(.cancelled, "Queued resize cancelled", "Its source cut changed before dispatch.")
+        }
+    }
+
     package mutating func cancelHeld(channel: LeaseChannel, id: UInt64) -> Bool {
         guard broker.cancel(channel, id: id) else { return false }
         if waiting?.id == id { waiting = nil }

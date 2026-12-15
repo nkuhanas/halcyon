@@ -175,3 +175,31 @@ func modelRecovery() throws {
     }
     print("PASS · reconciled model published exactly once to live scope, never to retired stream")
 }
+
+func interruptedQueue() throws {
+    for action in [DesktopAction.recover, .select(5), .fault] {
+        var session = DesktopSession(scenario: .revocation)
+        try advance(&session, to: 22)
+        try check(session.scene.lease.outstanding == 2, "queued work did not overlap")
+        session.send(.run(action))
+        try check(session.broker.receipts[2].status == .cancelled && session.broker.receipts[2].issuedAt == nil,
+                  "permanently stale queue still holds a reservation")
+        if action != .recover { session.send(.run(.recover)) }
+        try check(session.scene.lease.outstanding == 0 && session.scene.lease.quarantined == 0,
+                  "stale reservation blocked recovered work")
+        session.send(.run(.agentArrange))
+        try check(session.broker.receipts.last?.status == .verified, "new arrangement failed")
+    }
+
+    // A third geometry outside the issued before/after pair is not a
+    // compensatable prefix. Do not invent the owner's adoption decision.
+    var unresolved = DesktopSession()
+    unresolved.send(.run(.allocate))
+    try unresolved.agentResize(fault: .resizeOnly)
+    unresolved.send(.run(.recover))
+    try check(unresolved.scene.lease.quarantined == 3 && unresolved.scene.events.first?.status == .refused
+              && unresolved.scene.events.first?.detail.contains("needsAdoption") == true
+              && unresolved.broker.receipts.first?.status == .effectUnknown,
+              "unrelated third geometry cleared")
+    print("PASS · superseded proposals cancelled, unrelated geometry explicitly held")
+}

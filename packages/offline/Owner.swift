@@ -7,6 +7,7 @@ extension DesktopSession {
     mutating func ownerEdit(_ edit: LayoutEdit, title: String? = nil) throws -> LayoutPlan {
         let step = try machine.prepare(edit, tick: UInt64(tick))
         let receipt = try machine.submit(step)
+        retireStaleLayout()
         guard receipt.outcome == .verified else { throw DesktopFault.failedReadback }
         if let title {
             let notes = step.plan.notes.map(\.rawValue).joined(separator: ", ")
@@ -76,6 +77,7 @@ extension DesktopSession {
             let step = try machine.prepare(resize(5), tick: UInt64(tick))
             guard step.command.edits.count > 1 else { throw DesktopFault.unsupported }
             let receipt = try machine.submit(step, fault: .partial(1))
+            retireStaleLayout()
             guard receipt.outcome == .diverged else { throw DesktopFault.failedReadback }
             record(.unknown, "Partial resize", "One frame moved. The acknowledgement failed readback. Use Recover.")
         case .sourceGap:

@@ -69,6 +69,7 @@ extension DesktopSession {
             record(.info, "Layout reconciled", "Fresh readback for every sibling. The original receipt stays unknown.")
         }
         machine = candidate
+        retireStaleLayout()
         try reconcileModel()
         guard broker.quarantined == 0 else { throw RecoveryBlocker(reason: .readbackMissing) }
     }
