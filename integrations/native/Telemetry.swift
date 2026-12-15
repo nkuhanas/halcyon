@@ -23,6 +23,19 @@ enum Link: Sendable, Equatable {
 
 // This value is confined to the passive telemetry lane. Measurement never
 // happens on the UI thread, in the reducer, or once per rendering surface.
+// Capacity and power source have independent availability.
+package enum BatterySupply: Equatable {
+    case adapter, internalBattery, unknown
+
+    package init(_ state: String?) {
+        switch state {
+        case kIOPSACPowerValue: self = .adapter
+        case kIOPSBatteryPowerValue: self = .internalBattery
+        default: self = .unknown
+        }
+    }
+}
+
 struct Telemetry {
     private var priorCPU: [UInt32] = []
     private var clock: DateFormatter?
@@ -157,15 +170,19 @@ struct Telemetry {
                 let max = row[kIOPSMaxCapacityKey] as? Int, max > 0, (0...max).contains(current)
             else { continue }
             let percent = Int((100 * Double(current) / Double(max)).rounded())
-            let plugged = row[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
-            var detail = plugged ? "External power" : "Internal battery"
+            let supply = BatterySupply(row[kIOPSPowerSourceStateKey] as? String)
+            var detail = switch supply {
+            case .adapter: "External power"
+            case .internalBattery: "Internal battery"
+            case .unknown: "Power source unknown"
+            }
             if row[kIOPSIsChargingKey] as? Bool == true { detail += " · charging" }
-            if plugged, let adapter = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any],
+            if supply == .adapter, let adapter = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any],
                 let watts = adapter[kIOPSPowerAdapterWattsKey] as? Int, watts > 0
             { detail += " · \(watts) W adapter" }
             return MetricReading(
-                module: .battery, value: "\(percent)%", detail: detail, quality: .verified,
-                sampledAt: now, ttl: RailModule.battery.ttl)
+                module: .battery, value: "\(percent)%", detail: detail,
+                quality: supply == .unknown ? .partial : .verified, sampledAt: now, ttl: RailModule.battery.ttl)
         }
         return .unknown(.battery, "No readable internal battery")
     }

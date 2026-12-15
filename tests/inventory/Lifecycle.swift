@@ -258,6 +258,8 @@ func lifecycleChecks() throws {
 }
 
 func providerChecks() throws {
+    try check(BatterySupply("AC Power") == .adapter && BatterySupply("Battery Power") == .internalBattery
+              && BatterySupply("UPS Power") == .unknown && BatterySupply(nil) == .unknown, "power attribution")
     var shared = SharedRail()
     let all = Set(RailModule.allCases)
     try check(shared.begin(at: 0) == nil && shared.nextDue == nil, "unsolicited sampling")
