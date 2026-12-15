@@ -5,18 +5,28 @@ extension Reply {
     package var text: String {
         if let error { return "halcyon · \(action.rawValue) · \(error.rawValue)" }
         if let catalog {
-            return
-                (["Halcyon · \(catalog.profile) · read only"]
-                + catalog.actions.map {
-                    "\($0.id)\($0.requiresSession ? " (session)" : "")   \($0.summary)"
-                }).joined(separator: "\n")
+            var lines = ["Halcyon · \(catalog.profile) · read only · schema \(schema)"]
+            for action in catalog.actions {
+                let args = action.arguments.map(\.usage).joined(separator: " ")
+                lines.append(
+                    "\(action.id)\(action.requiresSession ? " (session)" : "")   \(action.summary)  \(args)")
+            }
+            lines.append(
+                "Requires \(catalog.permissions.joined(separator: ", ")) · \(catalog.readLimit) reads · \(catalog.waitingLimit) waiting · \(catalog.streamLimit) streams or leases"
+            )
+            lines.append(
+                "Batch · \(catalog.batchLimit) reads · \(catalog.batchLifetimeSeconds)s total · \(catalog.batchIdleSeconds)s idle"
+            )
+            lines.append(catalog.watchContract)
+            return lines.joined(separator: "\n")
         }
         let state = quality?.rawValue ?? "unknown"
         let via = source?.rawValue ?? "unknown"
-        let version = backendVersion ?? "unavailable"
+        let version = backendVersion.map { " \($0)" } ?? ""
+        let revisionLabel = revision.map { " · revision \($0)" } ?? ""
         let prefix = event.map { "\($0.rawValue) · " } ?? ""
         var lines = [
-            "\(prefix)Halcyon · \(state) · \(origin.rawValue) · \(via) \(version) · revision \(revision ?? 0)"
+            "\(prefix)Halcyon · \(state) · \(origin.rawValue) · \(via)\(version)\(revisionLabel)"
         ]
         if let event {
             if let cursor { lines.append("Cursor \(cursor)") }
@@ -42,7 +52,8 @@ extension Reply {
             lines += [
                 "Feed \(health.link.rawValue) · epoch \(epoch ?? 0) · refreshing \(refreshing == true) · gaps \(health.sourceGaps)",
                 "Reads \(health.refreshes) · coalesced \(health.coalesced) · last provider \(health.cost.providerNs/ms)ms · refresh \((refreshNs ?? 0)/ms)ms",
-                "Connections \(health.connections) · watches \(health.watches) · gaps \(health.clientGaps) · queued bytes \(health.bufferedBytes)",
+                "Connections \(health.connections) · watches \(health.watches) · batches \(health.leases) · gaps \(health.clientGaps) · queued bytes \(health.bufferedBytes)",
+                "Timed out \(health.timedOutClients) · refused \(health.refusedConnections) · peer denials \(health.rejectedPeers) · terminal \(q.terminal) · undelivered \(q.undelivered)",
                 "Offered \(q.offered) · admitted \(q.admitted) · rejected \(q.rejected) · completed \(q.completed) · cancelled \(q.cancelled) · unresolved \(q.unresolved)",
             ]
             if health.circuitOpen {

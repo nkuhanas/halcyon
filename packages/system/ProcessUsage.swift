@@ -6,7 +6,7 @@ import DesktopCore
 package struct ProcessUsage: Codable, Sendable {
     package let residentBytes, physicalBytes, maxPhysicalBytes: UInt64
     package let interrupts, packageWakeups, cpuNs: UInt64
-    package let liveBlocks, liveHeapBytes, heapReservedBytes: UInt64
+    package let liveBlocks, liveHeapBytes, heapReservedBytes: UInt64?
 
     package static func sample() -> Self? {
         var info = rusage_info_v6()
@@ -27,7 +27,10 @@ package struct ProcessUsage: Codable, Sendable {
             residentBytes: info.ri_resident_size, physicalBytes: info.ri_phys_footprint,
             maxPhysicalBytes: info.ri_lifetime_max_phys_footprint,
             interrupts: info.ri_interrupt_wkups, packageWakeups: info.ri_pkg_idle_wkups,
-            cpuNs: ns, liveBlocks: UInt64(heap.blocks_in_use), liveHeapBytes: UInt64(heap.size_in_use),
-            heapReservedBytes: UInt64(heap.size_allocated))
+            cpuNs: ns,
+            // Instrumented allocators can bypass the Darwin zone introspector.
+            liveBlocks: heap.blocks_in_use > 0 ? UInt64(heap.blocks_in_use) : nil,
+            liveHeapBytes: heap.blocks_in_use > 0 ? UInt64(heap.size_in_use) : nil,
+            heapReservedBytes: heap.blocks_in_use > 0 ? UInt64(heap.size_allocated) : nil)
     }
 }

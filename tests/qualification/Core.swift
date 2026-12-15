@@ -107,6 +107,17 @@ func replay() throws {
 
 func properties() throws {
     let all = ViewScope()
+    var suspended = fresh(try policy())
+    try apply(example(1), 1, &suspended)
+    let original = suspended.project(all)
+    suspended.invalidate(at: 2)
+    guard let ticket = suspended.begin(at: 3) else { throw Failure.mismatch("pending over sleep") }
+    try check(suspended.finish(ticket, with: example(101), at: 101) == nil, "late sample commit")
+    let reattached = suspended.project(all)
+    try check(
+        original.windows.first?.id != reattached.windows.first?.id
+            && original.displays.first?.id != reattached.displays.first?.id,
+        "expired aliases after hidden timer")
     var d = fresh(try policy())
     let old = try apply(example(1), 1, &d)
     let initial = d.project(all)

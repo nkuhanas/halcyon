@@ -14,21 +14,45 @@ package enum Action: String, CaseIterable, Codable, Sendable {
         case .explain: detail = "Explain recent revisions with their attribution limits"
         case .watch: detail = "Subscribe to change notices for a bounded interval"
         }
+        let fresh = Parameter(name: "fresh", type: .boolean, defaultFlag: false)
+        let arguments: [Parameter]
+        switch self {
+        case .capabilities: arguments = []
+        case .watch:
+            arguments = [
+                Parameter(name: "limit", type: .integer, minimum: 1, maximum: 1000, defaultNumber: 20),
+                Parameter(name: "seconds", type: .integer, minimum: 1, maximum: 3600, defaultNumber: 30),
+                Parameter(name: "after", type: .cursor),
+            ]
+        case .status, .snapshot:
+            arguments = [fresh, Parameter(name: "bank", type: .integer, minimum: 1, maximum: 2)]
+        case .health, .explain: arguments = [fresh]
+        }
         return Descriptor(
-            id: rawValue, summary: detail, requiresSession: self == .watch,
-            arguments: self == .watch
-                ? ["limit:1...1000", "seconds:1...3600", "after:cursor?"]
-                : ((self == .snapshot || self == .status)
-                    ? ["fresh:bool", "bank:1|2?"] : self == .capabilities ? [] : ["fresh:bool"]),
+            id: rawValue, summary: detail, requiresSession: self == .watch, arguments: arguments,
             result: self == .watch ? "seed | change | gap | end" : rawValue,
             effect: self == .capabilities
                 ? "none" : self == .watch ? "boundedSubscription" : "cachedOrProviderRead")
     }
 }
+package struct Parameter: Codable, Sendable {
+    package enum Kind: String, Codable, Sendable { case boolean, integer, cursor }
+    package let name: String
+    package let type: Kind
+    package var minimum: Int?
+    package var maximum: Int?
+    package var defaultNumber: Int?
+    package var defaultFlag: Bool?
+    package var required = false
+    var usage: String {
+        if let minimum, let maximum { return "[--\(name) \(minimum)...\(maximum)]" }
+        return type == .boolean ? "[--\(name)]" : "[--\(name) CURSOR]"
+    }
+}
 package struct Descriptor: Codable, Sendable {
     package let id, summary: String
     package let requiresSession: Bool
-    package let arguments: [String]
+    package let arguments: [Parameter]
     package let result, effect: String
 }
 package struct Request: Codable, Sendable, Equatable {

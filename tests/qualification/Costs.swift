@@ -31,7 +31,7 @@ func measureCore() throws {
         let level: Int
         let lookupNs, batchOf64Ns, reductionNs, clockNs: Timing
         let checksum: Int
-        let heapDelta: Int64
+        let heapDelta: Int64?
     }
     for (level, tier) in Tier.levels.enumerated() {
         var d = fresh(try Profile.load())
@@ -80,7 +80,7 @@ func measureCore() throws {
             Record(
                 level: level, lookupNs: Timing(singles), batchOf64Ns: Timing(batches),
                 reductionNs: Timing(commits), clockNs: Timing(clock), checksum: checksum,
-                heapDelta: Int64(live1) - Int64(live0)))
+                heapDelta: live1.flatMap { end in live0.map { Int64(end) - Int64($0) } }))
     }
 }
 

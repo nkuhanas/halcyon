@@ -199,3 +199,91 @@ func localLab(_ args: [String]) throws {
     default: throw Reason.unsupported
     }
 }
+// Instrumented builds can take longer to launch than a watchdog window. Keep the
+// same native IPC and timers but exercise them from prewarmed client threads.
+func sanitizedSession() throws {
+    let token = UUID()
+    let directory = try Directory(isolated: token)
+    let login = directory.identity.login
+    let path = "/private/tmp/halcyon.\(login.user).\(login.audit)." + token.uuidString.lowercased()
+    guard try directory.claim() else { throw Reason.busy }
+    defer { _ = rmdir(path) }
+    let control = try SessionControl()
+    let injector = Injector()
+    let owner = ObservationSession(
+        policy: try Profile.load(), control: control,
+        makePort: { try LabPort(injector, Tier.levels[0]) })
+    let errorText = Mutex("")
+    let done = DispatchSemaphore(value: 0)
+    let h = try owner.run(in: directory) {
+        DispatchQueue.global().async {
+            defer {
+                control.stop()
+                done.signal()
+            }
+            do {
+                let local = try Directory(isolated: token)
+                let session = Client(local)
+                func wait(_ test: (Reply) -> Bool) throws -> Reply {
+                    let end = monotonic() + 4 * sec
+                    repeat {
+                        let reply = try session.read(Request(.health))
+                        if test(reply) { return reply }
+                        usleep(20_000)
+                    } while monotonic() < end
+                    throw Reason.timeout
+                }
+                let seed = try wait { $0.quality == .verified }
+                try injector.route(Data([115]))
+                let joined = DispatchGroup()
+                let valid = Mutex(0)
+                for _ in 0..<5 {
+                    joined.enter()
+                    DispatchQueue.global().async {
+                        defer { joined.leave() }
+                        do {
+                            var request = Request(.snapshot)
+                            request.fresh = true
+                            try Client.run(request, via: Directory(isolated: token)) { r in
+                                if r.quality == .verified { valid.withLock { $0 += 1 } }
+                            }
+                        } catch { errorText.withLock { $0 = "fresh request \(error)" } }
+                    }
+                }
+                _ = try wait { $0.health?.waitingReservations == 5 && $0.health?.slowReads == 1 }
+                for _ in 0..<30 {
+                    let r = try session.read(Request(.status))
+                    try check(r.quality == .stale && r.fieldStates?.first?.reason == .providerSlow, "stalled")
+                }
+                try injector.route(Data([117]))
+                try check(
+                    joined.wait(timeout: .now() + 2) == .success && valid.withLock({ $0 }) == 5,
+                    "shared completion")
+                try injector.route(Data([108]))
+                _ = try wait { $0.epoch != seed.epoch && $0.quality == .verified }
+                control.revokeConnections()
+                // Revoke the entire connection set. No transparent reconnect on this lease.
+                usleep(50_000)
+                try rejected("revoked lease was reused") { _ = try session.read(Request(.snapshot)) }
+                let replacement = Client(local)
+                let ok = try replacement.read(Request(.health))
+                try check(ok.health?.revocations == 1, "replacement lease")
+                let (a, b) = try Socket.pair()
+                let principal = try withExtendedLifetime(b) { try local.identity.check(a.fd) }
+                control.revoke(principal)
+                usleep(50_000)
+                try rejected("revoked principal") {
+                    try Client.run(Request(.status), via: local) { _ in }
+                }
+            } catch { errorText.withLock { $0 = String(describing: error) } }
+        }
+    }
+    guard done.wait(timeout: .now() + 1) == .success else { throw Reason.timeout }
+    let failure = errorText.withLock { $0 }
+    try check(failure.isEmpty, failure)
+    try check(h.sourceGaps == 1 && h.revocations == 1 && h.rejectedPeers >= 1, "missing loss/revocation")
+    try balanced(h.operations)
+    print(
+        "PASS · prewarmed authenticated channels, 5 shared requests, 30 stale replies, reconnect and revocation"
+    )
+}

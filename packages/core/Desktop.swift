@@ -243,6 +243,14 @@ package struct Desktop: Sendable {
             sample.focus = .failed(.invalidated)
             sample.windows = .failed(.invalidated)
         }
+        // A hint or a long sleep may cover the expiry timer. A successful reply
+        // cannot re-establish identity across an already expired observation.
+        for field in [Facet.membership, .topology] {
+            let previous = state(field, at: now)
+            if let age = previous.ageNs, age >= previous.validForNs {
+                if field == .membership { instanceBreak = true } else { displayBreak = true }
+            }
+        }
         let before = focused
         let newRevision = revision + 1
         var change: Change = version == nil ? .seed : .refreshed
