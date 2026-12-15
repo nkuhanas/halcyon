@@ -62,10 +62,14 @@ package struct LeaseScope: Equatable, Sendable {
             (1...1024).contains(windows.count)
         else { return false }
         var ids = Set<WindowID>()
-        return windows.allSatisfy {
-            $0.id.session == login && $0.id.epoch == display.epoch && $0.id.generation > 0
-                && $0.birth > 0 && $0.pid > 0 && ids.insert($0.id).inserted
+        var births: [UInt64: UInt64] = [:]
+        for w in windows {
+            guard w.id.session == login, w.id.epoch == display.epoch, w.id.generation > 0,
+                w.birth > 0, w.pid > 0, ids.insert(w.id).inserted,
+                births[w.pid, default: w.birth] == w.birth else { return false }
+            births[w.pid] = w.birth
         }
+        return true
     }
 }
 
@@ -111,6 +115,7 @@ package struct LeaseReceipt: Sendable {
     package internal(set) var reason: LeaseDenial?
     package internal(set) var delivered = false
     let order: Int
+    let witness: Witness
 }
 
 package struct ClientReceipt: Sendable, Equatable {

@@ -12,6 +12,7 @@ import Darwin
                 try replayCases()
                 try reservationCases()
                 try capacityCases()
+                try isolationCases()
                 try pressureCases()
             case ["benchmark"]:
                 try benchmark()

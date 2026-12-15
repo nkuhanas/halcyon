@@ -130,9 +130,9 @@ func runTrace(verbose: Bool) throws {
                 try expect(!broker.cancel(other, id: queued))
             }
         case 61:
-            try expect(!broker.reconcile(target: x, observedRevision: 2))
+            try expect(!broker.reconcile(channel, id: pending, action: .editModel, target: x, observedRevision: 2))
             try expect(world.models[x] == world.revision)
-            try expect(broker.reconcile(target: x, observedRevision: world.revision))
+            try expect(broker.reconcile(channel, id: pending, action: .editModel, target: x, observedRevision: world.revision))
             try expect(broker.receipts[1].status == .effectUnknown)
             for next in later { try expect(broker.revoke(next)) }
         default: break

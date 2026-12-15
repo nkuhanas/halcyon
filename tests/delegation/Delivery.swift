@@ -120,9 +120,9 @@ func reservationCases() throws {
         broker.offer(renewed, key: op, action: .editModel, targets: [x], revision: 1) == .denied(.staleKey))
     try expect(
         broker.offer(renewed, key: 1, action: .editModel, targets: [x], revision: 1) == .denied(.quarantined))
-    try expect(!broker.reconcile(target: window(11, birth: 7), observedRevision: 2))
-    try expect(!broker.reconcile(target: x, observedRevision: 1))
-    try expect(broker.reconcile(target: x, observedRevision: 2))
+    try expect(!broker.reconcile(a, id: op, action: .editModel, target: window(11, birth: 7), observedRevision: 2))
+    try expect(!broker.reconcile(a, id: op, action: .editModel, target: x, observedRevision: 1))
+    try expect(broker.reconcile(a, id: op, action: .editModel, target: x, observedRevision: 2))
     let held = try admission(broker.offer(renewed, key: 1, action: .layout, targets: [x], revision: 2))
     for k in UInt64(2)...UInt64(DelegationBroker.historyLimit * 2) {
         let next = try admission(broker.offer(renewed, key: k, action: .editModel, targets: [y], revision: k))
@@ -152,6 +152,7 @@ func capacityCases() throws {
 
     // Fill every quarantine slot without overlapping or retaining any active grant.
     // A distinct target must wait until one uncertain target is reconciled.
+    var first: (LeaseChannel, UInt64)?
     for batch in 0..<4 {
         let start = UInt64(100 + 1024 * batch)
         let targets = Set((start..<(start + 1024)).map { window($0) })
@@ -159,6 +160,7 @@ func capacityCases() throws {
         let credential = identity(&broker)
         let channel = try require(broker.enroll(identity: credential, scope: batchScope, expires: 100))
         let id = try admission(broker.offer(channel, key: 1, action: .layout, targets: targets, revision: 1))
+        if batch == 0 { first = (channel, id) }
         var issued = false
         try expect(
             broker.dispatch(
@@ -169,7 +171,8 @@ func capacityCases() throws {
     try expect(broker.quarantined == 4096)
     let fresh = try enroll(&broker)
     try expect(broker.offer(fresh, key: 1, action: .layout, targets: [x], revision: 1) == .denied(.busy))
-    try expect(broker.reconcile(target: window(100), observedRevision: 2))
+    let (channel, held) = try require(first)
+    try expect(broker.reconcile(channel, id: held, action: .layout, target: window(100), observedRevision: 2))
     let op = try admission(broker.offer(fresh, key: 1, action: .layout, targets: [x], revision: 1))
     try expect(broker.cancel(fresh, id: op))
     try expect(broker.quarantined == 4095)

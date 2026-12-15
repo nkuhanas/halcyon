@@ -5,6 +5,7 @@ import DesktopCore
 package struct DelegationBroker: Sendable {
     package static let channelLimit = 100
     package static let historyLimit = 256
+    package static let retryLimit = 16
     // Reserve quarantine capacity while admitting work, even for effects whose
     // ordinary completion would need none. Refuse writes rather than evict doubt.
     private static let quarantineLimit = 4096
@@ -19,6 +20,28 @@ package struct DelegationBroker: Sendable {
         var feed = LeaseFeed()
         var widget: String?
         var lastUpdate: Tick?
+
+        // Owner audit pressure must not be observable through a client's
+        // receipt/retry window. Bound both records and referenced targets.
+        var history: [LeaseReceipt] = []
+        private(set) var historyTargets = 0
+
+        mutating func remember(_ record: LeaseReceipt) {
+            guard allowed.contains(.receipt) else { return }
+            while history.count == DelegationBroker.retryLimit || historyTargets + record.targets.count > 1024 {
+                historyTargets -= history.removeFirst().targets.count
+            }
+            historyTargets += record.targets.count
+            history.append(record)
+        }
+    }
+
+    private struct Hold: Sendable {
+        let witness: Witness
+        let id: UInt64
+        let action: LeaseAction
+        let target: LeaseWindow
+        let revision: UInt64
     }
 
     private let login: SessionID
@@ -34,7 +57,7 @@ package struct DelegationBroker: Sendable {
     private var settled: [UInt64] = []
     private var oldest = 0
     private var reservedTargets = Set<WindowID>()
-    private var quarantine: [WindowID: (target: LeaseWindow, revision: UInt64)] = [:]
+    private var quarantine: [WindowID: Hold] = [:]
     package private(set) var now: Tick = 0
     package private(set) var totals = LeaseTotals()
 
@@ -70,12 +93,14 @@ package struct DelegationBroker: Sendable {
             grants.count < Self.channelLimit, scope.valid(in: login)
         else { return nil }
         let windowIDs = Set(scope.windows.map(\.id))
+        var births: [UInt64: UInt64] = [:]
+        for w in scope.windows { births[w.pid] = w.birth }
         for grant in grants.values {
             guard identity.principal != grant.identity.principal, identity.session != grant.identity.session,
                 scope.allocation != grant.scope.allocation, scope.display != grant.scope.display,
                 scope.workspace != grant.scope.workspace,
                 scope.display.epoch == grant.scope.display.epoch,
-                grant.scope.windows.allSatisfy({ !windowIDs.contains($0.id) })
+                grant.scope.windows.allSatisfy({ !windowIDs.contains($0.id) && births[$0.pid, default: $0.birth] == $0.birth })
             else { return nil }
         }
         consumed = identity.serial
@@ -191,7 +216,7 @@ package struct DelegationBroker: Sendable {
         let id = channel.generation << 32 | key
         let cutoff = min(deadline ?? channel.expires, channel.expires)
         if key <= grant.highestKey {
-            guard grant.allowed.contains(.receipt), let prior = records[id],
+            guard grant.allowed.contains(.receipt), let prior = clientRecord(id, for: grant),
                 prior.action == action, prior.targets == targets,
                 prior.revision == revision, prior.deadline == cutoff
             else { return deny(.staleKey) }
@@ -211,7 +236,7 @@ package struct DelegationBroker: Sendable {
         records[id] = LeaseReceipt(
             id: id, key: key, generation: channel.generation, identity: grant.identity, scope: grant.scope,
             targets: targets, action: action, revision: revision, offeredAt: now, deadline: cutoff,
-            order: totals.admitted)
+            order: totals.admitted, witness: channel.witness)
         due = min(due, cutoff)
         return .admitted(id)
     }
@@ -312,13 +337,18 @@ package struct DelegationBroker: Sendable {
             totals.verified += 1
         } else if record.issuedAt != nil {
             record.status = .effectUnknown
-            for target in record.targets { quarantine[target.id] = (target, record.revision) }
+            for target in record.targets {
+                quarantine[target.id] = Hold(
+                    witness: record.witness, id: record.id, action: record.action, target: target,
+                    revision: record.revision)
+            }
             totals.unknown += 1
         } else {
             record.status = .cancelled
             totals.cancelled += 1
         }
         records[id] = record
+        grants[record.generation]?.remember(record)
         // Pending outcomes are never evicted. Only terminals enter the ring.
         if settled.count == Self.historyLimit {
             records.removeValue(forKey: settled[oldest])
@@ -329,18 +359,28 @@ package struct DelegationBroker: Sendable {
         }
     }
 
+    // Trusted recovery supplies the original issue and a new observation
+    // from that effect's revision domain. Never reactivate the old grant.
     @discardableResult
-    package mutating func reconcile(target: LeaseWindow, observedRevision: UInt64) -> Bool {
-        guard let held = quarantine[target.id], held.target == target, observedRevision > held.revision
+    package mutating func reconcile(
+        _ channel: LeaseChannel, id: UInt64, action: LeaseAction, target: LeaseWindow, observedRevision: UInt64
+    ) -> Bool {
+        guard let held = quarantine[target.id], held.witness === channel.witness, held.id == id,
+            held.action == action, held.target == target, observedRevision > held.revision
         else { return false }
         quarantine.removeValue(forKey: target.id)
         return true
     }
 
+    private func clientRecord(_ id: UInt64, for grant: Grant) -> LeaseReceipt? {
+        if grant.pending.contains(id) { return records[id] }
+        return grant.history.first { $0.id == id }
+    }
+
     // Client lookup reveals no global counters, internal revisions or hints
     // distinguishing an absent receipt from someone else's.
     package mutating func lookup(_ channel: LeaseChannel, id: UInt64) -> ClientReceipt? {
-        guard allows(channel, .receipt), let record = records[id], record.generation == channel.generation
+        guard allows(channel, .receipt), let grant = grants[channel.generation], let record = clientRecord(id, for: grant)
         else { return nil }
         if record.finishedAt != nil { records[id]?.delivered = true }
         return ClientReceipt(

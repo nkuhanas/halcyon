@@ -34,6 +34,7 @@ private struct Timings {
 // while one peer is cancelled, refilled, revoked and replaced.
 private struct Peer {
     let channel: LeaseChannel
+    let issued: UInt64
     var unissued: UInt64
     var queuedAt: UInt64
     let issueTime: UInt64
@@ -58,7 +59,7 @@ private struct Peer {
             try expect(broker.finishEncoding(channel, ticket: frame))
         }
         let start = nanos()
-        let issued = try admission(
+        issued = try admission(
             broker.offer(channel, key: 1, action: .editModel, targets: [first], revision: 1))
         var handedOff: UInt64 = 0
         try expect(
@@ -137,7 +138,8 @@ private struct Pressure {
                 current.channel, id: current.unissued, current: current.scope, revision: 1,
                 touching: [current.second], performing: .layout
             ) { staleIssues += 1 })
-        try expect(broker.reconcile(target: current.first, observedRevision: 2))
+        try expect(broker.reconcile(
+            current.channel, id: current.issued, action: .editModel, target: current.first, observedRevision: 2))
         peers[i] = try Peer(&broker, index: i, turn: index + 1)
         result.issue = peers[i].issueTime
         try expect(broker.totals.unresolved == 2 * peers.count && staleIssues == 0)
@@ -150,7 +152,10 @@ private struct Pressure {
         broker.suspend()
         try expect(broker.activeCount == 0 && broker.pendingFrames == 0)
         try expect(broker.quarantined == peers.count && broker.queuedBytes == 0)
-        for peer in peers { try expect(broker.reconcile(target: peer.first, observedRevision: 2)) }
+        for peer in peers {
+            try expect(broker.reconcile(
+                peer.channel, id: peer.issued, action: .editModel, target: peer.first, observedRevision: 2))
+        }
         try checkAccounting(broker)
         try expect(broker.totals.unknown == peers.count + Int(tick))
         try expect(broker.totals.cancelled == peers.count + 2 * Int(tick))
