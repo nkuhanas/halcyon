@@ -1,5 +1,7 @@
 # AeroSpace stabilization · 2026-12-14
 
+**R1 update · 2026-12-15 UTC.** Keep this incident record as historical evidence. The server can lay out windows and synchronize focus after inspection commands. The owner [requires passive production reads](../phases/R1/04-delta-register.md). Use [the current observer](../../README.md#use-the-observer) for a bounded health check. The old procedure and manual recovery below are outside R1 authority.
+
 ## Incident
 
 Three local reports on December 9, 13 and 14 showed the same Swift assertion in AeroSpace 0.21.3-Beta. The December 14 runtime log recorded `MacWindow is already unbound` at `TreeNode.swift:122` during a socket `focus --window-id` request. The path through `makeFloatingWindowsSeenAsTiling` matches [issue 1311](https://github.com/nikitabobko/AeroSpace/issues/1311). The reports do not establish which helper submitted the requests.
@@ -12,11 +14,11 @@ On macOS 26.6.2 with two displays and dotfiles revision `9abd2be`, the installed
 
 The restart redistributed windows. Eight needed explicit workspace moves, and one workspace root needed its horizontal tiling restored. After recovery and again after the trial, the 10 (window ID, PID, workspace, parent layout, fullscreen) rows matched the pre-restart set. Both displays, workspace visibility and focused window matched. This does not certify every background frame or arbitrary nested trees.
 
-## Recheck
+## Historical recheck
 
-Run the following read-only checks from the dotfiles checkout.
+The earlier trial used these commands from the dotfiles checkout. Do not run this sequence on the active desktop. The original instructions are preserved at [the reviewed revision](https://github.com/nkuhanas/halcyon/blob/867219ae02eb2870ac1f65c76fb5cb45ab0dad0c/docs/runbooks/aerospace.md).
 
-```sh
+```text
 aerospace --version
 aerospace reload-config --no-gui --dry-run --warnings-as-errors
 aerospace list-monitors
