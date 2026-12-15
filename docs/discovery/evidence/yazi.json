@@ -1,0 +1,54 @@
+{
+  "build": "26.8.15",
+  "trialsPerMode": 3,
+  "singleTab": {
+    "--missing": {
+      "Missing file, last hover on absent: True chooser returned absent: True file exists: False": 3
+    },
+    "--default": {
+      "Cold last observed hover matches target: True": 3,
+      "Cold chooser returned target: True": 3,
+      "Cold chooser returned first row: False": 3
+    },
+    "--cold": {
+      "Cold last observed hover matches target: False": 3,
+      "Cold chooser returned target: False": 3,
+      "Cold chooser returned first row: True": 3
+    },
+    "--wait-load": {
+      "Exit 0 for recently exited peer at 250 ms: True": 3,
+      "PASS two private sessions, addressed cd/reveal, load and hover, chooser, stale ID, cwd": 3
+    },
+    "repeat": {
+      "Cold last observed hover matches target: False": 3,
+      "Exit 0 for recently exited peer at 250 ms: True": 3,
+      "PASS two private sessions, addressed cd/reveal, load and hover, chooser, stale ID, cwd": 3
+    }
+  },
+  "twoTabs": {
+    "--tabs": {
+      "changedActiveTab": 0,
+      "coldActiveLoad": 3,
+      "coldTargetCD": 3,
+      "coldTargetHover": 0,
+      "coldTargetLoad": 0,
+      "exitCwdAtDestination": 3,
+      "invalidTextActiveCD": 3,
+      "unknownNumberAccepted": 3,
+      "unknownNumberCD": 0,
+      "warmTargetHover": 3
+    },
+    "--exec-tabs": {
+      "changedActiveTab": 0,
+      "coldActiveLoad": 3,
+      "coldTargetCD": 3,
+      "coldTargetHover": 0,
+      "coldTargetLoad": 0,
+      "exitCwdAtDestination": 3,
+      "invalidTextActiveCD": 3,
+      "unknownNumberAccepted": 0,
+      "unknownNumberCD": 0,
+      "warmTargetHover": 3
+    }
+  }
+}

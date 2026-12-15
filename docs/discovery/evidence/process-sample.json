@@ -1,0 +1,62 @@
+{
+  "seconds": 120.06,
+  "samples": 481,
+  "groups": {
+    "Karabiner group": {
+      "pids_seen": 5,
+      "continuous": 5,
+      "continuous_cpu_pct_one_core": 1.29,
+      "median_group_rss_mib": 75.1,
+      "max_group_rss_mib": 75.3
+    },
+    "sketchybar": {
+      "pids_seen": 1,
+      "continuous": 1,
+      "continuous_cpu_pct_one_core": 0.97,
+      "median_group_rss_mib": 22.9,
+      "max_group_rss_mib": 23.2
+    },
+    "Tailscale group": {
+      "pids_seen": 2,
+      "continuous": 2,
+      "continuous_cpu_pct_one_core": 4.37,
+      "median_group_rss_mib": 113.4,
+      "max_group_rss_mib": 118.2
+    },
+    "ghostty": {
+      "pids_seen": 3,
+      "continuous": 3,
+      "continuous_cpu_pct_one_core": 19.06,
+      "median_group_rss_mib": 194.4,
+      "max_group_rss_mib": 196.3
+    },
+    "aerospace": {
+      "pids_seen": 16,
+      "continuous": 1,
+      "continuous_cpu_pct_one_core": 0.0,
+      "median_group_rss_mib": 9.7,
+      "max_group_rss_mib": 53.1
+    },
+    "AeroSpace": {
+      "pids_seen": 1,
+      "continuous": 1,
+      "continuous_cpu_pct_one_core": 11.39,
+      "median_group_rss_mib": 83.2,
+      "max_group_rss_mib": 84.3
+    },
+    "LinearMouse": {
+      "pids_seen": 1,
+      "continuous": 1,
+      "continuous_cpu_pct_one_core": 0.17,
+      "median_group_rss_mib": 77.9,
+      "max_group_rss_mib": 78.2
+    },
+    "bar descendants except aerospace": {
+      "pids_seen": 261,
+      "continuous": 0,
+      "continuous_cpu_pct_one_core": 0.0,
+      "median_group_rss_mib": 0.0,
+      "max_group_rss_mib": 86.5
+    }
+  }
+}

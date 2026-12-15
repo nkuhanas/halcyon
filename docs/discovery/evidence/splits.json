@@ -1,0 +1,240 @@
+[
+  {
+    "name": "wide-left",
+    "frame": [
+      1200,
+      600
+    ],
+    "pointer": [
+      599,
+      200
+    ],
+    "history": null,
+    "explicitAnchor": null,
+    "layouts": [
+      "h_tiles"
+    ],
+    "swaps": [
+      "left"
+    ],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "wide-midpoint",
+    "frame": [
+      1200,
+      600
+    ],
+    "pointer": [
+      600,
+      200
+    ],
+    "history": null,
+    "explicitAnchor": null,
+    "layouts": [
+      "h_tiles"
+    ],
+    "swaps": [],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "square-left",
+    "frame": [
+      800,
+      800
+    ],
+    "pointer": [
+      399,
+      100
+    ],
+    "history": null,
+    "explicitAnchor": null,
+    "layouts": [
+      "h_tiles"
+    ],
+    "swaps": [
+      "left"
+    ],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "square-midpoint",
+    "frame": [
+      800,
+      800
+    ],
+    "pointer": [
+      400,
+      100
+    ],
+    "history": null,
+    "explicitAnchor": null,
+    "layouts": [
+      "h_tiles"
+    ],
+    "swaps": [],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "tall-above",
+    "frame": [
+      600,
+      960
+    ],
+    "pointer": [
+      400,
+      479
+    ],
+    "history": null,
+    "explicitAnchor": null,
+    "layouts": [
+      "v_tiles"
+    ],
+    "swaps": [
+      "up"
+    ],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "tall-midpoint",
+    "frame": [
+      600,
+      960
+    ],
+    "pointer": [
+      400,
+      480
+    ],
+    "history": null,
+    "explicitAnchor": null,
+    "layouts": [
+      "v_tiles"
+    ],
+    "swaps": [],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "prior-focus",
+    "frame": [
+      1200,
+      960
+    ],
+    "pointer": [
+      450,
+      200
+    ],
+    "history": "before",
+    "explicitAnchor": null,
+    "layouts": [
+      "v_tiles"
+    ],
+    "swaps": [
+      "up"
+    ],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "new-focus",
+    "frame": [
+      1200,
+      960
+    ],
+    "pointer": [
+      450,
+      200
+    ],
+    "history": "after",
+    "explicitAnchor": null,
+    "layouts": [
+      "v_tiles"
+    ],
+    "swaps": [
+      "up"
+    ],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "explicit-anchor",
+    "frame": [
+      1200,
+      960
+    ],
+    "pointer": [
+      450,
+      200
+    ],
+    "history": "after",
+    "explicitAnchor": 20,
+    "layouts": [
+      "h_tiles"
+    ],
+    "swaps": [
+      "left"
+    ],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "stale-anchor",
+    "frame": [
+      1200,
+      960
+    ],
+    "pointer": [
+      450,
+      200
+    ],
+    "history": "after",
+    "explicitAnchor": 999,
+    "layouts": [
+      "v_tiles"
+    ],
+    "swaps": [
+      "up"
+    ],
+    "focusRequests": 1,
+    "status": 0
+  },
+  {
+    "name": "failed-join",
+    "frame": [
+      1200,
+      960
+    ],
+    "pointer": [
+      450,
+      200
+    ],
+    "history": "before",
+    "explicitAnchor": null,
+    "layouts": [],
+    "swaps": [],
+    "focusRequests": 1,
+    "status": 7
+  },
+  {
+    "name": "failed-join-without-focus",
+    "frame": [
+      1200,
+      960
+    ],
+    "pointer": [
+      450,
+      200
+    ],
+    "history": "before",
+    "explicitAnchor": null,
+    "layouts": [],
+    "swaps": [],
+    "focusRequests": 0,
+    "status": 7
+  }
+]

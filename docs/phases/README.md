@@ -1,5 +1,7 @@
 # Phase register
 
+**Current milestone** is [owner review of P0 discovery](../discovery/README.md). The [proposed roadmap](../discovery/P0-07-roadmap.md) adds agent interfaces, sovereignty, session and system integration to the earlier scope. The original draft gates below remain unapproved. Reconcile scope and ordering after the owner review.
+
 The progression below is proposed. P0.0 covers specifications and offline checks. Live stabilization is recorded in the [AeroSpace runbook](../runbooks/aerospace.md). Each package keeps its review decision separate from technical evidence.
 
 | Gate | Package | Status | Prior gate |

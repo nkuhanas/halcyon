@@ -1,0 +1,29 @@
+{
+  "seconds": 300.08,
+  "bins": {
+    "Karabiner group": {
+      "count": 206,
+      "duration": 205.99,
+      "mean_pct_one_core": 1.35,
+      "median_mib": 65.0
+    },
+    "sketchybar": {
+      "count": 206,
+      "duration": 205.99,
+      "mean_pct_one_core": 0.91,
+      "median_mib": 21.8
+    },
+    "AeroSpace": {
+      "count": 206,
+      "duration": 205.99,
+      "mean_pct_one_core": 10.39,
+      "median_mib": 81.1
+    },
+    "LinearMouse": {
+      "count": 206,
+      "duration": 205.99,
+      "mean_pct_one_core": 0.05,
+      "median_mib": 72.2
+    }
+  }
+}

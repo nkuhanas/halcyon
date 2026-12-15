@@ -1,0 +1,379 @@
+{
+  "classification": "proposal, synthetic only",
+  "descriptor": {
+    "id": "files.reveal",
+    "version": 1,
+    "domain": "fileSession",
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^file:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^yazi:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+        },
+        "tab": {
+          "type": "string",
+          "pattern": "^tab:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+        },
+        "presentation": {
+          "enum": [
+            "background",
+            "foreground"
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "session",
+        "tab",
+        "presentation"
+      ]
+    },
+    "verifiedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^file:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^yazi:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+        },
+        "tab": {
+          "type": "string",
+          "pattern": "^tab:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+        },
+        "presentation": {
+          "enum": [
+            "background",
+            "foreground"
+          ]
+        },
+        "hoverVerified": {
+          "const": true
+        },
+        "selectionChanged": {
+          "const": false
+        },
+        "sameTabLoadVerified": {
+          "const": true
+        },
+        "fileIdentityRechecked": {
+          "const": true
+        }
+      },
+      "required": [
+        "file",
+        "session",
+        "tab",
+        "presentation",
+        "hoverVerified",
+        "selectionChanged",
+        "sameTabLoadVerified",
+        "fileIdentityRechecked"
+      ]
+    },
+    "preconditions": [
+      "currentFileIdentity",
+      "sameSessionEpoch",
+      "sameTabRevision",
+      "eligibleIdleSession",
+      "selectionEmpty",
+      "parentAccessible",
+      "observationAvailable",
+      "validatedNumericClientAndTabBinding",
+      "supportsRequestedTabAndPresentation"
+    ],
+    "effects": [
+      "sessionDirectoryMayChange",
+      "hoverMayChange",
+      "previewMayReadFile",
+      "foregroundMayActivate"
+    ],
+    "grants": [
+      "files.inspect(scope)",
+      "yazi.navigate(session)",
+      "preview.read(scope)"
+    ],
+    "conditionalGrants": {
+      "presentation=foreground": [
+        "attention.acquire"
+      ],
+      "nonlocal": [
+        "network.access(destination)"
+      ]
+    },
+    "verification": [
+      "expectedDirectoryLoaded",
+      "sameFileIdentity",
+      "sameSessionAndTab",
+      "hoverMatches",
+      "selectionStillEmpty",
+      "requestedPresentationSatisfied"
+    ],
+    "timeoutMs": 4000,
+    "cancellation": "Stop new effects. Read back any dispatched effect. Never restore over later input.",
+    "retry": "Deduplicate exact request in principal and journal scope. Inspect unknown outcome before another send.",
+    "failures": [
+      "denied",
+      "unsupported",
+      "staleTarget",
+      "staleRevision",
+      "busy",
+      "ambiguous",
+      "superseded",
+      "deadline",
+      "peerGone",
+      "wrongHover",
+      "selectionChanged",
+      "permissionLost",
+      "unverifiable"
+    ]
+  },
+  "request": {
+    "action": "files.reveal",
+    "version": 1,
+    "operationKey": "example-7",
+    "ifMatch": {
+      "yazi:b:s2": 5,
+      "file:m:f1": 3,
+      "tab:b:t4": 7
+    },
+    "deadlineMs": 3500,
+    "arguments": {
+      "file": "file:m:f1",
+      "session": "yazi:b:s2",
+      "tab": "tab:b:t4",
+      "presentation": "background"
+    }
+  },
+  "verified": {
+    "operation": "op:q:o7",
+    "state": "verified",
+    "evidence": {
+      "fromRevision": 41,
+      "toRevision": 45,
+      "source": "fixture",
+      "fresh": true
+    },
+    "result": {
+      "file": "file:m:f1",
+      "session": "yazi:b:s2",
+      "tab": "tab:b:t4",
+      "presentation": "background",
+      "hoverVerified": true,
+      "selectionChanged": false,
+      "sameTabLoadVerified": true,
+      "fileIdentityRechecked": true
+    }
+  },
+  "invalidArguments": [
+    {
+      "file": "file:m:f1",
+      "session": "yazi:0",
+      "tab": "tab:b:t4",
+      "presentation": "background"
+    },
+    {
+      "file": "/tmp/file",
+      "session": "yazi:b:s2",
+      "tab": "tab:b:t4",
+      "presentation": "background"
+    },
+    {
+      "file": "file:m:f1",
+      "session": "yazi:b:s2",
+      "tab": "tab:b:t4",
+      "presentation": "auto"
+    },
+    {
+      "file": "file:m:f1",
+      "session": "yazi:b:s2",
+      "tab": "tab:b:t4",
+      "presentation": "background",
+      "submit": true
+    },
+    {
+      "file": "file:m:f1",
+      "session": "yazi:b:s2",
+      "tab": null,
+      "presentation": "background"
+    },
+    {
+      "file": "file:m:f1",
+      "session": "yazi:b:s2",
+      "tab": "--tab=absent",
+      "presentation": "background"
+    }
+  ],
+  "cases": [
+    {
+      "name": "load then reveal",
+      "events": [
+        "cd",
+        "loaded",
+        "emit",
+        "hoverTarget",
+        "confirmed"
+      ],
+      "expect": "verified"
+    },
+    {
+      "name": "DDS acceptance only",
+      "events": [
+        "cd",
+        "loaded",
+        "emit",
+        "accepted",
+        "deadline"
+      ],
+      "expect": "uncertain"
+    },
+    {
+      "name": "first row",
+      "events": [
+        "cd",
+        "loaded",
+        "emit",
+        "hoverOther",
+        "readbackMismatch"
+      ],
+      "expect": "partial"
+    },
+    {
+      "name": "human navigation",
+      "events": [
+        "humanInput",
+        "cd"
+      ],
+      "expect": "superseded"
+    },
+    {
+      "name": "tab changed during load",
+      "events": [
+        "cd",
+        "tabChanged",
+        "loaded",
+        "emit"
+      ],
+      "expect": "partial"
+    },
+    {
+      "name": "peer epoch change after dispatch",
+      "events": [
+        "cd",
+        "loaded",
+        "emit",
+        "peerLost",
+        "hoverTarget",
+        "confirmed"
+      ],
+      "expect": "uncertain"
+    },
+    {
+      "name": "authorization revoked before dispatch",
+      "events": [
+        "revoked",
+        "cd"
+      ],
+      "expect": "denied"
+    },
+    {
+      "name": "late grant loss",
+      "events": [
+        "cd",
+        "loaded",
+        "emit",
+        "revoked",
+        "hoverTarget"
+      ],
+      "expect": "uncertain"
+    },
+    {
+      "name": "invalid order",
+      "events": [
+        "emit",
+        "loaded",
+        "hoverTarget",
+        "confirmed"
+      ],
+      "expect": "invalid"
+    },
+    {
+      "name": "premature receipt",
+      "events": [
+        "cd",
+        "loaded",
+        "emit",
+        "accepted",
+        "confirmed"
+      ],
+      "expect": "invalid"
+    },
+    {
+      "name": "caller cancels before dispatch",
+      "events": [
+        "cancel",
+        "cd"
+      ],
+      "expect": "cancelled"
+    },
+    {
+      "name": "lease expires on same target",
+      "events": [
+        "cd",
+        "loaded",
+        "humanInput",
+        "emit"
+      ],
+      "expect": "partial"
+    },
+    {
+      "name": "load reported on another tab",
+      "events": [
+        "cd",
+        "otherTabLoaded",
+        "deadline"
+      ],
+      "expect": "uncertain"
+    },
+    {
+      "name": "dummy entry without backing file",
+      "events": [
+        "cd",
+        "loaded",
+        "emit",
+        "hoverTarget",
+        "fileGone"
+      ],
+      "expect": "partial"
+    },
+    {
+      "name": "numeric tab no longer present",
+      "events": [
+        "unknownTab",
+        "cd"
+      ],
+      "expect": "staleTarget"
+    },
+    {
+      "name": "late correct load after other tab",
+      "events": [
+        "cd",
+        "otherTabLoaded",
+        "loaded",
+        "emit",
+        "hoverTarget",
+        "confirmed"
+      ],
+      "expect": "verified"
+    }
+  ]
+}

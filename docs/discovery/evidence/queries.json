@@ -1,0 +1,30 @@
+{
+  "direct/list-workspaces": {
+    "attempts": 40,
+    "nonempty": 40,
+    "median_ms": 88.0,
+    "p95_ms": 187.7,
+    "max_ms": 263.8
+  },
+  "direct/list-windows": {
+    "attempts": 40,
+    "nonempty": 40,
+    "median_ms": 86.7,
+    "p95_ms": 236.3,
+    "max_ms": 281.7
+  },
+  "wrapper/list-workspaces": {
+    "attempts": 40,
+    "nonempty": 40,
+    "median_ms": 99.6,
+    "p95_ms": 192.2,
+    "max_ms": 269.5
+  },
+  "wrapper/list-windows": {
+    "attempts": 40,
+    "nonempty": 40,
+    "median_ms": 105.7,
+    "p95_ms": 200.6,
+    "max_ms": 1429.8
+  }
+}
