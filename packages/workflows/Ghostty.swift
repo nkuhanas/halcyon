@@ -75,6 +75,7 @@ package struct GhosttyLaunch: Sendable {
     private var submitted = false
     private var witness: LaunchWitness?
     private var matched: WindowID?
+    private var retired: WorkflowIssue?
     private var cut: Stamp
     private let watermark: UInt64
 
@@ -106,7 +107,15 @@ package struct GhosttyLaunch: Sendable {
         using peer: inout T, navigation: UInt64, tiled: Set<WindowID>
     ) throws(WorkflowIssue) -> TerminalPlacement {
         guard matched == nil else { throw .stale }
-        let row = try read(using: &peer, deadline: request.deadline)
+        if let retired { throw retired }
+        let row: TerminalWindow
+        do { row = try read(using: &peer, deadline: request.deadline) }
+        catch {
+            // Losing one of two matches cannot tell us which window was
+            // originally intended. Require an independent new ticket.
+            if error == .ambiguous || error == .uncorrelated || error == .reused { retired = error }
+            throw error
+        }
         matched = row.id
         let anchor = request.anchor.flatMap { tiled.contains($0) ? $0 : nil }
         return TerminalPlacement(row: row, destination: request.destination, anchor: anchor,
@@ -131,8 +140,8 @@ package struct GhosttyLaunch: Sendable {
         guard let witness else { throw .uncorrelated }
         guard peer.now < deadline else { throw .expired }
         let report = try Readback<[TerminalWindow]>.parse(peer.windows(for: witness), after: cut)
-        guard peer.now < deadline else { throw .expired }
         cut = report.stamp
+        guard peer.now < deadline else { throw .expired }
         guard report.value.count <= 128 else { throw .overflow }
         guard Set(report.value.map(\.id)).count == report.value.count else { throw .ambiguous }
         let candidates = report.value.filter { $0.witness == witness }

@@ -42,6 +42,20 @@ func inputAccounting() throws {
     workflow.send(.run(.select(9)))
     try advance(&workflow, to: 58)
     try check(workflow.scene.selectedWindow == selected, "same-slot owner navigation lost to delayed launch")
+    var broken = DesktopSession(scenario: .workflow)
+    try advance(&broken, to: 42)
+    let beforeGap = broken.scene.selectedWindow
+    broken.send(.run(.sourceGap))
+    broken.send(.run(.ghostty))
+    broken.send(.run(.recover))
+    let current = broken.platformWrites
+    try advance(&broken, to: 50)
+    try check(broken.platformWrites == current && broken.scene.selectedWindow == beforeGap,
+              "launch issued during coverage gap")
+    broken.send(.run(.ghostty))
+    try advance(&broken, to: 58)
+    try check(broken.platformWrites > current && broken.scene.selectedWindow != beforeGap,
+              "new post-reconciliation launch blocked")
     let stroke = workflow.editorInput()
     let leaves = workflow.state.trees[nine]?.members
     workflow.send(.run(.ghostty))

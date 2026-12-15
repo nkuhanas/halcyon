@@ -19,7 +19,11 @@ private struct Peer: TerminalTransport {
         launches += 1
         return try Readback(Stamp(epoch: 3, sequence: 5), witness).encoded()
     }
-    func windows(for witness: LaunchWitness) -> [UInt8] { data }
+    var readDelay: Tick = 0
+    mutating func windows(for witness: LaunchWitness) -> [UInt8] {
+        now += readDelay
+        return data
+    }
     mutating func supply(_ rows: [TerminalWindow], _ seq: UInt64, epoch: UInt64 = 3) throws {
         data = try Readback(Stamp(epoch: epoch, sequence: seq), rows).encoded()
     }
@@ -46,6 +50,13 @@ func terminals() throws {
         try expect(issue { _ = try ticket.locate(using: &peer, navigation: 12, tiled: []) } == reason,
                    "accepted \(reason) launch")
     }
+    var ambiguous = pending
+    try peer.supply([candidate, TerminalWindow(witness: born, id: window(7), home: nil)], 6)
+    try expect(issue { _ = try ambiguous.locate(using: &peer, navigation: 12, tiled: [window(3)]) } == .ambiguous,
+               "two ticket matches")
+    try peer.supply([candidate], 7)
+    try expect(issue { _ = try ambiguous.locate(using: &peer, navigation: 12, tiled: [window(3)]) } == .ambiguous,
+               "survivor turned ambiguity into authority")
     for (navigation, anchor, attention) in [(UInt64(12), true, true), (13, true, false), (12, false, false)] {
         var ticket = pending
         let tiled: Set<WindowID> = anchor ? [window(3)] : []
@@ -61,6 +72,14 @@ func terminals() throws {
         try expect(issue { try ticket.verify(using: &peer, until: 20) } == .reused, "substituted exact window")
         try peer.supply([TerminalWindow(witness: born, id: window(6), home: home)], 9)
         try ticket.verify(using: &peer, until: 20)
+        var delayed = peer
+        delayed.readDelay = 19
+        let placed = TerminalWindow(witness: born, id: window(6), home: home)
+        try delayed.supply([placed], 11)
+        try expect(issue { try ticket.verify(using: &delayed, until: 20) } == .expired, "late read accepted")
+        delayed.readDelay = 0
+        try delayed.supply([placed], 10)
+        try expect(issue { try ticket.verify(using: &delayed, until: 30) } == .stale, "older read revived evidence")
         try expect(peer.launches == 1, "recovery relaunched")
     }
     var reused = GhosttyLaunch(request, lastGeneration: 5)

@@ -186,7 +186,10 @@ extension DesktopSession {
         guard content.count < 256 else { throw DesktopFault.bounded }
         let id = nextWindow
         var ticket = ticket
-        let match = try ticket?.locate(in: state, next: id, at: tick)
+        if let ticket, !machine.platform.confirms(platform, covering: [ticket.destination]) {
+            throw DesktopFault.uncertain
+        }
+        let match = try ticket?.locate(in: state, platformEpoch: platform.fence.source.epoch, next: id, at: tick)
         let instance = match?.row.witness.instance
         let window = Fixture.window(id, process: instance?.pid, birth: instance?.birth ?? id)
         if let match, match.row.id != window.id { throw DesktopFault.stalePlan }
@@ -234,11 +237,13 @@ extension DesktopSession {
 
     private mutating func scheduleTerminal() throws {
         guard launch == nil else { throw DesktopFault.bounded }
+        guard machine.platform.confirms(platform, covering: [state.selected]) else { throw DesktopFault.uncertain }
         guard nextTicket < UInt64.max - 10_000 else { throw DesktopFault.bounded }
         let serial = nextTicket
         nextTicket += 1
         let deferred = scenario == .workflow && tick <= Self.duration - 8
-        let ticket = try LaunchTicket(state: state, serial: serial, lastWindow: nextWindow - 1,
+        let ticket = try LaunchTicket(state: state, platformEpoch: platform.fence.source.epoch,
+                                      serial: serial, lastWindow: nextWindow - 1,
                                       attention: broker.attentionTicket(), now: tick, due: deferred ? tick + 8 : tick)
         if !deferred {
             try open(kind: .ghostty, title: "Ghostty", detail: "Local shell", direction: .right, ticket: ticket)

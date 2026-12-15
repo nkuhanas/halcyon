@@ -34,10 +34,13 @@ struct LaunchTicket: Sendable {
     let attention: AttentionTicket
     let due: Int
     let destination: SpaceID
+    private let platformEpoch: UInt64
     private var peer: TerminalPeer
     private var operation: GhosttyLaunch
 
-    init(state: LayoutState, serial: UInt64, lastWindow: UInt64, attention: AttentionTicket, now: Int, due: Int) throws {
+    init(state: LayoutState, platformEpoch: UInt64, serial: UInt64, lastWindow: UInt64,
+         attention: AttentionTicket, now: Int, due: Int) throws {
+        self.platformEpoch = platformEpoch
         self.attention = attention
         self.due = due
         destination = state.selected
@@ -55,8 +58,10 @@ struct LaunchTicket: Sendable {
         self.peer = peer
     }
 
-    mutating func locate(in state: LayoutState, next: UInt64, at now: Int) throws -> TerminalPlacement {
-        guard let witness = peer.witness, let tree = state.trees[destination],
+    mutating func locate(in state: LayoutState, platformEpoch: UInt64, next: UInt64, at now: Int) throws
+        -> TerminalPlacement
+    {
+        guard self.platformEpoch == platformEpoch, let witness = peer.witness, let tree = state.trees[destination],
               state.version.source.epoch == operation.request.source.epoch else { throw WorkflowIssue.stale }
         peer.now = UInt64(now)
         peer.row = TerminalWindow(witness: witness, id: Fixture.window(next).id, home: nil)
