@@ -50,19 +50,6 @@ package struct SimulatedYazi: Equatable, Sendable {
     }
 }
 
-struct TaskContext: Sendable {
-    let project = "J"
-    let task = "T"
-    let serverBirth: UInt64 = 41
-    let pane = 3
-    let processBirth: UInt64 = 6
-    var presentation: WindowID?
-    private(set) var progress = 0
-
-    mutating func step() { progress += 1 }
-    var summary: String { presentation == nil ? "Build running · detached" : "Build running · pane \(pane)" }
-}
-
 // Agent semantic operations have their own readback. Missing observation leaves
 // the last confirmed view intact even if the independent simulated model changed.
 struct ModelStore: Sendable {

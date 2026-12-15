@@ -14,6 +14,7 @@ enum Checks {
         do {
             try files()
             try terminals()
+            try panes()
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
             exit(1)
