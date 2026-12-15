@@ -6,7 +6,9 @@ import OfflineDesktop
         do {
             switch Array(CommandLine.arguments.dropFirst()) {
             case ["benchmark"]: try costs(short: false)
-            case ["stress"]: try mixed(runs: 125)
+            case ["stress"]:
+                try mixed(runs: 125)
+                try mixed(runs: 125, exerciseHolds: true)
             case ["soak"]: try mixed(runs: 1_250)
             case ["latency"]: try costs(short: true)
             case ["trace-json"]: try inputTrace()
@@ -27,6 +29,7 @@ import OfflineDesktop
                 print("PASS · two 120-tick controls, exact layout, receipts, independent readback and replay")
                 try inputAccounting()
                 try inspectionChecks()
+                try interruptedRecoveryReel()
                 try foldedExpiry()
                 try failures()
                 try adapterBarriers()
@@ -39,6 +42,7 @@ import OfflineDesktop
                 try controlParity()
                 try providerCoverage()
                 try mixed(runs: 5)
+                try mixed(runs: 5, exerciseHolds: true)
                 print("PASS · Yazi, delayed Ghostty, tmux, both banks, all 83 routes, 11 shared modules")
             default: throw CheckFailure("usage: halcyon-desktop-check [trace|trace-json|chords|stress|soak|benchmark|latency]")
             }

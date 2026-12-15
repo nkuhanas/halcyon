@@ -59,3 +59,41 @@ func inspectionChecks() throws {
               "cancelled job resurfaced")
     print("PASS · scoped inspection, gap and reseed, cancellation before and after issue, fresh grant")
 }
+
+// The recovery reel has authority over exactly the fault it injected.
+// Manual commands are allowed while the clock runs.
+func interruptedRecoveryReel() throws {
+    for start in [0, 6, 24, 31] {
+        var desk = DesktopSession(scenario: .recovery)
+        try advance(&desk, to: start)
+        if !desk.platform.completeMembership { desk.send(.run(.recover)) }
+        desk.send(.run(.allocate))
+        desk.send(.run(.agentDelay))
+        guard let held = desk.scene.lease.heldIssue else { throw CheckFailure("test did not issue layout") }
+        let writes = desk.platformWrites
+        try advance(&desk, to: 38)
+        try check(desk.scene.lease.heldIssue == held && desk.platformWrites == writes
+                  && desk.scene.lease.outstanding == 1 && desk.broker.quarantined == 0,
+                  "script rescued an unrelated manual issue from turn \(start)")
+        desk.send(.run(.agentFinish))
+        try check(desk.inspectAgent()?.latestStatus == "verified", "manual issue could not finish")
+    }
+    for start in [5, 30] {
+        var desk = DesktopSession(scenario: .recovery)
+        try advance(&desk, to: start)
+        try check(!desk.platform.completeMembership, "script stopped injecting the scheduled fault")
+        desk.send(.run(.recover))
+        desk.send(.run(.fault))
+        let separate = desk.platform.fence
+        try advance(&desk, to: start == 5 ? 15 : 38)
+        try check(!desk.platform.completeMembership && separate == desk.platform.fence,
+                  "script recovered a replacement fault")
+        desk.send(.run(.recover))
+        try check(desk.platform.completeMembership, "manual recovery failed")
+    }
+    var control = DesktopSession(scenario: .recovery)
+    try advance(&control, to: 38)
+    try check(control.platform.completeMembership && control.scene.events.filter { $0.title == "Recovered" }.count == 2,
+              "uninterrupted scenario recovery failed")
+    print("PASS · scripted rescue owns its fault cut, never a replacement failure or manual issue")
+}

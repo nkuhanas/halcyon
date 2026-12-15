@@ -105,6 +105,7 @@ package struct DesktopSession: Sendable {
     var suspended = false
     var scriptedGrant: UInt64?
     var scriptedDetach = false
+    var scriptedRecovery: SimFence?
     package internal(set) var cleanupPending = false
     var preserveFold = false
 

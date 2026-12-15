@@ -3,6 +3,25 @@ import DesktopCore
 import WindowPlanner
 
 extension DesktopSession {
+    // Never take a later manual fault or a held client transaction as
+    // authority for the rescue scheduled by this scenario.
+    private var canInject: Bool {
+        !activeLease && !cleanupPending && broker.reservations == 0 && broker.quarantined == 0
+    }
+
+    private mutating func scheduleFault(_ action: DesktopAction) {
+        scriptedRecovery = nil
+        guard canInject, platform.completeMembership else { return }
+        dispatch(action)
+        if !platform.completeMembership { scriptedRecovery = platform.fence }
+    }
+
+    private mutating func scheduledRecovery() {
+        defer { scriptedRecovery = nil }
+        guard canInject, scriptedRecovery == platform.fence else { return }
+        dispatch(.recover)
+    }
+
     // Each step is one serialized turn. Expiry and owner revocation win ties
     // with pending work. No synthetic clock is advanced by a render or read.
     mutating func step() {
@@ -61,12 +80,11 @@ extension DesktopSession {
                 }
             case .recovery:
                 switch tick {
-                case 5: dispatch(.fault)
-                case 10: dispatch(.resize(5))
-                case 15: dispatch(.recover)
-                case 22: dispatch(.resize(5))
-                case 30: dispatch(.sourceGap)
-                case 38: dispatch(.recover)
+                case 5: scheduleFault(.fault)
+                case 10 where canInject && scriptedRecovery == platform.fence: dispatch(.resize(5))
+                case 15, 38: scheduledRecovery()
+                case 22 where canInject && platform.completeMembership: dispatch(.resize(5))
+                case 30: scheduleFault(.sourceGap)
                 case 45, 60, 75, 90:
                     var facts = FixtureProviders.Conditions()
                     facts.power = tick == 45 ? .battery : (tick == 60 ? .noBattery : .pluggedIn)

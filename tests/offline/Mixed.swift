@@ -7,6 +7,7 @@ import WindowPlanner
 // A failure reports the exact seed, run and turn needed for a short replay.
 private struct Requests {
     var seed: UInt64
+    let exerciseHolds: Bool
     mutating func pick(_ size: Int) -> Int {
         seed ^= seed >> 12
         seed ^= seed << 25
@@ -23,8 +24,14 @@ private struct Requests {
         .select(14), .send(9), .send(14), .sourceGap,
     ]
 
+    static let agentActions: [DesktopAction] = [
+        .allocate, .revoke, .agentArrange, .agentFocus, .agentDelay, .agentDelay, .agentEdit,
+        .agentEdit, .agentCancel, .agentFinish, .agentFault, .recover, .recover,
+    ]
+
     mutating func next() -> DesktopCommand {
-        switch pick(15) {
+        if exerciseHolds && pick(3) == 0 { return .run(Self.agentActions[pick(Self.agentActions.count)]) }
+        return switch pick(15) {
         case 0...3: .next
         case 7: .ownerInput
         case 4: .run(.select(1 + pick(20)))
@@ -52,6 +59,10 @@ private func inspect(_ session: DesktopSession) throws {
         try check(session.readback == platform.confirmed, "unverified confirmation")
     }
     try check(session.activeLease == (view.lease.widget != nil), "widget lifetime")
+    let pending = session.broker.receipts.filter { $0.status == .queued || $0.status == .issued }
+    try check(view.lease.outstanding == pending.count &&
+              session.broker.reservations == pending.reduce(0) { $0 + $1.targets.count },
+              "terminal accounting lost a reservation")
     if session.activeLease {
         try check(view.displays.first { $0.number == 2 && $0.agent }?.windows.count == 3, "agent isolation")
     } else {
@@ -89,8 +100,8 @@ private func inspect(_ session: DesktopSession) throws {
     try check(identities == Set(platform.confirmed.windows.map(\.id.id)), "ledger membership")
 }
 
-func mixed(runs: Int) throws {
-    var requests = Requests(seed: 0xC0D3)
+func mixed(runs: Int, exerciseHolds: Bool = false) throws {
+    var requests = Requests(seed: 0xC0D3, exerciseHolds: exerciseHolds)
     var turns = 0
     for run in 0..<runs {
         let seed = requests.seed
@@ -106,5 +117,6 @@ func mixed(runs: Int) throws {
             turns += 1
         }
     }
-    print("PASS · \(turns) mixed commands across all five scenarios")
+    let corpus = exerciseHolds ? "manual holds" : "original"
+    print("PASS · \(turns) mixed commands across all five scenarios · \(corpus)")
 }
