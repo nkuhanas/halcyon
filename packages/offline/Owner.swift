@@ -177,9 +177,13 @@ extension DesktopSession {
     ) throws {
         guard content.count < 256 else { throw DesktopFault.bounded }
         let id = nextWindow
-        let window = Fixture.window(id, process: ticket?.process, birth: ticket?.birth ?? id)
-        let home = ticket?.destination ?? state.selected
-        let hint = ticket == nil ? selectedWindow?.id : ticket?.anchor
+        var ticket = ticket
+        let match = try ticket?.locate(in: state, next: id, at: tick)
+        let instance = match?.row.witness.instance
+        let window = Fixture.window(id, process: instance?.pid, birth: instance?.birth ?? id)
+        if let match, match.row.id != window.id { throw DesktopFault.stalePlan }
+        let home = match?.destination ?? state.selected
+        let hint = ticket == nil ? selectedWindow?.id : match?.anchor
         try ownerEdit(.insert(window, home, Placement(direction: direction, anchor: hint)))
         nextWindow += 1
         content[id] = WindowContent(kind: kind, title: title, detail: detail)
@@ -187,7 +191,16 @@ extension DesktopSession {
         // Placement and attention use separate checks. No delayed request can
         // acquire attention by reusing an earlier successful navigation.
         var select = ticket == nil
-        if let ticket { broker.issueAttention(ticket.attention) { select = true } }
+        if var ticket {
+            do { try ticket.verify(readback) }
+            catch {
+                record(.unknown, "Instance placement uncertain", "Readback unavailable. No automatic relaunch.")
+                return
+            }
+            if match?.attentionEligible == true, state.selected == home, state.trees[home]?.mask == nil {
+                broker.issueAttention(ticket.attention) { select = true }
+            }
+        }
         if select, state.selected == home, state.trees[home]?.mask == nil {
             if ticket == nil { broker.ownerIntent() }
             try ownerEdit(.pick(window, home))
@@ -213,24 +226,23 @@ extension DesktopSession {
 
     private mutating func scheduleTerminal() throws {
         guard launch == nil else { throw DesktopFault.bounded }
-        if scenario != .workflow || tick + 8 > Self.duration {
-            try open(kind: .ghostty, title: "Ghostty", detail: "Local shell", direction: .right)
+        guard nextTicket < UInt64.max - 10_000 else { throw DesktopFault.bounded }
+        let serial = nextTicket
+        nextTicket += 1
+        let deferred = scenario == .workflow && tick <= Self.duration - 8
+        let ticket = try LaunchTicket(state: state, serial: serial, lastWindow: nextWindow - 1,
+                                      attention: broker.attentionTicket(), now: tick, due: deferred ? tick + 8 : tick)
+        if !deferred {
+            try open(kind: .ghostty, title: "Ghostty", detail: "Local shell", direction: .right, ticket: ticket)
             return
         }
-        let serial = state.version.revision
-        launch = LaunchTicket(
-            serial: serial, destination: state.selected, anchor: selectedWindow?.id, process: 10_000 + serial,
-            birth: serial, attention: broker.attentionTicket(), due: tick + 8, expires: tick + 25)
+        launch = ticket
         record(.pending, "Ghostty requested", "Ticket \(serial) · waiting for exact process birth")
     }
 
     mutating func finishLaunch() {
         guard let ticket = launch, tick >= ticket.due else { return }
         launch = nil
-        guard tick < ticket.expires else {
-            record(.cancelled, "Launch expired", "No current placement ticket.")
-            return
-        }
         do {
             try open(kind: .ghostty, title: "Ghostty", detail: "Deferred · \(ticket.destination.rawValue)",
                      direction: .down, ticket: ticket)

@@ -13,6 +13,7 @@ enum Checks {
     static func main() {
         do {
             try files()
+            try terminals()
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
             exit(1)

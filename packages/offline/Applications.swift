@@ -12,15 +12,6 @@ struct WindowContent: Equatable, Sendable {
     var inputs = 0
 }
 
-struct LaunchTicket: Sendable {
-    let serial: UInt64
-    let destination: SpaceID
-    let anchor: WindowID?
-    let process, birth: UInt64
-    let attention: AttentionTicket
-    let due, expires: Int
-}
-
 package struct SimulatedYazi: Equatable, Sendable {
     package typealias Address = YaziTab
 
