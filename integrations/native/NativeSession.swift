@@ -36,7 +36,10 @@ package final class NativeSession {
     }
 
     private static let refreshPeriod: Tick = 2_000_000_000
-    private static let coalescing: Tick = 120_000_000
+    // Quiet desktop changes need one short turn to combine related hints.
+    // Sustained changes and in-flight retries retain the longer cooldown.
+    private static let firstHintDelay: Tick = 2_000_000
+    private static let cooldown: Tick = 120_000_000
     private static let watchdog: Tick = 1_200_000_000
     private let source: any ObservationSource
     private let automatic: Bool
@@ -56,6 +59,7 @@ package final class NativeSession {
     private var metricExpiration: Tick?
     private var retryAvailable = true
     private var inventoryDue: Tick = 0
+    private var hintsAllowedAt: Tick = 0
     private var requested = false
     private var buffered = 0
     package var active: Bool { session != nil }
@@ -89,6 +93,7 @@ package final class NativeSession {
         requested = false
         buffered = 0
         inventoryDue = source.clock
+        hintsAllowedAt = 0
         if automatic {
             let timer = DispatchSource.makeTimerSource(queue: .main)
             timer.setEventHandler { [weak self] in
@@ -181,7 +186,8 @@ package final class NativeSession {
             else if current {
                 // Only the first hint against a coherent cut gets a fast
                 // refresh. More hints must respect a failed sweep's backoff.
-                inventoryDue = min(inventoryDue, now + Self.coalescing)
+                let next = max(hintsAllowedAt, now + Self.firstHintDelay)
+                inventoryDue = min(inventoryDue, next)
             }
             if current || gap {
                 emit()
@@ -253,8 +259,11 @@ package final class NativeSession {
         } else {
             accepted = owner.commit(evidence, stamp: current.stamp, at: now)
         }
+        // Pay the spacing cost after an actual result, not after the next
+        // notification. No signal can shorten a failed sweep’s retry budget.
+        hintsAllowedAt = now + Self.cooldown
         if requested || (!accepted && retryAvailable) {
-            inventoryDue = now + Self.coalescing
+            inventoryDue = hintsAllowedAt
             retryAvailable = false
         } else {
             inventoryDue = now + Self.refreshPeriod
@@ -288,7 +297,9 @@ package final class NativeSession {
         if deadline == .max { timer.schedule(deadline: .distantFuture) }
         else {
             let delta = deadline > now ? deadline - now : 0
-            timer.schedule(deadline: .now() + .nanoseconds(Int(clamping: delta)), leeway: .milliseconds(20))
+            let urgent = flight == nil && deadline == inventoryDue && delta <= Self.firstHintDelay
+            timer.schedule(deadline: .now() + .nanoseconds(Int(clamping: delta)),
+                           leeway: .milliseconds(urgent ? 1 : 20))
         }
     }
 }

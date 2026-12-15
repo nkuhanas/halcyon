@@ -107,9 +107,44 @@ private func firstSweepChecks() throws {
     try check(last?.inventory.coherent == true && source.violations == 0, "failed to recover after invalidations")
 }
 
+// A completed quiet interval buys a fast first observation. Transient
+// storms must still use the old spacing and may not postpone the deadline.
+@MainActor
+private func quietChangeChecks() throws {
+    let source = InjectedSource()
+    var last: DesktopObservation?
+    let session = NativeSession(source: source) { last = $0 }
+    defer { session.stop() }
+    session.start()
+    source.time += 250_000_000
+    source.signal?(.inventory)
+    try check(source.reads == 1 && last?.inventory.coherent == false, "first hint must withdraw synchronously")
+    source.time += 1_999_999
+    session.advance()
+    try check(source.reads == 1, "first hint did not coalesce")
+    source.signal?(.inventory)
+    source.time += 1
+    session.advance()
+    try check(source.reads == 2 && last?.inventory.isCurrent(at: source.time) == true, "quiet change waited a full cooldown")
+    for burst in 1...8 {
+        let start = source.time
+        for offset in 0..<120 {
+            source.time = start + Tick(offset) * 1_000_000
+            source.signal?(.inventory)
+            session.advance()
+        }
+        try check(source.reads == burst + 1 && last?.inventory.issues == [.sourceGap], "rapid hints bypassed spacing")
+        source.time = start + 120_000_000
+        session.advance()
+        try check(source.reads == burst + 2 && last?.inventory.coherent == true, "hint storm starved reseed")
+    }
+    try check(source.violations == 0 && last?.inventory.stamp.epoch == 9, "overlap or lost gap")
+}
+
 @MainActor
 func lifecycleChecks() throws {
     try firstSweepChecks()
+    try quietChangeChecks()
     let source = InjectedSource()
     var last: DesktopObservation?
     var frames = 0
