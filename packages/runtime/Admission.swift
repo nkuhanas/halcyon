@@ -6,11 +6,14 @@ import LocalSystem
 package struct Admission {
     package static let width = 32
     package static let streams = 104
+    package static let waitingLimit = 24
+    package static let longLivedLimit = 120
     package static let perPrincipal = 8
     package struct Ticket: Sendable, Equatable {
         package let id: UInt64
         package let principal: PrincipalID
         package let stream: Bool
+        fileprivate let waits: Bool
         package let received: Tick
         fileprivate let cost: Int
         package let intent: UInt64?
@@ -22,6 +25,7 @@ package struct Admission {
     }
     private struct Lane {
         var owned = 0
+        var waiting = 0
         var fifo: [Ticket] = []
         var credit = 0
     }
@@ -31,6 +35,7 @@ package struct Admission {
     private var serial: UInt64 = 0
     package private(set) var queued = 0
     package private(set) var activeStreams = 0
+    package private(set) var waiting = 0
     package private(set) var totals = Accounting()
     package init() {}
     package var held: Int { reserved.count }
@@ -41,11 +46,14 @@ package struct Admission {
     package func isTerminal(_ ticket: Ticket) -> Bool { reserved[ticket.id]?.phase == .terminal }
 
     package mutating func offer(
-        _ principal: PrincipalID, cost: Int = 1, stream: Bool = false,
+        _ principal: PrincipalID, cost: Int = 1, stream: Bool = false, waits: Bool = false,
         intent: UInt64? = nil, at now: Tick
     ) -> Ticket? {
         totals.offered += 1
+        // Keep eight ordinary slots for cached reads even if every fresh read is stalled.
         guard (1...4).contains(cost), queued < Self.width,
+            !(stream && waits), !(stream || waits) || activeStreams + waiting < Self.longLivedLimit,
+            !waits || (waiting < Self.waitingLimit && (lanes[principal]?.waiting ?? 0) < 6),
             stream ? activeStreams < Self.streams : held - activeStreams < Self.width,
             (lanes[principal]?.owned ?? 0) < Self.perPrincipal
         else {
@@ -54,12 +62,16 @@ package struct Admission {
         }
         serial += 1
         let ticket = Ticket(
-            id: serial, principal: principal, stream: stream, received: now,
+            id: serial, principal: principal, stream: stream, waits: waits, received: now,
             cost: cost, intent: intent)
         reserved[serial] = Reservation(ticket: ticket)
         if stream { activeStreams += 1 }
         if lanes[principal]?.fifo.isEmpty != false { ready.append(principal) }
         lanes[principal, default: Lane()].owned += 1
+        if waits {
+            waiting += 1
+            lanes[principal]?.waiting += 1
+        }
         lanes[principal]?.fifo.append(ticket)
         queued += 1
         totals.admitted += 1
@@ -118,6 +130,10 @@ package struct Admission {
         totals.terminal -= 1
         if !delivered { totals.undelivered += 1 }
         if ticket.stream { activeStreams -= 1 }
+        if ticket.waits {
+            waiting -= 1
+            lanes[ticket.principal]?.waiting -= 1
+        }
         lanes[ticket.principal]?.owned -= 1
         if lanes[ticket.principal]?.owned == 0 { lanes[ticket.principal] = nil }
         return true

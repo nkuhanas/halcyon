@@ -121,11 +121,12 @@ func cursorCases() throws {
     r.after = "\(sid.rawValue)/9"
     s = Stream(r, session: sid, at: 1)
     try check(s.next(9, at: 1) == nil && s.next(10, at: 2) == .change, "resume from cursor")
-    try check(s.next(10, at: 1 + 31 * sec) == .end, "time cap")
+    try check(s.next(14, at: 3) == .change && s.cursor == 11, "short gap catch-up")
+    try check(s.next(14, at: 1 + 31 * sec) == .end, "time cap")
     for old in ["\(UUID().uuidString)/1", "\(sid.rawValue)/\(UInt64.max)", "\(sid.rawValue)/1"] {
         r.after = old
         s = Stream(r, session: sid, at: 1)
-        try check(s.next(4, at: 2) == .gap && s.next(5, at: 3) == .seed, "foreign or lost cursor")
+        try check(s.next(7, at: 2) == .gap && s.next(8, at: 3) == .seed, "foreign or lost cursor")
     }
     print("PASS · single-slot gap, resume, future cursor, session rollover, reseed and terminal bounds")
 }

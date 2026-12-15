@@ -66,6 +66,7 @@ package struct Explanation: Equatable, Sendable, Codable {
     package let change: Change
     package let reason: Reason?
     package let attribution: String
+    package let qualityAtPublication: Quality
 }
 
 package struct WorkspaceView: Sendable, Equatable {
@@ -169,7 +170,8 @@ package struct Desktop: Sendable {
         let e = Explanation(
             revision: revision, source: Stamp(epoch: epoch, sequence: sequence),
             observedAt: now, change: change, reason: reason,
-            attribution: internalCause ? "runtime" : "externalOrUnknown")
+            attribution: internalCause ? "runtime" : "externalOrUnknown",
+            qualityAtPublication: quality(at: now))
         if journal.count == historyLimit { journal.removeFirst() }
         journal.append(e)
     }

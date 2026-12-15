@@ -29,6 +29,7 @@ func fixture(_ name: String) throws -> Data {
         }
     }
     static func run(_ args: [String]) throws {
+        if args.first == "local" { return try localLab(Array(args.dropFirst())) }
         switch args {
         case [], ["core"]:
             try replay()

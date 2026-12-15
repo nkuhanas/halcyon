@@ -8,10 +8,12 @@ package final class Directory {
     private let fd: Int32
     private let path: String
     private var held = false
-    package init() throws {
+    // Only qualification hosts supply an isolated namespace. The CLI always selects the login.
+    package init(isolated: UUID? = nil) throws {
         let id = try PeerIdentity()
         identity = id
-        let directory = "/private/tmp/halcyon.\(id.login.user).\(id.login.audit)"
+        let suffix = isolated.map { "." + $0.uuidString.lowercased() } ?? ""
+        let directory = "/private/tmp/halcyon.\(id.login.user).\(id.login.audit)" + suffix
         path = directory + "/observer"
         guard mkdir(directory, 0o700) == 0 || errno == EEXIST else { throw Reason.unauthorized }
         let opened = Darwin.open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)

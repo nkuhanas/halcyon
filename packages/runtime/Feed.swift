@@ -75,8 +75,13 @@ package final class Feed {
         completions += 1
         failures += 1
         let delays: [Tick] = [400 * ms, sec, 3 * sec]
-        nextStart = now + (failures <= delays.count ? delays[failures - 1] : sec)
+        // Backoff belongs to scheduling. Only concrete timestamps enter the reducer.
+        nextStart =
+            now + (failures <= delays.count ? delays[failures - 1] : sec)
+            + Tick.random(in: 0...80) * ms
         retry = failures <= delays.count ? nextStart : nil
+        health.circuitOpen = retry == nil
+        health.retryAtNs = retry
         if !connecting { Trace.point("SourceGap", revision: desk.revision) }
         stop()
     }
@@ -103,6 +108,8 @@ package final class Feed {
         }
         guard now >= nextStart, requested || retry != nil else { return }
         retry = nil
+        health.retryAtNs = nil
+        health.circuitOpen = false
         do {
             if port == nil {
                 attaching = now + 1_200 * ms

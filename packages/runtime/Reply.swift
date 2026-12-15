@@ -17,6 +17,11 @@ package struct Health: Codable, Sendable {
     package internal(set) var connections = 0, watches = 0, peakConnections = 0, refusedConnections = 0,
         rejectedPeers = 0
     package internal(set) var bufferedBytes = 0, peakBytes = 0, oldestQueuedNs: Tick = 0
+    package internal(set) var revocations = 0, projectionHits = 0, projectionBuilds = 0
+    package internal(set) var waitingReservations = 0
+    package internal(set) var responder: ProcessUsage?
+    package internal(set) var circuitOpen = false
+    package internal(set) var retryAtNs: Tick?
     package internal(set) var lastFailure: Reason?
     package internal(set) var attempts = 0, slowReads = 0, maxInFlight = 0, queuedFollowUp = false
     package internal(set) var timedOutClients = 0, malformedClients = 0, rejectedCapacity = 0
@@ -26,6 +31,14 @@ package struct Health: Codable, Sendable {
 }
 
 package struct Reply: Codable, Sendable {
+    package struct Coverage: Codable, Sendable {
+        package let expectedOwnerSlots: Int
+        package let verifiedFacets: [Facet]
+        package let latestReadSpanNs: Tick?
+        package let streamHasFullHistory: Bool
+        package let windowUniverse: String
+        package let bank: Int?
+    }
     package struct Screen: Codable, Sendable {
         package let id: String
         package let main, builtIn: Bool
@@ -57,6 +70,21 @@ package struct Reply: Codable, Sendable {
         package var backend = "optional for discovery, required for fresh observations"
         package var requestBytes = Wire.requestLimit
         package var replyBytes = Wire.responseLimit
+        package var maxStreamFrameBytes = Stream.frameLimit
+        package var journalReplay = Stream.replayLimit
+        package var connectionLimit = ObservationSession.maxConnections
+        package var readLimit = Admission.width
+        package var waitingLimit = Admission.waitingLimit
+        package var streamLimit = Admission.streams
+        package var perProcessLimit = Admission.perPrincipal
+        package var failures = Reason.allCases.map(\.rawValue)
+        package var schemaVersion = 1
+        package var resources = ["workspace", "window", "display", "provider", "observationSession"]
+        package var watchContract =
+            "seed carries scoped status, change carries a journal notice, gap requires a new seed"
+        package var verification = "check session, epoch, revision, per-field quality and age"
+        package var timebase = "host monotonic nanoseconds"
+        package var deadlinesMs = ["read": 1500, "sessionFresh": 1800, "clientWrite": 1000]
     }
     package enum Origin: String, Codable, Sendable { case finite, cached, refreshed, stream, local }
     package enum Event: String, Codable, Sendable { case seed, change, gap, end }
@@ -72,6 +100,7 @@ package struct Reply: Codable, Sendable {
     package var source: SourceID?
     package var backendVersion: String?
     package var quality: Quality?
+    package var coverage: Coverage?
     package var refreshing: Bool?
     package var fieldStates: [FieldState]?
     package var cursor: String?
@@ -86,6 +115,8 @@ package struct Reply: Codable, Sendable {
     package var health: Health?
     package var journal: [Explanation]?
     package var sampledNs: Tick?
+    package var publishedNs: Tick?
+    package var historyTruncated: Bool?
     package var admittedNs: Tick?
     package var queuedNs: Tick?
     package var servedNs: Tick?
@@ -106,6 +137,7 @@ package struct Reply: Codable, Sendable {
 
     package func write(json: Bool) throws {
         var data = try json ? Wire.encode(self) : Data(text.utf8)
+        guard data.count <= Wire.responseLimit else { throw Reason.outputLimit }
         data.append(10)
         try FileHandle.standardOutput.write(contentsOf: data)
     }
@@ -114,7 +146,7 @@ package struct Reply: Codable, Sendable {
 package enum Registry {
     package static func answer(
         _ request: Request, desktop d: Desktop, health: Health, origin: Reply.Origin,
-        at now: Tick, event: Reply.Event? = nil, gap: Reason? = nil
+        at now: Tick, event: Reply.Event? = nil, gap: Reason? = nil, includeProjection: Bool = true
     ) -> Reply {
         var out = Reply(request, origin: origin)
         out.session = d.session
@@ -127,12 +159,21 @@ package enum Registry {
             return out
         }
         out.quality = d.quality(at: now)
-        out.fieldStates = d.states(at: now)
+        let states = d.states(at: now)
+        out.fieldStates = states
+        let times = states.compactMap { $0.lastGoodSequence == d.sequence ? $0.sampledAt : nil }
+        let span: Tick? = times.count > 1 ? times.max()! - times.min()! : nil
+        out.coverage = Reply.Coverage(
+            expectedOwnerSlots: request.bank.map { d.desired.banks[$0 - 1].slots.count }
+                ?? d.desired.slots.count,
+            verifiedFacets: states.filter { $0.quality == .verified }.map(\.field), latestReadSpanNs: span,
+            streamHasFullHistory: false, windowUniverse: "managedByProvider", bank: request.bank)
         out.epoch = d.epoch
         out.sequence = d.sequence
         out.backendVersion = d.version
         out.source = d.provider
         out.sampledNs = now
+        out.publishedNs = d.journal.last?.observedAt
         out.refreshing = d.pending != nil
         out.refreshNs = health.lastRefreshNs
         if request.action == .health {
@@ -141,9 +182,15 @@ package enum Registry {
         }
         if request.action == .explain {
             out.journal = Array(d.journal.suffix(16))
+            out.historyTruncated = (out.journal?.first?.revision ?? 1) > 1
             return out
         }
-        if event == .end || event == .gap { return out }
+        if !includeProjection || event == .end || event == .gap { return out }
+        content(request, desktop: d, at: now).apply(to: &out)
+        return out
+    }
+    static func content(_ request: Request, desktop d: Desktop, at now: Tick) -> ViewContent {
+        var out = ViewContent()
         let filter = request.bank.map { Set(d.desired.banks[$0 - 1].slots) }
         let scope = ViewScope(spaces: filter, instances: request.action == .snapshot)
         let view = d.project(scope)
@@ -159,11 +206,13 @@ package enum Registry {
                 display: $0.display.map { "display.\($0.generation)" }, visible: $0.visible,
                 occupied: $0.occupied)
         }
-        if request.action == .snapshot {
+        if request.action == .snapshot && d.state(.membership, at: now).lastGoodRevision != nil {
             out.windows = view.windows.map {
                 Reply.WindowRow(generation: $0.id.generation, workspace: $0.workspace)
             }
         }
+        if d.state(.placement, at: now).lastGoodRevision == nil { out.workspaces = nil }
+        if d.state(.topology, at: now).lastGoodRevision == nil { out.displays = nil }
         let placementsCurrent =
             d.state(.topology, at: now).quality == .verified
             && d.state(.placement, at: now).quality == .verified

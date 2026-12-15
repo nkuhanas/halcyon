@@ -12,6 +12,7 @@ package final class ObservationSession {
     private let clock: any ObservationClock
     private let feed: Feed
     private var queue = Admission()
+    private var cache = ProjectionCache()
     private var clients: [UInt64: Channel] = [:]
     private var order: [UInt64] = []
     private var serviceIndex = 0
@@ -34,6 +35,9 @@ package final class ObservationSession {
         h.connections = clients.count
         h.watches = queue.activeStreams
         h.operations = queue.totals
+        h.waitingReservations = queue.waiting
+        h.projectionHits = cache.hits
+        h.projectionBuilds = cache.builds
         h.oldestQueuedNs = queue.oldest(at: now)
         return h
     }
@@ -55,6 +59,10 @@ package final class ObservationSession {
     private func processControl() throws -> Bool {
         let mail = try control.consume()
         if mail.stop { return false }
+        if mail.reset {
+            feed.health.revocations += 1
+            for id in order { if let c = clients[id] { remove(c) } }
+        }
         if mail.revoked != revoked {
             revoked = mail.revoked
             for id in order {
@@ -106,7 +114,8 @@ package final class ObservationSession {
         let now = clock.now()
         Trace.point("Receipt", connection: c.id)
         let cost = r.action == .snapshot ? 4 : (r.action == .capabilities || r.action == .health ? 1 : 2)
-        guard let t = queue.offer(owner, cost: cost, stream: r.action == .watch, at: now) else {
+        guard let t = queue.offer(owner, cost: cost, stream: r.action == .watch, waits: r.fresh, at: now)
+        else {
             feed.health.rejectedCapacity += 1
             try post(Reply(r, origin: .cached, error: .busy), to: c, final: true, at: now)
             return
@@ -117,8 +126,8 @@ package final class ObservationSession {
         Trace.point("Enqueue", connection: c.id, ticket: t.id)
     }
 
-    private func post(_ reply: Reply, to c: Channel, final: Bool, at now: Tick) throws {
-        try c.pack(reply, final: final, at: now)
+    private func post(_ reply: Reply, to c: Channel, final: Bool, at now: Tick, view: Data? = nil) throws {
+        try c.pack(reply, view: view, final: final, at: now)
         // Reserved by construction. 32 reads, 104 streams and small pre-admission errors.
         feed.health.bufferedBytes += c.output.count
         guard feed.health.bufferedBytes <= Self.outputCeiling else { throw Reason.resourceLimit }
@@ -158,11 +167,35 @@ package final class ObservationSession {
         c.waitingFor = nil
         let event = c.stream?.next(feed.desk.revision, at: now)
         if c.stream != nil && event == nil { return }
+        if event == .change {
+            // Notices describe a committed transition. Never backfill its data from a newer snapshot.
+            guard let revision = c.stream?.cursor,
+                let entry = feed.desk.journal.last(where: { $0.revision == revision })
+            else { throw Reason.protocolError }
+            var notice = Reply(r, origin: .stream)
+            notice.event = .change
+            notice.session = feed.desk.session
+            notice.cursor = "\(feed.desk.session.rawValue)/\(revision)"
+            notice.revision = revision
+            notice.epoch = entry.source.epoch
+            notice.sequence = entry.source.sequence
+            notice.quality = entry.qualityAtPublication
+            notice.publishedNs = entry.observedAt
+            notice.source = feed.desk.provider
+            notice.admission = t.id
+            notice.connection = c.id
+            notice.journal = [entry]
+            try post(notice, to: c, final: false, at: now)
+            return
+        }
         if event == .gap { feed.health.clientGaps += 1 }
+        var diagnostics = stats(at: now)
+        if r.action == .health { diagnostics.responder = ProcessUsage.sample() }
         var reply = Trace.stage("Projection") {
             Registry.answer(
-                r, desktop: feed.desk, health: stats(at: now),
-                origin: origin, at: now, event: event, gap: event == .gap ? .staleCursor : nil)
+                r, desktop: feed.desk, health: diagnostics,
+                origin: origin, at: now, event: event, gap: event == .gap ? .staleCursor : nil,
+                includeProjection: false)
         }
         if event == .gap || event == .end {
             reply.cursor = nil
@@ -175,8 +208,9 @@ package final class ObservationSession {
         reply.admittedNs = dispatch - c.arrived
         reply.queuedNs = dispatch - t.received
         reply.waitingNs = r.fresh ? now - dispatch : 0
+        let body = try cache.project(r, from: feed.desk, event: event, at: now)
         reply.servedNs = clock.now() - now
-        try post(reply, to: c, final: event == nil || event == .end, at: now)
+        try post(reply, to: c, final: event == nil || event == .end, at: now, view: body)
     }
 
     private func send(_ c: Channel) throws {
@@ -253,7 +287,7 @@ package final class ObservationSession {
         guard pollers[1].revents & ended == 0 else { throw Reason.disconnected }
         if pollers[2].revents != 0 { feed.receive(clock: clock, observing: queue.activeStreams > 0) }
         // Check the login at each client boundary, including ongoing streams after a switch.
-        if !ids.isEmpty || pollers[1].revents != 0 {
+        if pollers[1].revents != 0 || pollers.dropFirst(3).contains(where: { $0.revents != 0 }) {
             guard try Login.current() == peer.login else { throw Reason.unauthorized }
         }
         for (index, id) in ids.enumerated() {

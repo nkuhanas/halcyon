@@ -31,6 +31,12 @@ extension Reply {
                     return "\(s.field.rawValue) \(s.quality.rawValue)\(reason) \(age)"
                 }.joined(separator: " · "))
         }
+        if let coverage {
+            let span = coverage.latestReadSpanNs.map { "\($0/ms)ms" } ?? "unknown"
+            lines.append(
+                "Coverage \(coverage.verifiedFacets.count)/\(Facet.allCases.count) · read span \(span) · configured owner slots \(coverage.expectedOwnerSlots)"
+            )
+        }
         if let health {
             let q = health.operations
             lines += [
@@ -39,15 +45,27 @@ extension Reply {
                 "Connections \(health.connections) · watches \(health.watches) · gaps \(health.clientGaps) · queued bytes \(health.bufferedBytes)",
                 "Offered \(q.offered) · admitted \(q.admitted) · rejected \(q.rejected) · completed \(q.completed) · cancelled \(q.cancelled) · unresolved \(q.unresolved)",
             ]
+            if health.circuitOpen {
+                lines.append("Automatic retries paused · use --fresh for a bounded retry")
+            }
+            if let usage = health.responder {
+                lines.append(
+                    "Responder · physical \(usage.physicalBytes/1024) KiB · RSS \(usage.residentBytes/1024) KiB · CPU \(usage.cpuNs/ms)ms · interrupts \(usage.interrupts)"
+                )
+            }
             if let reason = health.lastFailure { lines.append("Latest failure · \(reason.rawValue)") }
         }
         if let journal {
+            if historyTruncated == true { lines.append("Earlier revisions outside explanation window") }
             if journal.isEmpty { lines.append("No observed transitions") }
             for item in journal {
                 lines.append(
                     "r\(item.revision) · \(item.change.rawValue) · \(item.reason?.rawValue ?? "ok") · \(item.attribution)"
                 )
             }
+        }
+        if workspaces == nil && (action == .snapshot || action == .status || event == .seed) {
+            lines.append("Workspace evidence unavailable · occupancy unknown")
         }
         if let workspaces {
             if state != "verified" {
@@ -70,8 +88,9 @@ extension Reply {
                         "\(screen.id)  \(screen.builtIn ? "built-in":"external")  \(screen.width)×\(screen.height) at \(screen.x),\(screen.y)\(screen.main ? " main":"")"
                     )
                 }
+                let members = Dictionary(grouping: windows ?? [], by: \.workspace)
                 for row in workspaces {
-                    let children = (windows ?? []).filter { $0.workspace == row.id }.map {
+                    let children = (members[row.id] ?? []).map {
                         "w\($0.generation)"
                     }.joined(separator: ",")
                     lines.append(

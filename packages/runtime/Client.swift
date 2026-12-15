@@ -34,7 +34,7 @@ package enum Client {
             try frames.append(part)
             while let bytes = try frames.pop() {
                 let arrival = monotonic()
-                guard var reply = try? JSONDecoder().decode(Reply.self, from: bytes),
+                guard var reply = try? Wire.decodeReply(bytes),
                     reply.schema == 1, reply.id == request.id, reply.action == request.action
                 else {
                     throw Reason.protocolError

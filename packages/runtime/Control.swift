@@ -13,13 +13,16 @@ package final class SessionControl: Sendable {
     }
     struct Mail: Sendable {
         var stop = false
+        var reset = false
         var revoked: Set<PrincipalID> = []
         var decisions: [Decision] = []
     }
     private let state = Mutex(Mail())
     private let channels: Mutex<(Socket, Socket)>
     let fd: Int32
-    private let authority = DispatchQueue(label: "local.halcyon.peer", qos: .userInitiated)
+    private let authorities = (0..<4).map {
+        DispatchQueue(label: "local.halcyon.peer.\($0)", qos: .userInitiated)
+    }
     private let generation = Atomic<UInt64>(0)
     package init() throws {
         let (left, right) = try Socket.pair()
@@ -34,6 +37,11 @@ package final class SessionControl: Sendable {
     }
     package func stop() {
         state.withLock { $0.stop = true }
+        notify()
+    }
+    // Revoke all existing connections. Every subsequent client must establish a new identity.
+    package func revokeConnections() {
+        state.withLock { $0.reset = true }
         notify()
     }
     package func revoke(_ id: PrincipalID) {
@@ -54,6 +62,7 @@ package final class SessionControl: Sendable {
         return state.withLock {
             let result = $0
             $0.decisions = []
+            $0.reset = false
             return result
         }
     }
@@ -63,7 +72,7 @@ package final class SessionControl: Sendable {
     func authenticate(_ socket: Socket, as peer: PeerIdentity, connection id: UInt64) throws {
         let fd = fcntl(socket.fd, F_DUPFD_CLOEXEC, 3)
         guard fd >= 0 else { throw Reason.resourceLimit }
-        authority.async { [self] in
+        authorities[Int(id % UInt64(authorities.count))].async { [self] in
             let principal = try? Trace.stage("Authentication") { try peer.check(fd) }
             Darwin.close(fd)
             state.withLock { $0.decisions.append(Decision(connection: id, principal: principal)) }

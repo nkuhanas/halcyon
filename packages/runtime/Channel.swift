@@ -49,9 +49,13 @@ final class Channel {
         offset += try socket.send(output, from: offset)
         return offset == output.count
     }
-    func pack(_ reply: Reply, final: Bool, at now: Tick) throws {
+    func pack(_ reply: Reply, view: Data?, final: Bool, at now: Tick) throws {
         guard output.isEmpty else { throw Reason.protocolError }
         var data = try Trace.stage("Encode") { try Wire.encode(reply) }
+        if let view, reply.error == nil {
+            data.append(10)
+            data.append(view)
+        }
         let limit = stream == nil ? Wire.responseLimit : Stream.frameLimit - 5
         terminal = final
         if data.count > limit {
