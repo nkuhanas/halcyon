@@ -33,6 +33,7 @@ func fixture(_ name: String) throws -> Data {
         case [], ["core"]:
             try replay()
             try properties()
+            try adapterCases()
         case ["oracle"]: try oracle()
         default: throw Failure.mismatch("unknown qualification suite")
         }

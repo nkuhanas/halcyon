@@ -1,0 +1,85 @@
+import DesktopCore
+import LocalSystem
+
+extension Reply {
+    package var text: String {
+        if let error { return "halcyon · \(action.rawValue) · \(error.rawValue)" }
+        if let catalog {
+            return
+                (["Halcyon · \(catalog.profile) · read only"]
+                + catalog.actions.map {
+                    "\($0.id)\($0.requiresSession ? " (session)" : "")   \($0.summary)"
+                }).joined(separator: "\n")
+        }
+        let state = quality?.rawValue ?? "unknown"
+        let via = source?.rawValue ?? "unknown"
+        let version = backendVersion ?? "unavailable"
+        let prefix = event.map { "\($0.rawValue) · " } ?? ""
+        var lines = [
+            "\(prefix)Halcyon · \(state) · \(origin.rawValue) · \(via) \(version) · revision \(revision ?? 0)"
+        ]
+        if let event, let cursor {
+            lines.append("Cursor \(cursor)")
+            if let gapReason { lines.append("Resync · \(gapReason.rawValue)") }
+            if event == .end || event == .gap { return lines.joined(separator: "\n") }
+        }
+        if let states = fieldStates {
+            lines.append(
+                states.map { s in
+                    let age = s.ageNs.map { "\($0/ms)ms" } ?? "—"
+                    let reason = s.reason.map { "/\($0.rawValue)" } ?? ""
+                    return "\(s.field.rawValue) \(s.quality.rawValue)\(reason) \(age)"
+                }.joined(separator: " · "))
+        }
+        if let health {
+            let q = health.operations
+            lines += [
+                "Feed \(health.link.rawValue) · epoch \(epoch ?? 0) · refreshing \(refreshing == true) · gaps \(health.sourceGaps)",
+                "Reads \(health.refreshes) · coalesced \(health.coalesced) · last provider \(health.cost.providerNs/ms)ms · refresh \((refreshNs ?? 0)/ms)ms",
+                "Connections \(health.connections) · watches \(health.watches) · gaps \(health.clientGaps) · queued bytes \(health.bufferedBytes)",
+                "Offered \(q.offered) · admitted \(q.admitted) · rejected \(q.rejected) · completed \(q.completed) · cancelled \(q.cancelled) · unresolved \(q.unresolved)",
+            ]
+            if let reason = health.lastFailure { lines.append("Latest failure · \(reason.rawValue)") }
+        }
+        if let journal {
+            if journal.isEmpty { lines.append("No observed transitions") }
+            for item in journal {
+                lines.append(
+                    "r\(item.revision) · \(item.change.rawValue) · \(item.reason?.rawValue ?? "ok") · \(item.attribution)"
+                )
+            }
+        }
+        if let workspaces {
+            if state != "verified" {
+                lines.append("Unverified fields show last-known values where available.")
+            }
+            let visible = workspaces.filter { $0.visible == true }.map(\.id.rawValue)
+            lines.append(
+                "Focused \(focus?.rawValue ?? "—") · visible \(visible.joined(separator:", ")) · displays \(displays?.count ?? 0)"
+            )
+            if let banks {
+                lines.append(banks.map { "\($0.role.rawValue) \($0.state)" }.joined(separator: " · "))
+            }
+            let owner = workspaces.filter { $0.kind == .owner }
+            lines.append(
+                "Owner slots \(owner.count) · other \(workspaces.count-owner.count) · occupancy \(owner.compactMap(\.occupied).isEmpty ? "unknown":String(owner.compactMap(\.occupied).reduce(0,+)))"
+            )
+            if action == .snapshot {
+                for screen in displays ?? [] {
+                    lines.append(
+                        "\(screen.id)  \(screen.builtIn ? "built-in":"external")  \(screen.width)×\(screen.height) at \(screen.x),\(screen.y)\(screen.main ? " main":"")"
+                    )
+                }
+                for row in workspaces {
+                    let children = (windows ?? []).filter { $0.workspace == row.id }.map {
+                        "w\($0.generation)"
+                    }.joined(separator: ",")
+                    lines.append(
+                        "\(row.id.rawValue) \(row.kind.rawValue)  \(row.display ?? "—")  \(row.visible==true ? "visible":"—")  \(row.occupied.map(String.init) ?? "?")  \(children)"
+                    )
+                }
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+}
