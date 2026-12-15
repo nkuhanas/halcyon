@@ -1,3 +1,4 @@
+import DesktopPresentation
 import CoreGraphics
 import Foundation
 import ImageIO

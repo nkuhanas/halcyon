@@ -10,12 +10,20 @@ extension Surface {
         case .scenarios: (title, size) = ("Choose a scenario", CGSize(width: 610, height: 410))
         case .telemetry: (title, size) = ("Simulated providers", CGSize(width: 720, height: 536))
         case .split: (title, size) = ("Window placement", CGSize(width: 550, height: 278))
-        case .agent: (title, size) = ("Agent allocation", CGSize(width: 542, height: 384))
+        case .agent: (title, size) = ("Agent allocation", CGSize(width: 592, height: 436))
         case .send: (title, size) = ("Send without following", CGSize(width: 580, height: 272))
         case .history: (title, size) = ("Activity and receipts", CGSize(width: 848, height: 454))
         case .tree: (title, size) = ("Workspace tree", CGSize(width: 654, height: 506))
         case .palette: (title, size) = ("Command palette", CGSize(width: 734, height: 568))
         case .receipt: (title, size) = ("Operation detail", CGSize(width: 576, height: 350))
+        case .source: (title, size) = ("Choose a shadow source", CGSize(width: 632, height: 389))
+        case .inventory:
+            let count = min(Preview.pageSize, max(1, view.shadow?.scene.snapshot?.displays.count ?? 0))
+            (title, size) = ("Displays and coverage", CGSize(width: 836, height: 308 + count * 34))
+        case .observedWindow: (title, size) = ("Window evidence", CGSize(width: 624, height: 494))
+        case .readings: (title, size) = ("Read-only providers", CGSize(width: 872, height: 530))
+        case .proposal: (title, size) = ("Hypothetical workspace", CGSize(width: 680, height: 425))
+        case .move: (title, size) = ("Move in the draft", CGSize(width: 544, height: 168))
         }
         bind(.dismiss, bounds, "Dismiss")
         c.fill(bounds, .shadow.opacity(0.66))
@@ -39,6 +47,7 @@ extension Surface {
         case .tree(let id): tree(body, id)
         case .palette: listing(body, palette: true)
         case .receipt(let event): receipt(body, event)
+        default: inspectShadow(panel, body)
         }
     }
 
@@ -129,16 +138,27 @@ extension Surface {
             c.icon(.spark, widget.left(36).center(15), .amber)
             c.text(message, widget.dropping(39), 13, .amber, .medium)
         }
-        let actions = CGRect(box.minX, box.maxY - 45, box.width, 36)
-        if lease.cleanupPending {
-            button(actions.right(155), .dispatch(.run(.recover)), "Recover", tint: .amber, selected: true)
-            return
+        c.text(lease.workload, CGRect(box.minX, box.minY + 205, box.width, 28), 13,
+               lease.quarantined == 0 ? .note : .amber, .medium)
+        let controls = CGRect(box.minX, box.maxY - 93, box.width, 36)
+        if lease.active && !lease.cleanupPending {
+            button(controls.left(168), .dispatch(.run(.agentArrange)), "Arrange", icon: .split,
+                   hint: "Offer a new layout using this grant", tint: .blue)
+            button(controls.dropping(179).left(173), .dispatch(.run(.agentFault)), "Partial layout",
+                   hint: "Withhold readback after a partial sibling edit", tint: .amber)
+            button(controls.right(187), .dispatch(.run(.agentFocus)), "Request focus",
+                   hint: "Attempt a forbidden foreground action")
+        } else {
+            c.text("Allocate a fresh workspace to give the agent work.", controls, 13, .note)
         }
-        button(actions.left(147), .dispatch(.run(.agentArrange)), "Arrange")
-        button(actions.dropping(155).left(166), .dispatch(.run(.agentFocus)), "Request focus",
-               hint: "Attempt a forbidden foreground action")
-        button(actions.right(155), .dispatch(.run(lease.active ? .revoke : .allocate)),
-               lease.active ? "Revoke" : "Allocate", tint: lease.active ? .coral : .amber, selected: true)
+        let actions = CGRect(box.minX, box.maxY - 47, box.width, 36)
+        if lease.cleanupPending || lease.quarantined > 0 {
+            button(actions.left(168), .dispatch(.run(.recover)), "Recover", tint: .amber, selected: true)
+        }
+        if !lease.cleanupPending {
+            button(actions.right(187), .dispatch(.run(lease.active ? .revoke : .allocate)),
+                   lease.active ? "Revoke" : "Allocate", tint: lease.active ? .coral : .amber, selected: true)
+        }
     }
 
     private func tree(_ box: CGRect, _ id: UInt64) {
@@ -161,7 +181,8 @@ extension Surface {
             c.text(actual, CGRect(box.minX, box.maxY - 30, box.width, 24), 12, .amber, .mono, .right)
         }
         let count = display.windows.count
-        c.text(count > 8 ? "First 8 of \(count) visible windows" : "\(count) visible windows",
+        let total = count == 1 ? "1 visible window" : "\(count) visible windows"
+        c.text(count > 8 ? "First 8 of " + total : total,
                CGRect(box.minX, box.maxY - 30, box.width, 24), 12, .dim, .medium)
     }
 

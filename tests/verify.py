@@ -25,6 +25,8 @@ assert targets == {
     "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
     "ShadowPlanning": {"DesktopCore", "WindowInventory", "WindowPlanner"},
     "ShadowChecks": {"DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning", "OfflineMetrics"},
+    "DesktopPresentation": {"OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"},
+    "ShadowDesktop": {"DesktopPresentation", "WindowInventory", "NativeObservation"},
     "OfflineMetrics": set(),
     "WindowPlanner": {"DesktopCore"},
     "PlannerFixtures": {"DesktopCore", "WindowPlanner"},
@@ -38,7 +40,8 @@ assert targets == {
     "WorkflowChecks": {"DesktopCore", "AppWorkflows"},
     "OfflineDesktop": {"DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "AppWorkflows"},
     "DesktopChecks": {"OfflineDesktop", "DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "OfflineMetrics"},
-    "DesktopPreview": {"OfflineDesktop", "OfflineMetrics"},
+    "DesktopPreview": {"DesktopPresentation", "OfflineDesktop", "OfflineMetrics", "DesktopCore",
+                       "WindowInventory", "WindowPlanner", "ShadowPlanning"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
     "Observer": {"DesktopCore", "LocalSystem"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem"},
     "Halcyon": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"},
@@ -74,7 +77,8 @@ for group in ["apps/cli", "packages", "integrations"]:
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
              "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks",
-              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
+             "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
+             "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
              "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"

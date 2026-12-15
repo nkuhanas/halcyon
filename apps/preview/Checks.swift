@@ -1,3 +1,4 @@
+import DesktopPresentation
 import CoreGraphics
 import Foundation
 import OfflineDesktop
@@ -5,7 +6,12 @@ import OfflineDesktop
 // Interact through the same hit regions, keyboard controller and state owner as
 // the AppKit view, without constructing native events, windows or an app object.
 struct Checks {
-    let view = Preview()
+    let view: Preview
+
+    init(canvas: Bitmap, supportsShadow: Bool = false) {
+        view = Preview(supportsShadow: supportsShadow)
+        self.canvas = canvas
+    }
     let canvas: Bitmap
     var scene: DesktopScene { view.scene }
 
@@ -22,11 +28,11 @@ struct Checks {
         print("PASS · native drawing, notch, hit map, palette, editing, allocation and scenario replay")
     }
 
-    private func require(_ valid: @autoclosure () -> Bool, _ message: String) throws {
+    func require(_ valid: @autoclosure () -> Bool, _ message: String) throws {
         if !valid() { throw PreviewError("\(message) • \(scene.scenario.rawValue) t\(scene.tick)") }
     }
 
-    private func center(_ action: Action) throws -> CGPoint {
+    func center(_ action: Action) throws -> CGPoint {
         for item in view.targets where item.action == action {
             let point = CGPoint(x: item.frame.midX, y: item.frame.midY)
             if view.find(point)?.action == action { return point }
@@ -34,19 +40,19 @@ struct Checks {
         throw PreviewError("Missing hit target \(action) in \(String(describing: view.panel))")
     }
 
-    private func click(_ action: Action) throws {
+    func click(_ action: Action) throws {
         let point = try center(action)
         view.mouseDown(point)
         view.mouseUp(point)
         canvas.draw(view)
     }
 
-    private func press(_ key: Preview.Key) throws {
+    func press(_ key: Preview.Key) throws {
         try require(view.key(key), "Unhandled local key")
         canvas.draw(view)
     }
 
-    private func invariant() throws {
+    func invariant() throws {
         try require(view.type.count <= TypeCache.capacity, "Glyph cache exceeded its bound")
         let box = CGRect(origin: .zero, size: canvas.size)
         for control in view.targets {
@@ -74,8 +80,8 @@ struct Checks {
         for (index, display) in scene.displays.enumerated() where !display.agent {
             let frame = layout.screenBox(index)
             let width = ceil(CGFloat(display.notch * display.scale) * frame.width / CGFloat(display.width))
-            let notch = CGRect(frame.midX - width / 2, frame.minY, width, Surface.railHeight)
-            let rail = CGRect(frame.minX, frame.minY, frame.width, Surface.railHeight)
+            let notch = CGRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: Surface.railHeight)
+            let rail = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: Surface.railHeight)
             var count = 0
             for target in view.targets where rail.contains(target.frame) {
                 if case .dispatch(.run(.select)) = target.action { count += 1 }
@@ -270,6 +276,22 @@ struct Checks {
             }
             try require(partial >= 90, "No sustained incremental redraws")
         }
+        // Manual owner typing can interleave with an active or expiring lease.
+        // Check all newlines, scroll boundaries and the end of the fixed draft.
+        view.send(.scenario(.revocation))
+        view.send(.playPause)
+        canvas.draw(view)
+        for i in 1...132 {
+            if i.isMultiple(of: 3) { canvas.draw(view, damage: view.advancePlayback(in: canvas.size)) }
+            canvas.draw(view, damage: view.advanceInput(in: canvas.size))
+            let targets = view.targets
+            full.draw(view)
+            try require(memcmp(pixels, reference, canvas.context.bytesPerRow * canvas.context.height) == 0,
+                        "Local input diverged from full repaint at ordinal \(i)")
+            try require(targets == view.targets, "Local input changed hit regions")
+        }
+        try require(scene.tick == 44 && scene.inputs.delivered == 176 && !scene.lease.active,
+                    "Interleaved input interrupted the receiver or changed the clock")
     }
 
     private func playback() throws {

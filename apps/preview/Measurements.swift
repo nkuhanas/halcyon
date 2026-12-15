@@ -1,3 +1,4 @@
+import DesktopPresentation
 import Dispatch
 import Foundation
 import OfflineDesktop
@@ -23,7 +24,7 @@ enum Measurements {
         let cachedLines: Int
     }
 
-    private static func emit(_ value: some Encodable) throws {
+    static func emit(_ value: some Encodable) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         print(String(decoding: try encoder.encode(value), as: UTF8.self))

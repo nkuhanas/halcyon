@@ -1,30 +1,35 @@
 import CoreGraphics
+import DesktopCore
 import Foundation
 import OfflineDesktop
+import ShadowPlanning
+import WindowInventory
 
-enum Panel: Equatable {
+package enum Panel: Equatable {
     case scenarios, telemetry, split, send, agent, history, tree(UInt64)
     case palette, receipt(SceneEvent)
+    case source, inventory, observedWindow(WindowID), readings, proposal, move
 }
 
-enum Action: Equatable {
+package enum Action: Equatable {
     case dispatch(DesktopCommand)
     case open(Panel)
     case dismiss, inert
     case paletteMode(chords: Bool)
     case page(Int)
+    case mode(ShadowSource?), plan(ShadowAction), refresh, inventoryPage(Int), framesPage(Int)
 }
 
-struct Control: Equatable {
-    let action: Action
-    let frame: CGRect
-    let label: String
+package struct Control: Equatable {
+    package let action: Action
+    package let frame: CGRect
+    package let label: String
 }
 
-struct PaletteItem {
+package struct PaletteItem {
     let title, detail, key: String
     let command: DesktopCommand
-    let warning: String?
+    package let warning: String?
 
     static func list(in scene: DesktopScene, search: String, chords: Bool) -> [Self] {
         let items: [Self]
@@ -50,21 +55,73 @@ struct PaletteItem {
 
 // The only state here is transient presentation state. Every desktop change,
 // including requests issued by the offscreen driver, goes through DesktopSession.
-final class Preview {
+package final class Preview {
     private var desktop: DesktopSession
-    private(set) var scene: DesktopScene
-    private(set) var targets: [Control] = []
+    package private(set) var scene: DesktopScene
+    package private(set) var targets: [Control] = []
     private var leaseLabels: [CGRect] = []
-    private(set) var panel: Panel?
+    private var clockLabel: CGRect?
+    package private(set) var panel: Panel?
     private(set) var chords = false
     private(set) var query = ""
-    private(set) var row = 0
-    private(set) var keyboard: Control?
+    package private(set) var row = 0
+    package private(set) var keyboard: Control?
     private(set) var pointer: CGPoint?
-    private(set) var pressed: Control?
+    package private(set) var pressed: Control?
     private(set) var hud: String?
     private(set) var visible = true
-    var needsClock: Bool { visible && !scene.paused }
+    package var needsClock: Bool { visible && shadow == nil && !scene.paused }
+    let supportsShadow: Bool
+    var usesRailSubviews = false
+
+    func rails(in size: CGSize) -> [Rail] {
+        let layout = Workbench(size: size)
+        if let shadow { return [Rail(shadow: shadow, frame: layout.nativeRail)] }
+        return scene.displays.enumerated().map {
+            Rail(display: $1, frame: layout.screen($0), scene: scene)
+        }
+    }
+    package private(set) var shadow: ShadowModel?
+    package private(set) var needsRestart = false
+
+    // Any native sample belongs exclusively to this temporary shadow ledger.
+    // No reference to the owner or agent simulator crosses the boundary.
+    @discardableResult
+    package func receive(_ value: DesktopObservation) -> Bool {
+        guard visible, !needsRestart, let shadow, shadow.source == .native else { return false }
+        if value.inventory.issues.contains(.sleeping) || value.inventory.issues.contains(.inactive) {
+            changeMode(.native)
+            needsRestart = true
+            return true
+        }
+        guard shadow.receive(value) else { return false }
+        invalidateInput()
+        type.invalidate()
+        if case .observedWindow(let id) = panel, shadow.window(id) == nil { panel = nil }
+        changeRow(0)
+        return true
+    }
+
+    @discardableResult
+    package func age(to time: Tick) -> Bool {
+        guard let shadow, shadow.age(to: time) else { return false }
+        invalidateInput()
+        return true
+    }
+
+    private func changeMode(_ source: ShadowSource?) {
+        guard supportsShadow else { return }
+        if shadow == nil, !scene.paused { send(.playPause) }
+        panel = nil
+        row = 0
+        hud = nil
+        query = ""
+        chords = false
+        type.invalidate()
+        invalidateInput()
+        shadow = source.map(ShadowModel.init)
+        needsRestart = false
+    }
     private struct HitContext: Equatable {
         let window: UInt64?
         let slot: Int
@@ -81,27 +138,32 @@ final class Preview {
         }
     }
     private var downOn: HitContext?
-    let type = TypeCache()
-    static let pageSize = 8
-    static let minimum = CGSize(width: 1040, height: 660)
+    package let type = TypeCache()
+    package static let pageSize = 8
+    package static let minimum = CGSize(width: 1040, height: 660)
 
-    init() {
+    package init(supportsShadow: Bool = false) {
+        self.supportsShadow = supportsShadow
         let session = DesktopSession()
         desktop = session
         scene = session.scene
     }
 
-    var items: [PaletteItem] { PaletteItem.list(in: scene, search: query, chords: chords) }
+    package var items: [PaletteItem] { PaletteItem.list(in: scene, search: query, chords: chords) }
 
-    func setVisibility(_ visible: Bool) {
+    package func setVisibility(_ visible: Bool) {
         self.visible = visible
         if !visible {
             invalidateInput()
             clearHUD()
+            if shadow?.source == .native {
+                changeMode(.native)
+                needsRestart = true
+            }
         }
     }
 
-    func draw(_ context: CGContext, size: CGSize, railsOnly: Bool = false, needsDraw: ((CGRect) -> Bool)? = nil) {
+    package func draw(_ context: CGContext, size: CGSize, railsOnly: Bool = false, needsDraw: ((CGRect) -> Bool)? = nil) {
         guard visible else { return }
         let canvas = Canvas(context: context, type: type, needsDraw: needsDraw)
         let surface = Surface(view: self, canvas: canvas, size: size)
@@ -109,17 +171,19 @@ final class Preview {
         surface.draw()
         targets = surface.controls
         leaseLabels = surface.leaseLabels
+        clockLabel = surface.clockLabel
         if let keyboard, targets.contains(keyboard) {
             surface.c.outline(keyboard.frame, .blue, 7, 2)
         }
     }
 
-    func find(_ point: CGPoint) -> Control? { targets.last { $0.frame.contains(point) } }
+    package func find(_ point: CGPoint) -> Control? { targets.last { $0.frame.contains(point) } }
 
     // The host also calls this when replacing the content geometry, before the next paint.
-    func invalidateInput() {
+    package func invalidateInput() {
         targets = []
         leaseLabels = []
+        clockLabel = nil
         cancelPress()
         keyboard = nil
     }
@@ -128,7 +192,26 @@ final class Preview {
         let previousPanel = panel
         keyboard = nil
         switch input {
+        case .mode(let source):
+            changeMode(source)
+        case .plan(let action):
+            guard let shadow else { return }
+            panel = nil
+            shadow.send(action)
+            invalidateInput()
+        case .refresh:
+            guard let shadow else { return }
+            needsRestart = false
+            shadow.reload()
+            invalidateInput()
+        case .inventoryPage(let delta):
+            shadow?.changePage(by: delta, frames: false)
+            invalidateInput()
+        case .framesPage(let delta):
+            shadow?.changePage(by: delta, frames: true)
+            invalidateInput()
         case .dispatch(let command):
+            guard shadow == nil else { return }
             panel = nil
             send(command)
         case .open(let sheet):
@@ -151,11 +234,17 @@ final class Preview {
             changeRow(offset * Self.pageSize)
         }
         // AppKit may deliver another input before the replacement panel paints.
-        if previousPanel != panel { invalidateInput() }
+        if previousPanel != panel {
+            if previousPanel == .palette {
+                query = ""
+                type.invalidate()
+            }
+            invalidateInput()
+        }
     }
 
-    func send(_ command: DesktopCommand) {
-        if command == .tick && !needsClock { return }
+    package func send(_ command: DesktopCommand) {
+        guard shadow == nil, command != .tick || needsClock else { return }
         let replacement = switch command {
         case .scenario, .reset, .replay: true
         case .playPause: scene.tick == scene.length
@@ -196,37 +285,55 @@ final class Preview {
         changeRow(0)
     }
 
-    // On steady playback turns use the previous layout's value regions.
-    // Grant transitions, new activity and overlays require a complete redraw,
-    // including removal of private content.
-    func advancePlayback(in size: CGSize) -> [CGRect]? {
-        let before = scene, message = hud
+    // Preserve full repaint on an authority, input context or display change.
+    // Otherwise request only the value regions which could have changed.
+    package func advancePlayback(in size: CGSize) -> [CGRect]? {
+        let before = scene
         send(.tick)
-        guard visible, panel == nil, pressed == nil, !targets.isEmpty, !scene.paused, message == hud,
-            before.lease.generation == scene.lease.generation, before.lease.active == scene.lease.active,
-            before.lease.summary == scene.lease.summary,
-            before.events == scene.events, before.slots == scene.slots,
+        return damage(from: before, in: size)
+    }
+
+    package func advanceInput(in size: CGSize) -> [CGRect]? {
+        let before = scene, focused = keyboard
+        guard key(.input), focused == nil else { return nil }
+        return damage(from: before, in: size)
+    }
+
+    private func damage(from before: DesktopScene, in size: CGSize) -> [CGRect]? {
+        guard visible, panel == nil, pressed == nil, !targets.isEmpty, let clockLabel,
+            before.paused == scene.paused, before.lease.generation == scene.lease.generation,
+            before.lease.active == scene.lease.active, before.slots == scene.slots,
             before.displays.count == scene.displays.count, before.selectedWindow == scene.selectedWindow
         else { return nil }
-        var dirty = [CGRect(0, 0, size.width, 64), CGRect(0, size.height - 42, size.width, 42)]
-        if scene.lease.active {
-            guard !leaseLabels.isEmpty else { return nil }
-            dirty.append(contentsOf: leaseLabels)
+        let layout = Workbench(size: size)
+        var dirty = [CGRect(0, size.height - 42, size.width, 42)]
+        if before.tick != scene.tick { dirty.append(clockLabel) }
+        if before.lease.summary != scene.lease.summary || before.events != scene.events ||
+            before.lease.outstanding != scene.lease.outstanding || before.lease.quarantined != scene.lease.quarantined {
+            let top = layout.screen(0).maxY + 59
+            dirty.append(CGRect(0, top, size.width, size.height - 42 - top))
         }
         if before.metrics != scene.metrics { dirty.append(CGRect(0, 108, size.width, Surface.railHeight)) }
-        for (old, current) in zip(before.displays, scene.displays) where old != current {
-            guard old.generation == current.generation, old.workspace == current.workspace, old.tree == current.tree,
-                old.windows.count == current.windows.count else { return nil }
+        for (index, old) in before.displays.enumerated() {
+            let current = scene.displays[index]
+            guard current.generation == old.generation, current.workspace == old.workspace,
+                current.agent == old.agent else { return nil }
+            let changedSummary = current.agent && before.lease.summary != scene.lease.summary
+            if changedSummary || old.tree != current.tree || old.windows.count != current.windows.count {
+                dirty.append(layout.screen(index).insetBy(dx: -1, dy: -1))
+                continue
+            }
             for (previous, win) in zip(old.windows, current.windows) where previous != win {
                 guard win.id == previous.id, win.app == .editor, win.frame == previous.frame,
-                    let button = targets.first(where: { $0.action == .dispatch(.run(.pick(win.id))) })
+                    let button = targets.first(where: { $0.action == .dispatch(.run(.pick(win.id))) }),
+                    let changed = Surface.editorDamage(in: button.frame, old: previous.inputs, new: win.inputs)
                 else { return nil }
-                // Only the inner text and status change. Keep clipping
-                // inside the tile, away from neighboring antialiased edges.
-                let box = button.frame
-                guard box.width >= 95, box.height > 48 else { return nil }
-                dirty.append(CGRect(box.minX + 8, box.minY + 31, box.width - 16, box.height - 34).integral)
+                dirty.append(changed)
             }
+        }
+        if scene.lease.active && before.tick != scene.tick {
+            guard !leaseLabels.isEmpty else { return nil }
+            for label in leaseLabels where !dirty.contains(where: { $0.contains(label) }) { dirty.append(label) }
         }
         return dirty
     }
@@ -234,7 +341,7 @@ final class Preview {
     func clearHUD() { hud = nil }
 
     @discardableResult
-    func hover(_ point: CGPoint?) -> Bool {
+    package func hover(_ point: CGPoint?) -> Bool {
         let prior = pointer.flatMap(find)
         pointer = point
         let changed = prior != point.flatMap(find)
@@ -242,14 +349,14 @@ final class Preview {
         return changed
     }
 
-    func mouseDown(_ point: CGPoint) {
+    package func mouseDown(_ point: CGPoint) {
         hover(point)
         keyboard = nil
         pressed = find(point)
         downOn = pressed == nil ? nil : HitContext(scene)
     }
 
-    func mouseUp(_ point: CGPoint) {
+    package func mouseUp(_ point: CGPoint) {
         hover(point)
         defer { pressed = nil; downOn = nil }
         guard let start = pressed, find(point) == start, downOn == HitContext(scene) else { return }
@@ -263,6 +370,13 @@ final class Preview {
     }
 
     private func changeRow(_ amount: Int) {
+        if panel == .inventory {
+            let count = shadow?.scene.snapshot?.displays.count ?? 0
+            let next = max(0, min(max(0, count - 1) / Self.pageSize, row + amount.signum()))
+            if row != next { invalidateInput() }
+            row = next
+            return
+        }
         guard panel == .palette || panel == .history else { return }
         let count = panel == .history ? scene.events.count : items.count
         let next = max(0, min(count - 1, row + amount))
@@ -270,23 +384,29 @@ final class Preview {
         row = next
     }
 
-    func scroll(_ amount: Int) {
-        guard panel == .palette || panel == .history else { return }
+    var scrollable: Bool {
+        panel == .palette || panel == .history || panel == .inventory || (panel == nil && shadow != nil)
+    }
+
+    package func scroll(_ amount: Int) {
+        guard scrollable else { return }
+        if shadow != nil && panel == nil { perform(.inventoryPage(amount.signum())) }
         changeRow(amount)
         keyboard = nil
         pointer = nil
     }
 
-    enum Key { case tab, previous, escape, enter, up, down, backspace, commands, play, step, text(String) }
+    package enum Key { case tab, previous, escape, enter, up, down, backspace, commands, play, step, input, text(String) }
 
     // Return false when AppKit should keep handling the key.
     @discardableResult
-    func key(_ key: Key) -> Bool {
+    package func key(_ key: Key) -> Bool {
         switch key {
         case .escape:
             if panel == nil, keyboard == nil { return false }
             perform(.dismiss)
         case .commands:
+            guard shadow == nil else { return false }
             perform(panel == .palette ? .dismiss : .open(.palette))
         case .tab, .previous:
             let choices = targets.filter { $0.action != .dismiss && $0.action != .inert }.sorted {
@@ -310,7 +430,7 @@ final class Preview {
                 perform(.open(.receipt(scene.events[row])))
             } else { return false }
         case .up, .down:
-            guard panel == .palette || panel == .history else { return false }
+            guard scrollable else { return false }
             let delta = if case .up = key { -1 } else { 1 }
             scroll(delta)
         case .text(let value):
@@ -323,8 +443,11 @@ final class Preview {
             if !query.isEmpty { query.removeLast() }
             row = 0
             invalidateInput()
+        case .input:
+            guard panel == nil, shadow == nil else { return false }
+            perform(.dispatch(.ownerInput))
         case .play, .step:
-            guard panel == nil else { return false }
+            guard panel == nil, shadow == nil else { return false }
             let command: DesktopCommand = if case .play = key { .playPause } else { .next }
             perform(.dispatch(command))
         }

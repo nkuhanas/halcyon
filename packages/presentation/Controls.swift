@@ -1,6 +1,13 @@
 import CoreGraphics
 import OfflineDesktop
 
+extension SceneLease {
+    var workload: String {
+        let noun = quarantined == 1 ? "target" : "targets"
+        return "\(outstanding) outstanding  ·  \(quarantined) quarantined \(noun)"
+    }
+}
+
 extension Surface {
     func tools(_ top: CGFloat) {
         let row = CGRect(pad, top, bounds.width - pad * 2, 36)
@@ -70,7 +77,7 @@ extension Surface {
         c.text("t\(event.tick)", row.left(46), 11.5, .dim, .mono)
         let status = CGRect(row.minX + 41, row.midY - 10, 77, 20)
         tag(status, event.status.rawValue.capitalized, event.status.ink, size: 11.5)
-        let width = min(floor(row.width * 0.31), 260)
+        let width = min(floor(row.width * 0.31), 212)
         c.text(event.title, row.dropping(131).left(width), 13, .text, .medium)
         c.text(event.detail, row.dropping(141 + width, trailing: 14), 12.5, .note)
         c.icon(.right, row.right(12).center(13), .dim)
@@ -99,16 +106,18 @@ extension Surface {
                                   CGFloat(f.width) * sx, CGFloat(f.height) * sy)
                 c.fill(tile.inset(0.8, 0.8), .amber.opacity(win.selected ? 0.85 : 0.38), 2)
             }
-            let scope = "\(display.workspace)  ·  \(display.windows.count) windows  ·  \(max(0, grant.expires - scene.tick)) ticks left"
+            let left = max(0, grant.expires - scene.tick)
+            let duration = left == 1 ? "1 tick" : "\(left) ticks"
+            let scope = "\(display.workspace)  ·  \(display.windows.count) windows  ·  \(duration) left"
             let countdown = strip.dropping(54)
             leaseLabels.append(countdown.integral)
             c.text(scope, countdown, 12, .note, .medium)
         }
         let tools = CGRect(box.minX, box.maxY - 36, box.width, 32)
-        let message = active ? "Workspace only  ·  expires at t\(grant.expires)" : "No shared keyboard, pointer or clipboard"
-        c.text(message, tools.offsetBy(dx: 0, dy: -34), 11.5, .dim, .medium)
+        let line = CGRect(box.minX, tools.minY - 26, box.width, 23)
+        c.text(grant.workload, line, 12, grant.quarantined > 0 ? .amber : grant.outstanding > 0 ? .violet : .dim, .medium)
         button(tools.left(110), .open(.agent), "Inspect", icon: .inspect, hint: "Inspect allocation, grant and activity")
-        if grant.cleanupPending {
+        if grant.cleanupPending || (grant.quarantined > 0 && !active) {
             button(tools.right(137), .dispatch(.run(.recover)), "Recover", tint: .amber, selected: true)
             return
         }
@@ -122,14 +131,28 @@ extension Surface {
         let line = CGRect(pad, bounds.maxY - 38, bounds.width - pad * 2, 32)
         let hint = view.keyboard?.label
             ?? view.pointer.flatMap { point in controls.last { $0.frame.contains(point) }?.label }
-        let owner = "Owner  ·  \(scene.ownerTicks) inputs  ·  workspace \(scene.selectedSlot)"
+        let inputs = scene.inputs
+        let owner = "Owner   \(inputs.attempted) attempted  ·  \(inputs.delivered) delivered  ·  \(inputs.withheld) withheld  ·  \(inputs.superseded) superseded"
         c.dot(line.minX + 4, line.midY, 3.5, .mint)
-        c.text(owner, line.dropping(16).left(256), 12, .note, .medium)
-        if let hint, view.panel == nil {
-            c.text(hint, line.dropping(270, trailing: 254), 12.5, .blue, .medium, .center)
+        let width = max(416, min(528, c.width(owner, 12, .medium) + 12))
+        c.text(owner, line.dropping(16).left(width), 12, .note, .medium)
+        let center = line.dropping(width + 22, trailing: 205)
+        if let message = view.hud, view.panel == nil {
+            // Reserve the feedback surface between owner counters and input.
+            // It never obscures the temporary widget or a readback mismatch.
+            let width = min(center.width, c.width(message, 12.5, .medium) + 32)
+            let box = CGRect(center.midX - width / 2, center.minY + 2, width, 28)
+            c.fill(box, .blue.opacity(0.10), 8)
+            c.outline(box, .blue.opacity(0.25), 8)
+            c.text(message, box.inset(10, 0), 12.5, .blue, .medium, .center)
+        } else if let hint, view.panel == nil {
+            c.text(hint, center, 12, .blue, .medium, .center)
         } else {
-            c.text(scene.task, line.dropping(270, trailing: 254), 12, .dim, .medium, .center)
+            c.text(scene.task, center, 12, .dim, .medium, .center)
         }
-        c.text("Simulated apps and telemetry", line.right(242), 12, .dim, .medium, .right)
+        let instruction = scene.selectedWindow == 1 ? "Type letters" : "Simulator"
+        c.text(instruction, line.right(198).left(88), 12, .dim, .medium, .right)
+        button(line.right(99).inset(0, 2), .dispatch(.ownerInput), "Input +1",
+               hint: "Count an editor input attempt  ·  no characters are stored", tint: .blue, selected: true)
     }
 }

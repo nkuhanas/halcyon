@@ -3,24 +3,21 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import Dispatch
 
 struct Ink: Hashable {
     private let rgb: Int
-    private let alpha: CGFloat
+    let color: CGColor
 
     init(_ rgb: Int, _ alpha: CGFloat = 1) {
         self.rgb = rgb
-        self.alpha = alpha
-    }
-
-    func opacity(_ alpha: CGFloat) -> Ink { Ink(rgb, alpha) }
-
-    var color: CGColor {
-        CGColor(
+        color = CGColor(
             srgbRed: CGFloat((rgb >> 16) & 255) / 255,
             green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255,
             alpha: alpha)
     }
+
+    func opacity(_ alpha: CGFloat) -> Ink { Ink(rgb, alpha) }
 
     static let base = Ink(0x101119)
     static let panel = Ink(0x191b26)
@@ -67,7 +64,7 @@ extension CGRect {
     }
 }
 
-enum Face: Hashable {
+package enum Face: Hashable {
     case body, medium, bold, mono
 
     func font(_ size: CGFloat) -> CTFont {
@@ -83,7 +80,7 @@ enum Face: Hashable {
 
 // The same snippets recur across both displays, ticks and the palette. Keep a hard
 // limit so that a changing clock, widget value or status cannot grow storage forever.
-final class TypeCache {
+package final class TypeCache {
     struct Run {
         let line: CTLine
         let width, baseline: CGFloat
@@ -98,8 +95,19 @@ final class TypeCache {
     }
     private var fonts: [Style: CTFont] = [:]
     private var lines: [Key: Run] = [:]
-    static let capacity = 1024
-    var count: Int { lines.count }
+    package static let capacity = 1024
+    package var count: Int { lines.count }
+
+    // Explicit offscreen diagnostics only. Ordinary draws take no per-label
+    // timestamps. Shape time covers cache misses, draw time is CTLineDraw.
+    package struct Profile {
+        package var textNs: UInt64 = 0
+        package var shapeNs: UInt64 = 0
+        package var textDraws = 0
+        package var shapedLines = 0
+    }
+    package fileprivate(set) var profile: Profile?
+    package func startProfile() { profile = Profile() }
 
     func invalidate() { lines.removeAll(keepingCapacity: true) }
 
@@ -107,6 +115,7 @@ final class TypeCache {
         let style = Style(face: face, size: size)
         let key = Key(text: string, style: style)
         if let known = lines[key] { return known }
+        let started = profile == nil ? 0 : DispatchTime.now().uptimeNanoseconds
         let font = fonts[style] ?? face.font(size)
         fonts[style] = font
         let attributes = [
@@ -119,16 +128,26 @@ final class TypeCache {
             baseline: (CTFontGetAscent(font) - CTFontGetDescent(font)) / 2)
         if lines.count >= Self.capacity { lines.removeAll(keepingCapacity: true) }
         lines[key] = value
+        if profile != nil {
+            profile?.shapeNs += DispatchTime.now().uptimeNanoseconds - started
+            profile?.shapedLines += 1
+        }
         return value
     }
 }
 
 enum Align { case left, center, right }
 
-struct Canvas {
+package struct Canvas {
     let context: CGContext
     let type: TypeCache
     var needsDraw: ((CGRect) -> Bool)?
+
+    package init(context: CGContext, type: TypeCache, needsDraw: ((CGRect) -> Bool)? = nil) {
+        self.context = context
+        self.type = type
+        self.needsDraw = needsDraw
+    }
 
     // Query in view coordinates, before applying any glyph transform. Hit
     // regions are emitted even when painting their contents can be skipped.
@@ -195,7 +214,7 @@ struct Canvas {
         }
     }
 
-    func width(_ value: String, _ size: CGFloat, _ face: Face = .body) -> CGFloat {
+    package func width(_ value: String, _ size: CGFloat, _ face: Face = .body) -> CGFloat {
         ceil(type.run(value, size, face).width)
     }
 
@@ -225,11 +244,18 @@ struct Canvas {
         context.scaleBy(x: 1, y: -1)
         context.textMatrix = .identity
         context.textPosition = .zero
-        CTLineDraw(line, context)
+        if type.profile == nil {
+            CTLineDraw(line, context)
+        } else {
+            let start = DispatchTime.now().uptimeNanoseconds
+            CTLineDraw(line, context)
+            type.profile?.textNs += DispatchTime.now().uptimeNanoseconds - start
+            type.profile?.textDraws += 1
+        }
         context.restoreGState()
     }
 
-    func wrapped(_ text: String, maxWidth: CGFloat, size: CGFloat) -> [String] {
+    package func wrapped(_ text: String, maxWidth: CGFloat, size: CGFloat) -> [String] {
         var lines = [String]()
         var current = ""
         for token in text.split(whereSeparator: \.isWhitespace) {

@@ -15,7 +15,7 @@ extension Surface {
                     c.fill(content, display.agent ? Ink(0x633E43) : Ink(0x37477C))
                 }
             }
-            rail(display, frame)
+            rail(Rail(display: display, frame: frame, scene: scene))
             c.clip(content) {
                 let rail = Int(Self.railHeight) * display.scale
                 let xScale = content.width / CGFloat(max(1, display.width))
@@ -37,7 +37,7 @@ extension Surface {
                 }
                 for window in display.windows {
                     if let observed = window.divergentFrame {
-                        divergence(mapped(observed), window, in: content)
+                        divergence(mapped(observed))
                     }
                 }
                 if display.agent, scene.lease.active, let widget = scene.lease.widget {
@@ -57,18 +57,13 @@ extension Surface {
 
     // The solid tiles stay on the last verified tree. Use a distinct contour
     // for the observed, divergent frame without giving it an action target.
-    private func divergence(_ observed: CGRect, _ window: SceneWindow, in content: CGRect) {
+    private func divergence(_ observed: CGRect) {
         guard !observed.isEmpty else { return }
         c.context.saveGState()
         c.context.setLineDash(phase: 0, lengths: [6, 4])
         c.outline(observed, .amber, 8, 2.5)
         c.context.restoreGState()
-        let label = "Window \(window.id)   ·   Readback differs from the confirmed frame"
-        let width = min(content.width - 24, c.width(label, 12, .medium) + 40)
-        let badge = CGRect(content.midX - width / 2, content.maxY - 78, width, 34)
-        c.fill(badge, Ink(0x362B25), 8)
-        c.outline(badge, .amber, 8)
-        c.text(label, badge.inset(12, 0), 12, .amber, .medium, .center)
+
     }
 
     private func wallpaper(_ box: CGRect, agent: Bool) {
@@ -95,6 +90,11 @@ extension Surface {
             button(CGRect(r.midX - 84, r.midY, 168, 34),
                    .dispatch(.run(active ? .newWindow : .select(slot))),
                    active ? "Add a window" : "Select workspace", icon: active ? .plus : .right, tint: .text)
+        } else if display.standby {
+            c.text("Workspaces 11–20 stay on the laptop.", CGRect(r.minX - 30, r.minY + 32, r.width + 60, 24),
+                   13, .white, .medium, .center)
+            button(CGRect(r.midX - 92, r.midY + 13, 184, 34), .dispatch(.run(.switchBank)),
+                   "Return to bank 1–10", icon: .left, tint: .text)
         } else if scene.lease.cleanupPending {
             c.text("Private content hidden · frames unconfirmed",
                    CGRect(r.minX - 40, r.minY + 30, r.width + 80, 24), 13, .white, .medium, .center)
@@ -158,6 +158,24 @@ extension Surface {
         }
     }
 
+    private static let draft = "// Verify both branches\nlet edits = plan.changes\nfor edit in edits {\n  inspect(edit.before)\n  inspect(edit.after)\n}\n// Done"
+
+    // One delivered input usually changes only the final line and status.
+    // A newline can scroll every source row. Any larger jump, unsupported
+    // tile size or uncertain layout falls back conservatively.
+    static func editorDamage(in frame: CGRect, old: Int, new: Int) -> CGRect? {
+        guard frame.width >= 95, frame.height > 48 else { return nil }
+        let interior = CGRect(frame.minX + 8, frame.minY + 31, frame.width - 16, frame.height - 34).integral
+        guard old >= 0, new == old + 1 else { return interior }
+        let prefix = draft.prefix(new)
+        guard prefix.last != "\n" else { return interior }
+        let lines = 13 + prefix.lazy.filter { $0 == "\n" }.count
+        let visible = min(lines, Int((frame.height - 67) / 18))
+        guard visible > 0 else { return interior }
+        let top = frame.minY + 32 + CGFloat(visible - 1) * 18
+        return CGRect(interior.minX, top, interior.width, interior.maxY - top).integral
+    }
+
     // Only the editor receiving simulated owner input advances its draft.
     // The cursor follows that document, including in the compact layout.
     private func editor(_ box: CGRect, inputs: Int, active: Bool) {
@@ -167,8 +185,7 @@ extension Surface {
             ("// Plan before applying", .mint), ("let plan = try split(", .violet),
             ("  at: anchor,", .text), ("  side: .right", .amber), (")", .violet),
         ]
-        let draft = "// Verify both branches\nlet edits = plan.changes\nfor edit in edits {\n  inspect(edit.before)\n  inspect(edit.after)\n}\n// Done"
-        for line in draft.prefix(inputs).split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in Self.draft.prefix(inputs).split(separator: "\n", omittingEmptySubsequences: false) {
             rows.append((String(line), line.hasPrefix("//") ? .mint : .text))
         }
         let visible = min(rows.count, Int(box.height / 18))

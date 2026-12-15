@@ -9,6 +9,7 @@ let package = Package(
         .executable(name: "halcyon-shadow-check", targets: ["ShadowChecks"]),
         .executable(name: "halcyon-delegation-ipc-check", targets: ["DelegationIPCChecks"]),
         .executable(name: "halcyon-workflows-check", targets: ["WorkflowChecks"]),
+        .executable(name: "halcyon-shadow", targets: ["ShadowDesktop"]),
         .executable(name: "halcyon-plan-fixtures", targets: ["PlannerFixtures"]),
         .executable(name: "halcyon-delegation-check", targets: ["DelegationChecks"]),
         .executable(name: "halcyon-simulator-check", targets: ["SimulatorChecks"]),
@@ -50,6 +51,14 @@ let package = Package(
             name: "WorkflowChecks",
             dependencies: ["DesktopCore", "AppWorkflows"],
             path: "tests/workflows"),
+        .target(
+            name: "DesktopPresentation",
+            dependencies: ["OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
+            path: "packages/presentation"),
+        .executableTarget(
+            name: "ShadowDesktop",
+            dependencies: ["DesktopPresentation", "WindowInventory", "NativeObservation"],
+            path: "apps/shadow"),
         .target(name: "DesktopCore", path: "packages/core"),
         .target(
             name: "LocalSystem", dependencies: ["DesktopCore"], path: "packages/system",
@@ -93,7 +102,7 @@ let package = Package(
             name: "DesktopChecks", dependencies: ["OfflineDesktop", "DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "OfflineMetrics"],
             path: "tests/offline"),
         .executableTarget(
-            name: "DesktopPreview", dependencies: ["OfflineDesktop", "OfflineMetrics"],
+            name: "DesktopPreview", dependencies: ["DesktopPresentation", "OfflineDesktop", "OfflineMetrics", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
             path: "apps/preview"),
     ],
     swiftLanguageModes: [.v6]

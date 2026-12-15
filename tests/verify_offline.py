@@ -90,13 +90,15 @@ def check_boundaries(folder):
             if folder == "packages/offline":
                 allowed.update({"WindowPlanner", "PlatformSimulator", "Delegation", "AppWorkflows"})
             assert imports <= allowed, (path, imports)
-    for path in (ROOT / "apps/preview").glob("*.swift"):
+    for path in [*(ROOT / "apps/preview").glob("*.swift"), *(ROOT / "packages/presentation").glob("*.swift")]:
         code = path.read_text()
         assert not re.search(
             r"\b(Process|NSTask|CGEvent|NSScreen|SCStream|NSWorkspace|NSPasteboard|URLSession|"
             r"AXUIElement|posix_spawn|socket|dlopen|dlsym|addGlobalMonitorForEvents)\b", code), path
         if path.name != "Window.swift":
-            assert not re.search(r"\bimport AppKit\b|NSApplication\.shared", code), path
+            assert "NSApplication.shared" not in code, path
+            if path.name != "Rail.swift":
+                assert not re.search(r"\bimport AppKit\b", code), path
 
 
 def images(directory):

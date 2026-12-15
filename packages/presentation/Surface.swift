@@ -15,34 +15,44 @@ extension EventStatus {
 }
 
 extension SceneDisplay {
-    var accent: Ink { agent ? .amber : .blue }
+    var standby: Bool { !agent && slot == nil }
+    var accent: Ink { agent ? .amber : standby ? .dim : .blue }
 }
 
-extension SceneSlot {
-    var signal: Ink {
-        switch freshness {
-        case .unknown: .dim
-        case .stale: .amber
-        case .current: focused ? .white : (visible ? .mint : .blue)
-        }
+// AppKit subviews and the offscreen surface use the same geometry even
+// between a host resize and the first redraw at the new size.
+struct Workbench {
+    let size: CGSize
+    var compact: Bool { size.width < 1200 }
+    var pad: CGFloat { compact ? 18 : 24 }
+    var spacing: CGFloat { compact ? 14 : 18 }
+    var nativeRail: CGRect { CGRect(pad, 76, size.width - pad * 2, Rail.height) }
+
+    func screen(_ index: Int) -> CGRect {
+        let inspector = min(244, max(170, floor(size.height * 0.25)))
+        let width = floor((size.width - pad * 2 - spacing) / 2)
+        let height = min(floor(width * 0.78), max(226, size.height - inspector - 220))
+        return CGRect(pad + CGFloat(index) * (width + spacing), 108, width, height)
     }
 }
 
 // Layout, drawing and hit testing share a single pass. The renderer has no way
 // to issue a command. It publishes the exact targets presented in that pass.
-final class Surface {
+package final class Surface {
     let view: Preview
-    let c: Canvas
+    package let c: Canvas
     let scene: DesktopScene
     let bounds: CGRect
     var controls: [Control] = []
     // Playback invalidates only the value regions published by this layout.
     var leaseLabels: [CGRect] = []
-    var compact: Bool { bounds.width < 1200 }
-    var pad: CGFloat { compact ? 18 : 24 }
-    var spacing: CGFloat { compact ? 14 : 18 }
+    var clockLabel: CGRect?
+    var layout: Workbench { Workbench(size: bounds.size) }
+    var compact: Bool { layout.compact }
+    var pad: CGFloat { layout.pad }
+    var spacing: CGFloat { layout.spacing }
 
-    init(view: Preview, canvas: Canvas, size: CGSize) {
+    package init(view: Preview, canvas: Canvas, size: CGSize) {
         self.view = view
         self.c = canvas
         self.scene = view.scene
@@ -50,20 +60,19 @@ final class Surface {
         controls.reserveCapacity(80)
     }
 
-    var monitor: CGRect {
-        let inspector = min(244, max(170, floor(bounds.height * 0.25)))
-        let width = floor((bounds.width - pad * 2 - spacing) / 2)
-        let height = min(floor(width * 0.78), max(226, bounds.height - inspector - 220))
-        return CGRect(pad, 108, width, height)
-    }
-
-    func screenBox(_ offset: Int) -> CGRect {
-        let box = monitor
-        return box.offsetBy(dx: CGFloat(offset) * (box.width + spacing), dy: 0)
-    }
+    var monitor: CGRect { layout.screen(0) }
+    package func screenBox(_ offset: Int) -> CGRect { layout.screen(offset) }
 
     func draw() {
         c.fill(bounds, .base)
+        if let shadow = view.shadow {
+            shadowDesk(shadow)
+            if let panel = view.panel {
+                controls.removeAll(keepingCapacity: true)
+                show(panel)
+            }
+            return
+        }
         header()
         for i in 0..<2 {
             let frame = screenBox(i)
@@ -82,12 +91,6 @@ final class Surface {
         if let panel = view.panel {
             controls.removeAll(keepingCapacity: true)
             show(panel)
-        } else if let message = view.hud {
-            let w = min(bounds.width - 2 * pad, max(140, c.width(message, 13, .medium) + 38))
-            let box = CGRect((bounds.width - w) / 2, monitor.maxY - 89, w, 38)
-            c.fill(box, .shadow.opacity(0.96), 11)
-            c.outline(box, .blue.opacity(0.55), 11)
-            c.text(message, box.inset(14, 0), 13, .text, .medium, .center)
         }
     }
 
@@ -135,12 +138,31 @@ final class Surface {
         c.text(text, frame.inset(3, 0), size, tint, .bold, .center)
     }
 
-    func header() {
+    func modeSelector() -> CGFloat {
         c.fill(CGRect(0, 0, bounds.width, 62), Ink(0x151720))
         c.fill(CGRect(0, 61, bounds.width, 1), .edge)
         c.icon(.mark, CGRect(pad, 14, 35, 35))
-        c.text("Halcyon", CGRect(pad + 44, 0, 92, 62), 21, .text, .bold)
-        tag(CGRect(pad + 139, 20, 68, 22), "OFFLINE", .mint)
+        if !compact || !view.supportsShadow {
+            c.text("Halcyon", CGRect(pad + 44, 0, 92, 62), 21, .text, .bold)
+        }
+        guard view.supportsShadow else {
+            tag(CGRect(pad + 139, 20, 68, 22), "OFFLINE", .mint)
+            return pad + 212
+        }
+        let offset: CGFloat = compact ? 45 : 144
+        let area = CGRect(pad + offset, 13, 179, 36)
+        let synthetic = view.shadow == nil
+        c.fill(area, .base, 9)
+        button(area.inset(2, 2).left(90), synthetic ? .inert : .mode(nil), "Simulator",
+               hint: synthetic ? "Simulated windows and effects" : "Stop inspection and discard the hypothetical workspace",
+               tint: synthetic ? .mint : .note, selected: synthetic, flat: true)
+        button(area.inset(2, 2).right(83), .open(.source), "Shadow", hint: "Choose a local source for dry-run planning",
+               tint: synthetic ? .note : .violet, selected: !synthetic, flat: true)
+        return area.maxX
+    }
+
+    func header() {
+        let brand = modeSelector()
         let end = bounds.maxX - pad
         let commands = CGRect(end - 143, 14, 143, 34)
         let external = scene.displays.count == 2
@@ -149,8 +171,8 @@ final class Surface {
                : (external ? "Detach display" : "Attach display"),
                icon: external ? .screen : .topology, hint: "Toggle the virtual external display")
         button(commands, .open(.palette), "Commands    ⌘K", icon: .search, hint: "Search actions or test a simulated chord")
-        let width: CGFloat = compact ? 496 : 554
-        let left = pad + 212 + floor((attach.minX - pad - 212 - width) / 2)
+        let width = min(compact ? 496 : 554, attach.minX - brand - 22)
+        let left = brand + floor((attach.minX - brand - width) / 2)
         let scenario = CGRect(left, 14, 144, 34)
         button(scenario, .open(.scenarios), scene.scenario.rawValue, hint: "Choose a scenario", tint: .text, chevron: true)
         let playing = !scene.paused
@@ -164,6 +186,7 @@ final class Surface {
                    .dispatch(pair.0), icon: pair.1, hint: pair.2, flat: true)
         }
         let clock = CGRect(play.maxX + 120, 14, width - 358, 34)
+        clockLabel = clock.insetBy(dx: -2, dy: -2).integral
         let pct = min(1, CGFloat(scene.tick) / CGFloat(max(scene.length, 1)))
         c.text("Tick \(scene.tick) / \(scene.length)", clock.inset(0, 1).offsetBy(dx: 0, dy: -4), 12, .note, .mono)
         let track = CGRect(clock.minX, clock.maxY - 5, clock.width, 3)
@@ -177,10 +200,15 @@ final class Surface {
         let width = min(row.width - 310, c.width(text, 15, .bold))
         c.icon(display.notch > 0 ? .laptop : .screen, row.left(20).center(19), .note)
         c.text(text, row.dropping(28).left(width), 15, .text, .bold)
-        let tagBox = CGRect(row.minX + width + 40, row.midY - 10, 61, 20)
-        tag(tagBox, display.agent ? "AGENT" : "OWNER", display.accent)
+        let tagBox = CGRect(row.minX + width + 40, row.midY - 10, display.standby ? 72 : 61, 20)
+        tag(tagBox, display.agent ? "AGENT" : display.standby ? "STANDBY" : "OWNER", display.accent)
         let descriptor = "\(display.width / max(display.scale, 1)) × \(display.height / max(display.scale, 1))  ·  g\(display.generation)"
-        c.text(descriptor, row.dropping(width + 114, trailing: 81), 11.5, .dim, .mono, .right)
+        let detail = row.dropping(width + tagBox.width + 53, trailing: 81)
+        if let divergent = display.windows.first(where: { $0.divergentFrame != nil }) {
+            c.text("W\(divergent.id) · readback differs", detail, 12, .amber, .medium, .right)
+        } else {
+            c.text(descriptor, detail, 11.5, .dim, .mono, .right)
+        }
         button(row.right(72).inset(0, 3), .open(.tree(display.generation)), "Tree", icon: .tree,
                hint: "Inspect \(display.workspace), window geometry and generation", flat: true)
     }
