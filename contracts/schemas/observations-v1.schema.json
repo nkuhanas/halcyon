@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Halcyon two-display observation trace v1",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "$ref": "#/$defs/input"
+          },
+          "expected": {
+            "$ref": "#/$defs/state"
+          }
+        },
+        "required": [
+          "input",
+          "expected"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "view": {
+      "type": "object",
+      "properties": {
+        "focused": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "visible": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            {
+              "type": "integer",
+              "minimum": 11,
+              "maximum": 20
+            }
+          ],
+          "items": false,
+          "minItems": 2
+        },
+        "occupied": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "focused",
+        "visible",
+        "occupied"
+      ],
+      "additionalProperties": false
+    },
+    "input": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "snapshot"
+            },
+            "epoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "view": {
+              "$ref": "#/$defs/view"
+            }
+          },
+          "required": [
+            "kind",
+            "epoch",
+            "sequence",
+            "view"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "timeout"
+            },
+            "epoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "epoch",
+            "sequence"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "reconnect"
+            },
+            "epoch": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "epoch"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "state": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "quality": {
+              "const": "unavailable"
+            },
+            "view": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "epoch",
+            "sequence",
+            "quality",
+            "view"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "quality": {
+              "enum": [
+                "verified",
+                "stale"
+              ]
+            },
+            "view": {
+              "$ref": "#/$defs/view"
+            }
+          },
+          "required": [
+            "epoch",
+            "sequence",
+            "quality",
+            "view"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

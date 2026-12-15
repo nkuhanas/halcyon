@@ -1,0 +1,23 @@
+# Local toolchains, generated products and machine state
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.app/
+*.dSYM/
+*.xcarchive/
+*.p12
+*.mobileprovision
+.env
+.env.*
+*.ips
+*.log
+*.sqlite*
+/.local/
+/captures/
+/snapshots/
