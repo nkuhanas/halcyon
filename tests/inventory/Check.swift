@@ -26,7 +26,14 @@ func check(
                 try await idle(seconds: seconds)
                 return
             }
-            guard args.isEmpty else { throw CheckError("usage: halcyon-inventory-check [benchmark|idle SECONDS]") }
+            if args.count == 3, args[0] == "activity", let seconds = Int(args[1]), (1...600).contains(seconds),
+               let size = Int(args[2]), let hints = [30: 25, 150: 250, 1_000: 2_500][size] {
+                try await activity(seconds: seconds, windows: size, hints: hints)
+                return
+            }
+            guard args.isEmpty else {
+                throw CheckError("usage: halcyon-inventory-check [benchmark|idle SECONDS|activity SECONDS 30|150|1000]")
+            }
             try inventoryChecks()
             try metadataChecks()
             print("PASS inventory · generation, ambiguity, visibility, expiry, process restart, display churn and gaps")

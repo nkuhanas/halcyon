@@ -162,3 +162,91 @@ func idle(seconds: Int) async throws {
         changed: frames - initial, samples: source.samples - baselineSamples, reads: source.reads - baselineReads,
         before: before, after: after))
 }
+
+private struct Activity: Encodable {
+    let workload: String
+    let seconds, windows, applications, warmups, hintsPerBatch, batches, fresh, combined, reads, gaps: Int
+    let hintToInvalidationNs, hintToFreshNs, seedToPublicationNs, burstDeliveryNs: Distribution
+    let before, after: TaskSample
+}
+
+// Exercise the real main-queue timer and bounded admission with no native
+// source installed. Four bursts per second. The heavy and stress bursts
+// deliberately exceed the 64-hint budget and must reseed before reuse.
+@MainActor
+func activity(seconds: Int, windows: Int, hints: Int) async throws {
+    let a = fixtures(windows, shifted: false)
+    let b = fixtures(windows, shifted: true)
+    let source = InjectedSource()
+    source.template = a
+    source.measuredClock = true
+    var pending: Tick?
+    var valid = true
+    var invalidated: [Tick] = []
+    var published: [Tick] = []
+    var fresh: [Tick] = []
+    var sends: [Tick] = []
+    var gaps = 0
+    var gapEpoch: UInt64 = 0
+    let batches = seconds * 4
+    let session = NativeSession(source: source, automatic: true) { cut in
+        if cut.inventory.issues.contains(.sourceGap), gapEpoch != cut.inventory.stamp.epoch {
+            gapEpoch = cut.inventory.stamp.epoch
+            gaps += 1
+        }
+        if !cut.inventory.coherent, let start = pending, invalidated.count == fresh.count {
+            invalidated.append(NativeSession.now - start)
+        }
+        if cut.inventory.coherent, let start = pending {
+            valid = valid && cut.inventory.sampledAt >= start
+                && cut.inventory.windows.count == windows && !cut.inventory.completeMembership
+                && cut.inventory.windows.first?.frame == source.template.server.first?.frame
+                && cut.inventory.windows.first?.eligible == true
+            let finished = NativeSession.now
+            fresh.append(finished - start)
+            published.append(finished - cut.inventory.sampledAt)
+            pending = nil
+        }
+    }
+    session.start()
+    defer { session.stop() }
+    guard let signal = source.signal else { throw CheckError("not subscribed") }
+    func burst(_ i: Int) {
+        source.template = i.isMultiple(of: 2) ? b : a
+        let now = NativeSession.now
+        if pending == nil { pending = now }
+        for _ in 0..<hints { signal(.inventory) }
+        sends.append(NativeSession.now - now)
+    }
+    let period: Tick = 250_000_000
+    let warmups = 4
+    for i in 0..<warmups {
+        burst(i)
+        try await Task.sleep(nanoseconds: period)
+    }
+    try check(pending == nil && valid, "warmup never reconciled")
+    fresh = []
+    invalidated = []
+    published = []
+    sends = []
+    gaps = 0
+    let baseline = source.reads
+    let before = TaskSample.read()
+    for i in 0..<batches {
+        burst(i)
+        let deadline = before.uptimeNs + UInt64(i + 1) * period
+        let clock = DispatchTime.now().uptimeNanoseconds
+        if clock < deadline { try await Task.sleep(nanoseconds: deadline - clock) }
+    }
+    let after = TaskSample.read()
+    try check(pending == nil && valid && source.violations == 0 && !fresh.isEmpty
+              && fresh.count == invalidated.count && fresh.count == published.count
+              && fresh.count <= batches && (hints > 64 ? gaps >= fresh.count : gaps == 0),
+              "invalid, unsettled or unfenced activity")
+    try printResult(Activity(
+        workload: "fixture-activity", seconds: seconds, windows: windows, applications: windows / 5,
+        warmups: warmups, hintsPerBatch: hints, batches: batches, fresh: fresh.count,
+        combined: batches - fresh.count, reads: source.reads - baseline, gaps: gaps,
+        hintToInvalidationNs: Distribution(invalidated), hintToFreshNs: Distribution(fresh),
+        seedToPublicationNs: Distribution(published), burstDeliveryNs: Distribution(sends), before: before, after: after))
+}

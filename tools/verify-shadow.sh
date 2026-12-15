@@ -21,7 +21,10 @@ for mode in debug release qualified-address/debug qualified-thread/debug; do
     "$bin/halcyon-delegation-ipc-check"
 done
 .build/release/halcyon-inventory-check idle 4 >/dev/null
-printf 'PASS · scheduled native observation with injected providers\n'
+for windows in 30 150 1000; do
+    .build/release/halcyon-inventory-check activity 2 "$windows" >/dev/null
+done
+printf 'PASS · scheduled native observation and gap recovery with injected providers\n'
 python3 -B tests/verify_shadow.py
 git diff --check
 printf '\nPASS · automated native shadow gates. Live paths and presentation remain owner-run.\n'
