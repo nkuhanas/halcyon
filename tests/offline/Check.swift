@@ -7,6 +7,7 @@ import OfflineDesktop
             switch Array(CommandLine.arguments.dropFirst()) {
             case ["benchmark"]: try costs(short: false)
             case ["stress"]: try mixed(runs: 125)
+            case ["soak"]: try mixed(runs: 1_250)
             case ["latency"]: try costs(short: true)
             case ["trace"]:
                 try verifyScenario(.revocation, trace: true)
@@ -32,7 +33,7 @@ import OfflineDesktop
                 try providerCoverage()
                 try mixed(runs: 5)
                 print("PASS · Yazi, delayed Ghostty, tmux, both banks, all 83 routes, 11 shared modules")
-            default: throw CheckFailure("usage: halcyon-desktop-check [trace|chords|stress|benchmark|latency]")
+            default: throw CheckFailure("usage: halcyon-desktop-check [trace|chords|stress|soak|benchmark|latency]")
             }
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))

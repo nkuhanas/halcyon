@@ -39,9 +39,9 @@ private func assertPartition(_ tree: WorkspaceTree, canvas: PixelRect, gap: Int)
     try require(tree.leaves == leaves && tree.nodes.count == seen.count, "lost or reordered nodes")
 }
 
-func propertyChecks(storage: Storage, report: inout Report) throws {
+func propertyChecks(storage: Storage, seeds: [UInt64], report: inout Report) throws {
     let panel = screen(rect: PixelRect(-300, -220, 8192, 8192))
-    for seed: UInt64 in [7, 89, 4097, 9953] {
+    for seed in seeds {
         var rng = Seed(value: seed)
         var state = try LayoutState(
             session: session, epoch: 1, policy: LayoutPolicy(gap: 2), panels: [panel],
