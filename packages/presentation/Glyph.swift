@@ -14,6 +14,12 @@ extension Canvas {
         defer { context.restoreGState() }
         context.translateBy(x: box.minX, y: box.minY)
         context.scaleBy(x: box.width / 16, y: box.height / 16)
+        // The damage test covers the whole glyph in view coordinates.
+        // Paint all surviving primitives in the 16-point glyph space.
+        Canvas(context: context, type: type).paintIcon(glyph, ink)
+    }
+
+    private func paintIcon(_ glyph: Glyph, _ ink: Ink) {
         func path(_ coordinates: CGFloat...) -> [CGPoint] {
             stride(from: 0, to: coordinates.count - 1, by: 2).map {
                 CGPoint(x: coordinates[$0], y: coordinates[$0 + 1])

@@ -154,7 +154,7 @@ package struct Canvas {
     func paints(_ rect: CGRect) -> Bool { needsDraw?(rect.insetBy(dx: -3, dy: -3)) ?? true }
 
     func fill(_ rect: CGRect, _ ink: Ink, _ radius: CGFloat = 0) {
-        guard !rect.isEmpty else { return }
+        guard !rect.isEmpty, paints(rect) else { return }
         context.setFillColor(ink.color)
         if radius == 0 {
             context.fill(rect)
@@ -165,7 +165,7 @@ package struct Canvas {
     }
 
     func outline(_ rect: CGRect, _ ink: Ink, _ radius: CGFloat = 0, _ width: CGFloat = 1) {
-        guard rect.width > width, rect.height > width else { return }
+        guard rect.width > width, rect.height > width, paints(rect) else { return }
         context.setLineWidth(width)
         context.setStrokeColor(ink.color)
         context.addPath(rect.inset(width / 2, width / 2).path(max(0, radius - width / 2)))
@@ -173,8 +173,10 @@ package struct Canvas {
     }
 
     func dot(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ ink: Ink) {
+        let rect = CGRect(x - radius, y - radius, radius * 2, radius * 2)
+        guard paints(rect) else { return }
         context.setFillColor(ink.color)
-        context.fillEllipse(in: CGRect(x - radius, y - radius, radius * 2, radius * 2))
+        context.fillEllipse(in: rect)
     }
 
     func line(_ points: [CGPoint], _ ink: Ink, _ thickness: CGFloat = 1.5) {
@@ -202,7 +204,7 @@ package struct Canvas {
     }
 
     func gradient(_ rect: CGRect, _ start: Ink, _ end: Ink) {
-        guard !rect.isEmpty,
+        guard !rect.isEmpty, paints(rect),
             let grad = CGGradient(
                 colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                 colors: [start.color, end.color] as CFArray, locations: nil)
