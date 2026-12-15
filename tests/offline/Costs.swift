@@ -28,6 +28,19 @@ private struct Measurement: Encodable {
 private func timed(_ name: String, _ windows: Int, iterations: Int = 1_000,
                    _ sample: (Int) throws -> Int) throws {
     let warmups = 64
+    #if MEASURE_HEAP
+    // The optional, process-local lab meter is linked only by profile-offline.sh.
+    // Profiling perturbs timings. Keep its counts out of the latency trials.
+    for i in 0..<warmups { _ = try sample(i) }
+    bench_begin("\(name).\(windows)", iterations)
+    var changed = 0
+    for i in 0..<iterations {
+        let start = now_ns()
+        changed += try sample(i)
+        bench_sample(now_ns() - start)
+    }
+    bench_end(UInt64(changed), UInt64(iterations), 0, 0, 0)
+    #else
     var times = [UInt64]()
     var cpu = [UInt64]()
     cpu.reserveCapacity(iterations)
@@ -49,6 +62,7 @@ private func timed(_ name: String, _ windows: Int, iterations: Int = 1_000,
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     print(String(decoding: try encoder.encode(row), as: UTF8.self))
+    #endif
 }
 
 // A row of equal, nontrivial leaf widths lets a 999-deep comb and a balanced

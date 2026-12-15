@@ -4,7 +4,7 @@ import Dispatch
 // Process counters for the offline qualification executables. No PID selection,
 // subprocess inspection or coupling to the login service and its system adapters.
 package struct TaskSample: Codable, Sendable {
-    package let uptimeNs, cpuNs, interrupts, packageWakeups: UInt64
+    package let uptimeNs, cpuNs, interrupts, packageWakeups, energyNJ: UInt64
     package let residentBytes, physicalBytes, maxPhysicalBytes: UInt64
     package let liveBlocks, liveHeapBytes, heapReservedBytes: UInt64
 
@@ -25,7 +25,7 @@ package struct TaskSample: Codable, Sendable {
         malloc_zone_statistics(nil, &heap)
         return Self(
             uptimeNs: DispatchTime.now().uptimeNanoseconds, cpuNs: UInt64(cpu),
-            interrupts: usage.ri_interrupt_wkups, packageWakeups: usage.ri_pkg_idle_wkups,
+            interrupts: usage.ri_interrupt_wkups, packageWakeups: usage.ri_pkg_idle_wkups, energyNJ: usage.ri_energy_nj,
             residentBytes: usage.ri_resident_size, physicalBytes: usage.ri_phys_footprint,
             maxPhysicalBytes: usage.ri_lifetime_max_phys_footprint, liveBlocks: UInt64(heap.blocks_in_use),
             liveHeapBytes: UInt64(heap.size_in_use), heapReservedBytes: UInt64(heap.size_allocated))

@@ -29,50 +29,79 @@ enum Measurements {
         print(String(decoding: try encoder.encode(value), as: UTF8.self))
     }
 
-    private static func profile(_ workload: String, scale: Int, railsOnly: Bool, stepping: Bool) throws {
+    private enum FramePath: String {
+        case rails = "two-rails"
+        case full = "full-frame"
+        case playback = "step-and-render"
+        case owner = "owner-click"
+        case contention = "owner-click-while-agent-held"
+    }
+
+    private static func profile(_ path: FramePath, scale: Int) throws {
         let surface = try Bitmap(scale: scale)
         let app = Preview()
         let warmups = 48
         let count = 1_000
-        app.send(.scenario(stepping ? .revocation : .sandbox))
+        let manual = path == .owner || path == .contention
+        app.send(.scenario(path == .playback || path == .contention ? .revocation : .sandbox))
+        if manual {
+            for _ in 0..<23 { app.send(.next) }
+            surface.draw(app)
+        }
         var durations = [UInt64]()
         durations.reserveCapacity(count)
 
-        func sample() {
-            autoreleasepool {
-                if stepping {
+        func sample(_ i: Int) throws {
+            try autoreleasepool {
+                if path == .playback {
                     if app.scene.tick == app.scene.length { app.send(.reset) }
                     app.send(.next)
+                } else if manual {
+                    let action = Action.dispatch(.run(.resize(i.isMultiple(of: 2) ? 5 : -5)))
+                    guard let button = app.targets.first(where: { $0.action == action }) else {
+                        throw PreviewError("Missing resize control")
+                    }
+                    let point = CGPoint(x: button.frame.midX, y: button.frame.midY)
+                    let prior = app.scene.displays.first?.windows.first?.frame
+                    app.mouseDown(point)
+                    app.mouseUp(point)
+                    guard let frame = app.scene.displays.first?.windows.first?.frame, frame != prior,
+                        app.scene.events.first?.status == .verified, app.scene.selectedWindow == 1,
+                        app.scene.lease.active == (path == .contention) else {
+                        throw PreviewError("Owner click missed or changed the agent's grant")
+                    }
                 }
-                surface.draw(app, railsOnly: railsOnly)
+                surface.draw(app, railsOnly: path == .rails)
             }
         }
 
-        for _ in 0..<warmups { sample() }
+        for i in 0..<warmups { try sample(i) }
         let before = TaskSample.read()
-        for _ in 0..<count {
+        for i in 0..<count {
             let start = DispatchTime.now().uptimeNanoseconds
-            sample()
+            try sample(i)
             durations.append(DispatchTime.now().uptimeNanoseconds - start)
         }
         let after = TaskSample.read()
         durations.sort()
         func rank(_ n: Int) -> UInt64 { durations[(count * n + 99) / 100 - 1] }
-        try emit(Frames(workload: workload, scale: scale, warmups: warmups, count: count, p50Ns: rank(50),
+        try emit(Frames(workload: path.rawValue, scale: scale, warmups: warmups, count: count, p50Ns: rank(50),
                         p95Ns: rank(95), p99Ns: rank(99), maxNs: rank(100), before: before, after: after,
                         cachedLines: app.type.count))
     }
 
     static func benchmark() throws {
-        try profile("two-rails", scale: 2, railsOnly: true, stepping: false)
-        try profile("full-frame", scale: 1, railsOnly: false, stepping: false)
-        try profile("full-frame", scale: 2, railsOnly: false, stepping: false)
-        try profile("step-and-render", scale: 2, railsOnly: false, stepping: true)
+        try profile(.rails, scale: 2)
+        try profile(.full, scale: 1)
+        try profile(.full, scale: 2)
+        try profile(.playback, scale: 2)
+        try profile(.owner, scale: 2)
+        try profile(.contention, scale: 2)
     }
 
     private struct Playback: Encodable {
         let workload: String
-        let seconds, warmups, count, misses: Int
+        let seconds, warmups, count, misses, longestRun: Int
         let p50Ns, p95Ns, p99Ns, maxNs: UInt64
         let before, after: TaskSample
         let cachedLines: Int
@@ -96,7 +125,7 @@ enum Measurements {
         let count = 10 * seconds, period: UInt64 = 100_000_000
         var durations = [UInt64]()
         durations.reserveCapacity(count)
-        var misses = 0
+        var misses = 0, streak = 0, longest = 0
         let before = TaskSample.read()
         var deadline = before.uptimeNs
         for n in 0..<count {
@@ -106,14 +135,20 @@ enum Measurements {
             durations.append(finish - start)
             guard app.scene.ownerTicks == 1 + n % warmups else { throw PreviewError("Lost owner tick") }
             deadline += period
-            if finish > deadline { misses += 1 }
-            else { Thread.sleep(forTimeInterval: Double(deadline - finish) / 1e9) }
+            if finish > deadline {
+                misses += 1
+                streak += 1
+                longest = max(longest, streak)
+            } else {
+                streak = 0
+                Thread.sleep(forTimeInterval: Double(deadline - finish) / 1e9)
+            }
         }
         let after = TaskSample.read()
         durations.sort()
         func rank(_ n: Int) -> UInt64 { durations[(count * n + 99) / 100 - 1] }
         try emit(Playback(workload: "playback-10Hz-2x", seconds: seconds, warmups: warmups,
-                          count: count, misses: misses, p50Ns: rank(50), p95Ns: rank(95), p99Ns: rank(99),
+                          count: count, misses: misses, longestRun: longest, p50Ns: rank(50), p95Ns: rank(95), p99Ns: rank(99),
                           maxNs: rank(100), before: before, after: after, cachedLines: app.type.count))
     }
 
