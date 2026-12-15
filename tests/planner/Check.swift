@@ -27,6 +27,7 @@ struct Report: Encodable {
             try check("insertion", checkInsertion)
             try check("topology") { try checkTopology(storage: storage, report: &report) }
             try check("evidence", checkRejections)
+            try check("adversarial", checkAdversarial)
             try check("edits", checkLocalEdits)
             try check("minima", checkMinima)
             try check("overlays") { try checkOverlays(storage: storage, report: &report) }

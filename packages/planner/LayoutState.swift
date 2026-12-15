@@ -13,6 +13,11 @@ package struct LayoutState: Equatable, Sendable {
     private var displayWatermark: UInt64 = 0
     private var windowWatermark: UInt64 = 0
     private var aliases: [UInt64: WindowID] = [:]
+    private struct Lifetime: Equatable, Sendable {
+        let birth: UInt64
+        var count: Int
+    }
+    private var processes: [UInt64: Lifetime] = [:]
 
     package init(
         session: SessionID, epoch: UInt64, policy: LayoutPolicy, panels: [Panel],
@@ -43,7 +48,7 @@ package struct LayoutState: Equatable, Sendable {
                 guard ids.insert(member.id).inserted, aliases[member.alias] == nil else {
                     throw .refused(.duplicateIdentity)
                 }
-                aliases[member.alias] = member.id
+                try track(member)
                 windowWatermark = max(windowWatermark, member.id.generation)
             }
             trees[id] = tree
@@ -78,7 +83,7 @@ package struct LayoutState: Equatable, Sendable {
             }
         }
         return PlacedWindow(
-            window: window, home: space, display: panel?.id, frame: frame, visible: visible,
+            window: window, home: space, display: panel?.id, displayNumber: panel?.number, frame: frame, visible: visible,
             floating: tree.isFloating(window.id))
     }
 
@@ -87,10 +92,22 @@ package struct LayoutState: Equatable, Sendable {
         guard aliases.count < 16_384 else { throw .refused(.capacity) }
         guard w.id.generation > windowWatermark, aliases[w.alias] == nil else { throw .refused(.staleIdentity) }
         windowWatermark = w.id.generation
+        try track(w)
+    }
+
+    private mutating func track(_ w: ManagedWindow) throws(PlanError) {
+        var lifetime = processes[w.process] ?? Lifetime(birth: w.birth, count: 0)
+        guard lifetime.birth == w.birth else { throw .refused(.staleIdentity) }
+        lifetime.count += 1
+        processes[w.process] = lifetime
         aliases[w.alias] = w.id
     }
 
-    mutating func retire(_ w: ManagedWindow) { aliases[w.alias] = nil }
+    mutating func retire(_ w: ManagedWindow) {
+        aliases[w.alias] = nil
+        processes[w.process]?.count -= 1
+        if processes[w.process]?.count == 0 { processes[w.process] = nil }
+    }
 
     mutating func navigate(_ slot: SpaceID) throws(PlanError) {
         guard let role = policy.role(slot), let panel = bindings[role] else { throw .refused(.scope) }
@@ -123,7 +140,10 @@ package struct LayoutState: Equatable, Sendable {
         }
         panels = next
         displayWatermark = max(displayWatermark, screens.map(\.id.generation).max() ?? 0)
-        allocations = allocations.filter { panels[$0.value] != nil }
+        allocations = allocations.filter {
+            guard let panel = panels[$0.value] else { return false }
+            return !panel.main && !panel.builtIn
+        }
         try rebind()
     }
 

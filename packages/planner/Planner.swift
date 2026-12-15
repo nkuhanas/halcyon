@@ -122,7 +122,7 @@ private struct Transition {
         case .insert(let w, let id, let placement):
             var tree = try checked(id)
             guard cut.arrivals.count <= 256 else { throw .refused(.capacity) }
-            let arrivals = cut.arrivals.filter { $0.window.alias == w.alias }
+            let arrivals = cut.arrivals.filter { $0.window.alias == w.alias || $0.window.id == w.id }
             guard arrivals.count <= 1 else { throw .refused(.ambiguousTarget) }
             guard let arrival = arrivals.first else { throw .needsEvidence(.missingArrival) }
             guard arrival.space == id, arrival.window == w else { throw .refused(.staleIdentity) }

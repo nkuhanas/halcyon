@@ -227,6 +227,7 @@ package struct PlacedWindow: Equatable, Sendable {
     package let window: ManagedWindow
     package let home: SpaceID
     package let display: DisplayID?
+    package let displayNumber: UInt64?
     package let frame: PixelRect?
     package let visible, floating: Bool
 }

@@ -29,6 +29,12 @@ package struct WorkspaceTree: Equatable, Sendable {
     package internal(set) var mask: Mask?
     private var next: Int
     private var minima: [Int: Minimum] = [:]
+    private struct Clamp: Sendable, Equatable {
+        let span, size: Int
+    }
+    // Keep the resolved cut when minima relax after a local edit. A resize
+    // or changed span reconsiders the original manual fraction.
+    private var clamps: [Int: Clamp] = [:]
     private var parent: [Int: Int] = [:]
     private var index: [WindowID: Int] = [:]
     package private(set) var leaves: [ManagedWindow] = []
@@ -133,6 +139,7 @@ package struct WorkspaceTree: Equatable, Sendable {
                 floats[id] = f
             }
         }
+        if lastPanel?.usable != panel.usable { clamps.removeAll() }
         lastPanel = panel
         let canvas = try panel.usable.inset(policy.inset)
         leaves = []
@@ -152,8 +159,15 @@ package struct WorkspaceTree: Equatable, Sendable {
                 bounds[w.id] = frame
             case .branch(let axis, let ratio, let lo, let hi):
                 guard let a = minima[lo], let b = minima[hi] else { throw .refused(.invalidTree) }
-                let result = try frame.split(axis, ratio, policy.gap, a, b)
-                clamped = clamped || result.clamped
+                let span = axis == .horizontal ? frame.width : frame.height
+                let pin = clamps[key].flatMap { $0.span == span ? $0.size : nil }
+                let result = try frame.split(axis, ratio, policy.gap, a, b, pinned: pin)
+                if result.clamped {
+                    clamped = true
+                    clamps[key] = Clamp(span: span, size: axis == .horizontal ? result.0.width : result.0.height)
+                } else if clamps[key] != nil {
+                    clamps[key] = nil
+                }
                 stack.append((hi, result.1))
                 stack.append((lo, result.0))
             case nil: throw .refused(.invalidTree)
@@ -216,6 +230,7 @@ package struct WorkspaceTree: Equatable, Sendable {
         try replace(p, by: sibling)
         nodes[p] = nil
         minima[p] = nil
+        clamps[p] = nil
         try repair(from: parent[sibling], gap: policy.gap)
         return RestorePoint(sibling: sibling, axis: axis, share: share, low: a == key)
     }
@@ -262,6 +277,7 @@ package struct WorkspaceTree: Equatable, Sendable {
         guard let key = index[w.id], let p = parent[key], case .branch(let axis, _, let a, let b) = nodes[p]
         else { throw .refused(.boundary) }
         nodes[p] = .branch(axis, share, a, b)
+        clamps[p] = nil
     }
 
     mutating func select(_ id: WindowID) {
@@ -292,8 +308,9 @@ extension WorkspaceTree {
             return nil
         }
         if key == nil {
-            let recent = cut.history.isEmpty ? history : cut.history
-            key = recent.prefix(2).compactMap { index[$0] }.first ?? cut.focused.flatMap { index[$0] }
+            key = cut.history.prefix(2).compactMap { index[$0] }.first
+                ?? history.compactMap { index[$0] }.first
+                ?? cut.focused.flatMap { index[$0] }
         }
         if key == nil, let pointer {
             var best = Int.max

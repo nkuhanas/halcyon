@@ -70,13 +70,13 @@ package struct PixelRect: Equatable, Sendable, Codable {
         if width >= height { return 2 * (p.x - x) < width ? .left : .right }
         return 2 * (p.y - y) < height ? .up : .down
     }
-    func split(_ axis: Axis, _ ratio: Fraction, _ gap: Int, _ a: Minimum, _ b: Minimum)
+    func split(_ axis: Axis, _ ratio: Fraction, _ gap: Int, _ a: Minimum, _ b: Minimum, pinned: Int? = nil)
         throws(PlanError) -> (Self, Self, clamped: Bool)
     {
         let horizontal = axis == .horizontal
         let extent = (horizontal ? width : height) - gap
         let proposed = extent * ratio.numerator / ratio.denominator
-        let size = max(a.extent(axis), min(proposed, extent - b.extent(axis)))
+        let size = max(a.extent(axis), min(pinned ?? proposed, extent - b.extent(axis)))
         let other = extent - size
         guard other >= b.extent(axis) else { throw .refused(.infeasible) }
         let lo = horizontal ? Self(x, y, size, height) : Self(x, y, width, size)
