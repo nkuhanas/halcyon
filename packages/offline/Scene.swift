@@ -7,7 +7,7 @@ package enum Direction: String, CaseIterable, Sendable {
 package enum DesktopAction: Equatable, Sendable {
     case select(Int), switchBank, pick(UInt64), newWindow, close, split(Direction)
     case resize(Int), float, fullscreen, solo, move(Direction), focus(Direction), send(Int)
-    case secondary, allocate, revoke, agentArrange, agentFocus
+    case secondary, allocate, revoke, agentArrange, agentFocus, agentFault
     case yazi, ghostty, terminal, volume(Int), mute, sleep
     case fault, sourceGap, recover
 }

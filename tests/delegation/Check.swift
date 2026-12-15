@@ -13,6 +13,7 @@ import Darwin
                 try reservationCases()
                 try capacityCases()
                 try isolationCases()
+                try intentCases()
                 try pressureCases()
             case ["retention"]:
                 try retention()

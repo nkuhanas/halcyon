@@ -81,6 +81,7 @@ struct TaskContext: Sendable {
 // Agent semantic operations have their own readback. Missing observation leaves
 // the last confirmed view intact even if the independent simulated model changed.
 struct ModelStore: Sendable {
+    private(set) var source = Stamp(epoch: 1, sequence: 0)
     private var device: [LeaseWindow: UInt64] = [:]
     private(set) var confirmed: [LeaseWindow: UInt64] = [:]
 
@@ -92,7 +93,8 @@ struct ModelStore: Sendable {
     }
     mutating func edit(_ target: LeaseWindow) { device[target]? += 1 }
     mutating func read(_ target: LeaseWindow) -> UInt64? {
-        guard let observed = device[target] else { return nil }
+        guard let observed = device[target], source.sequence < .max else { return nil }
+        source = Stamp(epoch: source.epoch, sequence: source.sequence + 1)
         confirmed[target] = observed
         return observed
     }

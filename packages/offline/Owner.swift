@@ -45,6 +45,7 @@ extension DesktopSession {
         let slot = state.selected
         switch action {
         case .agentArrange: try arrange()
+        case .agentFault: try agentResize(fault: .partial(1))
         case .agentFocus: try requestForeground()
         case .allocate: try allocate()
         case .revoke: try revoke()
@@ -83,8 +84,7 @@ extension DesktopSession {
             record(.unknown, "Observation gap", "Coverage is unknown. Use Recover for a complete new seed.")
         case .recover:
             let reseeding = platform.status.quality == .stale
-            try machine.recover()
-            try reconcileModel()
+            try recoverEffects()
             if !activeLease && state.allocations[Fixture.agent] != nil { try ownerEdit(.suspend(Fixture.agent)) }
             if cleanupPending { suspended = false }
             cleanupPending = false

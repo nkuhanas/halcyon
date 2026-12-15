@@ -10,6 +10,13 @@ package struct DelegationBroker: Sendable {
     // ordinary completion would need none. Refuse writes rather than evict doubt.
     private static let quarantineLimit = 4096
 
+    // Retain private intents only for live dispatch, retry and unresolved
+    // recovery. Audit and client receipts contain no model or layout payloads.
+    struct Retry: Sendable {
+        let record: LeaseReceipt
+        let intent: LeaseIntent
+    }
+
     struct Grant: Sendable {
         let channel: LeaseChannel
         let identity: FixtureIdentity
@@ -23,16 +30,16 @@ package struct DelegationBroker: Sendable {
 
         // Owner audit pressure must not be observable through a client's
         // receipt/retry window. Bound both records and referenced targets.
-        var history: [LeaseReceipt] = []
+        var history: [Retry] = []
         private(set) var historyTargets = 0
 
-        mutating func remember(_ record: LeaseReceipt) {
+        mutating func remember(_ record: LeaseReceipt, intent: LeaseIntent) {
             guard allowed.contains(.receipt) else { return }
             while history.count == DelegationBroker.retryLimit || historyTargets + record.targets.count > 1024 {
-                historyTargets -= history.removeFirst().targets.count
+                historyTargets -= history.removeFirst().record.targets.count
             }
             historyTargets += record.targets.count
-            history.append(record)
+            history.append(Retry(record: record, intent: intent))
         }
     }
 
@@ -42,6 +49,14 @@ package struct DelegationBroker: Sendable {
         let action: LeaseAction
         let target: LeaseWindow
         let revision: UInt64
+        let source: Stamp
+        let change: LeaseChange?
+        let model: LeaseModelEdit?
+    }
+
+    private struct Admission: Sendable {
+        let intent: LeaseIntent
+        var source: Stamp?
     }
 
     private let login: SessionID
@@ -53,6 +68,7 @@ package struct DelegationBroker: Sendable {
     private var due = Tick.max
 
     var grants: [UInt64: Grant] = [:]
+    private var admissions: [UInt64: Admission] = [:]
     private var records: [UInt64: LeaseReceipt] = [:]
     private var settled: [UInt64] = []
     private var oldest = 0
@@ -113,6 +129,12 @@ package struct DelegationBroker: Sendable {
 
     package func active(_ channel: LeaseChannel) -> Bool {
         now < channel.expires && grants[channel.generation]?.channel.witness === channel.witness
+    }
+
+    // The enrollment owner binds a separate authenticated transport to this
+    // exact broker-issued identity. Never trust identity labels sent by a peer.
+    package func subject(of channel: LeaseChannel) -> FixtureIdentity? {
+        active(channel) ? grants[channel.generation]?.identity : nil
     }
 
     func allows(_ channel: LeaseChannel, _ action: LeaseAction) -> Bool {
@@ -197,17 +219,18 @@ package struct DelegationBroker: Sendable {
     }
 
     package mutating func offer(
-        _ channel: LeaseChannel, key: UInt64, action: LeaseAction, targets: Set<LeaseWindow>,
+        _ channel: LeaseChannel, key: UInt64, intent: LeaseIntent, targets: Set<LeaseWindow>,
         revision: UInt64, deadline: Tick? = nil
     ) -> LeaseOffer {
         totals.offered += 1
         guard active(channel), let grant = grants[channel.generation] else { return deny(.denied) }
+        let action = intent.action
         guard action == .layout || action == .editModel else {
             return deny(LeaseAction.background.contains(action) ? .denied : .attention)
         }
         guard grant.allowed.contains(action), !targets.isEmpty,
             targets.isSubset(of: grant.scope.windows),
-            action != .editModel || targets.count == 1
+            intent.valid(for: targets)
         else { return deny(.denied) }
 
         // Keep idempotency within a generation. Old keys stay unusable even
@@ -216,10 +239,11 @@ package struct DelegationBroker: Sendable {
         let id = channel.generation << 32 | key
         let cutoff = min(deadline ?? channel.expires, channel.expires)
         if key <= grant.highestKey {
-            guard grant.allowed.contains(.receipt), let prior = clientRecord(id, for: grant),
-                prior.action == action, prior.targets == targets,
-                prior.revision == revision, prior.deadline == cutoff
+            guard grant.allowed.contains(.receipt), let prior = retry(id, for: grant)
             else { return deny(.staleKey) }
+            guard prior.intent == intent, prior.record.targets == targets,
+                prior.record.revision == revision, prior.record.deadline == cutoff
+            else { return deny(.intentConflict) }
             totals.duplicate += 1
             return .duplicate(id)
         }
@@ -233,6 +257,7 @@ package struct DelegationBroker: Sendable {
         grants[channel.generation]?.highestKey = key
         grants[channel.generation]?.pending.append(id)
         reservedTargets.formUnion(targets.lazy.map(\.id))
+        admissions[id] = Admission(intent: intent)
         records[id] = LeaseReceipt(
             id: id, key: key, generation: channel.generation, identity: grant.identity, scope: grant.scope,
             targets: targets, action: action, revision: revision, offeredAt: now, deadline: cutoff,
@@ -251,7 +276,7 @@ package struct DelegationBroker: Sendable {
     @discardableResult
     package mutating func dispatch(
         _ channel: LeaseChannel, id: UInt64, current: LeaseScope, revision: UInt64,
-        touching: Set<LeaseWindow>, performing action: LeaseAction, available: Bool = true,
+        touching: Set<LeaseWindow>, performing intent: LeaseIntent, observedAt: Stamp, available: Bool = true,
         permitted: Bool = true,
         _ handoff: () -> Void
     ) -> Bool {
@@ -260,11 +285,13 @@ package struct DelegationBroker: Sendable {
             revalidate(channel, current: current, permitted: permitted)
         else { return false }
         let refusal: LeaseDenial?
-        if record.action != action {
+        if record.action != intent.action {
             refusal = .denied
         } else if record.targets != touching {
             refusal = .wrongTarget
-        } else if record.revision != revision {
+        } else if admissions[id]?.intent != intent {
+            refusal = .intentConflict
+        } else if record.revision != revision || observedAt.epoch == 0 || observedAt.sequence == .max {
             refusal = .staleRevision
         } else if !available {
             refusal = .unavailable
@@ -275,6 +302,7 @@ package struct DelegationBroker: Sendable {
             settle(id, reason: refusal)
             return false
         }
+        admissions[id]?.source = observedAt
         records[id]?.status = .issued
         records[id]?.issuedAt = now
         totals.issued += 1
@@ -326,7 +354,9 @@ package struct DelegationBroker: Sendable {
     }
 
     private mutating func settle(_ id: UInt64, observed: UInt64? = nil, reason: LeaseDenial? = nil) {
-        guard var record = records[id], record.finishedAt == nil else { return }
+        guard var record = records[id], record.finishedAt == nil,
+            let admission = admissions.removeValue(forKey: id)
+        else { return }
         grants[record.generation]?.pending.removeAll { $0 == id }
         reservedTargets.subtract(record.targets.lazy.map(\.id))
         record.finishedAt = now
@@ -340,7 +370,8 @@ package struct DelegationBroker: Sendable {
             for target in record.targets {
                 quarantine[target.id] = Hold(
                     witness: record.witness, id: record.id, action: record.action, target: target,
-                    revision: record.revision)
+                    revision: record.revision, source: admission.source ?? Stamp(epoch: 0, sequence: .max),
+                    change: admission.intent.changes[target], model: admission.intent.modelEdit)
             }
             totals.unknown += 1
         } else {
@@ -348,7 +379,7 @@ package struct DelegationBroker: Sendable {
             totals.cancelled += 1
         }
         records[id] = record
-        grants[record.generation]?.remember(record)
+        grants[record.generation]?.remember(record, intent: admission.intent)
         // Pending outcomes are never evicted. Only terminals enter the ring.
         if settled.count == Self.historyLimit {
             records.removeValue(forKey: settled[oldest])
@@ -359,32 +390,65 @@ package struct DelegationBroker: Sendable {
         }
     }
 
-    // Trusted recovery supplies the original issue and a new observation
-    // from that effect's revision domain. Never reactivate the old grant.
+    // The recovery owner checks membership and the observation source. Each
+    // hold survives grant retirement, audit eviction and unrelated readbacks.
+    // Trust only a new image of the exact target from the original source.
+    package func recoveryBlocker(
+        _ channel: LeaseChannel, id: UInt64, action: LeaseAction, target: LeaseWindow, evidence: LeaseEvidence?
+    ) -> LeaseDenial? {
+        guard let held = quarantine[target.id], held.witness === channel.witness,
+            held.id == id, held.action == action, held.target == target
+        else { return .wrongTarget }
+        guard let evidence else { return .readbackMissing }
+        guard evidence.stamp.epoch == held.source.epoch, evidence.stamp.sequence > held.source.sequence
+        else { return .staleRevision }
+        switch evidence {
+        case .layout(_, let observed):
+            guard action == .layout, let change = held.change else { return .wrongTarget }
+            guard observed == change.before || observed == change.after else { return .intentConflict }
+        case .model(_, let revision, let payload):
+            guard action == .editModel, let edit = held.model else { return .wrongTarget }
+            guard revision > held.revision, revision - held.revision == 1 else { return .staleRevision }
+            switch edit {
+            case .increment: guard payload == nil else { return .intentConflict }
+            case .replace(let expected): guard payload == expected else { return .intentConflict }
+            }
+        }
+        return nil
+    }
+
     @discardableResult
     package mutating func reconcile(
-        _ channel: LeaseChannel, id: UInt64, action: LeaseAction, target: LeaseWindow, observedRevision: UInt64
+        _ channel: LeaseChannel, id: UInt64, action: LeaseAction, target: LeaseWindow, evidence: LeaseEvidence
     ) -> Bool {
-        guard let held = quarantine[target.id], held.witness === channel.witness, held.id == id,
-            held.action == action, held.target == target, observedRevision > held.revision
+        guard recoveryBlocker(channel, id: id, action: action, target: target, evidence: evidence) == nil
         else { return false }
         quarantine.removeValue(forKey: target.id)
         return true
     }
 
-    private func clientRecord(_ id: UInt64, for grant: Grant) -> LeaseReceipt? {
-        if grant.pending.contains(id) { return records[id] }
-        return grant.history.first { $0.id == id }
+    private func retry(_ id: UInt64, for grant: Grant) -> Retry? {
+        if grant.pending.contains(id), let record = records[id], let admission = admissions[id] {
+            return Retry(record: record, intent: admission.intent)
+        }
+        return grant.history.first { $0.record.id == id }
     }
 
     // Client lookup reveals no global counters, internal revisions or hints
     // distinguishing an absent receipt from someone else's.
     package mutating func lookup(_ channel: LeaseChannel, id: UInt64) -> ClientReceipt? {
-        guard allows(channel, .receipt), let grant = grants[channel.generation], let record = clientRecord(id, for: grant)
+        guard allows(channel, .receipt), let grant = grants[channel.generation], let record = retry(id, for: grant)?.record
         else { return nil }
         if record.finishedAt != nil { records[id]?.delivered = true }
         return ClientReceipt(
             key: record.key, action: record.action, status: record.status, reason: record.reason)
+    }
+
+    // Link an admitted operation to an opaque transport handle in the same
+    // sequential turn, without enumerating unrelated owner audit records.
+    package func latestOperation(_ channel: LeaseChannel) -> UInt64? {
+        guard active(channel), let grant = grants[channel.generation], grant.highestKey > 0 else { return nil }
+        return channel.generation << 32 | grant.highestKey
     }
 
     // Owner inspection. Keep these aggregates outside every client projection.

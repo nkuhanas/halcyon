@@ -4,79 +4,134 @@ import OfflineDesktop
 import PlatformSimulator
 import WindowPlanner
 
-// Insert barriers at the adapter boundary. The same complete planner edit
-// and lease scope as the preview must survive each readback failure mode.
+// Every fault crosses the session used by playback and the desktop. A
+// successful rescue must permit new work on the exact three original leaves.
 func adapterBarriers() throws {
-    enum Finish { case now, resume, revoked, ownerChanged, recover }
+    enum Finish { case now, resume, revoked, ownerChanged, recover, cancelled }
     let cases: [(SimFault, Finish, SimReceipt.Outcome)] = [
         (.ignore, .now, .diverged), (.partial(1), .now, .diverged), (.unobserved, .now, .effectUnknown),
         (.lostAcknowledgement, .now, .verified), (.delay, .resume, .verified),
         (.delay, .revoked, .effectUnknown), (.delay, .ownerChanged, .effectUnknown),
-        (.delay, .recover, .effectUnknown),
+        (.delay, .cancelled, .effectUnknown), (.delay, .recover, .effectUnknown),
     ]
     for (fault, finish, expected) in cases {
         var session = DesktopSession()
         session.send(.run(.allocate))
         let (channel, scope) = try session.requireLease()
-        var broker = session.broker
         let seed = session.state
-        var machine = try DesktopMachine(seed: seed)
-        guard let first = seed.trees[q]?.leaves.first else { throw CheckFailure("no agent leaf") }
-        let proposal = try machine.prepare(.resize(first, q, .init(3, 5)), tick: 0)
-        let targets = try proposal.touched(in: scope)
-        try check(targets.count == 3, "sibling changes missing from delegation")
-        let rev = seed.version.revision
-        guard case .admitted(let id) = broker.offer(
-            channel, key: 1, action: .layout, targets: targets, revision: rev)
-        else { throw CheckFailure("plan not admitted") }
-        var issued: SimReceipt?
-        try check(broker.dispatch(channel, id: id, current: scope, revision: rev, touching: targets,
-                                  performing: .layout) {
-            issued = try? machine.submit(proposal, fault: fault)
-        }, "dispatch failed")
-        guard var outcome = issued else { throw CheckFailure("unissued request") }
-        if outcome.outcome == .pending {
-            try check(machine.state == seed && !machine.platform.snapshot.completeMembership, "premature commit")
-            if finish == .revoked { broker.revoke(channel) }
-            if finish == .ownerChanged {
-                let owner = try machine.prepare(.navigate(SpaceID("owner.5")), tick: 1)
-                try check(try machine.submit(owner).outcome == .verified, "unrelated owner navigation blocked")
+        let source = session.platform.fence.source
+        try session.agentResize(fault: fault)
+        guard let original = session.broker.receipts.first else { throw CheckFailure("no receipt") }
+        try check(original.targets == scope.windows && original.targets.count == 3, "sibling changes missing")
+        if finish != .now {
+            try check(session.state == seed && !session.platform.completeMembership
+                      && session.scene.lease.outstanding == 1, "premature commit")
+            let before = session.platformWrites
+            switch finish {
+            case .revoked: session.send(.run(.revoke))
+            case .ownerChanged:
+                session.send(.run(.select(5)))
+                try session.finishAgentLayout()
+            case .recover: session.send(.run(.recover))
+            case .cancelled: try check(session.cancelHeld(channel: channel, id: original.id), "cancel denied")
+            case .resume: try session.finishAgentLayout()
+            default: break
             }
-            let before = machine.platform.writeCount
-            let ticket = outcome
-            if finish == .recover {
-                try machine.recover()
-                broker.markUnknown(channel, id: id)
-            } else {
-                let current = broker.revalidate(channel, current: scope)
-                    && broker.lookup(channel, id: id)?.status == .issued
-                outcome = try machine.finish(ticket, authorized: current)
+            let writes = session.platformWrites
+            if finish == .revoked || finish == .cancelled {
+                try check(writes == before, "late write")
             }
-            try check((try? machine.finish(ticket, authorized: true)) == nil, "duplicate completion accepted")
-            if finish != .resume {
-                try check(machine.platform.writeCount == before, "late write")
+            try check((try? session.finishAgentLayout()) == nil && session.platformWrites == writes,
+                      "duplicate completion accepted")
+        }
+
+        let verified = expected == .verified
+        if !verified && finish != .recover {
+            try check(session.platform.status.quarantined.values.first == expected, "wrong platform outcome")
+            try check(session.state.trees[q] == seed.trees[q], "unverified layout promoted")
+            try check(session.broker.reservations == 0 && session.scene.lease.quarantined == 3,
+                      "zero reservations hid a hold")
+            let held = session.broker
+            for window in scope.windows {
+                let nowhere = LeasePlacement(x: 0, y: 0, width: 1, height: 1, visible: true, floating: false)
+                let unrelated = LeaseEvidence.layout(
+                    observedAt: Stamp(epoch: source.epoch, sequence: source.sequence + 10), placement: nowhere)
+                let stale = LeaseEvidence.layout(observedAt: source, placement: nowhere)
+                let reused = LeaseWindow(id: window.id, birth: window.birth + 1, pid: window.pid)
+                func reason(_ evidence: LeaseEvidence?, _ id: UInt64, _ target: LeaseWindow,
+                            _ action: LeaseAction = .layout) -> LeaseDenial? {
+                    held.recoveryBlocker(channel, id: id, action: action, target: target, evidence: evidence)
+                }
+                try check(reason(nil, original.id, window) == .readbackMissing, "no evidence")
+                try check(reason(stale, original.id, window) == .staleRevision, "stale evidence")
+                try check(reason(unrelated, original.id, window) == .intentConflict, "wrong frames")
+                try check(reason(unrelated, original.id + 1, window) == .wrongTarget, "different issue")
+                try check(reason(unrelated, original.id, window, .editModel) == .wrongTarget, "different action")
+                try check(reason(unrelated, original.id, reused) == .wrongTarget, "reused identity")
+            }
+            let writes = session.platformWrites
+            session.send(.run(.agentArrange))
+            try check(session.platformWrites == writes && session.broker.quarantined == 3,
+                      "new edit crossed an unresolved hold")
+            let revision = session.state.version.revision
+            let cut = session.platform.fence.source
+            session.send(.run(.recover))
+            try check(session.platform.fence.source.sequence > cut.sequence, "no fresh observation")
+            if finish != .revoked {
+                try check(session.state.version.revision == revision, "compensation invented a mutation")
             }
         }
-        if finish != .recover {
-            try check(outcome.outcome == expected, "wrong adapter outcome for \(fault)")
-            if outcome.acknowledged { broker.acknowledge(channel, id: id) }
-            if expected == .verified {
-                try check(machine.state == proposal.plan.next, "confirmed plan lost")
-                try check(broker.verify(channel, id: id, current: scope,
-                                        observedRevision: machine.state.version.revision), "receipt verification")
-            } else {
-                broker.markUnknown(channel, id: id)
-                try check(machine.state.trees[q] == seed.trees[q], "unverified layout promoted")
-                try machine.recover()
-            }
-        }
-        try check(broker.receipts.first?.status == (expected == .verified ? .verified : .effectUnknown),
+        try check(session.broker.receipts.first?.status == (verified ? .verified : .effectUnknown),
                   "late or ambiguous terminal outcome")
-        try check(machine.platform.readback == machine.platform.snapshot.confirmed &&
-                  machine.platform.snapshot.completeMembership && broker.reservations == 0, "adapter cleanup")
+        try check(session.readback == session.platform.confirmed && session.platform.completeMembership
+                  && session.scene.lease.quarantined == 0 && session.scene.lease.outstanding == 0
+                  && session.broker.reservations == 0, "recovery incomplete \(fault) \(finish)")
         if finish == .ownerChanged {
-            try check(machine.state.selected == SpaceID("owner.5"), "recovery erased foreground navigation")
+            try check(session.state.selected == SpaceID("owner.5"), "recovery erased owner navigation")
         }
+        if finish == .revoked {
+            session.send(.run(.allocate))
+            let (next, replacement) = try session.requireLease()
+            try check(channel.generation != next.generation && scope.windows == replacement.windows
+                      && !session.broker.active(channel), "retired grant revived")
+        }
+        let prior = session.platformWrites
+        try session.agentResize(fault: .normal)
+        let next = session.broker.receipts.last
+        try check(next?.status == .verified && next?.id != original.id && next?.targets == original.targets
+                  && session.platformWrites == prior + 3, "new edit blocked on original windows")
+        try check(session.broker.receipts.first?.status == (verified ? .verified : .effectUnknown),
+                  "historical receipt rewritten")
     }
-    print("PASS · eight delegated planner barriers including held, revoked, superseded and lost effects")
+    try intentBarrier()
+    print("PASS · nine shared-session layout barriers, all siblings, new edits and retired grants")
+}
+
+private func intentBarrier() throws {
+    var session = DesktopSession()
+    session.send(.run(.allocate))
+    let (channel, scope) = try session.requireLease()
+    var broker = session.broker
+    var machine = try DesktopMachine(seed: session.state)
+    let first = session.state.trees[q]!.leaves.first!
+    let revision = session.state.version.revision
+    let forty = try machine.prepare(.resize(first, q, .init(2, 5)), tick: 0)
+    let sixty = try machine.prepare(.resize(first, q, .init(3, 5)), tick: 0)
+    let targets = try forty.touched(in: scope)
+    let original = try forty.intent(in: scope), swapped = try sixty.intent(in: scope)
+    guard case .admitted(let id) = broker.offer(
+        channel, key: 1, intent: original, targets: targets, revision: revision, deadline: 12)
+    else { throw CheckFailure("not admitted") }
+    try check(broker.offer(channel, key: 1, intent: swapped, targets: targets, revision: revision, deadline: 12)
+              == .denied(.intentConflict), "changed resize replayed")
+    let writes = machine.platform.writeCount
+    let issued = broker.dispatch(channel, id: id, current: scope, revision: revision, touching: targets,
+                                 performing: swapped, observedAt: machine.platform.snapshot.fence.source) {
+        _ = try? machine.submit(sixty)
+    }
+    try check(!issued && machine.platform.writeCount == writes && broker.reservations == 0,
+              "swapped plan reached sink")
+    try check(broker.offer(channel, key: 1, intent: original, targets: targets, revision: revision, deadline: 12)
+              == .duplicate(id) && broker.lookup(channel, id: id)?.reason == .intentConflict,
+              "exact retry failed to retrieve rejected dispatch")
 }

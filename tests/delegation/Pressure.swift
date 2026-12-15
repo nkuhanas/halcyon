@@ -61,17 +61,18 @@ private struct Peer {
         }
         let start = nanos()
         issued = try admission(
-            broker.offer(channel, key: 1, action: .editModel, targets: [first], revision: 1))
+            broker.offer(channel, key: 1, intent: .editModel(.increment), targets: [first], revision: 1))
         var handedOff: UInt64 = 0
         try expect(
             broker.dispatch(
-                channel, id: issued, current: scope, revision: 1, touching: [first], performing: .editModel
+                channel, id: issued, current: scope, revision: 1, touching: [first],
+                performing: .editModel(.increment), observedAt: initialCut
             ) {
                 handedOff = nanos()
             })
         issueTime = handedOff - start
         unissued = try admission(
-            broker.offer(channel, key: 2, action: .layout, targets: [second], revision: 1))
+            broker.offer(channel, key: 2, intent: move([second]), targets: [second], revision: 1))
         queuedAt = nanos()
     }
 }
@@ -109,7 +110,8 @@ private struct Pressure {
         let arrival = nanos()
         try expect(
             broker.offer(
-                current.channel, key: tick + 4, action: .layout, targets: [current.second], revision: 1
+                current.channel, key: tick + 4, intent: move([current.second]), targets: [current.second],
+                revision: 1
             ) == .denied(.busy))
         try expect(broker.beginEncoding(current.channel) == nil)
         broker.ownerIntent()
@@ -124,7 +126,8 @@ private struct Pressure {
         try expect(broker.cancel(other.channel, id: other.unissued))
         result.cancel = nanos() - start
         peers[next].unissued = try admission(
-            broker.offer(other.channel, key: tick + 3, action: .layout, targets: [other.second], revision: 1))
+            broker.offer(
+                other.channel, key: tick + 3, intent: move([other.second]), targets: [other.second], revision: 1))
         peers[next].queuedAt = nanos()
 
         let trigger = nanos()
@@ -137,10 +140,12 @@ private struct Pressure {
         try expect(
             !broker.dispatch(
                 current.channel, id: current.unissued, current: current.scope, revision: 1,
-                touching: [current.second], performing: .layout
+                touching: [current.second], performing: move([current.second]), observedAt: initialCut
             ) { staleIssues += 1 })
-        try expect(broker.reconcile(
-            current.channel, id: current.issued, action: .editModel, target: current.first, observedRevision: 2))
+        try expect(
+            broker.reconcile(
+                current.channel, id: current.issued, action: .editModel, target: current.first,
+                evidence: .model(observedAt: freshCut, revision: 2)))
         peers[i] = try Peer(&broker, index: i, turn: index + 1)
         result.issue = peers[i].issueTime
         try expect(broker.totals.unresolved == 2 * peers.count && staleIssues == 0)
@@ -154,8 +159,10 @@ private struct Pressure {
         try expect(broker.activeCount == 0 && broker.pendingFrames == 0)
         try expect(broker.quarantined == peers.count && broker.queuedBytes == 0)
         for peer in peers {
-            try expect(broker.reconcile(
-                peer.channel, id: peer.issued, action: .editModel, target: peer.first, observedRevision: 2))
+            try expect(
+                broker.reconcile(
+                    peer.channel, id: peer.issued, action: .editModel, target: peer.first,
+                    evidence: .model(observedAt: freshCut, revision: 2)))
         }
         try checkAccounting(broker)
         try expect(broker.totals.unknown == peers.count + Int(tick))
@@ -190,39 +197,40 @@ func benchmark() throws {
         samples.reserveCapacity(count)
         for i in 0..<warmups { _ = try pressure.turn(i) }
         #if MEASURE_HEAP
-        // The calibration tool supplies the process-local meter. Retain the
-        // regular turn sequence and preallocated sample buffer for parity.
-        bench_begin("pressure.\(peers)", count)
-        for i in warmups..<(warmups + count) {
-            let start = nanos()
-            samples.append(try pressure.turn(i))
-            bench_sample(nanos() - start)
-        }
-        bench_end(UInt64(pressure.broker.totals.admitted), UInt64(samples.count), Int32(peers * 2),
-                  Int32(pressure.staleIssues), Int32(pressure.broker.totals.denied))
-        try pressure.finish()
-        #else
-        let calibration = Stats(
-            (0..<count).map { _ in
+            // The calibration tool supplies the process-local meter. Retain the
+            // regular turn sequence and preallocated sample buffer for parity.
+            bench_begin("pressure.\(peers)", count)
+            for i in warmups..<(warmups + count) {
                 let start = nanos()
-                return nanos() - start
-            })
-        let before = TaskSample.read()
-        for i in warmups..<(warmups + count) { samples.append(try pressure.turn(i)) }
-        let after = TaskSample.read()
-        try pressure.finish()
-        let totals = pressure.broker.totals
-        let report = Report(
-            peers: peers, warmups: warmups, samples: count, pendingHighWater: peers * 2,
-            bufferedHighWater: peers * 4, ownerNs: Stats(samples.map(\.owner)),
-            preemptNs: Stats(samples.map(\.preempt)), cancelNs: Stats(samples.map(\.cancel)),
-            revokeNs: Stats(samples.map(\.revoke)), cleanupNs: Stats(samples.map(\.cleanup)),
-            queuedToRevokeNs: Stats(samples.map(\.queueAge)), offerToIssueNs: Stats(samples.map(\.issue)),
-            clockPairNs: calibration, before: before, after: after,
-            offered: totals.offered, admitted: totals.admitted, denied: totals.denied, issued: totals.issued,
-            verified: totals.verified, unknown: totals.unknown, cancelled: totals.cancelled,
-            unresolved: totals.unresolved, staleIssues: pressure.staleIssues)
-        print(String(decoding: try encoder.encode(report), as: UTF8.self))
+                samples.append(try pressure.turn(i))
+                bench_sample(nanos() - start)
+            }
+            bench_end(
+                UInt64(pressure.broker.totals.admitted), UInt64(samples.count), Int32(peers * 2),
+                Int32(pressure.staleIssues), Int32(pressure.broker.totals.denied))
+            try pressure.finish()
+        #else
+            let calibration = Stats(
+                (0..<count).map { _ in
+                    let start = nanos()
+                    return nanos() - start
+                })
+            let before = TaskSample.read()
+            for i in warmups..<(warmups + count) { samples.append(try pressure.turn(i)) }
+            let after = TaskSample.read()
+            try pressure.finish()
+            let totals = pressure.broker.totals
+            let report = Report(
+                peers: peers, warmups: warmups, samples: count, pendingHighWater: peers * 2,
+                bufferedHighWater: peers * 4, ownerNs: Stats(samples.map(\.owner)),
+                preemptNs: Stats(samples.map(\.preempt)), cancelNs: Stats(samples.map(\.cancel)),
+                revokeNs: Stats(samples.map(\.revoke)), cleanupNs: Stats(samples.map(\.cleanup)),
+                queuedToRevokeNs: Stats(samples.map(\.queueAge)), offerToIssueNs: Stats(samples.map(\.issue)),
+                clockPairNs: calibration, before: before, after: after,
+                offered: totals.offered, admitted: totals.admitted, denied: totals.denied, issued: totals.issued,
+                verified: totals.verified, unknown: totals.unknown, cancelled: totals.cancelled,
+                unresolved: totals.unresolved, staleIssues: pressure.staleIssues)
+            print(String(decoding: try encoder.encode(report), as: UTF8.self))
         #endif
     }
 }
@@ -235,7 +243,8 @@ func retention() throws {
     }
     var broker = DelegationBroker(login: login)
     let count = DelegationBroker.channelLimit
-    let warmups = 10, cycles = 100
+    let warmups = 10
+    let cycles = 100
     var gaps = 0
     func cycle(_ n: Int) throws {
         broker.advance(to: UInt64(n))
@@ -249,8 +258,10 @@ func retention() throws {
             guard case .gap = broker.replay(p.channel, after: p.cursor) else { throw Failure("missing gap") }
             gaps += 1
             try expect(broker.revoke(p.channel, reason: i.isMultiple(of: 2) ? .disconnected : .revoked))
-            try expect(broker.reconcile(p.channel, id: p.issued, action: .editModel,
-                                        target: p.first, observedRevision: 2))
+            try expect(
+                broker.reconcile(
+                    p.channel, id: p.issued, action: .editModel,
+                    target: p.first, evidence: .model(observedAt: freshCut, revision: 2)))
         }
         try expect(broker.pendingFrames == 0 && broker.activeCount == 0 && broker.queuedBytes == 0)
         try expect(broker.quarantined == 0 && broker.reservations == 0 && broker.totals.unresolved == 0)
@@ -268,7 +279,8 @@ func retention() throws {
     try checkAccounting(broker)
     let result = Result(
         warmups: warmups, cycles: cycles, peers: count, gaps: gaps, cancelled: totals.cancelled - base.cancelled,
-        unknown: totals.unknown - base.unknown, remaining: totals.unresolved, warm: warm, settled: settled, after: after)
+        unknown: totals.unknown - base.unknown, remaining: totals.unresolved, warm: warm, settled: settled,
+        after: after)
     try expect(gaps == count * cycles && result.cancelled == gaps && result.unknown == gaps)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]

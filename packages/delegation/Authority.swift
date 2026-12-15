@@ -84,7 +84,7 @@ package enum LeaseAction: String, Sendable, CaseIterable {
 
 package enum LeaseDenial: String, Sendable {
     case revoked, expired, disconnected, displayLost, suspended, identityChanged, policyChanged
-    case denied, busy, staleRevision, wrongTarget, staleKey, quarantined, unavailable
+    case denied, busy, staleRevision, wrongTarget, staleKey, intentConflict, quarantined, unavailable
     case cancelled, timedOut, readbackMissing, helperLost
     case attention = "No global input, focus, clipboard or capture grant"
 }

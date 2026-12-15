@@ -94,44 +94,65 @@ func reservationCases() throws {
     let a = try enroll(&broker)
     let lease = scope()
     var calls = 0
-    let op = try admission(broker.offer(a, key: 1, action: .editModel, targets: [x], revision: 1))
-    try expect(broker.offer(a, key: 1, action: .layout, targets: [x], revision: 1) == .denied(.staleKey))
-    try expect(broker.offer(a, key: 1, action: .editModel, targets: [y], revision: 1) == .denied(.staleKey))
-    try expect(broker.offer(a, key: 1, action: .editModel, targets: [x], revision: 1) == .duplicate(op))
+    let op = try admission(broker.offer(a, key: 1, intent: .editModel(.increment), targets: [x], revision: 1))
+    try expect(broker.offer(a, key: 1, intent: move([x]), targets: [x], revision: 1) == .denied(.intentConflict))
     try expect(
-        broker.dispatch(a, id: op, current: lease, revision: 1, touching: [x], performing: .editModel) {
+        broker.offer(a, key: 1, intent: .editModel(.increment), targets: [y], revision: 1)
+            == .denied(.intentConflict))
+    try expect(
+        broker.offer(a, key: 1, intent: .editModel(.increment), targets: [x], revision: 1) == .duplicate(op))
+    try expect(
+        broker.dispatch(
+            a, id: op, current: lease, revision: 1, touching: [x], performing: .editModel(.increment),
+            observedAt: initialCut
+        ) {
             calls += 1
         })
-    try expect(broker.offer(a, key: 2, action: .layout, targets: [x], revision: 1) == .denied(.busy))
+    try expect(broker.offer(a, key: 2, intent: move([x]), targets: [x], revision: 1) == .denied(.busy))
     try expect(broker.acknowledge(a, id: op))
     try expect(!broker.acknowledge(a, id: op) && broker.receipts.first?.status == .issued)
     try expect(broker.markUnknown(a, id: op))
     try expect(!broker.markUnknown(a, id: op))
-    try expect(broker.offer(a, key: 1, action: .editModel, targets: [x], revision: 1) == .duplicate(op))
     try expect(
-        !broker.dispatch(a, id: op, current: lease, revision: 1, touching: [x], performing: .editModel) {
+        broker.offer(a, key: 1, intent: .editModel(.increment), targets: [x], revision: 1) == .duplicate(op))
+    try expect(
+        !broker.dispatch(
+            a, id: op, current: lease, revision: 1, touching: [x], performing: .editModel(.increment),
+            observedAt: initialCut
+        ) {
             calls += 1
         })
-    try expect(broker.offer(a, key: 2, action: .layout, targets: [x], revision: 1) == .denied(.quarantined))
+    try expect(broker.offer(a, key: 2, intent: move([x]), targets: [x], revision: 1) == .denied(.quarantined))
     try expect(broker.revoke(a))
     let renewed = try enroll(&broker)
     try expect(broker.lookup(renewed, id: op) == nil)
     try expect(
-        broker.offer(renewed, key: op, action: .editModel, targets: [x], revision: 1) == .denied(.staleKey))
+        broker.offer(renewed, key: op, intent: .editModel(.increment), targets: [x], revision: 1)
+            == .denied(.staleKey))
     try expect(
-        broker.offer(renewed, key: 1, action: .editModel, targets: [x], revision: 1) == .denied(.quarantined))
-    try expect(!broker.reconcile(a, id: op, action: .editModel, target: window(11, birth: 7), observedRevision: 2))
-    try expect(!broker.reconcile(a, id: op, action: .editModel, target: x, observedRevision: 1))
-    try expect(broker.reconcile(a, id: op, action: .editModel, target: x, observedRevision: 2))
-    let held = try admission(broker.offer(renewed, key: 1, action: .layout, targets: [x], revision: 2))
+        broker.offer(renewed, key: 1, intent: .editModel(.increment), targets: [x], revision: 1)
+            == .denied(.quarantined))
+    try expect(
+        !broker.reconcile(
+            a, id: op, action: .editModel, target: window(11, birth: 7),
+            evidence: .model(observedAt: freshCut, revision: 2)))
+    try expect(
+        !broker.reconcile(
+            a, id: op, action: .editModel, target: x, evidence: .model(observedAt: freshCut, revision: 1)))
+    try expect(
+        broker.reconcile(
+            a, id: op, action: .editModel, target: x, evidence: .model(observedAt: freshCut, revision: 2)))
+    let held = try admission(broker.offer(renewed, key: 1, intent: move([x]), targets: [x], revision: 2))
     for k in UInt64(2)...UInt64(DelegationBroker.historyLimit * 2) {
-        let next = try admission(broker.offer(renewed, key: k, action: .editModel, targets: [y], revision: k))
+        let next = try admission(
+            broker.offer(renewed, key: k, intent: .editModel(.increment), targets: [y], revision: k))
         try expect(broker.cancel(renewed, id: next))
     }
     try expect(broker.receipts.count == DelegationBroker.historyLimit + 1)
     try expect(broker.lookup(renewed, id: held)?.status == .queued)
     try expect(
-        broker.offer(renewed, key: 2, action: .editModel, targets: [y], revision: 2) == .denied(.staleKey))
+        broker.offer(renewed, key: 2, intent: .editModel(.increment), targets: [y], revision: 2)
+            == .denied(.staleKey))
     try expect(broker.cancel(renewed, id: held))
     try expect(broker.receipts.count == DelegationBroker.historyLimit)
     try expect(calls == 1)
@@ -145,9 +166,10 @@ func capacityCases() throws {
     var broker = DelegationBroker(login: login)
     let lease = scope(targets: [x, y, window(13)])
     let a = try require(broker.enroll(identity: identity(&broker), scope: lease, expires: 100))
-    _ = try admission(broker.offer(a, key: 1, action: .layout, targets: [x], revision: 1))
-    _ = try admission(broker.offer(a, key: 2, action: .layout, targets: [y], revision: 1))
-    try expect(broker.offer(a, key: 3, action: .layout, targets: [window(13)], revision: 1) == .denied(.busy))
+    _ = try admission(broker.offer(a, key: 1, intent: move([x]), targets: [x], revision: 1))
+    _ = try admission(broker.offer(a, key: 2, intent: move([y]), targets: [y], revision: 1))
+    try expect(
+        broker.offer(a, key: 3, intent: move([window(13)]), targets: [window(13)], revision: 1) == .denied(.busy))
     try expect(broker.revoke(a))
 
     // Fill every quarantine slot without overlapping or retaining any active grant.
@@ -159,21 +181,25 @@ func capacityCases() throws {
         let batchScope = scope(targets: targets)
         let credential = identity(&broker)
         let channel = try require(broker.enroll(identity: credential, scope: batchScope, expires: 100))
-        let id = try admission(broker.offer(channel, key: 1, action: .layout, targets: targets, revision: 1))
+        let id = try admission(broker.offer(channel, key: 1, intent: move(targets), targets: targets, revision: 1))
         if batch == 0 { first = (channel, id) }
         var issued = false
         try expect(
             broker.dispatch(
-                channel, id: id, current: batchScope, revision: 1, touching: targets, performing: .layout
+                channel, id: id, current: batchScope, revision: 1, touching: targets, performing: move(targets),
+                observedAt: initialCut
             ) { issued = true })
         try expect(issued && broker.revoke(channel))
     }
     try expect(broker.quarantined == 4096)
     let fresh = try enroll(&broker)
-    try expect(broker.offer(fresh, key: 1, action: .layout, targets: [x], revision: 1) == .denied(.busy))
+    try expect(broker.offer(fresh, key: 1, intent: move([x]), targets: [x], revision: 1) == .denied(.busy))
     let (channel, held) = try require(first)
-    try expect(broker.reconcile(channel, id: held, action: .layout, target: window(100), observedRevision: 2))
-    let op = try admission(broker.offer(fresh, key: 1, action: .layout, targets: [x], revision: 1))
+    try expect(
+        broker.reconcile(
+            channel, id: held, action: .layout, target: window(100),
+            evidence: .layout(observedAt: freshCut, placement: afterMove)))
+    let op = try admission(broker.offer(fresh, key: 1, intent: move([x]), targets: [x], revision: 1))
     try expect(broker.cancel(fresh, id: op))
     try expect(broker.quarantined == 4095)
     try checkAccounting(broker)

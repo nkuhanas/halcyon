@@ -96,6 +96,9 @@ package struct DesktopSession: Sendable {
     var key: UInt64 = 0
     var waiting: PendingLayout?
     var lost: UnconfirmedModel?
+    // Exactly one platform transaction can hold this one allocated tree.
+    var delayedLayout: (job: PendingLayout, receipt: SimReceipt)?
+    var heldLayout: LayoutHold?
     var suspended = false
     var scriptedGrant: UInt64?
     var scriptedDetach = false

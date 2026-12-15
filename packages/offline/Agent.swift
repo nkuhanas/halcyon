@@ -4,11 +4,11 @@ import WindowPlanner
 import PlatformSimulator
 
 extension DesktopSession {
-    private func currentScope() throws -> LeaseScope {
+    func currentScope(allowPending: Bool = false) throws -> LeaseScope {
         let home = Fixture.agent
         guard let display = state.allocations[home], state.visible[display] == home,
               let tree = state.trees[home], tree.space.kind == .allocated,
-              !platform.uncertainSpaces.contains(home) else { throw DesktopFault.staleDisplay }
+              allowPending || !platform.uncertainSpaces.contains(home) else { throw DesktopFault.staleDisplay }
         // Workspace lifetime is independent of its mutable tree version.
         return LeaseScope(
             allocation: currentAttempt + 4, display: display, workspace: home, workspaceGeneration: 5,
@@ -20,7 +20,7 @@ extension DesktopSession {
         guard tick < Self.duration else { throw DesktopFault.unavailable }
         guard let target = state.panels.values.first(where: { !$0.builtIn }) else { throw DesktopFault.noSecondary }
         guard state.panel(for: state.selected)?.id != target.id else { throw DesktopFault.ownerOnSecondary }
-        guard lost == nil else { throw DesktopFault.uncertain }
+        guard lost == nil, heldLayout == nil, broker.quarantined == 0 else { throw DesktopFault.uncertain }
         // The display reservation and enrollment commit as one owner turn.
         let previous = machine
         try ownerEdit(.allocate(Fixture.agent, target.id))
@@ -68,12 +68,12 @@ extension DesktopSession {
         let step = try machine.prepare(edit, tick: UInt64(tick))
         let changes = try step.touched(in: scope)
         key += 1
-        let offer = broker.offer(channel, key: key, action: .layout, targets: changes, revision: state.version.revision)
+        let offer = broker.offer(channel, key: key, intent: try step.intent(in: scope), targets: changes, revision: state.version.revision)
         guard case .admitted(let id) = offer else { throw DesktopFault.allocationBusy }
         return PendingLayout(channel: channel, grant: scope, id: id, proposal: step)
     }
 
-    private mutating func issue(_ job: PendingLayout) throws {
+    private mutating func issue(_ job: PendingLayout, fault: SimFault = .normal) throws {
         let scope = try currentScope()
         let targets = try job.proposal.touched(in: scope)
         let available = machine.current(job.proposal)
@@ -81,41 +81,85 @@ extension DesktopSession {
         var receipt: SimReceipt?
         let reached = broker.dispatch(
             job.channel, id: job.id, current: scope, revision: revision,
-            touching: targets, performing: .layout, available: available
+            touching: targets, performing: try job.proposal.intent(in: scope),
+            observedAt: platform.fence.source, available: available
         ) {
-            receipt = try? machine.submit(job.proposal)
+            receipt = try? machine.submit(job.proposal, fault: fault)
         }
         guard reached else { throw DesktopFault.stalePlan }
+        if let receipt, receipt.outcome == .pending {
+            delayedLayout = (job, receipt)
+            record(.pending, "Layout issued", "Awaiting independent frame readback.")
+            return
+        }
+        try complete(job, receipt)
+    }
+
+    private mutating func complete(_ job: PendingLayout, _ receipt: SimReceipt?) throws {
+        let targets = try job.proposal.touched(in: job.grant)
         if receipt?.acknowledged == true { broker.acknowledge(job.channel, id: job.id) }
         guard receipt?.outcome == .verified, let checked = try? currentScope(), checked == job.grant,
             broker.verify(job.channel, id: job.id, current: checked, observedRevision: state.version.revision)
         else {
             broker.markUnknown(job.channel, id: job.id)
-            record(.unknown, "Agent layout uncertain", "Issued without a verified postcondition. No retry.")
+            heldLayout = LayoutHold(job: job)
+            record(.unknown, "Agent layout uncertain", "\(targets.count) targets held. Use Recover for fresh frames.")
             return
         }
         _ = broker.lookup(job.channel, id: job.id)
         record(.verified, "Agent layout", "\(targets.count) authorized leaves · independent frame readback · no activation")
     }
 
+    package mutating func agentResize(fault: SimFault) throws {
+        guard let tree = state.trees[Fixture.agent], let first = tree.leaves.first,
+              let parent = tree.parentShare(of: first.id) else { throw DesktopFault.unavailable }
+        let share = parent.share == Fraction(3, 5) ? Fraction(2, 5) : Fraction(3, 5)
+        try issue(queue(.resize(first, Fixture.agent, share)), fault: fault)
+    }
+
+    package mutating func finishAgentLayout(abandon: Bool = false) throws {
+        guard let delayed = delayedLayout else { throw DesktopFault.stalePlan }
+        delayedLayout = nil
+        let job = delayed.job
+        let authorized = !abandon && (try? currentScope(allowPending: true)) == job.grant
+            && broker.lookup(job.channel, id: job.id)?.status == .issued
+            && broker.revalidate(job.channel, current: job.grant)
+        let outcome = try machine.finish(delayed.receipt, authorized: authorized)
+        try complete(job, outcome)
+    }
+
+    package mutating func cancelHeld(channel: LeaseChannel, id: UInt64) -> Bool {
+        guard broker.cancel(channel, id: id) else { return false }
+        if waiting?.id == id { waiting = nil }
+        if delayedLayout?.job.id == id { try? finishAgentLayout(abandon: true) }
+        return true
+    }
+
+    // Used by the synthetic process host to run scoped reads and stream
+    // operations on this same sequential owner. No runtime imports this target.
+    package mutating func withBroker<T>(_ work: (inout DelegationBroker) throws -> T) rethrows -> T {
+        try work(&broker)
+    }
+
     mutating func requestForeground() throws {
         let (channel, scope) = try requireLease()
         key += 1
         let reply = broker.offer(
-            channel, key: key, action: .focus, targets: scope.windows, revision: state.version.revision)
+            channel, key: key, intent: .request(.focus), targets: scope.windows, revision: state.version.revision)
         if case .denied(let reason) = reply { record(.refused, "Foreground denied", reason.rawValue) }
         else { throw DesktopFault.scopeMismatch }
     }
 
-    mutating func agentModel(suppressReadback: Bool) throws {
+    package mutating func agentModel(suppressReadback: Bool) throws {
         let (channel, scope) = try requireLease()
         let target = Fixture.window(11).lease
         guard let revision = models.confirmed[target] else { throw DesktopFault.unavailable }
         key += 1
-        let offer = broker.offer(channel, key: key, action: .editModel, targets: [target], revision: revision)
+        let offer = broker.offer(channel, key: key, intent: .editModel(.increment), targets: [target], revision: revision)
         guard case .admitted(let id) = offer else { throw DesktopFault.allocationBusy }
         guard broker.dispatch(
-            channel, id: id, current: scope, revision: revision, touching: [target], performing: .editModel,
+            channel, id: id, current: scope, revision: revision, touching: [target], performing: .editModel(.increment),
+            observedAt: models.source,
             { models.edit(target) }
         ) else { throw DesktopFault.stalePlan }
         if suppressReadback {
@@ -130,11 +174,12 @@ extension DesktopSession {
             record(.verified, "Model verified", "Read back revision \(observed) from the agent editor.")
         } else {
             broker.markUnknown(channel, id: id)
+            lost = UnconfirmedModel(channel: channel, id: id, target: target)
             record(.unknown, "Model uncertain", "No verified revision available.")
         }
     }
 
-    mutating func secondLayout(hold: Bool) throws {
+    package mutating func secondLayout(hold: Bool) throws {
         guard waiting == nil else { throw DesktopFault.allocationBusy }
         let job = try queue(.resize(Fixture.window(12), Fixture.agent, Fraction(3, 5)))
         if hold {
@@ -143,11 +188,17 @@ extension DesktopSession {
         } else { try issue(job) }
     }
 
-    mutating func revoke(lostDisplay: Bool = false, expired: Bool = false) throws {
+    package mutating func revoke(
+        lostDisplay: Bool = false, expired: Bool = false, disconnected: Bool = false, didFence: () -> Void = {}
+    ) throws {
         guard let channel = lease, grant != nil else { throw DesktopFault.noGrant }
-        if !expired { broker.revoke(channel, reason: lostDisplay ? .displayLost : .revoked) }
+        if !expired {
+            let reason: LeaseDenial = lostDisplay ? .displayLost : disconnected ? .disconnected : .revoked
+            broker.revoke(channel, reason: reason, didFence: didFence)
+        } else if broker.active(channel) { throw DesktopFault.noGrant }
         grant = nil
         suspended = false
+        if delayedLayout != nil { try finishAgentLayout() }
         if let pending = waiting {
             waiting = nil
             let before = platformWrites
@@ -175,20 +226,22 @@ extension DesktopSession {
         record(.verified, title, "Widget removed · \(broker.reservations) reserved targets · owner attention preserved")
     }
 
-    mutating func lateCallback() {
+    package mutating func lateCallback() {
         guard let lost, !broker.active(lost.channel) else { return }
         let ack = broker.acknowledge(lost.channel, id: lost.id)
         key += 1
-        let replay = broker.offer(lost.channel, key: key, action: .editModel, targets: [lost.target], revision: 1)
+        let replay = broker.offer(lost.channel, key: key, intent: .editModel(.increment), targets: [lost.target], revision: 1)
         if !ack, case .denied = replay {
             record(.refused, "Late callback fenced", "No dispatch, replay or promotion of the uncertain receipt.")
         }
     }
 
     mutating func reconcileModel() throws {
-        guard let record = lost, !broker.active(record.channel) else { return }
+        guard let record = lost else { return }
+        broker.markUnknown(record.channel, id: record.id)
         guard let observed = models.read(record.target), broker.reconcile(
-            record.channel, id: record.id, action: .editModel, target: record.target, observedRevision: observed)
+            record.channel, id: record.id, action: .editModel, target: record.target,
+            evidence: .model(observedAt: models.source, revision: observed))
         else { throw DesktopFault.uncertain }
         content[11]?.detail = "Task T · revision \(observed)"
         lost = nil

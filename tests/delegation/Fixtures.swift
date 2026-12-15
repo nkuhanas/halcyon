@@ -118,3 +118,16 @@ struct World {
         }
     }
 }
+
+// A full placement intent even in tests that exercise only a scheduling edge.
+let initialCut = Stamp(epoch: 1, sequence: 1)
+let freshCut = Stamp(epoch: 1, sequence: 2)
+let beforeMove = LeasePlacement(x: 400, y: 0, width: 400, height: 500, visible: true, floating: false)
+let afterMove = LeasePlacement(x: 0, y: 0, width: 400, height: 500, visible: true, floating: false)
+
+func move(_ targets: Set<LeaseWindow>) -> LeaseIntent {
+    let changes = Dictionary(
+        uniqueKeysWithValues: targets.map { ($0, LeaseChange(before: beforeMove, after: afterMove)) })
+    let anchor = targets.min { $0.id.generation < $1.id.generation } ?? x
+    return .move(anchor, .left, changes: changes)
+}

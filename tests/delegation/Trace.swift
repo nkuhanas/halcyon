@@ -44,11 +44,11 @@ func runTrace(verbose: Bool) throws {
         switch tick {
         case 5:
             layout = try admission(
-                broker.offer(channel, key: 1, action: .layout, targets: [x], revision: world.revision))
+                broker.offer(channel, key: 1, intent: move([x]), targets: [x], revision: world.revision))
             try expect(
                 broker.dispatch(
                     channel, id: layout, current: lease, revision: world.revision, touching: [x],
-                    performing: .layout
+                    performing: move([x]), observedAt: initialCut
                 ) {
                     world.issue(.layout)
                 })
@@ -65,16 +65,17 @@ func runTrace(verbose: Bool) throws {
             try expect(!broker.issueAttention(old) { world.issue(.focus) })
         case 12:
             try expect(
-                broker.offer(channel, key: 2, action: .type, targets: [x], revision: world.revision)
+                broker.offer(channel, key: 2, intent: .request(.type), targets: [x], revision: world.revision)
                     == .denied(.attention))
             try expect(broker.reservations == 0 && broker.receipts.count == 1)
         case 15:
             pending = try admission(
-                broker.offer(channel, key: 3, action: .editModel, targets: [x], revision: world.revision))
+                broker.offer(
+                    channel, key: 3, intent: .editModel(.increment), targets: [x], revision: world.revision))
             try expect(
                 broker.dispatch(
                     channel, id: pending, current: lease, revision: world.revision, touching: [x],
-                    performing: .editModel
+                    performing: .editModel(.increment), observedAt: initialCut
                 ) {
                     world.issue(.editModel)
                 })
@@ -82,7 +83,7 @@ func runTrace(verbose: Bool) throws {
             try expect(broker.receipts.last?.status == .issued)
         case 22:
             queued = try admission(
-                broker.offer(channel, key: 4, action: .layout, targets: [y], revision: world.revision))
+                broker.offer(channel, key: 4, intent: move([y]), targets: [y], revision: world.revision))
         case 25:
             try expect(broker.receipts.map(\.status) == [.verified, .issued, .queued])
             try expect(broker.receipts.map(\.issuedAt) == [5, 15, nil])
@@ -92,7 +93,7 @@ func runTrace(verbose: Bool) throws {
             try expect(
                 !broker.dispatch(
                     channel, id: queued, current: lease, revision: world.revision, touching: [y],
-                    performing: .layout
+                    performing: move([y]), observedAt: initialCut
                 ) {
                     world.issue(.layout, y)
                 })
@@ -106,7 +107,7 @@ func runTrace(verbose: Bool) throws {
             try expect(broker.receipts.map(\.status) == [.verified, .effectUnknown, .cancelled])
         case 30:
             try expect(
-                broker.offer(channel, key: 5, action: .layout, targets: [y], revision: world.revision)
+                broker.offer(channel, key: 5, intent: move([y]), targets: [y], revision: world.revision)
                     == .denied(.denied))
         case 32:
             let identityA9 = identity(&broker, 2, attempt: 5, agent: "A")
@@ -130,9 +131,15 @@ func runTrace(verbose: Bool) throws {
                 try expect(!broker.cancel(other, id: queued))
             }
         case 61:
-            try expect(!broker.reconcile(channel, id: pending, action: .editModel, target: x, observedRevision: 2))
+            try expect(
+                !broker.reconcile(
+                    channel, id: pending, action: .editModel, target: x,
+                    evidence: .model(observedAt: freshCut, revision: 2)))
             try expect(world.models[x] == world.revision)
-            try expect(broker.reconcile(channel, id: pending, action: .editModel, target: x, observedRevision: world.revision))
+            try expect(
+                broker.reconcile(
+                    channel, id: pending, action: .editModel, target: x,
+                    evidence: .model(observedAt: freshCut, revision: world.revision)))
             try expect(broker.receipts[1].status == .effectUnknown)
             for next in later { try expect(broker.revoke(next)) }
         default: break
@@ -173,11 +180,12 @@ func successControl() throws {
         world.primary.input(tick)
         if tick < 100 {
             let op = try admission(
-                broker.offer(channel, key: tick, action: .editModel, targets: [x], revision: world.revision))
+                broker.offer(
+                    channel, key: tick, intent: .editModel(.increment), targets: [x], revision: world.revision))
             try expect(
                 broker.dispatch(
                     channel, id: op, current: lease, revision: world.revision, touching: [x],
-                    performing: .editModel
+                    performing: .editModel(.increment), observedAt: initialCut
                 ) { world.issue(.editModel) })
             try expect(broker.acknowledge(channel, id: op))
             try expect(broker.lookup(channel, id: op)?.status == .issued)

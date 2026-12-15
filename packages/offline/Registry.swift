@@ -84,6 +84,7 @@ enum Registry {
             Route("screen", "Attach or remove secondary", .secondary),
             Route("lease.allocate", "Allocate agent workspace", .allocate),
             Route("lease.revoke", "Revoke agent grant", .revoke),
+            Route("agent.partial", "Simulate partial agent layout", .agentFault),
             Route("agent.arrange", "Request agent layout", .agentArrange),
             Route("agent.focus", "Test denied foreground request", .agentFocus),
             Route("task.terminal", "Toggle tmux presentation", .terminal),
