@@ -135,3 +135,31 @@ private func intentBarrier() throws {
               == .duplicate(id) && broker.lookup(channel, id: id)?.reason == .intentConflict,
               "exact retry failed to retrieve rejected dispatch")
 }
+
+func modelRecovery() throws {
+    for retire in [false, true] {
+        var session = DesktopSession()
+        session.send(.run(.allocate))
+        let (channel, _) = try session.requireLease()
+        guard let seed = session.withBroker({ $0.subscribe(channel) }) else { throw CheckFailure("no seed") }
+        try session.agentModel(suppressReadback: true)
+        if retire { session.send(.run(.revoke)) }
+        session.send(.run(.recover))
+        let changes = session.withBroker { $0.replay(channel, after: seed.cursor) }
+        let projected = session.broker.projection(channel)
+        if retire {
+            guard case .denied = changes, projected == nil else { throw CheckFailure("published after retirement") }
+            session.send(.run(.allocate))
+        } else {
+            guard case .changes(let history) = changes, history.count == 1,
+                  history.first?.projection == projected, projected?.rows.map(\.modelRevision) == [2, 1, 1]
+            else { throw CheckFailure("reconciled model absent from stream") }
+        }
+        try session.agentModel(suppressReadback: false)
+        let current = try session.requireLease().0
+        try check(session.broker.receipts.map(\.status) == [.effectUnknown, .verified]
+                  && session.broker.projection(current)?.rows.map(\.modelRevision) == [3, 1, 1]
+                  && session.broker.quarantined == 0, "model recovery blocked fresh edit")
+    }
+    print("PASS · reconciled model published exactly once to live scope, never to retired stream")
+}

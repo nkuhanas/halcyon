@@ -29,6 +29,7 @@ import OfflineDesktop
                 try foldedExpiry()
                 try failures()
                 try adapterBarriers()
+                try modelRecovery()
                 try reflowDuringRevocation()
                 print("PASS · partial application, revocation, replacement, expiry, blocked cleanup, recovery")
                 try applications()

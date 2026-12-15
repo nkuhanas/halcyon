@@ -246,10 +246,16 @@ extension DesktopSession {
     mutating func reconcileModel() throws {
         guard let record = lost else { return }
         broker.markUnknown(record.channel, id: record.id)
-        guard let observed = models.read(record.target), broker.reconcile(
+        guard state.trees[Fixture.agent]?.members.contains(where: { $0.lease == record.target }) == true
+        else { throw RecoveryBlocker(reason: .wrongTarget) }
+        let scope = broker.active(record.channel) ? try requireLease().1 : nil
+        var surveyed = models
+        guard let observed = surveyed.read(record.target), broker.reconcile(
             record.channel, id: record.id, action: .editModel, target: record.target,
-            evidence: .model(observedAt: models.source, revision: observed))
-        else { throw DesktopFault.uncertain }
+            evidence: .model(observedAt: surveyed.source, revision: observed))
+        else { throw RecoveryBlocker(reason: .readbackMissing) }
+        models = surveyed
+        if let scope { broker.publish(record.channel, current: scope, models: models.confirmed) }
         content[11]?.detail = "Task T · revision \(observed)"
         lost = nil
         self.record(.info, "Model reconciled", "Quarantine cleared by fresh readback. The original receipt stays unknown.")
