@@ -11,6 +11,9 @@ import time
 
 from meter import children, delta, fds, gone, memory, quantiles, sample, stamp, tree, usage
 
+if not __debug__:
+    raise RuntimeError("Qualification requires assertions. Do not pass -O.")
+
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / ".build/release/halcyon"
 

@@ -25,6 +25,29 @@ private struct Tap: Encodable {
     var publication: [Tick] = []
 }
 
+// Only a new subscription with an explicit pre-admission busy result may retry.
+// All attempts remain in the host totals. A disconnect after admission is terminal.
+private func subscribe(_ request: Request, via directory: Directory, receive: (Reply) throws -> Void)
+    throws
+{
+    enum Setup: Error { case denied }
+    for attempt in 0...3 {
+        var issued = false
+        do {
+            try Client.run(request, via: directory) { reply in
+                if !issued && reply.error == .busy { throw Setup.denied }
+                issued = true
+                try receive(reply)
+            }
+            return
+        } catch Setup.denied {
+            guard attempt < 3 else { throw Reason.busy }
+            usleep(useconds_t(2000 << attempt))
+        }
+    }
+    throw Reason.busy
+}
+
 // Same process identity for a series of connections. Decisions are made per connection.
 func loadClient(_ args: [String], via directory: Directory) throws {
     guard let amount = Int(args[2]), (1...5000).contains(amount) else { throw Reason.protocolError }
@@ -34,7 +57,7 @@ func loadClient(_ args: [String], via directory: Directory) throws {
         r.seconds = amount
         r.limit = 1000
         var tap = Tap()
-        try Client.run(r, via: directory) { reply in
+        try subscribe(r, via: directory) { reply in
             guard let event = reply.event else { throw reply.error ?? Reason.protocolError }
             switch event {
             case .gap: tap.gaps += 1
@@ -114,7 +137,7 @@ func loadClient(_ args: [String], via directory: Directory) throws {
             var gap = false
             var seeded = false
             do {
-                try Client.run(r, via: directory) { reply in
+                try subscribe(r, via: directory) { reply in
                     guard let event = reply.event else { throw reply.error ?? Reason.protocolError }
                     switch event {
                     case .gap: gap = true

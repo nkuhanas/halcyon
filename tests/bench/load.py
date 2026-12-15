@@ -30,7 +30,8 @@ def clients(lab, n, *args, mode):
 def expect(group, tag):
     for p in group:
         if not select.select([p.stdout], [], [], 5)[0] or p.stdout.readline().strip() != tag:
-            raise AssertionError(f"client did not return {tag!r} (exit {p.poll()})")
+            reason = p.stderr.read(128).strip() if p.poll() is not None else b"no client exit"
+            raise AssertionError(f"client did not return {tag!r} (exit {p.poll()}, {reason!r})")
 
 
 def go(group):
@@ -123,11 +124,13 @@ def active(binary, level, seconds, run):
         latency = quantiles([v for r in records for v in r["publication"]], 1e6)
     emit("active", level=level, run=run, clients=n, offeredHints=rate*seconds, receivedHints=count,
          batches=100*seconds, lateMs=quantiles(late, .001), observer=task, consumers=consumers,
+         setupRejections=h0["operations"]["rejected"],
          refreshes=h["refreshes"]-h0["refreshes"], coalesced=h["coalesced"]-h0["coalesced"],
          sourceGaps=lab.health["sourceGaps"], clientGaps=gaps, changes=changes,
          publicationToDecodeMs=latency, totals=lab.health["operations"], peakBytes=lab.health["peakBytes"])
     assert count == rate*seconds and h["watches"] == n and not lab.health["sourceGaps"]
-    assert changes > 0 and not lab.health["operations"]["rejected"]
+    assert changes > 0 and lab.health["operations"]["rejected"] == h0["operations"]["rejected"]
+    assert lab.health["operations"]["cancelled"] == 0 and not gaps
 
 
 def churn(binary, n, cycles, settle):
@@ -160,6 +163,7 @@ def churn(binary, n, cycles, settle):
          releaseAllMs=quantiles(latency, 1e6))
     assert h["revocations"] == cycles+5
     assert h["operations"]["cancelled"] == n*(cycles+5)
+    assert h["operations"]["offered"] == n*(cycles+5) + h["operations"]["rejected"] + lab.initial["health"]["operations"]["admitted"]
     assert h["clientGaps"] >= n*(cycles+5)
     assert end_fds <= baseline_fds and final-base <= max(4, .1*base)
 
@@ -167,7 +171,7 @@ def churn(binary, n, cycles, settle):
 def overload(binary, n):
     with Lab(binary) as lab:
         lab.send("s")
-        # Keep all 32 read reservations live. More work must be rejected before it can enter.
+        # Occupy all 24 fresh reservations. More work must be rejected before it can enter.
         fresh = [lab.start("status", "--fresh", "--json") for _ in range(n)]
         held = lab.wait(lambda a: a["health"]["slowReads"] == 1)
         assert held["health"]["waitingReservations"] == min(n,24)
