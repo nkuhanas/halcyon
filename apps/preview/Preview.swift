@@ -96,11 +96,8 @@ final class Preview {
     func setVisibility(_ visible: Bool) {
         self.visible = visible
         if !visible {
-            cancelPress()
+            invalidateInput()
             clearHUD()
-            targets = []
-            leaseLabels = []
-            keyboard = nil
         }
     }
 
@@ -119,7 +116,15 @@ final class Preview {
 
     func find(_ point: CGPoint) -> Control? { targets.last { $0.frame.contains(point) } }
 
+    private func invalidateInput() {
+        targets = []
+        leaseLabels = []
+        cancelPress()
+        keyboard = nil
+    }
+
     private func perform(_ input: Action) {
+        let previousPanel = panel
         keyboard = nil
         switch input {
         case .dispatch(let command):
@@ -140,25 +145,40 @@ final class Preview {
             chords = enabled
             row = 0
             query = ""
+            invalidateInput()
         case .page(let offset):
             changeRow(offset * Self.pageSize)
         }
+        // AppKit may deliver another input before the replacement panel paints.
+        if previousPanel != panel { invalidateInput() }
     }
 
     func send(_ command: DesktopCommand) {
         if command == .tick && !needsClock { return }
+        let replacement = switch command {
+        case .scenario, .reset, .replay: true
+        case .playPause: scene.tick == scene.length
+        default: false
+        }
         let lease = scene.lease
+        let context = HitContext(scene)
         desktop.send(command)
         scene = desktop.scene
-        if lease.active != scene.lease.active || lease.generation != scene.lease.generation
+        if replacement {
+            // Replays intentionally reuse seed identities, including the lease.
+            panel = nil
+            query = ""
+            row = 0
+            chords = false
+        }
+        if replacement || lease.active != scene.lease.active || lease.generation != scene.lease.generation
             || (lease.widget != nil && scene.lease.widget == nil)
         {
             // Drop shaped private text and retired hit targets at the same boundary.
             type.invalidate()
-            targets = []
-            leaseLabels = []
-            cancelPress()
-            keyboard = nil
+            invalidateInput()
+        } else if context != HitContext(scene) {
+            invalidateInput()
         }
         if command != .tick || scene.hud != nil {
             hud = panel == nil ? scene.hud : nil
@@ -239,7 +259,9 @@ final class Preview {
     private func changeRow(_ amount: Int) {
         guard panel == .palette || panel == .history else { return }
         let count = panel == .history ? scene.events.count : items.count
-        row = max(0, min(count - 1, row + amount))
+        let next = max(0, min(count - 1, row + amount))
+        if row != next { invalidateInput() }
+        row = next
     }
 
     func scroll(_ amount: Int) {
@@ -289,12 +311,12 @@ final class Preview {
             guard panel == .palette else { return false }
             query += value.filter { !$0.isNewline }.prefix(max(0, 64 - query.count))
             row = 0
-            keyboard = nil
+            invalidateInput()
         case .backspace:
             guard panel == .palette else { return false }
             if !query.isEmpty { query.removeLast() }
             row = 0
-            keyboard = nil
+            invalidateInput()
         case .play, .step:
             guard panel == nil else { return false }
             let command: DesktopCommand = if case .play = key { .playPause } else { .next }

@@ -235,6 +235,21 @@ struct Checks {
         try click(.open(.scenarios))
         try click(.dispatch(.scenario(.revocation)))
         try require(scene.paused && scene.tick == 0, "Playback did not reset")
+        for replacement in [DesktopCommand.reset, .replay, .scenario(.revocation)] {
+            let held = try center(.dispatch(.run(.revoke)))
+            view.mouseDown(held)
+            view.send(replacement)
+            canvas.draw(view)
+            let fresh = scene
+            view.mouseUp(held)
+            try require(scene.lease.active && scene == fresh, "Held revoke crossed a new session at the same generation")
+        }
+        let old = try center(.dispatch(.run(.revoke)))
+        view.mouseDown(old)
+        try require(view.key(.commands), "Cannot open palette")
+        view.mouseUp(old) // before the next repaint
+        try require(view.panel == .palette && scene.lease.active, "Control escaped behind a modal")
+        try press(.escape)
         try press(.play)
         view.send(.tick)
         try press(.play)
