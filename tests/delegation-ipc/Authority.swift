@@ -15,6 +15,7 @@ final class Enrollment {
     private var secret: UUID?
     private(set) var redeemed = false
     var cursor: (UUID, LeaseCursor)?
+    var suppressReadback = false
     // One authorized snapshot per connection. Nothing is shared across
     // principals, re-enrollments or a changed scoped projection.
     var cache: (view: LeaseProjection, bytes: Data)?
@@ -197,8 +198,8 @@ extension Broker {
             switch request {
             case .arrange: session.send(.run(.agentArrange))
             case .increment:
-                let suppress = suppressReadback
-                suppressReadback = false
+                let suppress = grant.suppressReadback
+                grant.suppressReadback = false
                 try session.agentModel(suppressReadback: suppress)
             case .queueResize: try session.secondLayout(hold: true)
             default: return .denied

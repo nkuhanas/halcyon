@@ -106,7 +106,7 @@ func verifyScenario(_ scenario: Scenario, trace: Bool = false) throws {
                     == [5,2,3,2,1,1,1], "integrated accounting")
     } else {
         try check(totals.verified == 3 && totals.issued == 3 && totals.unknown == 0 && totals.denied == 0
-                    && demo.broker.receipts.allSatisfy(\.delivered),
+                    && demo.broker.receipts.allSatisfy(\.retrieved),
                   "uninterrupted run")
     }
     let final = demo.scene

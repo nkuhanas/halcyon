@@ -113,7 +113,9 @@ package struct LeaseReceipt: Sendable {
     package internal(set) var observedRevision: UInt64?
     package internal(set) var status: LeaseStatus = .queued
     package internal(set) var reason: LeaseDenial?
-    package internal(set) var delivered = false
+    // Retrieval only. Neither a complete transport write nor acknowledgment
+    // by a remote client follows from reading this in-memory outcome.
+    package internal(set) var retrieved = false
     let order: Int
     let witness: Witness
 }

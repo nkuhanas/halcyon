@@ -197,7 +197,31 @@ private func cancellationAfterHistoryPressure() throws {
     try owner.finish()
 }
 
+private func retiredFault() throws {
+    for expire in [false, true] {
+        let owner = try Owner()
+        let agent = try owner.child()
+        let lease = try owner.enroll(agent, .primary)
+        try owner.command(.suppressModelReadback)
+        if expire {
+            for _ in 1...lease.binding.expires { try owner.command(.step) }
+        } else {
+            try owner.command(.secondary)
+            try owner.command(.secondary)
+        }
+        let next = try owner.child()
+        try owner.enroll(next, .primary)
+        try next.proposal(.increment, "verified")
+        try owner.command(.revoke)
+        guard case .denied = try owner.send(.suppressModelReadback) else {
+            throw Problem("fault armed without a grant")
+        }
+        try owner.finish()
+    }
+}
+
 func negatives() throws {
+    try retiredFault()
     try cancellationAfterHistoryPressure()
     try reconcileWhileConnected()
     try credentials()

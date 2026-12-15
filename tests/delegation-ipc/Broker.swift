@@ -13,7 +13,6 @@ final class Broker {
     let incarnation = UUID()
     var session = DesktopSession()
     var attempt: UInt64 = 0
-    var suppressReadback = false
     var metrics = Measurements()
     var cacheEnabled = true
     private let checks: PeerChecks
@@ -29,7 +28,6 @@ final class Broker {
         peer.socket.closeNow()
         guard let grant = peer.enrollment, session.broker.active(grant.channel) else { return }
         if grant.seat == .primary {
-            suppressReadback = false
             try session.revoke(disconnected: true)
         } else {
             _ = session.withBroker { $0.revoke(grant.channel, reason: .disconnected) }
@@ -82,7 +80,6 @@ final class Broker {
             let trigger = sampleTime()
             var fence: UInt64 = 0
             try session.revoke { fence = sampleTime() }
-            suppressReadback = false
             try sweep()
             let cleaned = sampleTime()
             try expect(fence >= trigger && session.broker.reservations == 0, "unfenced release")
@@ -93,7 +90,11 @@ final class Broker {
         case .recover: session.send(.run(.recover))
         case .secondary: session.send(.run(.secondary))
         case .lateCallback: session.lateCallback()
-        case .suppressModelReadback: suppressReadback = true
+        case .suppressModelReadback:
+            guard let grant = peers.values.compactMap(\.enrollment).first(where: {
+                $0.seat == .primary && $0.redeemed && live($0)
+            }) else { return .denied }
+            grant.suppressReadback = true
         case .holdOutput(let id):
             guard let peer = peers[id], peer.enrollment?.redeemed == true else { return .denied }
             peer.holdNext = true

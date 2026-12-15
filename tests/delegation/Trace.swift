@@ -57,7 +57,7 @@ func runTrace(verbose: Bool) throws {
             try expect(world.frame == [0, 0, 400, 500] && world.revision == 2)
             try expect(broker.verify(channel, id: layout, current: lease, observedRevision: world.revision))
             try expect(broker.lookup(channel, id: layout)?.status == .verified)
-            try expect(broker.receipts.first?.delivered == true)
+            try expect(broker.receipts.first?.retrieved == true)
         case 7:
             foreground = broker.attentionTicket()
         case 8:

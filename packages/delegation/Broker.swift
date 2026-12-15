@@ -446,7 +446,7 @@ package struct DelegationBroker: Sendable {
     package mutating func lookup(_ channel: LeaseChannel, id: UInt64) -> ClientReceipt? {
         guard allows(channel, .receipt), let grant = grants[channel.generation], let record = retry(id, for: grant)?.record
         else { return nil }
-        if record.finishedAt != nil { records[id]?.delivered = true }
+        if record.finishedAt != nil { records[id]?.retrieved = true }
         return ClientReceipt(
             key: record.key, action: record.action, status: record.status, reason: record.reason)
     }
