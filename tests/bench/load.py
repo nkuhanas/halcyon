@@ -50,6 +50,31 @@ def gather(group, timeout=15, *, allow_busy=False):
     return results
 
 
+def paired_stages(records, reuse):
+    # These vectors contain completed samples only, in the same order per
+    # client. Pair stages before computing percentiles. Reused requests have
+    # already authenticated on their unmeasured first exchange.
+    after = []
+    exceeded = auth_slow = auth_majority = queue_slow = service_slow = 0
+    for r in records:
+        n = len(r["elapsed"])
+        assert len(r["auth"]) == (0 if reuse else n)
+        authentication = [0] * n if reuse else r["auth"]
+        for admission, auth, queue, elapsed in zip(r["admit"], authentication, r["queued"],
+                                                   r["elapsed"], strict=True):
+            assert 0 <= auth and 0 <= queue <= admission - auth and admission <= elapsed
+            after.append(admission-auth)
+            if admission >= 1_000_000:
+                exceeded += 1
+                auth_slow += int(auth >= 1_000_000)
+                auth_majority += int(2*auth >= admission)
+                queue_slow += int(queue >= 1_000_000)
+            service_slow += int(elapsed >= 50_000_000)
+    return dict(admissionAtLeastMs=exceeded, authAtLeastMs=auth_slow, authMajorityOnMiss=auth_majority,
+                queueAtLeastMs=queue_slow, elapsedAtLeast50Ms=service_slow,
+                residualMs=quantiles(after,1e6))
+
+
 def burst(binary, level, n, count, action, paced, reuse):
     with Lab(binary, level) as lab:
         if reuse:
@@ -80,6 +105,7 @@ def burst(binary, level, n, count, action, paced, reuse):
         per_client = [len(r["elapsed"]) for r in records]
     emit("burst", level=level, clients=n, action=action, paced=paced, reuse=reuse, offered=offered, rejected=rejected,
          failed=failed, errors=dict(errors), completed=completed, successMs=metrics, observer=task,
+         paired=paired_stages(records,reuse),
          servedClients=sum(c > 0 for c in per_client), minCompleted=min(per_client),
          maxCompleted=max(per_client), goodput=round(completed/elapsed, 1), allOps=lab.health["operations"],
          highBytes=lab.health["peakBytes"], refused=lab.health["refusedConnections"])

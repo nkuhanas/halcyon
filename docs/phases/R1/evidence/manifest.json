@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "source": "fef346f3c559e20a0861a00f7075f8c4c14305f9",
+  "observedUTC": "2026-12-15",
+  "platform": {
+    "machineClass": "Apple M5",
+    "memoryGiB": 16,
+    "system": "macOS 26.6.2 (25G83)",
+    "arch": "arm64",
+    "powerSource": "battery"
+  },
+  "build": {
+    "swift": "6.3.3",
+    "swiftpm": "6.3.3",
+    "swiftLanguage": 6,
+    "sdk": "macOS 26.5 (25F70)",
+    "configuration": "release",
+    "strictConcurrency": "complete",
+    "optimization": "-O",
+    "deployment": "arm64-apple-macosx26.0"
+  },
+  "binarySHA256": {
+    "halcyon": "8b72f257bd85a661ca71e84482ccde00e7b96cfece66d4f250f50e890901d87e",
+    "halcyon-check": "e24a6f1342dce6d6d43f51d1be65340ec027751103f170b990e8f6c71ba08cfd"
+  },
+  "scope": {
+    "live": "Passive observations and bounded faults of the release build on the reference login",
+    "isolated": "Synthetic sources with release host, scheduler and client",
+    "active": "Ten synthetic active windows per tier",
+    "mixed": "Simultaneous synthetic hints, blocked subscriber, provider stall and interactive reads",
+    "recheck": "Additional paired discovery trials on the frozen build",
+    "exploratory": "Earlier builds with synthetic sources, excluded from final statistics",
+    "graphics": "Independent graphical feasibility fixtures and offline models, no live graphical allocation"
+  },
+  "status": "Evidence for owner review. Includes numerical misses. No promotion inferred.",
+  "sha256": {
+    "active.jsonl": "14fb8790e767ecf27efd61d6bda230f9ddc27242b2750096138ea2b464bd5c1f",
+    "exploratory.jsonl": "46b386492e5f64143102611f9b8168aee3e207f23ee6388ba4c145817b6b0178",
+    "graphics.jsonl": "397c75dcbb5d8895f144714156071b07ec668bb6abb051becc6d31b76247cc02",
+    "isolated.jsonl": "a87f8bcbfec32e7f8d3bb3a8cc678d337f574195c86c9fe21adfe26008a1b06a",
+    "live.jsonl": "a4e6e5134d3b995e39effc56b9888c1c039a11709305b7acd6e6a5555ee035e0",
+    "mixed.jsonl": "089cc7ffa2e09f262ebb34e1b08b8b28986669111e194357442c48934c6735ce",
+    "recheck.jsonl": "026d9aeb179d0174424a5d61411581e962a91a3035999535ea5cb46b0eb37290"
+  }
+}
