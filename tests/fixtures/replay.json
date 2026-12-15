@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "generator": "splitmix64",
+  "firstSeed": 73001,
+  "seeds": 128,
+  "stepsPerSeed": 96,
+  "slots": 20,
+  "ttl": 100,
+  "operations": ["reset", "reconnect", "read", "timeout", "expire"]
+}
