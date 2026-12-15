@@ -79,7 +79,8 @@ extension Surface {
         let grant = scene.lease
         let active = grant.active
         let title = CGRect(box.minX, box.minY, box.width, 28)
-        let label = active ? "Lease \(grant.generation)" : grant.suspended ? "Suspended" : "Unassigned"
+        let label = active ? "Lease \(grant.generation)"
+            : grant.cleanupPending ? "Fenced" : grant.suspended ? "Suspended" : "Unassigned"
         c.icon(.spark, title.left(19).center(16), .amber)
         c.text("Agent", title.dropping(26), 15, .text, .bold)
         tag(title.right(86).inset(0, 4), label, active ? .amber : .dim)
@@ -104,6 +105,10 @@ extension Surface {
         let message = active ? "Workspace only  ·  expires at t\(grant.expires)" : "No shared keyboard, pointer or clipboard"
         c.text(message, tools.offsetBy(dx: 0, dy: -34), 11.5, .dim, .medium)
         button(tools.left(110), .open(.agent), "Inspect", icon: .inspect, hint: "Inspect allocation, grant and activity")
+        if grant.cleanupPending {
+            button(tools.right(137), .dispatch(.run(.recover)), "Recover", tint: .amber, selected: true)
+            return
+        }
         button(tools.right(active ? 116 : 137), .dispatch(.run(active ? .revoke : .allocate)),
                active ? "Revoke" : "Allocate", icon: active ? .pauseAgent : .plus,
                hint: active ? "Revoke this grant and release the widget" : "Allocate an isolated agent workspace",

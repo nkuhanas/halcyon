@@ -60,7 +60,7 @@ extension Surface {
             }
             c.icon(.spark, left.left(22).center(15), .amber)
             c.text("Agent A  /  \(display.workspace)", left.dropping(27), 12, .amber, .medium)
-            let status = scene.lease.active ? "Lease \(scene.lease.generation)" : "Suspended"
+            let status = scene.lease.active ? "Lease \(scene.lease.generation)" : "Cleanup pending"
             c.text(status, right.dropping(trailing: 26), 12, .note, .medium, .right)
             c.icon(.inspect, right.right(21).center(15), .dim)
             _ = bind(.open(.agent), right, "Inspect the agent allocation")

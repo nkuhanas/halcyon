@@ -147,7 +147,7 @@ extension DesktopSession {
         guard let channel = lease, grant != nil else { throw DesktopFault.noGrant }
         if !expired { broker.revoke(channel, reason: lostDisplay ? .displayLost : .revoked) }
         grant = nil
-        suspended = lostDisplay
+        suspended = false
         if let pending = waiting {
             waiting = nil
             let before = platformWrites
@@ -158,18 +158,20 @@ extension DesktopSession {
         }
         if lost != nil { record(.unknown, "Effect unknown", "An issued edit lost its acknowledgement. Target quarantined.") }
         cleanupPending = true
-        if !lostDisplay {
-            do {
-                try ownerEdit(.suspend(Fixture.agent))
-                cleanupPending = false
-            } catch {
-                suspended = true
-                record(.unknown, "Grant revoked · cleanup pending",
-                       "Widget removed. Restore room for both banks, then use Recover. \(error)")
-                return
-            }
+        if lostDisplay {
+            // Fencing is final. The separate topology commit can still fail.
+            record(.verified, "Grant fenced", "Widget removed · waiting for display readback")
+            return
         }
-        let title = expired ? "Grant expired" : (lostDisplay ? "Allocation suspended" : "Access revoked")
+        do {
+            try ownerEdit(.suspend(Fixture.agent))
+            cleanupPending = false
+        } catch {
+            record(.unknown, "Grant revoked · cleanup pending",
+                   "Widget removed. Check available room, then use Recover. \(error)")
+            return
+        }
+        let title = expired ? "Grant expired" : "Access revoked"
         record(.verified, title, "Widget removed · \(broker.reservations) reserved targets · owner attention preserved")
     }
 

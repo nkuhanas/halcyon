@@ -45,6 +45,42 @@ func applications() throws {
     session.send(.run(.ghostty))
     try check(session.scene.events.first?.status == .verified, "late ticket remained pending forever")
 
+    // Same-slot navigation is still new owner intent. Closing the anchor
+    // does not move a delayed arrival or restore an old attention ticket.
+    var repeated = DesktopSession(scenario: .workflow)
+    try advance(&repeated, to: 10)
+    repeated.send(.run(.close))
+    try advance(&repeated, to: 12)
+    repeated.send(.run(.select(9)))
+    repeated.send(.run(.select(9)))
+    let current = repeated.selectedWindow, nav = repeated.state.version.navigation
+    try advance(&repeated, to: 18)
+    try check(repeated.selectedWindow == current && repeated.state.version.navigation == nav
+              && repeated.state.trees[nine]?.members.filter({ $0.process >= 10_000 }).count == 1,
+              "stale ticket interrupted same-slot navigation")
+    for reattach in [false, true] {
+        var superseded = DesktopSession(scenario: .workflow)
+        try advance(&superseded, to: 25)
+        superseded.send(.run(.terminal))
+        if reattach { superseded.send(.run(.terminal)) }
+        let state = superseded.state, writes = superseded.platformWrites
+        try advance(&superseded, to: 26)
+        try check(superseded.state == state && superseded.platformWrites == writes
+                  && superseded.scene.task.contains(reattach ? "pane 3" : "detached"),
+                  "script toggled the owner's replacement terminal")
+    }
+    var empty = DesktopSession(scenario: .workflow)
+    try advance(&empty, to: 39)
+    empty.send(.run(.select(4)))
+    empty.send(.run(.ghostty))
+    empty.send(.run(.select(9)))
+    empty.send(.run(.select(4)))
+    let generation = empty.state.version.navigation
+    try advance(&empty, to: 47)
+    try check(empty.state.version.navigation == generation && empty.selectedWindow != nil
+              && empty.scene.events.first?.detail.contains("first tile selected locally") == true,
+              "first leaf was mistaken for an attention grant")
+
     var negative = DesktopSession()
     negative.send(.run(.fault))
     negative.send(.run(.yazi))

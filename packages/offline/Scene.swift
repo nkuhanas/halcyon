@@ -101,7 +101,7 @@ package struct SceneEvent: Equatable, Sendable {
 }
 
 package struct SceneLease: Equatable, Sendable {
-    package let active, suspended: Bool
+    package let active, suspended, cleanupPending: Bool
     package let generation: UInt64
     package let expires: Int
     package let widget: String?

@@ -130,6 +130,10 @@ extension Surface {
             c.text(message, widget.dropping(39), 13, .amber, .medium)
         }
         let actions = CGRect(box.minX, box.maxY - 45, box.width, 36)
+        if lease.cleanupPending {
+            button(actions.right(155), .dispatch(.run(.recover)), "Recover", tint: .amber, selected: true)
+            return
+        }
         button(actions.left(147), .dispatch(.run(.agentArrange)), "Arrange")
         button(actions.dropping(155).left(166), .dispatch(.run(.agentFocus)), "Request focus",
                hint: "Attempt a forbidden foreground action")

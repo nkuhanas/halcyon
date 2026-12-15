@@ -135,6 +135,23 @@ func failures() throws {
                   "recovery did not release allocation")
         try advance(&sim, to: 120)
     }
+    var torn = DesktopSession()
+    torn.send(.run(.allocate))
+    torn.send(.run(.fault))
+    torn.send(.run(.secondary))
+    try check(!torn.activeLease && torn.cleanupPending && !torn.scene.lease.suspended
+              && torn.scene.lease.cleanupPending && torn.scene.lease.widget == nil,
+              "failed detach claimed completed suspension")
+    try check(torn.scene.events.first?.status == .refused
+              && !torn.scene.events.contains { $0.title == "Allocation suspended" }
+              && torn.state.allocations.count == 1 && torn.scene.displays[1].windows.isEmpty
+              && torn.readback.windows.filter { $0.space == q && $0.visibility == .visible }.count == 3,
+              "fence hid remaining cleanup")
+    torn.send(.run(.recover))
+    try check(torn.state.panels.count == 2 && torn.state.allocations.isEmpty
+              && !torn.cleanupPending && !torn.scene.lease.suspended && torn.readback == torn.platform.confirmed,
+              "recovery falsely removed the external display")
+
     var replace = DesktopSession(scenario: .revocation)
     replace.send(.run(.revoke))
     replace.send(.run(.allocate))

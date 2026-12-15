@@ -54,7 +54,11 @@ extension DesktopSession {
                 case 4: dispatch(.yazi)
                 case 10: dispatch(.ghostty)
                 case 12: dispatch(.select(14))
-                case 26: dispatch(.terminal)
+                // Only detach the presentation that the scenario created.
+                // An owner close, move or replacement supersedes the script.
+                case 26 where task.presentation == Fixture.window(3).id
+                    && state.trees[Fixture.slot(14)]?.window(Fixture.window(3).id) != nil:
+                    dispatch(.terminal)
                 case 38: dispatch(.select(9))
                 default: break
                 }

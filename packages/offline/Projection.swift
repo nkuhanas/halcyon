@@ -35,7 +35,8 @@ extension DesktopSession {
             summary = "\(good) verified · \(unknown) unknown · \(cancelled) cancelled"
         } else { summary = "Ready for a scoped workspace" }
         return SceneLease(
-            active: activeLease, suspended: suspended, generation: lease?.generation ?? 0,
+            active: activeLease, suspended: suspended, cleanupPending: cleanupPending,
+            generation: lease?.generation ?? 0,
             expires: Int(lease?.expires ?? 0), widget: lease.flatMap { broker.widget($0) }, summary: summary)
     }
 
@@ -72,7 +73,7 @@ extension DesktopSession {
             number: panel.number, generation: panel.id.generation, name: panel.model, workspace: home.rawValue,
             width: panel.usable.width, height: panel.usable.height + 34 * panel.scale, scale: panel.scale,
             notch: panel.builtIn ? 180 : 0, agent: agent, slot: Fixture.number(home), windows: windows,
-            tree: agent && !activeLease ? "Suspended" : tree.descriptionForInspector)
+            tree: agent && !activeLease ? "Grant fenced · cleanup pending" : tree.descriptionForInspector)
     }
 }
 

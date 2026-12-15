@@ -92,6 +92,11 @@ extension Surface {
             button(CGRect(r.midX - 84, r.midY, 168, 34),
                    .dispatch(.run(active ? .newWindow : .select(slot))),
                    active ? "Add a window" : "Select workspace", icon: active ? .plus : .right, tint: .text)
+        } else if scene.lease.cleanupPending {
+            c.text("Private content hidden · frames unconfirmed",
+                   CGRect(r.minX - 40, r.minY + 30, r.width + 80, 24), 13, .white, .medium, .center)
+            button(CGRect(r.midX - 84, r.midY + 12, 168, 34),
+                   .dispatch(.run(.recover)), "Recover", tint: .amber)
         } else {
             c.text("No active windows", r.offsetBy(dx: 0, dy: 18), 13, .text, .medium, .center)
         }

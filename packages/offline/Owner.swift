@@ -52,8 +52,19 @@ extension DesktopSession {
             broker.ownerIntent()
             if state.panels.count > 1 {
                 if activeLease { try revoke(lostDisplay: true) }
-                try ownerEdit(.screens([Fixture.primary]), title: "Secondary removed")
-                cleanupPending = false
+                do {
+                    try ownerEdit(.screens([Fixture.primary]), title: "Secondary removed")
+                } catch {
+                    if cleanupPending {
+                        record(.unknown, "Cleanup pending", "Grant fenced. Agent frames may remain. Use Recover.")
+                    }
+                    throw error
+                }
+                if cleanupPending {
+                    suspended = true
+                    cleanupPending = false
+                    record(.verified, "Allocation suspended", "Agent surfaces have no display. Owner attention preserved.")
+                }
             } else {
                 displayGeneration += 1
                 let new = Fixture.secondary(displayGeneration)
@@ -75,6 +86,7 @@ extension DesktopSession {
             try machine.recover()
             try reconcileModel()
             if !activeLease && state.allocations[Fixture.agent] != nil { try ownerEdit(.suspend(Fixture.agent)) }
+            if cleanupPending { suspended = false }
             cleanupPending = false
             let detail = reseeding ? "Reconciled with a new source epoch." : "Exclusive rescue verified the confirmed frames."
             record(.verified, "Recovered", detail)
@@ -167,7 +179,8 @@ extension DesktopSession {
             try ownerEdit(.pick(window, home))
             record(.verified, "\(title) opened", "Instance \(id) · selected by an explicit owner action")
         } else {
-            record(.verified, "\(title) placed", "\(home.rawValue) · owner attention preserved")
+            let consequence = selectedWindow?.id == window.id ? "first tile selected locally" : "no focus request"
+            record(.verified, "\(title) placed", "\(home.rawValue) · \(consequence)")
         }
     }
 

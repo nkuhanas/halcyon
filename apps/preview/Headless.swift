@@ -93,6 +93,9 @@ enum Headless {
         view.hover(nil)
         try write("providers")
         view.key(.escape)
+        view.send(.scenario(.sandbox))
+        for action: DesktopAction in [.allocate, .fault, .secondary] { view.send(.run(action)) }
+        try write("fenced")
         for (scenario, time, name) in [(Scenario.workflow, 7, "workflow"), (.recovery, 7, "partial"),
                                        (.recovery, 30, "gap"), (.success, 120, "success")] {
             view.send(.scenario(scenario))

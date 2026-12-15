@@ -190,6 +190,17 @@ struct Checks {
         guard let latest = scene.events.first else { throw PreviewError("Missing activity") }
         try click(.open(.receipt(latest)))
         try require(view.panel == .receipt(latest), "Receipt detail lost identity")
+        try press(.escape)
+        try click(.dispatch(.run(.allocate)))
+        try press(.commands)
+        try press(.text("fault"))
+        try press(.enter)
+        try click(.dispatch(.run(.secondary)))
+        try require(!scene.lease.active && scene.lease.cleanupPending && scene.displays.count == 2
+                    && scene.displays[1].windows.isEmpty, "Failed display teardown appeared complete")
+        try invariant()
+        try click(.dispatch(.run(.recover)))
+        try require(!scene.lease.cleanupPending && !scene.displays[1].agent, "Visible recovery failed")
     }
 
     private func playback() throws {
