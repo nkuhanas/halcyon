@@ -41,7 +41,7 @@ xcrun swiftc -O -whole-module-optimization -swift-version 6 -strict-concurrency=
 HAL_LAB_ALLOCS=1 "$work/sample" benchmark | python3 -B -c '
 import json, sys
 rows = [json.loads(line) for line in sys.stdin]
-if len({r["case"] for r in rows}) != 46 or len(rows) != 46 or any(
+if len({r["case"] for r in rows}) != 48 or len(rows) != 48 or any(
         r["traced"] != 1 or r["n"] != r["ops"] or r["drops"] or r["rejects"] for r in rows):
     raise SystemExit("Incomplete profile")
 for result in rows:

@@ -201,6 +201,26 @@ private func interactive() throws {
                 snapshot.displays[0].windows.count == 2 else { throw CheckFailure("owner operation lost") }
             return 2
         }
+        // Keep the same primary panel and the same two owner leaves in
+        // both cohorts. Each switch publishes a new slot projection and
+        // changes both leaves' physical visibility in the simulator.
+        let name = load ? "navigation-while-agent-held" : "navigation-alone"
+        let held = session.broker.totals.unresolved
+        let original = session.state.trees[nine]
+        try timed(name, session.platform.confirmed.windows.count) { i in
+            let empty = i.isMultiple(of: 2)
+            let slot = empty ? 4 : 9
+            session.send(.run(.select(slot)))
+            let view = session.scene
+            guard view.events.first?.status == .verified, view.selectedSlot == slot,
+                view.slots[slot - 1].visible, view.slots[slot - 1].focused,
+                view.displays[0].windows.count == (empty ? 0 : 2),
+                view.lease.active == load, session.broker.totals.unresolved == held
+            else { throw CheckFailure("owner navigation lost or displaced agent work") }
+            return 2
+        }
+        try check(session.state.trees[nine] == original && session.readback == session.platform.confirmed,
+                  "navigation changed membership or missed readback")
         try advance(&session, to: 120)
         try check(session.broker.totals.unresolved == 0, "unsettled grant")
     }
