@@ -50,7 +50,24 @@ func checkAdversarial() throws {
     let swap = try proposal(clamped, .move(wide, nine, .right))
     let original = clamped.trees[nine]!
     let moved = swap.next.trees[nine]!
+    try require(original.selected == wide.id && moved.selected == wide.id && moved.history.isEmpty,
+                "default selection followed the vacated position")
     try require(swap.changes.count == 2 && moved.bounds[bystander.id] == original.bounds[bystander.id]
                 && moved.bounds[y.id] == original.bounds[y.id] && moved.bounds[x.id] == original.bounds[wide.id],
                 "relaxed minimum shifted unrelated frames")
+
+    var implicit = try LayoutState(session: session, epoch: 1, policy: .init(), panels: [p],
+                                   seeds: [blank(nine, .owner, w)], selected: nine)
+    try advance(&implicit, .insert(x, nine, .init(direction: .left)))
+    try require(implicit.trees[nine]?.selected == w.id && implicit.trees[nine]?.history.isEmpty == true,
+                "an arrival stole implicit selection")
+    try advance(&implicit, .toggleFloat(w, nine))
+    try require(implicit.trees[nine]?.selected == w.id, "selection lost on float")
+    try advance(&implicit, .remove(w, nine))
+    try require(implicit.trees[nine]?.selected == x.id, "retired default selection")
+    try advance(&implicit, .toggleFloat(x, nine))
+    try rejects(.refused(.invalidTree)) {
+        _ = try LayoutState(session: session, epoch: 2, policy: .init(), panels: [p],
+                            seeds: [implicit.trees[nine]!])
+    }
 }

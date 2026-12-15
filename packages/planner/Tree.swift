@@ -42,7 +42,10 @@ package struct WorkspaceTree: Equatable, Sendable {
     package private(set) var members: Set<ManagedWindow> = []
     private(set) var floats: [WindowID: Floating] = [:]
     private(set) var lastPanel: Panel?
-    package var selected: WindowID? { mask?.target ?? history.first ?? leaves.first?.id ?? floating.first?.id }
+    // The first eligible instance is a fallback until a genuine selection.
+    // Keep its identity through reordering without inventing a focus event.
+    private var fallback: WindowID?
+    package var selected: WindowID? { mask?.target ?? history.first ?? fallback }
     package var floating: [ManagedWindow] {
         floats.values.map(\.window).sorted { $0.id.generation < $1.id.generation }
     }
@@ -65,7 +68,10 @@ package struct WorkspaceTree: Equatable, Sendable {
     }
 
     mutating func validate(_ v: LayoutVersion, policy: LayoutPolicy) throws(PlanError) {
-        guard version > 0, nodes.count < 32_768, (root == nil) == nodes.isEmpty, history.count <= 2
+        // A runtime tree carries derived caches and may include floats from
+        // a previous epoch. Cold construction accepts structural seeds only.
+        guard members.isEmpty, lastPanel == nil, floats.isEmpty, mask == nil,
+            version > 0, nodes.count < 32_768, (root == nil) == nodes.isEmpty, history.count <= 2
         else { throw .refused(.invalidTree) }
         if let root {
             var stack = [root]
@@ -118,6 +124,9 @@ package struct WorkspaceTree: Equatable, Sendable {
     }
 
     mutating func layout(on panel: Panel?, policy: LayoutPolicy) throws(PlanError) -> Bool {
+        defer {
+            if history.isEmpty && fallback == nil { fallback = leaves.first?.id ?? floating.first?.id }
+        }
         // Suspended workspaces keep their last verified base geometry privately.
         guard let panel else {
             if lastPanel == nil {
@@ -249,6 +258,7 @@ package struct WorkspaceTree: Equatable, Sendable {
         let float = floats.removeValue(forKey: w.id)
         if float == nil { _ = try detachTile(w, policy: policy) }
         history.removeAll { $0 == w.id }
+        if fallback == w.id { fallback = nil }
         if mask?.target == w.id { mask = nil }
         members.remove(w)
         return float
@@ -307,6 +317,7 @@ package struct WorkspaceTree: Equatable, Sendable {
     }
 
     mutating func select(_ id: WindowID) {
+        fallback = nil
         history = [id] + history.filter { $0 != id }.prefix(1)
     }
 }
@@ -410,13 +421,15 @@ extension WorkspaceTree {
     }
 
     mutating func directional(_ w: ManagedWindow, _ side: Side, move: Bool, policy: LayoutPolicy)
-        throws(PlanError)
+        throws(PlanError) -> [ManagedWindow]
     {
         guard mask == nil else { throw .refused(.masked) }
         let other = try neighbor(of: w, toward: side)
         if move {
             guard let a = index[w.id], let b = index[other.id],
-                bounds[w.id]?.fits(other.minimum) == true, bounds[other.id]?.fits(w.minimum) == true
+                let first = bounds[w.id], let second = bounds[other.id],
+                first.fits(other.minimum), second.fits(w.minimum),
+                let wa = leaves.firstIndex(of: w), let wb = leaves.firstIndex(of: other)
             else { throw .refused(.infeasible) }
             index[w.id] = b
             index[other.id] = a
@@ -424,8 +437,14 @@ extension WorkspaceTree {
             nodes[b] = .leaf(w)
             try repair(from: a, gap: policy.gap)
             try repair(from: b, gap: policy.gap)
-        } else {
-            select(other.id)
+            // Both established rectangles remain feasible. Move identities
+            // between them without recomputing or rounding unrelated cuts.
+            leaves.swapAt(wa, wb)
+            bounds[w.id] = second
+            bounds[other.id] = first
+            return [w, other]
         }
+        select(other.id)
+        return []
     }
 }

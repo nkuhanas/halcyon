@@ -12,7 +12,7 @@ package enum LayoutPlanner {
             step.state.version.tick = observation.tick
             step.state.version.revision += 1
             return .success(LayoutPlan(
-                intent: intent, next: step.state, changes: differences(prior, step.state, affected, step.resized),
+                intent: intent, next: step.state, changes: differences(prior, step.state, affected, step.localChanges),
                 notes: step.notes, side: step.side, prior: prior, input: observation))
         } catch { return .failure(error) }
     }
@@ -55,10 +55,10 @@ package enum LayoutPlanner {
     }
 
     private static func differences(
-        _ before: LayoutState, _ after: LayoutState, _ ids: [SpaceID], _ resized: [ManagedWindow]?
+        _ before: LayoutState, _ after: LayoutState, _ ids: [SpaceID], _ localChanges: [ManagedWindow]?
     ) -> [WindowEdit] {
-        if let resized, ids.count == 1 {
-            return resized.sorted { $0.id.generation < $1.id.generation }.compactMap { w in
+        if let localChanges, ids.count == 1 {
+            return localChanges.sorted { $0.id.generation < $1.id.generation }.compactMap { w in
                 let a = before.placed(w, in: ids[0]), b = after.placed(w, in: ids[0])
                 return a == b ? nil : WindowEdit(before: a, after: b)
             }
@@ -106,7 +106,7 @@ private struct Transition {
     let cut: LayoutObservation
     var notes: [PlanNote] = []
     var side: Side?
-    var resized: [ManagedWindow]?
+    var localChanges: [ManagedWindow]?
 
     private func checked(_ id: SpaceID, _ w: ManagedWindow? = nil) throws(PlanError) -> WorkspaceTree {
         guard let tree = state.trees[id] else { throw .refused(.missingWorkspace) }
@@ -164,17 +164,17 @@ private struct Transition {
             var tree = try checked(id, w)
             let partial = try tree.resize(w, to: share, policy: policy)
             if partial.clamped { notes.append(.minimumClamped) }
-            resized = partial.leaves
+            localChanges = partial.leaves
             try save(tree, reflow: false)
         case .move(let w, let id, let toward), .focus(let w, let id, let toward):
             var tree = try checked(id, w)
             let move = edit == .move(w, id, toward)
-            try tree.directional(w, toward, move: move, policy: policy)
+            localChanges = try tree.directional(w, toward, move: move, policy: policy)
             if !move, tree.space.kind == .owner {
                 guard id == state.selected else { throw .refused(.scope) }
                 state.version.navigation += 1
             }
-            try save(tree, reflow: move)
+            try save(tree, reflow: false)
         case .pick(let w, let id):
             var tree = try checked(id, w)
             guard tree.mask == nil || tree.mask?.target == w.id else { throw .refused(.masked) }
