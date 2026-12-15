@@ -67,13 +67,19 @@ package enum LayoutPlanner {
         var edits: [WindowID: WindowEdit] = [:]
         for id in ids {
             guard let old = before.trees[id], let new = after.trees[id] else { continue }
+            if old.members.isEmpty && new.members.isEmpty { continue }
+            let left = before.projection(of: old), right = after.projection(of: new)
+            if old.version == new.version && left.panel == right.panel && left.visible == right.visible { continue }
+            let unchanged = old.members == new.members
             for w in old.members {
-                let a = before.placed(w, in: id)
-                let b = after.placed(w, in: id)
+                let a = left.place(w)
+                let b = unchanged || new.members.contains(w) ? right.place(w) : nil
                 if a != b { edits[w.id] = WindowEdit(before: a, after: b ?? edits[w.id]?.after) }
             }
-            for w in new.members where !old.members.contains(w) {
-                edits[w.id] = WindowEdit(before: edits[w.id]?.before, after: after.placed(w, in: id))
+            if !unchanged {
+                for w in new.members where !old.members.contains(w) {
+                    edits[w.id] = WindowEdit(before: edits[w.id]?.before, after: right.place(w))
+                }
             }
         }
         return edits.keys.sorted { $0.generation < $1.generation }.compactMap { edits[$0] }

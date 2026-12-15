@@ -72,19 +72,45 @@ package struct LayoutState: Equatable, Sendable {
 
     package func placed(_ window: ManagedWindow, in space: SpaceID) -> PlacedWindow? {
         guard let tree = trees[space], tree.window(window.id) == window else { return nil }
-        let panel = panel(for: space)
-        let mask = tree.mask
-        let visible = panel.map { self.visible[$0.id] == space } == true && (mask == nil || mask?.target == window.id)
-        var frame: PixelRect?
-        if let panel {
-            frame = tree.bounds[window.id]
-            if mask?.target == window.id {
-                frame = mask == .fullscreen(window.id) ? panel.usable : try? panel.usable.inset(policy.inset)
+        return projection(of: tree).place(window)
+    }
+
+    // Resolve the binding once per tree. A suspended tree can retain private
+    // geometry on its last panel without publishing it as current placement.
+    struct Projection {
+        let tree: WorkspaceTree
+        let panel: Panel?
+        let visible: Bool
+        let inset: Int
+
+        // Only for an exact member of this tree.
+        func place(_ window: ManagedWindow) -> PlacedWindow {
+            let mask = tree.mask
+            var frame: PixelRect?
+            if let panel {
+                frame = tree.bounds[window.id]
+                if mask?.target == window.id {
+                    frame = mask == .fullscreen(window.id) ? panel.usable : try? panel.usable.inset(inset)
+                }
             }
+            return PlacedWindow(
+                window: window, home: tree.space.id, display: panel?.id, displayNumber: panel?.number, frame: frame,
+                visible: visible && (mask == nil || mask?.target == window.id), floating: tree.isFloating(window.id))
         }
-        return PlacedWindow(
-            window: window, home: space, display: panel?.id, displayNumber: panel?.number, frame: frame, visible: visible,
-            floating: tree.isFloating(window.id))
+    }
+
+    func projection(of tree: WorkspaceTree) -> Projection {
+        let space = tree.space.id
+        let panel = panel(for: space)
+        return Projection(tree: tree, panel: panel, visible: panel.map { visible[$0.id] == space } == true,
+                          inset: policy.inset)
+    }
+
+    package func forEachPlacement(_ visit: (PlacedWindow, SpaceKind) throws -> Void) rethrows {
+        for tree in trees.values where !tree.members.isEmpty {
+            let context = projection(of: tree)
+            for w in tree.members { try visit(context.place(w), tree.space.kind) }
+        }
     }
 
     mutating func register(_ w: ManagedWindow) throws(PlanError) {

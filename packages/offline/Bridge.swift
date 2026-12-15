@@ -41,18 +41,16 @@ extension LayoutState {
     // R8 diffs against its own ledger and verifies a third, independent readback.
     func simulated() throws -> SimScene {
         var windows: [SimWindow] = []
-        for (space, tree) in trees {
-            let panel = panel(for: space)?.simulated
-            for w in tree.members {
-                guard let row = placed(w, in: space) else { throw DesktopFault.stalePlan }
-                let rect = row.frame.map { SimFrame(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
-                let suspended = tree.space.kind == .allocated && panel == nil
-                let parked = tree.space.kind == .internalCandidate
-                windows.append(SimWindow(
-                    id: w.simulated, space: space, display: panel, frame: rect,
-                    mode: parked ? .parked : (row.floating ? .float : .tile),
-                    visibility: suspended ? .suspended : (row.visible ? .visible : .hidden)))
-            }
+        try forEachPlacement { row, kind in
+            let panel = row.display.flatMap { panels[$0]?.simulated }
+            guard (panel == nil) == (row.frame == nil) else { throw DesktopFault.stalePlan }
+            let rect = row.frame.map { SimFrame(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
+            let suspended = kind == .allocated && panel == nil
+            let parked = kind == .internalCandidate
+            windows.append(SimWindow(
+                id: row.window.simulated, space: row.home, display: panel, frame: rect,
+                mode: parked ? .parked : (row.floating ? .float : .tile),
+                visibility: suspended ? .suspended : (row.visible ? .visible : .hidden)))
         }
         return SimScene(displays: panels.values.map(\.simulated), windows: windows)
     }

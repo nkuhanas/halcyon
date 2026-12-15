@@ -78,10 +78,34 @@ func proposal(
     ).get()
 }
 
+// Rebuild the entire inventory, including unrelated and suspended trees,
+// instead of trusting affected-space hints or the planner's local edit set.
+private func fullPlacement(_ state: LayoutState) throws -> [WindowID: PlacedWindow] {
+    var rows: [WindowID: PlacedWindow] = [:]
+    for (home, tree) in state.trees {
+        for w in tree.leaves + tree.floating {
+            guard let row = state.placed(w, in: home), rows.updateValue(row, forKey: w.id) == nil else {
+                throw Failure("duplicate or missing member in complete scene")
+            }
+        }
+    }
+    return rows
+}
+
+private func checkDelta(_ prior: LayoutState, _ plan: LayoutPlan) throws {
+    let a = try fullPlacement(prior), b = try fullPlacement(plan.next)
+    let delta = Set(a.keys).union(b.keys).filter { a[$0] != b[$0] }.sorted { $0.generation < $1.generation }
+    try require(delta.count == plan.changes.count, "wrong change count for \(plan.intent.edit)")
+    for (key, item) in zip(delta, plan.changes) {
+        try require(item.before == a[key] && item.after == b[key], "wrong change for \(key)")
+    }
+}
+
 @discardableResult
 func advance(_ state: inout LayoutState, _ edit: LayoutEdit) throws -> LayoutPlan {
     let cut = observe(state, for: edit)
     let plan = try proposal(state, edit, cut: cut)
+    try checkDelta(state, plan)
     state = try plan.applying(to: state, observation: cut, policy: state.policy)
     return plan
 }
