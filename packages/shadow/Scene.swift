@@ -38,6 +38,7 @@ extension InventoryIssue {
         case .timedOut: "read timed out"
         case .unresponsive: "app unresponsive"
         case .unsupported: "unsupported source"
+        case .limitedNotifications: "AX notifications incomplete. Changes can go unseen between sweeps"
         case .unavailable: "source unavailable"
         case .malformed: "invalid response"
         case .missingBirth: "unknown process lifetime"

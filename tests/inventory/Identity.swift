@@ -6,6 +6,13 @@ import WindowInventory
 
 func inventoryChecks() throws {
     let baseline = InventoryFixture.evidence()
+    var partial = baseline
+    partial.issues = [.limitedNotifications]
+    var limited = InventoryReducer(session: SessionID("incomplete-notifications"))
+    try check(limited.commit(partial, stamp: limited.next!, at: partial.sampledAt)
+              && limited.snapshot.issues.contains(.limitedNotifications)
+              && limited.snapshot.quality == .partial && !limited.snapshot.completeMembership
+              && limited.snapshot.windows.contains(where: \.eligible), "unsupported notifications hidden")
     var reducer = InventoryReducer(session: SessionID("oracle"), epoch: 7)
     func commit(_ input: InventoryEvidence) throws -> InventorySnapshot {
         guard let stamp = reducer.next, reducer.commit(input, stamp: stamp, at: input.sampledAt) else {

@@ -34,7 +34,7 @@ package struct PointRect: Hashable, Sendable {
 }
 
 package enum InventoryIssue: String, Error, Sendable, CaseIterable {
-    case permissionDenied, timedOut, unresponsive, unsupported, unavailable, malformed
+    case permissionDenied, timedOut, unresponsive, unsupported, limitedNotifications, unavailable, malformed
     case missingBirth, processChanged, ambiguousMatch, ambiguousDisplay, missingDisplay
     case notOnScreen, visibilityUnknown, transparent, minimized, hidden, unsupportedRole, ownProcess, geometry, mirrored
     case incomplete, truncated, sourceGap, stale, invalidated, sleeping, inactive, disconnected

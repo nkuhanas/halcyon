@@ -21,6 +21,7 @@ private final class Watch {
     }
     private static let callbacks = Mutex<[ObjectIdentifier: Target]>([:])
     private let observer: AXObserver
+    private(set) var subscribed = true
 
     init?(_ app: AXUIElement, pid: Int32, run: ObservationRun, deadline: Tick) {
         var created: AXObserver?
@@ -46,8 +47,10 @@ private final class Watch {
             kAXMovedNotification, kAXResizedNotification, kAXFocusedWindowChangedNotification,
             kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
         ] {
-            guard !run.retired, NativeSession.now < deadline else { break }
-            _ = AXObserverAddNotification(created, app, name as CFString, nil)
+            guard !run.retired, NativeSession.now < deadline else { subscribed = false; break }
+            if AXObserverAddNotification(created, app, name as CFString, nil) != .success {
+                subscribed = false
+            }
         }
     }
 
@@ -77,6 +80,15 @@ struct AccessBook {
     }
 
     mutating func finish() { prior = [:] }
+
+    // A sampled row can still be useful where AX notifications are unsupported.
+    // Keep this distinction visible instead of treating silence as continuity.
+    func subscribed(_ id: ProcessIdentity) -> Bool { watchers[id]?.subscribed == true }
+
+    private func boolean(_ sample: Any) -> Bool? {
+        guard let number = sample as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
 
     mutating func inspect(
         _ id: ProcessIdentity, run: ObservationRun, deadline: Tick, rows: inout [AccessWindow]
@@ -119,8 +131,8 @@ struct AccessBook {
             let role = classify(attributes[2] as? String, attributes[3] as? String)
             observed.append(AccessWindow(
                 token: token, pid: id.pid, frame: frame, role: role,
-                minimized: (attributes[4] as? NSNumber)?.boolValue,
-                focused: (attributes[5] as? NSNumber)?.boolValue))
+                minimized: boolean(attributes[4]),
+                focused: boolean(attributes[5])))
         }
         guard NativeSession.now < cutoff, !run.retired else { return .timedOut }
         elements[id] = next

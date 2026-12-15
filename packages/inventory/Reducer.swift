@@ -130,7 +130,8 @@ package struct InventoryReducer: Sendable {
 
     private static func permitsSubset(_ issue: InventoryIssue) -> Bool {
         switch issue {
-        case .incomplete, .permissionDenied, .unsupported, .unavailable, .unresponsive, .timedOut, .missingBirth:
+        case .incomplete, .permissionDenied, .unsupported, .limitedNotifications,
+             .unavailable, .unresponsive, .timedOut, .missingBirth:
             true
         default:
             false

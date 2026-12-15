@@ -67,6 +67,9 @@ final class NativeSweep: Sendable {
             else if NativeSession.now >= now + 750_000_000 { state = .timedOut }
             else {
                 state = access.inspect(id, run: run, deadline: now + 750_000_000, rows: &windows)
+                if !access.subscribed(id), !issues.contains(.limitedNotifications) {
+                    issues.append(.limitedNotifications)
+                }
             }
             apps.append(ObservedApplication(
                 process: id, name: app.name, access: state, hidden: app.hidden, frontmost: app.frontmost))
