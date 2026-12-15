@@ -37,6 +37,7 @@ func fixture(_ name: String) throws -> Data {
             try adapterCases()
             try ordinalCases()
             try finiteCases()
+            try groupExitCases()
             try schedulerCases()
             try cursorCases()
             try feedCases()

@@ -63,13 +63,41 @@ func fixtureWorker() throws {
     }
 }
 
+// A process group can transiently return EPERM as a worker's descendants
+// are reparented. Only ESRCH proves absence. Never retry an effect or send
+// another signal to a potentially recycled group after reaping its leader.
+private func confirmGroupExit(probe: () -> Int32, retry: () -> Bool) -> Bool {
+    repeat {
+        switch probe() {
+        case ESRCH: return true
+        case 0, EPERM, EINTR: break
+        default: return false
+        }
+    } while retry()
+    return false
+}
+
+func groupExitCases() throws {
+    func confirm(_ samples: [Int32]) -> Bool {
+        var cursor = samples.makeIterator()
+        var remaining = samples.count
+        return confirmGroupExit(probe: { cursor.next() ?? ESRCH }, retry: {
+            remaining -= 1
+            return remaining > 0
+        })
+    }
+    try check(confirm([0, EPERM, EINTR, ESRCH]), "failed to observe the last exit")
+    try check(!confirm([0, 0]) && !confirm([EPERM, EPERM]), "unconfirmed exit accepted")
+    try check(!confirm([EINVAL, ESRCH]), "unexpected probe failure suppressed")
+}
+
 private final class Timeline: Sendable {
     struct Marks: Sendable {
         var started: Tick = 0, retiring: Tick = 0, drain: Tick = 0, reaped: Tick = 0
         var before: Tick = 0, cached: Tick = 0, answered: Tick = 0, cancelled: Tick = 0
         var drainingRead: Tick = 0, drainingAnswer: Tick = 0, stop: Tick = 0, closed: Tick = 0
         var replacement: Tick = 0
-        var opened = 0, active = 0, peak = 0, reaps = 0
+        var opened = 0, active = 0, peak = 0, reaps = 0, permissionRaces = 0
         var lateBuffered = false, lateAccepted = false, groupGone = false
         var error = ""
     }
@@ -131,15 +159,23 @@ private final class TimedPort: ObservationPort {
         }
         inner.stop()
         let finished = monotonic()
-        var gone = false
+        var gone = false, sawPermissionRace = false
         if let leader {
             var status: Int32 = 0
             let reaped = waitpid(leader, &status, WNOHANG) == -1 && errno == ECHILD
-            // The worker's descendants are reparented and can briefly be zombies.
-            while kill(-leader, 0) == 0 && monotonic() < finished + 500 * ms { usleep(1_000) }
-            gone = reaped && kill(-leader, 0) == -1 && errno == ESRCH
+            let deadline = finished + 500 * ms
+            gone = reaped && confirmGroupExit(probe: {
+                let code = kill(-leader, 0) == 0 ? 0 : errno
+                if code == EPERM { sawPermissionRace = true }
+                return code
+            }, retry: {
+                guard monotonic() < deadline else { return false }
+                usleep(1_000)
+                return monotonic() < deadline
+            })
         }
         times.marks.withLock {
+            if sawPermissionRace { $0.permissionRaces += 1 }
             if reads == 2 {
                 $0.reaped = finished
                 $0.groupGone = gone
@@ -293,13 +329,14 @@ func watchdogCase(retry: Bool) throws {
     struct Summary: Encodable {
         let retry: Bool
         let relativeNs: [String: Int64]
-        let opened, peak, reapedGroups: Int
+        let opened, peak, reapedGroups, permissionRaces: Int
         let lateBuffered, lateAccepted: Bool
         let totals: Accounting
     }
     let report = Summary(
         retry: retry, relativeNs: instants, opened: m.opened, peak: m.peak, reapedGroups: m.reaps,
-        lateBuffered: m.lateBuffered, lateAccepted: m.lateAccepted, totals: h.operations)
+        permissionRaces: m.permissionRaces, lateBuffered: m.lateBuffered,
+        lateAccepted: m.lateAccepted, totals: h.operations)
     print(String(decoding: try Wire.encode(report), as: UTF8.self))
     try check(m.error.isEmpty, m.error)
     // Keep teardown failures distinguishable even when the outer driver
