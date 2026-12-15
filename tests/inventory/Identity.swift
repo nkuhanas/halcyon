@@ -191,6 +191,17 @@ func metadataChecks() throws {
     let parsed = try WindowMetadata.decode([selfRow, ignored, row], excluding: 3)
     try check(parsed.count == 1 && parsed[0].pid == 101 && parsed[0].number == 14 && parsed[0].transparent
               && parsed[0].onScreen == true && parsed[0].frame == PointRect(-101, 8, 81, 52), "parser or rounding")
+    for (field, value) in [
+        (kCGWindowIsOnscreen, 2 as Any?), (kCGWindowIsOnscreen, -1), (kCGWindowIsOnscreen, nil),
+        (kCGWindowAlpha, Double.nan), (kCGWindowAlpha, Double.infinity), (kCGWindowAlpha, -1),
+        (kCGWindowAlpha, true), (kCGWindowAlpha, 1.1), (kCGWindowAlpha, nil),
+    ] {
+        var malformed = row
+        malformed[kCGWindowAlpha as String] = 1
+        malformed[field as String] = value
+        let candidate = try WindowMetadata.decode([malformed], excluding: 3)
+        try check(candidate.first?.onScreen == nil, "inferred visibility from malformed metadata")
+    }
     let badIDs: [Any] = [false, true, 1.25, Double.nan, Double.infinity, UInt64.max, -1, 0]
     for number in badIDs {
         var malformed = row

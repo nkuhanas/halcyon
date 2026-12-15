@@ -127,8 +127,17 @@ package enum WindowMetadata {
             let frame = (row[kCGWindowBounds] as? NSDictionary).flatMap {
                 CGRect(dictionaryRepresentation: $0)
             }.flatMap(PointRect.init)
-            let reported = (row[kCGWindowIsOnscreen] as? NSNumber)?.boolValue
-            let transparent = (row[kCGWindowAlpha] as? NSNumber)?.doubleValue == 0
+            // Missing or malformed opacity makes visibility unknown, even
+            // if the on-screen field is present. Keep other rows useful.
+            let visible = row[kCGWindowIsOnscreen] as? NSNumber
+            let opacity = row[kCGWindowAlpha] as? NSNumber
+            let reported: Bool?
+            if let visible, CFGetTypeID(visible) == CFBooleanGetTypeID(),
+               let opacity, CFGetTypeID(opacity) != CFBooleanGetTypeID(),
+               (0.0...1.0).contains(opacity.doubleValue) {
+                reported = visible.boolValue
+            } else { reported = nil }
+            let transparent = opacity?.doubleValue == 0
             rows.append(ServerWindow(
                 number: number, pid: pid, frame: frame,
                 onScreen: reported, transparent: transparent))
