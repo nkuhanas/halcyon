@@ -40,7 +40,7 @@ package struct SimulatedYazi: Equatable, Sendable {
     package mutating func reveal(_ address: Address, directory: String, item: String, ignore: Bool = false) -> Bool {
         guard let row = tabs[address]?.entries.firstIndex(where: { $0.utf8.elementsEqual(item.utf8) })
         else { return false }
-        let request = RevealRequest(operation: 1, tab: address, parent: directory,
+        let request = RevealRequest(operation: 1, tab: address, inventory: Set(tabs.keys), parent: directory,
                                     file: YaziFile(item, identity: UInt64(row + 1)), deadline: 20)
         var peer = FilePeer(tabs: tabs, ignore: ignore)
         var reveal = YaziReveal(request)

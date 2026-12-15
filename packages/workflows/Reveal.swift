@@ -6,6 +6,7 @@ package struct YaziReveal: Sendable {
     private let request: RevealRequest
     private var prepared: Readback<YaziState>?
     private var issueTime: Tick?
+    private var latest: Stamp?
     package private(set) var receipt: WorkflowResult?
 
     package init(_ request: RevealRequest) { self.request = request }
@@ -32,19 +33,28 @@ package struct YaziReveal: Sendable {
         return result
     }
 
-    package func recover<T: YaziTransport>(using peer: inout T, until: Tick) -> WorkflowIssue? {
+    package mutating func recover<T: YaziTransport>(using peer: inout T, until: Tick) -> WorkflowIssue? {
         guard case .effectUnknown = receipt else { return .notIssued }
         do { try verify(&peer, until: until) }
         catch { return error }
         return nil
     }
 
-    private func prepare<T: YaziTransport>(_ peer: inout T) throws(WorkflowIssue) -> Readback<YaziState> {
-        guard request.operation > 0, request.tab.valid, request.file.valid, request.validParent
+    // Even a negative read advances the sequence fence. A delayed successful
+    // sample cannot overwrite fresher evidence on a subsequent recovery.
+    private mutating func survey<T: YaziTransport>(_ peer: inout T) throws(WorkflowIssue) -> Readback<YaziState> {
+        let cut = try Readback<YaziState>.parse(peer.snapshot(), after: latest)
+        latest = cut.stamp
+        return cut
+    }
+
+    private mutating func prepare<T: YaziTransport>(_ peer: inout T) throws(WorkflowIssue) -> Readback<YaziState> {
+        guard request.operation > 0, request.tab.valid, request.file.valid, request.validParent,
+              request.validInventory
         else { throw .malformed }
         let start = peer.now
         guard start < request.deadline else { throw .expired }
-        let baseline = try Readback<YaziState>.parse(peer.snapshot(), after: nil)
+        let baseline = try survey(&peer)
         let target = try baseline.value.target(request)
         if target.loaded { return baseline }
 
@@ -56,7 +66,7 @@ package struct YaziReveal: Sendable {
             let event = try YaziEvent.parse(line)
             guard event.loaded, event.session == request.tab.session, event.tab == request.tab.tab,
                   event.path.utf8.elementsEqual(request.parent.utf8) else { continue }
-            let ready = try Readback<YaziState>.parse(peer.snapshot(), after: baseline.stamp)
+            let ready = try survey(&peer)
             let current = try ready.value.target(request)
             try ready.value.preserve(baseline.value, for: request.tab)
             if current.loaded { return ready }
@@ -64,10 +74,10 @@ package struct YaziReveal: Sendable {
         throw peer.now >= request.deadline ? .expired : .waitingForLoad
     }
 
-    private func verify<T: YaziTransport>(_ peer: inout T, until: Tick) throws(WorkflowIssue) {
+    private mutating func verify<T: YaziTransport>(_ peer: inout T, until: Tick) throws(WorkflowIssue) {
         guard let prepared, let issueTime else { throw .notIssued }
         guard issueTime <= peer.now, peer.now < until else { throw .expired }
-        let current = try Readback<YaziState>.parse(peer.snapshot(), after: prepared.stamp)
+        let current = try survey(&peer)
         guard issueTime <= peer.now, peer.now < until else { throw .expired }
         let tab = try current.value.target(request)
         try current.value.preserve(prepared.value, for: request.tab)

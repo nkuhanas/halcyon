@@ -91,6 +91,7 @@ package struct YaziState: Codable, Sendable {
         else { throw .wrongReceiver }
         guard let tab = matches.first(where: { $0.address == reveal.tab }), tab.active,
               matches.lazy.filter(\.active).count == 1 else { throw .wrongTab }
+        guard Set(tabs.map(\.address)) == reveal.inventory else { throw .lostEvidence }
         guard tab.parent.utf8.elementsEqual(reveal.parent.utf8) else { throw .wrongParent }
         guard !tab.loaded || tab.entries.contains(reveal.file) else { throw .missingFile }
         return tab
@@ -111,12 +112,14 @@ package struct YaziState: Codable, Sendable {
 
 package struct RevealRequest: Sendable {
     package let operation: UInt64
+    package let inventory: Set<YaziTab>
     package let tab: YaziTab
     package let parent: String
     package let file: YaziFile
     package let deadline: Tick
 
-    package init(operation: UInt64, tab: YaziTab, parent: String, file: YaziFile, deadline: Tick) {
+    package init(operation: UInt64, tab: YaziTab, inventory: Set<YaziTab>, parent: String, file: YaziFile, deadline: Tick) {
+        self.inventory = inventory
         self.operation = operation
         self.tab = tab
         self.parent = parent
@@ -124,6 +127,10 @@ package struct RevealRequest: Sendable {
         self.deadline = deadline
     }
 
+    var validInventory: Bool {
+        (1...32).contains(inventory.count) && inventory.contains(tab) && inventory.allSatisfy(\.valid)
+            && Dictionary(grouping: inventory, by: \.session).values.allSatisfy { Set($0.map(\.birth)).count == 1 }
+    }
     var validParent: Bool { safeParent(parent) }
     var path: String { (parent == "/" ? "/" : parent + "/") + file.name }
 }
@@ -135,7 +142,7 @@ package struct RevealCommand: Sendable {
     package let barrier: Stamp
 
     package var arguments: [String] {
-        ["emit-to", String(request.tab.session), "reveal", request.path, "--no-dummy"]
+        ["emit-to", String(request.tab.session), "reveal", request.path, "--no-dummy", "--tab=\(request.tab.tab)"]
     }
 }
 

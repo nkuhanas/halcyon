@@ -34,7 +34,9 @@ struct FilePeer: YaziTransport {
               let tab = tabs[request.tab], tab.loaded, request.tab.tab == 3,
               tab.directory.utf8.elementsEqual(request.parent.utf8),
               let index = tab.entries.firstIndex(where: { $0.utf8.elementsEqual(request.file.name.utf8) }),
-              UInt64(index + 1) == request.file.identity, command.arguments.last == "--no-dummy"
+              UInt64(index + 1) == request.file.identity, request.inventory == Set(tabs.keys),
+              command.arguments == ["emit-to", String(request.tab.session), "reveal",
+                                    tab.directory + "/" + tab.entries[index], "--no-dummy", "--tab=\(request.tab.tab)"]
         else { return false }
         now += 1
         if !ignore { tabs[request.tab]?.hover = tab.entries[index] }

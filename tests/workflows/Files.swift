@@ -6,13 +6,16 @@ private let target = YaziTab(882, birth: 5, tab: 3)
 private let directory = "/scratch/Δ Second, row"
 private let file = YaziFile("Phase 2, résumé.md", identity: 99)
 private let filesHere = [YaziFile("First", identity: 1), file]
-private let request = RevealRequest(operation: 4, tab: target, parent: directory, file: file, deadline: 50)
+private let inventory: Set<YaziTab> = [
+    target, YaziTab(881, birth: 4, tab: 3), YaziTab(882, birth: 5, tab: 1), YaziTab(881, birth: 4, tab: 8),
+]
+private let request = RevealRequest(operation: 4, tab: target, inventory: inventory, parent: directory, file: file, deadline: 50)
 
 private func survey(
     _ sequence: UInt64, address: YaziTab = target, active: Bool = true, loaded: Bool = true,
     hover: UInt64? = 1, changedDecoy: Int = 0, selection: [UInt64] = [1],
     entries: [YaziFile] = filesHere, epoch: UInt64 = 1,
-    clipboard: UInt64 = 7, attention: UInt64 = 1
+    clipboard: UInt64 = 7, attention: UInt64 = 1, omitDecoy: Bool = false
 ) throws -> [UInt8] {
     let observed = YaziTabState(address, parent: directory, active: active, loaded: loaded, entries: entries,
                                 hover: hover, selection: selection)
@@ -23,7 +26,7 @@ private func survey(
                      entries: [YaziFile(file.name, identity: 23)], hover: changedDecoy == index + 1 ? 23 : nil,
                      selection: [])
     }
-    let state = YaziState(tabs: others + [observed], clipboard: clipboard, attention: attention)
+    let state = YaziState(tabs: Array(others.dropLast(omitDecoy ? 1 : 0)) + [observed], clipboard: clipboard, attention: attention)
     return try Readback(Stamp(epoch: epoch, sequence: sequence), state).encoded()
 }
 
@@ -73,7 +76,7 @@ func files() throws {
     try expect(peer.calls == ["survey", "event", "event", "event", "event", "survey", "submit", "survey"],
                "dispatch before load barrier")
     try expect(peer.submissions.first?.barrier == Stamp(epoch: 1, sequence: 2)
-               && peer.submissions.first?.arguments == ["emit-to", "882", "reveal", "\(directory)/\(file.name)", "--no-dummy"],
+               && peer.submissions.first?.arguments == ["emit-to", "882", "reveal", "\(directory)/\(file.name)", "--no-dummy", "--tab=3"],
                "incorrect receiver or unsafe path encoding")
     try expect(operation.run(using: &peer) == .verified && peer.submissions.count == 1, "repeated delivery")
     let blockers: [([UInt8], WorkflowIssue)] = try [
@@ -89,7 +92,7 @@ func files() throws {
         try expect(operation.run(using: &peer) == .refused(reason) && peer.submissions.isEmpty, "\(reason) preflight")
     }
     let postconditions: [([UInt8], WorkflowIssue)] = try [
-        (survey(3), .noEffect), (ready, .stale), (survey(3, hover: 99, selection: [99]), .selectionChanged),
+        (survey(3, hover: 99, omitDecoy: true), .lostEvidence), (survey(3), .noEffect), (ready, .stale), (survey(3, hover: 99, selection: [99]), .selectionChanged),
         (survey(3, hover: 99, changedDecoy: 1), .decoyChanged), (survey(3, hover: 99, changedDecoy: 2), .decoyChanged),
         (survey(3, hover: 99, clipboard: 10), .clipboardChanged), (survey(3, hover: 99, attention: 2), .attentionChanged),
         (survey(3, hover: 99, epoch: 2), .stale), ([], .lostEvidence), ([255], .malformed),
@@ -104,9 +107,31 @@ func files() throws {
     }
     for parent in ["/scratch/Other", "/scratch/../scratch", "/scratch//Δ", "/scratch/\0", "relative"] {
         var peer = Recording(cuts: [ready, complete])
-        var op = YaziReveal(RevealRequest(operation: 4, tab: target, parent: parent, file: file, deadline: 50))
+        var op = YaziReveal(RevealRequest(operation: 4, tab: target, inventory: inventory, parent: parent, file: file, deadline: 50))
         try expect(op.run(using: &peer) != .verified && peer.submissions.isEmpty, "parent mismatch")
     }
+    var incomplete = Recording(cuts: [try survey(2, omitDecoy: true), try survey(3, hover: 99, omitDecoy: true)])
+    var guarded = YaziReveal(request)
+    try expect(guarded.run(using: &incomplete) == .refused(.lostEvidence) && incomplete.submissions.isEmpty,
+               "decoy missing from every cut")
+    for old in [UInt64(2), 9] {
+        var loading = Recording(cuts: [cold, try survey(9, loaded: false), try survey(old), complete],
+                                events: [loaded, loaded])
+        var coldAttempt = YaziReveal(request)
+        try expect(coldAttempt.run(using: &loading) == .refused(.stale) && loading.submissions.isEmpty,
+                   "ready event replayed an older cut")
+    }
+    var reversed = Recording(cuts: [
+        ready, try survey(9), complete, try survey(9, hover: 99), try survey(12),
+        try survey(11, hover: 99), try survey(13, hover: 99),
+    ])
+    var observing = YaziReveal(request)
+    try expect(observing.run(using: &reversed) == .effectUnknown(.noEffect), "failed reveal not recorded")
+    for reason in [WorkflowIssue.stale, .stale, .noEffect, .stale] {
+        try expect(observing.recover(using: &reversed, until: 50) == reason, "stale recovery accepted")
+    }
+    try expect(observing.recover(using: &reversed, until: 50) == nil && reversed.submissions.count == 1
+               && observing.receipt == .effectUnknown(.noEffect), "late readback changed the original receipt")
     var stale = Recording(cuts: [cold, try survey(2, active: false)], events: [loaded])
     var retry = YaziReveal(request)
     try expect(retry.run(using: &stale) == .refused(.wrongTab) && stale.submissions.isEmpty, "tab switch")
