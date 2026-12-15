@@ -1,0 +1,20 @@
+[package]
+name = "gt-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "engine.rs"
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "rustcore"
+path = "main.rs"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+panic = "abort"
+overflow-checks = true
+strip = "none"

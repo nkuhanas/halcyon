@@ -11,6 +11,8 @@ from jsonschema import Draft202012Validator
 PHASE = Path(__file__).resolve().parent
 ROOT = PHASE.parents[2]
 CONTRACTS = ROOT / "contracts"
+# Historical logical path in SHA256SUMS stays SPEC.md. Its original bytes live beside the current specification.
+DRAFT = ROOT / "SPEC-0.1.0.md"
 
 
 def require(condition, message):
@@ -22,7 +24,7 @@ def check_inventory():
     inputs = [ROOT / "SPEC.md", ROOT / "docs/ontology/glossary.md"]
     inputs += [p for p in CONTRACTS.rglob("*") if p.is_file()]
     expected = [
-        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(ROOT)}"
+        f"{hashlib.sha256((DRAFT if p == ROOT / 'SPEC.md' else p).read_bytes()).hexdigest()}  {p.relative_to(ROOT)}"
         for p in sorted(inputs)
     ]
     require((PHASE / "SHA256SUMS").read_text().splitlines() == expected,
@@ -51,7 +53,7 @@ def check_documents():
         for part in range(1, 7):
             require(len(list(phase.glob(f"{part:02}-*.md"))) == 1,
                     f"{phase.name} requires one part {part}")
-    spec = (ROOT / "SPEC.md").read_text()
+    spec = DRAFT.read_text()
     matrix = (PHASE / "traceability.md").read_text()
     ids = set(re.findall(r"^\| (HAL-\d+) \|", spec, re.M))
     require(ids and ids == set(re.findall(r"^\| (HAL-\d+) \|", matrix, re.M)),

@@ -1,0 +1,109 @@
+{
+  "admission": {
+    "fixed": {
+      "busy": 8250,
+      "completed": 3750,
+      "expired": 30,
+      "heldAtEnd": 0,
+      "longestResponsiveRefusalStreak": 120,
+      "maximumResponsive": 120,
+      "minimumResponsive": 0,
+      "neverServed": 68,
+      "peak": 32
+    },
+    "races": {
+      "allResults": {
+        "busy": 4536,
+        "cancelled": 32472,
+        "revoked": 32472,
+        "superseded": 32472,
+        "unknown": 14178,
+        "verified": 4830
+      },
+      "orders": 40320,
+      "reserved": 55944,
+      "reservedResults": {
+        "cancelled": 12312,
+        "revoked": 12312,
+        "superseded": 12312,
+        "unknown": 14178,
+        "verified": 4830
+      }
+    },
+    "resume": {
+      "busy": 8226,
+      "completed": 3774,
+      "expired": 22,
+      "heldAtEnd": 0,
+      "longestResponsiveRefusalStreak": 3,
+      "maximumResponsive": 38,
+      "minimumResponsive": 37,
+      "neverServed": 0,
+      "peak": 32
+    },
+    "stride": {
+      "busy": 8218,
+      "completed": 3782,
+      "expired": 19,
+      "heldAtEnd": 1,
+      "longestResponsiveRefusalStreak": 6,
+      "maximumResponsive": 39,
+      "minimumResponsive": 33,
+      "neverServed": 0,
+      "peak": 32
+    }
+  },
+  "allocation": {
+    "examples": 22,
+    "races": {
+      "effect unknown": 4,
+      "no dispatch": 6,
+      "verified": 2
+    },
+    "remaining": 2
+  },
+  "banks": 10,
+  "continuity": 8,
+  "framing": {
+    "negative": 7,
+    "valid": 1
+  },
+  "geometry": [
+    {
+      "deep": false,
+      "stacks": 0,
+      "windows": 30,
+      "zeroArea": 0
+    },
+    {
+      "deep": true,
+      "stacks": 1,
+      "windows": 30,
+      "zeroArea": 7
+    },
+    {
+      "deep": false,
+      "stacks": 1,
+      "windows": 150,
+      "zeroArea": 0
+    },
+    {
+      "deep": true,
+      "stacks": 1,
+      "windows": 150,
+      "zeroArea": 127
+    },
+    {
+      "deep": false,
+      "stacks": 256,
+      "windows": 1000,
+      "zeroArea": 0
+    },
+    {
+      "deep": true,
+      "stacks": 1,
+      "windows": 1000,
+      "zeroArea": 977
+    }
+  ]
+}

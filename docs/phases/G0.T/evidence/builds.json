@@ -1,0 +1,40 @@
+{
+  "standard": {
+    "compared": 14,
+    "fileDifferences": [
+      "bridge",
+      "circuit",
+      "shell"
+    ],
+    "textDifferences": [
+      "shell"
+    ]
+  },
+  "diagnostic": {
+    "compared": 14,
+    "fileDifferences": [
+      "circuit",
+      "swiftcore"
+    ],
+    "textDifferences": [
+      "circuit",
+      "swiftcore"
+    ]
+  },
+  "swiftPM": {
+    "compared": 1,
+    "fileDifferences": [
+      "Contents/MacOS/Fixture"
+    ],
+    "textDifferences": []
+  },
+  "outcomes": {
+    "core": "0041663ac066c0779c6a35395cf5d32dd0a8698be9e8c7a83674a8db314c9c2a",
+    "circuit": "7ff0175e906ad0e46c5641d10c6753bf501df81ab5e558431255a6c12dd7e947"
+  },
+  "builds": 4,
+  "recordsPerBuild": {
+    "core": 1432,
+    "circuit": 180
+  }
+}
