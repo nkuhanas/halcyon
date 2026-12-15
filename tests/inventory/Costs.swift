@@ -28,6 +28,7 @@ private struct Measurement: Encodable {
 private struct IdleMeasurement: Encodable {
     let workload: String
     let seconds, windows, applications, consumers, changed, samples, reads: Int
+    let maxSeedAgeNs: Tick
     let before, after: TaskSample
 }
 
@@ -145,8 +146,18 @@ func idle(seconds: Int) async throws {
     source.measuredClock = true
     var frames = 0
     var valid = true
-    let session = NativeSession(source: source, automatic: true) {
-        valid = valid && $0.inventory.coherent && $0.inventory.windows.count == 30
+    var latest: Tick?
+    var maximumAge: Tick = 0
+    let session = NativeSession(source: source, automatic: true) { cut in
+        // Measure age at handover, including timer lateness. An unrelated
+        // telemetry update must not reset the inventory clock.
+        let stamp = cut.inventory.sampledAt
+        let now = NativeSession.now
+        let previous = latest ?? stamp
+        guard stamp >= previous, now >= stamp else { valid = false; return }
+        maximumAge = max(maximumAge, now - previous)
+        latest = stamp
+        valid = valid && cut.inventory.coherent && cut.inventory.windows.count == 30
         frames += 1
     }
     session.start()
@@ -156,11 +167,16 @@ func idle(seconds: Int) async throws {
     try await Task.sleep(for: .seconds(seconds))
     let after = TaskSample.read()
     try check(valid && source.violations == 0 && frames >= 2 && source.reads > 0, "invalid stationary session")
-    if seconds >= 4 { try check(source.reads > baselineReads, "scheduler did not run") }
+    guard let latest else { throw CheckError("no initial seed") }
+    maximumAge = max(maximumAge, NativeSession.now - latest)
+    try check(maximumAge < InventoryReducer.freshness, "stationary source missed expiry")
+    if seconds >= 4 {
+        try check(source.reads - baselineReads >= max(1, seconds / 6 - 1), "insufficient stationary sweeps")
+    }
     try printResult(IdleMeasurement(
         workload: "fixture-idle", seconds: seconds, windows: 30, applications: 6, consumers: 1,
         changed: frames - initial, samples: source.samples - baselineSamples, reads: source.reads - baselineReads,
-        before: before, after: after))
+        maxSeedAgeNs: maximumAge, before: before, after: after))
 }
 
 private struct Activity: Encodable {

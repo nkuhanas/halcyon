@@ -100,6 +100,13 @@ def check_products(folder):
         assert run(exe, option, expected=64).startswith(b"usage:")
 
 
+def revocation(t):
+    """Outcomes of the original grant survive both reconciliation and re-enrollment."""
+    if t >= 26:
+        return ["verified", "effectUnknown", "cancelled"]
+    return [status for turn, status in [(5, "verified"), (15, "issued"), (22, "queued")] if t >= turn]
+
+
 def check_inputs(trace):
     rows = list(map(json.loads, trace.splitlines()))
     assert len(rows) == 600
@@ -111,37 +118,44 @@ def check_inputs(trace):
             expected = t if i in (1, 2) else min(t, 4) if i == 3 else 0
             assert row["attempted"] == row["delivered"] == expected, row
             assert row["withheld"] == row["superseded"] == 0, row
-            issued = row["outcomes"]
+            issued = []
+            if i == 1:
+                issued = revocation(t)
+            if i == 2:
+                issued = ["verified"] * sum(t >= k for k in (5, 15, 22))
+            assert row["outcomes"] == issued, row
             for key, status in [("unknown", "effectUnknown"), ("cancelled", "cancelled"), ("verified", "verified")]:
                 assert row[key] == issued.count(status)
             assert row["outstanding"] == issued.count("queued") + issued.count("issued")
-            if i == 1:
-                if 22 <= t < 26:
-                    assert row["outstanding"] == 2
-                if t >= 26:
-                    assert issued == ["verified", "effectUnknown", "cancelled"]
-                    assert row["quarantined"] == int(t < 61)
-            if t == 120:
-                assert row["outstanding"] == row["quarantined"] == 0
+            assert row["quarantined"] == int(i == 1 and 26 <= t < 61)
 
 
 def check_ipc(trace):
-    by_turn = {}
-    for line in trace.decode().splitlines():
-        if line.startswith("PASS "):
-            continue
-        fields = dict(item.split("=") for item in line.split())
-        t = int(fields.pop("turn"))
-        assert int(fields.pop("delivered")) == t and t not in by_turn
-        by_turn[t] = fields
-    assert by_turn[22]["unresolved"] == "2"
-    for t in (26, 28, 40, 54):
-        assert by_turn[t] == dict(widget="false", unresolved="0", quarantine="1",
-                                  receipts="verified,effectUnknown,cancelled")
-    assert by_turn[61]["quarantine"] == "0" and by_turn[61]["widget"] == "true"
-    assert by_turn[62]["receipts"] == "verified,effectUnknown,cancelled,verified"
-    assert by_turn[120] == dict(widget="false", unresolved="0", quarantine="0",
-                                receipts="verified,effectUnknown,cancelled,verified,verified,cancelled")
+    lines = trace.decode().splitlines()
+    turns = (5, 12, 15, 22, 25, 26, 28, 40, 54, 61, 62, 65, 90, 120)
+    assert len(lines) == len(turns) + 1
+    assert lines[-1] == "PASS IPC · 120/120 owner deliveries · four processes · grant fenced, late result, recovery and fresh edit"
+    for t, line in zip(turns, lines):
+        issued = revocation(t)
+        issued.extend(status for turn, status in [(62, "verified"), (63, "verified"), (65, "cancelled")] if t >= turn)
+        active = str(t < 26 or 61 <= t < 90).lower()
+        pending = issued.count("queued") + issued.count("issued")
+        expected = (f"turn={t} delivered={t} widget={active} unresolved={pending} "
+                    f"quarantine={int(26 <= t < 61)} receipts={','.join(issued)}")
+        assert line == expected, (line, expected)
+
+
+def check_split(trace):
+    rows = trace.decode().splitlines()
+    tree = "H 1/2 (W1, W2)"
+    assert len(rows) == 5 and rows[0] == f"SYNTHETIC · slot 9 · {tree} · unmanaged 3"
+    assert rows[3].startswith("WITHHELD · boundary · ") and rows[3].endswith("unchanged " + tree)
+    assert rows[-1].startswith("PASS · 40 bank bindings")
+    # The 1512×900 usable screen begins at (0,38). A 6pt inset and
+    # 6pt gap leave 1494pt across the two children. No rounding loss.
+    for n, before, left in [(1, (52, 82, 810, 726), 6), (2, (700, 110, 730, 470), 759)]:
+        assert rows[n].startswith(f"W{n}  ") and " → " in rows[n]
+        assert tuple(map(int, re.findall(r"-?\d+", rows[n]))) == (n, *before, left, 44, 747, 888)
 
 
 def render(directory, binary):
@@ -175,7 +189,7 @@ def main():
         }
         check_inputs(traces["desktop.jsonl"])
         check_ipc(traces["delegation.txt"])
-        assert b"H 1/2 (W1, W2)" in traces["split.txt"] and b"WITHHELD" in traces["split.txt"]
+        check_split(traces["split.txt"])
         with tempfile.TemporaryDirectory(dir=ROOT / ".build") as tmp:
             here = Path(tmp)
             images = render(here, folder / "halcyon-preview")

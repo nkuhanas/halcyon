@@ -68,7 +68,8 @@ enum Measurements {
                     app.mouseUp(point)
                     guard let frame = app.scene.displays.first?.windows.first?.frame, frame != prior,
                         app.scene.events.first?.status == .verified, app.scene.selectedWindow == 1,
-                        app.scene.lease.active == (path == .contention) else {
+                        app.scene.lease.active == (path == .contention),
+                        app.scene.lease.outstanding == (path == .contention ? 1 : 0) else {
                         throw PreviewError("Owner click missed or changed the agent's grant")
                     }
                 }

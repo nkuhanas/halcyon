@@ -194,18 +194,20 @@ private func interactive() throws {
         var session = DesktopSession(scenario: load ? .revocation : .sandbox)
         try advance(&session, to: 23)
         try check(session.broker.totals.unresolved == (load ? 2 : 0), "wrong owner load")
+        // A primary resize invalidates the queued platform cut on warmup.
+        // Keep the issued model unresolved for the entire timed interval.
+        let held = load ? 1 : 0
         try timed(load ? "owner-while-agent-held" : "owner-alone", session.platform.confirmed.windows.count) { i in
             session.send(.run(.resize(i.isMultiple(of: 2) ? 5 : -5)))
             let snapshot = session.scene
             guard snapshot.events.first?.status == .verified, snapshot.selectedWindow == 1,
-                snapshot.displays[0].windows.count == 2 else { throw CheckFailure("owner operation lost") }
+                snapshot.displays[0].windows.count == 2, snapshot.lease.outstanding == held else { throw CheckFailure("owner operation lost") }
             return 2
         }
         // Keep the same primary panel and the same two owner leaves in
         // both cohorts. Each switch publishes a new slot projection and
         // changes both leaves' physical visibility in the simulator.
         let name = load ? "navigation-while-agent-held" : "navigation-alone"
-        let held = session.broker.totals.unresolved
         let original = session.state.trees[nine]
         try timed(name, session.platform.confirmed.windows.count) { i in
             let empty = i.isMultiple(of: 2)
@@ -226,6 +228,7 @@ private func interactive() throws {
     }
     var primed = DesktopSession(scenario: .revocation)
     try advance(&primed, to: 25)
+    try check(primed.scene.lease.outstanding == 2, "wrong pre-revocation load")
     try timed("revoke-to-owner-view", primed.platform.confirmed.windows.count) { _ in
         var turn = primed
         turn.send(.next)

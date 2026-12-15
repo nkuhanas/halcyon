@@ -125,9 +125,17 @@ def check_ipc(row):
     assert sum(series["count"] for series in row["readerNs"]) == count
     for series in row["readerNs"]:
         check_dist(series, series["count"])
-    assert (row["cacheHits"] > 0) == (row["cachedEncoding"] and clients > 1)
-    expected = {"primaryRequestToDequeue": n * 6, "requestToDequeue": n * 6 + count + row["stalled"],
-                "responseToKernel": n * 7 + count, "planAndAdmit": 2 * n, "sendToAdmission": 2 * n}
+    # Kernel buffer size determines how many of a stalled reader's 32
+    # answers can cross intact before one is blocked. One request is still
+    # in flight at revocation. Only complete frames count as kernel sends.
+    sent = row["brokerNs"]["responseToKernel"]["count"]
+    k = sent - (n * 7 + count)
+    assert (0 <= k < 32) if row["stalled"] else k == 0
+    # One cold encode on each traffic reader and the blocked reader.
+    hits = count - row["readers"] + k if row["cachedEncoding"] else 0
+    assert row["cacheHits"] == hits
+    expected = {"primaryRequestToDequeue": n * 6, "requestToDequeue": n * 6 + count + k + row["stalled"],
+                "responseToKernel": sent, "planAndAdmit": 2 * n, "sendToAdmission": 2 * n}
     for key, item in row["brokerNs"].items():
         if key == "ownerSendToDequeue":
             assert item["count"] >= n * 4
@@ -215,7 +223,12 @@ def verify(rows, reference=False):
                 assert r["warmups"] == 120 and r["count"] == r["fullFrames"] + r["partialFrames"] == 1200
                 assert r["scale"] == 2 and 0 < r["textDraws"] and 0 < r["cachedLines"] <= 1024
                 assert 0 < r["damagePPM"] <= 1_000_000
-                assert bool(r["partialFrames"]) == ("damage" in r["workload"])
+                if r["workload"] == "playback-damage-2x":
+                    assert r["partialFrames"] >= 900
+                elif r["workload"] == "shadow-resize-damage-2x":
+                    assert r["partialFrames"] == r["count"]
+                else:
+                    assert r["partialFrames"] == 0
         elif suite == "draft":
             assert {r["operation"] for r in group} == {"split", "resize", "solo"}
             for r in group:
@@ -234,7 +247,10 @@ def verify(rows, reference=False):
             r, = group
             assert suite == "stationary" and r["workload"] == "fixture-idle"
             assert r["seconds"] == 600 and r["windows"] == 30 and r["consumers"] == 1
-            assert r["samples"] > 0 and r["reads"] > 0 and r["changed"] >= r["reads"]
+            assert r["changed"] >= r["reads"] >= r["seconds"] // 6 - 1
+            assert r["samples"] >= r["reads"]
+            if "maxSeedAgeNs" in r:
+                assert 0 < r["maxSeedAgeNs"] < 6_000_000_000
 
 
 def main():
