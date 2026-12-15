@@ -1,0 +1,388 @@
+import DesktopCore
+
+package enum Node: Equatable, Sendable {
+    case leaf(ManagedWindow)
+    case branch(Axis, Fraction, Int, Int)
+}
+
+struct RestorePoint: Equatable, Sendable {
+    let sibling: Int
+    let axis: Axis
+    let share: Fraction
+    let low: Bool
+}
+
+struct Floating: Equatable, Sendable {
+    let window: ManagedWindow
+    var frame: PixelRect
+    var restore: RestorePoint?
+}
+
+// Flat storage makes both traversal and destruction independent of tree depth.
+// Nodes are never recycled, including while a float has a dormant anchor.
+package struct WorkspaceTree: Equatable, Sendable {
+    package let space: Space
+    package internal(set) var version: UInt64
+    package internal(set) var root: Int?
+    package internal(set) var nodes: [Int: Node]
+    package internal(set) var history: [WindowID]
+    package internal(set) var mask: Mask?
+    private var next: Int
+    private var minima: [Int: Minimum] = [:]
+    private var parent: [Int: Int] = [:]
+    private var index: [WindowID: Int] = [:]
+    package private(set) var leaves: [ManagedWindow] = []
+    package private(set) var bounds: [WindowID: PixelRect] = [:]
+    package private(set) var members: Set<ManagedWindow> = []
+    private(set) var floats: [WindowID: Floating] = [:]
+    private(set) var lastPanel: Panel?
+    package var selected: WindowID? { mask?.target ?? history.first ?? leaves.first?.id ?? floating.first?.id }
+    package var floating: [ManagedWindow] {
+        floats.values.map(\.window).sorted { $0.id.generation < $1.id.generation }
+    }
+    package func isFloating(_ id: WindowID) -> Bool { floats[id] != nil }
+    package func window(_ id: WindowID) -> ManagedWindow? {
+        if let k = index[id], case .leaf(let w) = nodes[k] { return w }
+        return floats[id]?.window
+    }
+
+    // Seed data is checked once by LayoutState, then all edits preserve the indexes.
+    package init(
+        space: Space, version: UInt64 = 1, root: Int? = nil, nodes: [Int: Node] = [:], history: [WindowID] = []
+    ) {
+        self.space = space
+        self.version = version
+        self.root = root
+        self.nodes = nodes
+        self.history = history
+        self.next = nodes.keys.max() ?? 0
+    }
+
+    mutating func validate(_ v: LayoutVersion, policy: LayoutPolicy) throws(PlanError) {
+        guard version > 0, nodes.count < 32_768, (root == nil) == nodes.isEmpty, history.count <= 2
+        else { throw .refused(.invalidTree) }
+        if let root {
+            var stack = [root]
+            var order: [Int] = []
+            var seen = Set<Int>()
+            while let key = stack.popLast() {
+                guard key > 0, seen.insert(key).inserted, let node = nodes[key] else {
+                    throw .refused(.invalidTree)
+                }
+                order.append(key)
+                switch node {
+                case .leaf(let w):
+                    try w.validate(v)
+                    guard index.updateValue(key, forKey: w.id) == nil else { throw .refused(.duplicateIdentity) }
+                    members.insert(w)
+                case .branch(_, let fraction, let a, let b):
+                    guard fraction.valid else { throw .refused(.invalidTree) }
+                    parent[a] = key
+                    parent[b] = key
+                    stack.append(b)
+                    stack.append(a)
+                }
+            }
+            guard seen.count == nodes.count else { throw .refused(.invalidTree) }
+            for key in order.reversed() { try updateMinimum(key, gap: policy.gap) }
+        }
+        guard Set(history).count == history.count, history.allSatisfy({ index[$0] != nil }) else {
+            throw .refused(.staleIdentity)
+        }
+    }
+
+    private mutating func updateMinimum(_ key: Int, gap: Int) throws(PlanError) {
+        switch nodes[key] {
+        case .leaf(let w): minima[key] = w.minimum
+        case .branch(let axis, _, let a, let b):
+            guard let first = minima[a], let second = minima[b] else { throw .refused(.invalidTree) }
+            minima[key] = try first.joined(with: second, on: axis, gap: gap)
+        case nil: throw .refused(.invalidTree)
+        }
+    }
+
+    private mutating func repair(from node: Int?, gap: Int) throws(PlanError) {
+        var cursor = node
+        while let key = cursor {
+            let old = minima[key]
+            try updateMinimum(key, gap: gap)
+            if old == minima[key] { break }
+            cursor = parent[key]
+        }
+    }
+
+    mutating func layout(on panel: Panel?, policy: LayoutPolicy) throws(PlanError) -> Bool {
+        // Suspended workspaces keep their last verified base geometry privately.
+        guard let panel else {
+            if lastPanel == nil {
+                var work = root.map { [$0] } ?? []
+                while let key = work.popLast() {
+                    switch nodes[key] {
+                    case .leaf(let w): leaves.append(w)
+                    case .branch(_, _, let a, let b): work.append(b); work.append(a)
+                    case nil: throw .refused(.invalidTree)
+                    }
+                }
+            }
+            return false
+        }
+        if let old = lastPanel, old != panel {
+            for id in floats.keys.sorted(by: { $0.generation < $1.generation }) {
+                guard var f = floats[id] else { continue }
+                f.frame = try f.frame.translated(from: old, to: panel, minimum: f.window.minimum)
+                floats[id] = f
+            }
+        }
+        lastPanel = panel
+        let canvas = try panel.usable.inset(policy.inset)
+        leaves = []
+        bounds = [:]
+        leaves.reserveCapacity(index.count)
+        bounds.reserveCapacity(index.count)
+        var stack: [(Int, PixelRect)] = []
+        if let root {
+            guard let min = minima[root], canvas.fits(min) else { throw .refused(.infeasible) }
+            stack.append((root, canvas))
+        }
+        var clamped = false
+        while let (key, frame) = stack.popLast() {
+            switch nodes[key] {
+            case .leaf(let w):
+                leaves.append(w)
+                bounds[w.id] = frame
+            case .branch(let axis, let ratio, let lo, let hi):
+                guard let a = minima[lo], let b = minima[hi] else { throw .refused(.invalidTree) }
+                let result = try frame.split(axis, ratio, policy.gap, a, b)
+                clamped = clamped || result.clamped
+                stack.append((hi, result.1))
+                stack.append((lo, result.0))
+            case nil: throw .refused(.invalidTree)
+            }
+        }
+        for (id, f) in floats { bounds[id] = f.frame }
+        return clamped
+    }
+
+    private mutating func store(_ node: Node) throws(PlanError) -> Int {
+        guard next < Int.max else { throw .refused(.capacity) }
+        next += 1
+        nodes[next] = node
+        return next
+    }
+
+    private mutating func replace(_ key: Int, by replacement: Int) throws(PlanError) {
+        if let p = parent[key] {
+            guard case .branch(let axis, let share, let a, let b) = nodes[p], a == key || b == key else {
+                throw .refused(.invalidTree)
+            }
+            nodes[p] = .branch(axis, share, a == key ? replacement : a, b == key ? replacement : b)
+            parent[replacement] = p
+        } else {
+            guard root == key else { throw .refused(.invalidTree) }
+            root = replacement
+            parent[replacement] = nil
+        }
+        parent[key] = nil
+    }
+
+    mutating func attach(_ w: ManagedWindow, at point: RestorePoint?, policy: LayoutPolicy) throws(PlanError) {
+        let leaf = try store(.leaf(w))
+        index[w.id] = leaf
+        minima[leaf] = w.minimum
+        members.insert(w)
+        if let point {
+            let key = point.sibling
+            let branch = try store(.branch(point.axis, point.share, point.low ? leaf : key, point.low ? key : leaf))
+            try replace(key, by: branch)
+            parent[leaf] = branch
+            parent[key] = branch
+            try repair(from: branch, gap: policy.gap)
+        } else {
+            guard root == nil else { throw .refused(.invalidTree) }
+            root = leaf
+        }
+    }
+
+    private mutating func detachTile(_ w: ManagedWindow, policy: LayoutPolicy) throws(PlanError) -> RestorePoint? {
+        guard let key = index.removeValue(forKey: w.id) else { throw .refused(.staleIdentity) }
+        nodes[key] = nil
+        minima[key] = nil
+        guard let p = parent.removeValue(forKey: key) else {
+            root = nil
+            return nil
+        }
+        guard case .branch(let axis, let share, let a, let b) = nodes[p] else { throw .refused(.invalidTree) }
+        let sibling = a == key ? b : a
+        try replace(p, by: sibling)
+        nodes[p] = nil
+        minima[p] = nil
+        try repair(from: parent[sibling], gap: policy.gap)
+        return RestorePoint(sibling: sibling, axis: axis, share: share, low: a == key)
+    }
+
+    mutating func remove(_ w: ManagedWindow, policy: LayoutPolicy) throws(PlanError) -> Floating? {
+        let float = floats.removeValue(forKey: w.id)
+        if float == nil { _ = try detachTile(w, policy: policy) }
+        history.removeAll { $0 == w.id }
+        if mask?.target == w.id { mask = nil }
+        members.remove(w)
+        return float
+    }
+
+    mutating func addFloat(_ f: Floating) {
+        members.insert(f.window)
+        floats[f.window.id] = f
+    }
+
+    mutating func toggleFloat(_ w: ManagedWindow, policy: LayoutPolicy) throws(PlanError) -> Bool {
+        if let f = floats.removeValue(forKey: w.id) {
+            if let point = f.restore, nodes[point.sibling] != nil {
+                try attach(w, at: point, policy: policy)
+                return false
+            }
+            let anchor = history.compactMap { index[$0] }.first ?? leaves.first.flatMap { index[$0.id] }
+            let point = anchor.map { RestorePoint(sibling: $0, axis: .horizontal, share: policy.share, low: false) }
+            try attach(w, at: point, policy: policy)
+            return f.restore != nil || point != nil
+        }
+        guard let frame = bounds[w.id] else { throw .needsEvidence(.geometry) }
+        let origin = try detachTile(w, policy: policy)
+        addFloat(Floating(window: w, frame: frame, restore: origin))
+        return false
+    }
+
+    package func parentShare(of id: WindowID) -> (share: Fraction, low: Bool)? {
+        guard let key = index[id], let p = parent[key], case .branch(_, let share, let a, _) = nodes[p]
+        else { return nil }
+        return (share, key == a)
+    }
+
+    mutating func resize(_ w: ManagedWindow, to share: Fraction) throws(PlanError) {
+        guard share.valid else { throw .refused(.infeasible) }
+        guard let key = index[w.id], let p = parent[key], case .branch(let axis, _, let a, let b) = nodes[p]
+        else { throw .refused(.boundary) }
+        nodes[p] = .branch(axis, share, a, b)
+    }
+
+    mutating func select(_ id: WindowID) {
+        history = [id] + history.filter { $0 != id }.prefix(1)
+    }
+}
+
+extension WorkspaceTree {
+    // A sampled pointer is advice. It cannot cross display generations.
+    mutating func insert(
+        _ w: ManagedWindow, using p: Placement, cut: LayoutObservation, policy: LayoutPolicy,
+        notes: inout [PlanNote]
+    ) throws(PlanError) -> Side? {
+        let pointer = p.pointer.flatMap { sample -> PointerSample? in
+            guard sample.display == lastPanel?.id, sample.at <= cut.tick, cut.tick - sample.at <= policy.pointerTTL,
+                (-PixelRect.limit...PixelRect.limit).contains(sample.x),
+                (-PixelRect.limit...PixelRect.limit).contains(sample.y)
+            else { return nil }
+            return sample
+        }
+        var key = p.anchor.flatMap { index[$0] }
+        if key == nil {
+            if p.required { throw .refused(.staleAnchor) }
+            if p.anchor != nil { notes.append(.staleHint) }
+        }
+        guard root != nil else {
+            try attach(w, at: nil, policy: policy)
+            return nil
+        }
+        if key == nil {
+            let recent = cut.history.isEmpty ? history : cut.history
+            key = recent.prefix(2).compactMap { index[$0] }.first ?? cut.focused.flatMap { index[$0] }
+        }
+        if key == nil, let pointer {
+            var best = Int.max
+            for tile in leaves {
+                guard let frame = bounds[tile.id] else { throw .needsEvidence(.geometry) }
+                if frame.contains(pointer) {
+                    key = index[tile.id]
+                    break
+                }
+                let distance = frame.distance(x2: pointer.x * 2, y2: pointer.y * 2)
+                if distance < best {
+                    best = distance
+                    key = index[tile.id]
+                }
+            }
+        }
+        if key == nil, let first = leaves.first { key = index[first.id] }
+        guard let key, case .leaf(let tile) = nodes[key], let frame = bounds[tile.id] else {
+            throw .needsEvidence(.geometry)
+        }
+        let side: Side
+        if let direction = p.direction { side = direction }
+        else if let pointer { side = frame.side(at: pointer) }
+        else { side = .right; notes.append(.noPointer) }
+
+        // Never borrow pixels from an unrelated branch to force an insertion.
+        let needed = try tile.minimum.joined(with: w.minimum, on: side.axis, gap: policy.gap)
+        guard frame.fits(needed) else { throw .refused(.infeasible) }
+        let point = RestorePoint(sibling: key, axis: side.axis, share: policy.share, low: side.low)
+        try attach(w, at: point, policy: policy)
+        return side
+    }
+
+    private func neighbor(of w: ManagedWindow, toward side: Side) throws(PlanError) -> ManagedWindow {
+        guard var branch = index[w.id], let frame = bounds[w.id] else { throw .refused(.boundary) }
+        var stack: [Int] = []
+        while let p = parent[branch], case .branch(let axis, _, let lo, let hi) = nodes[p] {
+            if axis == side.axis && (side.low ? branch == hi : branch == lo) {
+                stack.append(side.low ? lo : hi)
+                break
+            }
+            branch = p
+        }
+        var best: ManagedWindow?
+        var overlap = -1
+        var distance = Int.max
+        while let k = stack.popLast() {
+            switch nodes[k] {
+            case .branch(let axis, _, let lo, let hi):
+                if axis == side.axis { stack.append(side.low ? hi : lo) }
+                else { stack.append(hi); stack.append(lo) }
+            case .leaf(let tile):
+                guard let candidate = bounds[tile.id] else { throw .needsEvidence(.geometry) }
+                let horizontal = side.axis == .horizontal
+                let end = horizontal
+                    ? min(frame.y + frame.height, candidate.y + candidate.height)
+                    : min(frame.x + frame.width, candidate.x + candidate.width)
+                let start = horizontal ? max(frame.y, candidate.y) : max(frame.x, candidate.x)
+                let common = max(0, end - start)
+                let d = candidate.distance(x2: frame.x * 2 + frame.width, y2: frame.y * 2 + frame.height)
+                if common > overlap || (common == overlap && d < distance) {
+                    best = tile
+                    distance = d
+                    overlap = common
+                }
+            case nil: throw .refused(.invalidTree)
+            }
+        }
+        guard let best else { throw .refused(.boundary) }
+        return best
+    }
+
+    mutating func directional(_ w: ManagedWindow, _ side: Side, move: Bool, policy: LayoutPolicy)
+        throws(PlanError)
+    {
+        guard mask == nil else { throw .refused(.masked) }
+        let other = try neighbor(of: w, toward: side)
+        if move {
+            guard let a = index[w.id], let b = index[other.id],
+                bounds[w.id]?.fits(other.minimum) == true, bounds[other.id]?.fits(w.minimum) == true
+            else { throw .refused(.infeasible) }
+            index[w.id] = b
+            index[other.id] = a
+            nodes[a] = .leaf(other)
+            nodes[b] = .leaf(w)
+            try repair(from: a, gap: policy.gap)
+            try repair(from: b, gap: policy.gap)
+        } else {
+            select(other.id)
+        }
+    }
+}

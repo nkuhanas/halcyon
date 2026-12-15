@@ -1,0 +1,14 @@
+[
+  {"name":"wide-left", "side":"left", "order":[30,20], "rects":[[0,0,600,600],[600,0,600,600]], "focus":0},
+  {"name":"wide-midpoint", "side":"right", "order":[20,30], "rects":[[0,0,600,600],[600,0,600,600]], "focus":0},
+  {"name":"square-left", "side":"left", "order":[30,20], "rects":[[0,0,400,800],[400,0,400,800]], "focus":0},
+  {"name":"square-midpoint", "side":"right", "order":[20,30], "rects":[[0,0,400,800],[400,0,400,800]], "focus":0},
+  {"name":"tall-above", "side":"up", "order":[30,20], "rects":[[0,0,600,480],[0,480,600,480]], "focus":0},
+  {"name":"tall-midpoint", "side":"down", "order":[20,30], "rects":[[0,0,600,480],[0,480,600,480]], "focus":0},
+  {"name":"prior-focus", "side":"up", "order":[10,30,20], "rects":[[-600,0,600,960],[0,0,600,480],[0,480,600,480]], "focus":0},
+  {"name":"new-focus", "side":"up", "order":[10,30,20], "rects":[[-600,0,600,960],[0,0,600,480],[0,480,600,480]], "focus":0},
+  {"name":"explicit-anchor", "side":"left", "order":[10,30,20], "rects":[[-600,0,600,960],[0,0,600,960],[600,0,600,960]], "focus":0},
+  {"name":"stale-anchor", "side":"up", "order":[10,30,20], "rects":[[-600,0,600,960],[0,0,600,480],[0,480,600,480]], "focus":0},
+  {"name":"failed-join", "side":"joinDenied", "order":[10,20], "rects":[[-600,0,600,960],[0,0,600,960]], "focus":0},
+  {"name":"failed-join-without-focus", "side":"joinDenied", "order":[10,20], "rects":[[-600,0,600,960],[0,0,600,960]], "focus":0}
+]

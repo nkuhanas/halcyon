@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "space": "owner.9",
+  "arrival": 30,
+  "gap": 0,
+  "cases": [
+    {"name":"wide-left",      "anchorBounds":[0,0,1200,600], "pointer":[599,200],"recent":[],"eligible":true},
+    {"name":"wide-midpoint",  "anchorBounds":[0,0,1200,600], "pointer":[600,200],"recent":[],"eligible":true},
+    {"name":"square-left",    "anchorBounds":[0,0,800,800],  "pointer":[399,100],"recent":[],"eligible":true},
+    {"name":"square-midpoint","anchorBounds":[0,0,800,800],  "pointer":[400,100],"recent":[],"eligible":true},
+    {"name":"tall-above",     "anchorBounds":[0,0,600,960],  "pointer":[400,479],"recent":[],"eligible":true},
+    {"name":"tall-midpoint",  "anchorBounds":[0,0,600,960],  "pointer":[400,480],"recent":[],"eligible":true},
+    {"name":"prior-focus",    "anchorBounds":[0,0,600,960],  "pointer":[450,200],"recent":[20,10],"eligible":true},
+    {"name":"new-focus",      "anchorBounds":[0,0,600,960],  "pointer":[450,200],"recent":[30,20],"eligible":true},
+    {"name":"explicit-anchor","anchorBounds":[0,0,1200,960], "pointer":[450,200],"recent":[30,20],"hint":20,"eligible":true},
+    {"name":"stale-anchor",   "anchorBounds":[0,0,600,960],  "pointer":[450,200],"recent":[30,20],"hint":999,"eligible":true},
+    {"name":"failed-join",    "anchorBounds":[0,0,600,960],  "pointer":[450,200],"recent":[20,10],"eligible":false},
+    {"name":"failed-join-without-focus","anchorBounds":[0,0,600,960],"pointer":[450,200],"recent":[20,10],"eligible":false}
+  ]
+}

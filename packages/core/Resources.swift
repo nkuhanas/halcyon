@@ -34,6 +34,11 @@ package struct Instance<Kind>: Hashable, Sendable, Codable {
     package let session: SessionID
     package let epoch: UInt64
     package let generation: UInt64
+    package init(session: SessionID, epoch: UInt64, generation: UInt64) {
+        self.session = session
+        self.epoch = epoch
+        self.generation = generation
+    }
     package var label: String { "\(session.rawValue)/\(epoch)/\(generation)" }
 }
 package typealias DisplayID = Instance<Display>

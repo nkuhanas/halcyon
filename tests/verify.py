@@ -20,6 +20,8 @@ pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
+    "WindowPlanner": {"DesktopCore"},
+    "PlannerFixtures": {"DesktopCore", "WindowPlanner"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
     "Observer": {"DesktopCore", "LocalSystem"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem"},
     "Halcyon": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"},
@@ -38,7 +40,8 @@ for group in ["apps/cli", "packages", "integrations"]:
         if path.name != "Launch.swift":
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
+for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
+             "DesktopPreview", "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
              "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"

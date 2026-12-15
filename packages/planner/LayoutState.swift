@@ -1,0 +1,173 @@
+import DesktopCore
+
+package struct LayoutState: Equatable, Sendable {
+    package let policy: LayoutPolicy
+    package internal(set) var version: LayoutVersion
+    package internal(set) var trees: [SpaceID: WorkspaceTree] = [:]
+    package private(set) var panels: [DisplayID: Panel] = [:]
+    package private(set) var bindings: [Bank.Role: DisplayID] = [:]
+    package private(set) var allocations: [SpaceID: DisplayID] = [:]
+    package private(set) var visible: [DisplayID: SpaceID] = [:]
+    package private(set) var remembered: [Bank.Role: SpaceID]
+    package private(set) var selected: SpaceID
+    private var displayWatermark: UInt64 = 0
+    private var windowWatermark: UInt64 = 0
+    private var aliases: [UInt64: WindowID] = [:]
+
+    package init(
+        session: SessionID, epoch: UInt64, policy: LayoutPolicy, panels: [Panel],
+        seeds: [WorkspaceTree] = [], remembered: [Bank.Role: SpaceID] = [:], selected: SpaceID? = nil
+    ) throws(PlanError) {
+        try policy.validate()
+        guard !session.rawValue.isEmpty, epoch > 0 else { throw .refused(.wrongEpoch) }
+        version = LayoutVersion(
+            session: session, source: Stamp(epoch: epoch, sequence: 0), revision: 1, topology: 1,
+            navigation: 0, policy: policy.revision, tick: 0)
+        self.policy = policy
+        self.selected = selected ?? policy.banks[0].slots[0]
+        self.remembered = remembered
+        for bank in policy.banks {
+            if let choice = remembered[bank.role], !bank.slots.contains(choice) { throw .refused(.scope) }
+            self.remembered[bank.role] = remembered[bank.role] ?? bank.slots[0]
+        }
+        guard let role = policy.role(self.selected) else { throw .refused(.scope) }
+        self.remembered[role] = self.selected
+        guard seeds.count <= 4096 else { throw .refused(.capacity) }
+        var ids = Set<WindowID>()
+        for var tree in seeds {
+            let id = tree.space.id
+            guard !id.rawValue.isEmpty, (policy.role(id) != nil) == (tree.space.kind == .owner),
+                trees[id] == nil else { throw .refused(.duplicateIdentity) }
+            try tree.validate(version, policy: policy)
+            for member in tree.members {
+                guard ids.insert(member.id).inserted, aliases[member.alias] == nil else {
+                    throw .refused(.duplicateIdentity)
+                }
+                aliases[member.alias] = member.id
+                windowWatermark = max(windowWatermark, member.id.generation)
+            }
+            trees[id] = tree
+        }
+        for slot in policy.banks.flatMap(\.slots) where trees[slot] == nil {
+            trees[slot] = WorkspaceTree(space: Space(slot, .owner))
+        }
+        guard trees.count <= 4096, ids.count <= 16_384 else { throw .refused(.capacity) }
+        try setPanels(panels)
+        for key in trees.keys.sorted() {
+            let panel = panel(for: key)
+            _ = try trees[key]?.layout(on: panel, policy: policy)
+        }
+    }
+
+    package func panel(for id: SpaceID) -> Panel? {
+        if let role = policy.role(id), let ref = bindings[role] { return panels[ref] }
+        if let ref = allocations[id] { return panels[ref] }
+        return nil
+    }
+
+    package func placed(_ window: ManagedWindow, in space: SpaceID) -> PlacedWindow? {
+        guard let tree = trees[space], tree.window(window.id) == window else { return nil }
+        let panel = panel(for: space)
+        let mask = tree.mask
+        let visible = panel.map { self.visible[$0.id] == space } == true && (mask == nil || mask?.target == window.id)
+        var frame: PixelRect?
+        if let panel {
+            frame = tree.bounds[window.id]
+            if mask?.target == window.id {
+                frame = mask == .fullscreen(window.id) ? panel.usable : try? panel.usable.inset(policy.inset)
+            }
+        }
+        return PlacedWindow(
+            window: window, home: space, display: panel?.id, frame: frame, visible: visible,
+            floating: tree.isFloating(window.id))
+    }
+
+    mutating func register(_ w: ManagedWindow) throws(PlanError) {
+        try w.validate(version)
+        guard aliases.count < 16_384 else { throw .refused(.capacity) }
+        guard w.id.generation > windowWatermark, aliases[w.alias] == nil else { throw .refused(.staleIdentity) }
+        windowWatermark = w.id.generation
+        aliases[w.alias] = w.id
+    }
+
+    mutating func retire(_ w: ManagedWindow) { aliases[w.alias] = nil }
+
+    mutating func navigate(_ slot: SpaceID) throws(PlanError) {
+        guard let role = policy.role(slot), let panel = bindings[role] else { throw .refused(.scope) }
+        remembered[role] = slot
+        visible[panel] = slot
+        selected = slot
+    }
+
+    mutating func setPanels(_ screens: [Panel]) throws(PlanError) {
+        guard !screens.isEmpty else { throw .needsEvidence(.displayLoss) }
+        guard screens.count <= 64, screens.filter(\.main).count == 1,
+            Set(screens.map(\.number)).count == screens.count, Set(screens.map(\.id)).count == screens.count
+        else { throw .refused(.topology) }
+        var next: [DisplayID: Panel] = [:]
+        for screen in screens.sorted(by: { $0.id.generation < $1.id.generation }) {
+            guard screen.id.session == version.session, screen.id.epoch == version.source.epoch else {
+                throw .refused(.wrongEpoch)
+            }
+            guard screen.usable.valid, screen.number != 0, (1...8).contains(screen.scale) else {
+                throw .refused(.geometry)
+            }
+            if let previous = panels[screen.id] {
+                guard previous.model == screen.model, previous.builtIn == screen.builtIn else {
+                    throw .refused(.staleIdentity)
+                }
+            } else if screen.id.generation <= displayWatermark {
+                throw .refused(.staleIdentity)
+            }
+            next[screen.id] = screen
+        }
+        panels = next
+        displayWatermark = max(displayWatermark, screens.map(\.id.generation).max() ?? 0)
+        allocations = allocations.filter { panels[$0.value] != nil }
+        try rebind()
+    }
+
+    mutating func allocate(_ id: SpaceID, to panel: DisplayID?) throws(PlanError) {
+        guard trees[id]?.space.kind == .allocated else { throw .refused(.scope) }
+        if let panel {
+            guard let screen = panels[panel], !screen.builtIn, !screen.main, allocations[id] == nil,
+                !allocations.values.contains(panel) else { throw .refused(.scope) }
+        } else if allocations[id] == nil { throw .refused(.suspended) }
+        allocations[id] = panel
+        try rebind()
+    }
+
+    private func choose(_ candidates: [Panel], _ role: Bank.Role) throws(PlanError) -> DisplayID {
+        if candidates.count == 1 { return candidates[0].id }
+        if let current = bindings[role], candidates.contains(where: { $0.id == current }) { return current }
+        throw .needsEvidence(.displayBinding)
+    }
+
+    private mutating func rebind() throws(PlanError) {
+        let reserved = Set(allocations.values)
+        let available = panels.values.filter { !reserved.contains($0.id) }
+        guard !available.isEmpty else { throw .needsEvidence(.displayLoss) }
+        let builtIn = available.filter(\.builtIn)
+        let mains = available.filter(\.main)
+        let laptop = try choose(!builtIn.isEmpty ? builtIn : (!mains.isEmpty ? mains : available), .laptop)
+        let others = available.filter { $0.id != laptop }
+        let preferred = others.filter { p in policy.externalPrefix.map { p.model.hasPrefix($0) } == true }
+        let secondary = others.filter { !$0.main }
+        let external = others.isEmpty ? laptop : try choose(
+            !preferred.isEmpty ? preferred : (!secondary.isEmpty ? secondary : others), .external)
+        bindings = [.laptop: laptop, .external: external]
+        let previous = visible
+        visible = [:]
+        if laptop == external {
+            let survivor = previous[laptop].flatMap { policy.role($0) == nil ? nil : $0 }
+            visible[laptop] = survivor ?? selected
+        } else {
+            visible[laptop] = remembered[.laptop]
+            visible[external] = remembered[.external]
+        }
+        if !visible.values.contains(selected) {
+            selected = visible[laptop] ?? policy.banks[0].slots[0]
+        }
+        for (key, ref) in allocations { visible[ref] = key }
+    }
+}

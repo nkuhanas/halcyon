@@ -5,6 +5,7 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-plan-fixtures", targets: ["PlannerFixtures"]),
         .executable(name: "halcyon-check", targets: ["Qualification"]),
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
@@ -24,6 +25,12 @@ let package = Package(
             name: "Qualification",
             dependencies: ["DesktopCore", "AeroSpaceReader", "LocalSystem", "Observer"],
             path: "tests/qualification"),
+        .target(
+            name: "WindowPlanner", dependencies: ["DesktopCore"],
+            path: "packages/planner"),
+        .executableTarget(
+            name: "PlannerFixtures", dependencies: ["DesktopCore", "WindowPlanner"],
+            path: "tests/planner"),
     ],
     swiftLanguageModes: [.v6]
 )
