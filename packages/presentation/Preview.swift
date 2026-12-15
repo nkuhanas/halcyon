@@ -62,7 +62,13 @@ package final class Preview {
     private var leaseLabels: [CGRect] = []
     private var clockLabel: CGRect?
     private var draftDamage: [CGRect]?
-    package private(set) var panel: Panel?
+    package private(set) var panel: Panel? {
+        didSet {
+            guard panel != oldValue else { return }
+            inspection = panel == .agent ? desktop.inspectAgent() : nil
+        }
+    }
+    package private(set) var inspection: AgentInspection?
     private(set) var chords = false
     private(set) var query = ""
     package private(set) var row = 0
@@ -128,6 +134,7 @@ package final class Preview {
         let slot: Int
         let lease: UInt64
         let active: Bool
+        let heldIssue: UInt64?
         let displays: [UInt64]
 
         init(_ scene: DesktopScene) {
@@ -135,6 +142,7 @@ package final class Preview {
             slot = scene.selectedSlot
             lease = scene.lease.generation
             active = scene.lease.active
+            heldIssue = scene.lease.heldIssue
             displays = scene.displays.map(\.generation)
         }
     }
@@ -257,6 +265,7 @@ package final class Preview {
         let context = HitContext(scene)
         let output = scene.outputGeneration
         desktop.send(command)
+        if panel == .agent && !replacement { inspection = desktop.inspectAgent() }
         scene = desktop.scene
         if replacement {
             // Replays intentionally reuse seed identities, including the lease.

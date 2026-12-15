@@ -10,7 +10,7 @@ extension Surface {
         case .scenarios: (title, size) = ("Choose a scenario", CGSize(width: 610, height: 410))
         case .telemetry: (title, size) = ("Simulated providers", CGSize(width: 720, height: 536))
         case .split: (title, size) = ("Window placement", CGSize(width: 550, height: 278))
-        case .agent: (title, size) = ("Agent allocation", CGSize(width: 592, height: 436))
+        case .agent: (title, size) = ("Agent allocation", CGSize(width: 646, height: 520))
         case .send: (title, size) = ("Send without following", CGSize(width: 580, height: 272))
         case .history: (title, size) = ("Activity and receipts", CGSize(width: 848, height: 454))
         case .tree: (title, size) = ("Workspace tree", CGSize(width: 654, height: 506))
@@ -127,29 +127,57 @@ extension Surface {
         let state = lease.active ? "Active until tick \(lease.expires)" : (lease.suspended ? "Suspended" : "No active grant")
         c.text(state, title, 15, lease.active ? .amber : .note, .bold)
         if lease.active { tag(title.right(116).inset(0, 4), "Generation \(lease.generation)", .amber) }
-        c.paragraph(lease.summary, CGRect(box.minX, box.minY + 39, box.width, 50))
-        c.text("Workspace placement and private status only.",
-               CGRect(box.minX, box.minY + 94, box.width, 25), 13, .text, .medium)
+        c.text(lease.summary, CGRect(box.minX, box.minY + 30, box.width, 25), 13.5, .note)
         c.text("Global focus, keyboard, pointer, clipboard and capture stay with the owner.",
-               CGRect(box.minX, box.minY + 119, box.width, 25), 12.5, .note)
-        if let message = lease.widget, lease.active {
-            let widget = CGRect(box.minX, box.minY + 161, box.width, 35)
-            c.fill(widget, .amber.opacity(0.09), 6)
-            c.icon(.spark, widget.left(36).center(15), .amber)
-            c.text(message, widget.dropping(39), 13, .amber, .medium)
-        }
-        c.text(lease.workload, CGRect(box.minX, box.minY + 205, box.width, 28), 13,
-               lease.quarantined == 0 ? .note : .amber, .medium)
-        let controls = CGRect(box.minX, box.maxY - 93, box.width, 36)
-        if lease.active && !lease.cleanupPending {
-            button(controls.left(168), .dispatch(.run(.agentArrange)), "Arrange", icon: .split,
-                   hint: "Offer a new layout using this grant", tint: .blue)
-            button(controls.dropping(179).left(173), .dispatch(.run(.agentFault)), "Partial layout",
-                   hint: "Withhold readback after a partial sibling edit", tint: .amber)
-            button(controls.right(187), .dispatch(.run(.agentFocus)), "Request focus",
-                   hint: "Attempt a forbidden foreground action")
+               CGRect(box.minX, box.minY + 63, box.width, 25), 13, .text, .medium)
+        let metrics = CGRect(box.minX, box.minY + 102, box.width, 106)
+        c.fill(metrics, .base, 9)
+        let line = CGRect(metrics.minX + 14, metrics.minY + 6, metrics.width - 28, 30)
+        if let inspection = view.inspection, lease.active {
+            let state = inspection.reseeded ? "Reseeded after a gap" : "Agent view"
+            c.text("\(state)  ·  sequence \(inspection.sequence)", line.left(299), 13, .note, .medium)
+            c.text("Latest receipt  ·  \(inspection.latestStatus ?? "None")", line.right(268), 12.5, .text, .medium, .right)
+            let entries = inspection.models.map { "W\($0.window)  r\($0.revision)" }.joined(separator: "     ")
+            c.text("Published models     " + entries, line.offsetBy(dx: 0, dy: 31), 12.5, .blue, .mono)
+            if let message = lease.widget {
+                c.icon(.spark, line.left(18).center(15).offsetBy(dx: 0, dy: 62), .amber)
+                c.text(message, line.dropping(24).offsetBy(dx: 0, dy: 62), 13, .amber, .medium)
+            }
         } else {
-            c.text("Allocate a fresh workspace to give the agent work.", controls, 13, .note)
+            c.text("No scoped view available", line, 13, .note, .medium)
+            c.text("Only an active grant can read its window models, receipts and private widget.",
+                   line.offsetBy(dx: 0, dy: 31), 12.5, .dim)
+        }
+        c.text(lease.workload, CGRect(box.minX, box.minY + 219, box.width, 28), 13,
+               lease.quarantined == 0 ? .note : .amber, .medium)
+        let primary = CGRect(box.minX, box.maxY - 139, box.width, 36)
+        let controls = primary.offsetBy(dx: 0, dy: 46)
+        if lease.active && !lease.cleanupPending && lease.heldIssue != nil {
+            let issued = view.inspection?.awaitingReadback == true
+            let message = issued ? "Already issued. Cancelling or revoking now requires fresh readback."
+                : "Still queued. Cancelling now prevents the resize from being issued."
+            c.text(message, primary, 13, .note)
+            if issued {
+                button(controls.left(181), .dispatch(.run(.agentFinish)), "Finish layout",
+                       hint: "Complete this issued layout with independent readback", tint: .blue)
+            }
+            button(controls.right(187), .dispatch(.run(.agentCancel)), "Cancel layout",
+                   hint: "Cancel the current layout and retain any uncertainty", tint: .amber)
+        } else if lease.active && !lease.cleanupPending && lease.quarantined == 0 {
+            button(primary.left(181), .dispatch(.run(.agentArrange)), "Arrange", icon: .split,
+                   hint: "Offer a new layout using this grant", tint: .blue)
+            button(primary.dropping(193).left(212), .dispatch(.run(.agentEdit)), "Edit model",
+                   hint: "Verify one revision in the agent editor", tint: .blue)
+            button(primary.right(187), .dispatch(.run(.agentFocus)), "Request focus",
+                   hint: "Attempt a forbidden foreground action")
+            button(controls.left(181), .dispatch(.run(.agentDelay)), "Delay layout",
+                   hint: "Issue a layout and hold it open for cancellation or revocation", tint: .amber)
+            button(controls.dropping(193).left(212), .dispatch(.run(.agentFault)), "Partial layout",
+                   hint: "Withhold readback after a partial sibling edit", tint: .amber)
+        } else {
+            let blocked = lease.cleanupPending || lease.quarantined > 0
+            c.text(blocked ? "Recover to check each hold against fresh evidence." : "Allocate a fresh workspace to give the agent work.",
+                   controls, 13, .note)
         }
         let actions = CGRect(box.minX, box.maxY - 47, box.width, 36)
         if lease.cleanupPending || lease.quarantined > 0 {

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENES = {
     "shadow-source", "shadow-split", "shadow-refusal", "shadow-evidence", "shadow-neighbors",
     "shadow-secondary", "shadow-displays", "shadow-providers", "shadow-plan", "shadow-compact",
-    "agent-holds", "agent-fenced", "agent-new-work",
+    "agent-holds", "agent-fenced", "agent-new-work", "agent-pending", "agent-scope",
 }
 # Imported entry points, independent of source spelling and module boundaries.
 READERS = set("""
@@ -190,7 +190,7 @@ def main():
                 for path in here.glob("*.png"):
                     (export / "renders" / path.name).write_bytes(path.read_bytes())
     print("PASS · separate native, pure planner, IPC, workflow, passive CLI and offline graphs")
-    print("PASS · 600 input records, four-process recovery, split refusal and 13 same-host PNGs across both builds")
+    print("PASS · 600 input records, four-process recovery, split refusal and 15 same-host PNGs across both builds")
     archive = ROOT / "docs/phases/Shadow/evidence"
     if archive.exists():
         for name, data in traces.items():

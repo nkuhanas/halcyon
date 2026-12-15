@@ -15,6 +15,7 @@ extension Checks {
             let runner = try Checks(canvas: Bitmap(width: w, height: h, scale: scale), supportsShadow: true)
             try runner.shadowWorkflow()
             try runner.manualDelegation()
+            try runner.inFlightRevocation()
             try Checks(canvas: runner.canvas, supportsShadow: true).draftUpdates()
         }
         try Checks(canvas: Bitmap(), supportsShadow: true).observationLifecycle()
@@ -36,6 +37,7 @@ extension Checks {
         }
         try runner.shadowWorkflow(write)
         try runner.manualDelegation(write)
+        try runner.inFlightRevocation(write)
         let small = try Checks(canvas: Bitmap(width: 1040, height: 660), supportsShadow: true)
         try small.shadowWorkflow { name in
             guard name == "shadow-neighbors" else { return }
@@ -170,6 +172,47 @@ extension Checks {
                     && scene.lease.outstanding == 0 && scene.lease.quarantined == 0 && scene.inputs.delivered == 9,
                     "Fresh work failed or disturbed the owner")
         try write("agent-new-work")
+    }
+
+    private func inFlightRevocation(_ write: (String) throws -> Void = { _ in }) throws {
+        view.send(.scenario(.sandbox))
+        canvas.draw(view)
+        try click(.dispatch(.run(.allocate)))
+        try click(.open(.agent))
+        try require(view.inspection?.models.map(\.window) == [11, 12, 13], "Missing scoped inspector")
+        try click(.dispatch(.run(.agentDelay)))
+        for _ in 0..<4 { try press(.input) }
+        let original = scene.lease.generation
+        try require(scene.inputs.delivered == 4 && scene.lease.outstanding == 1, "Pending edit blocked primary")
+        try click(.open(.agent))
+        try invariant()
+        try require(view.inspection?.latestStatus == "issued" && view.inspection?.awaitingReadback == true,
+                    "Missing pending receipt")
+        try write("agent-pending")
+        // A press beginning before the authority change cannot finish this layout.
+        let point = try center(.dispatch(.run(.agentFinish)))
+        view.mouseDown(point)
+        view.send(.run(.revoke))
+        canvas.draw(view)
+        view.mouseUp(point)
+        try require(view.inspection == nil && !scene.lease.active && scene.lease.widget == nil
+                    && scene.lease.quarantined == 3 && scene.lease.outstanding == 0, "Stale control or scope survived")
+        try click(.dispatch(.run(.recover)))
+        try click(.dispatch(.run(.allocate)))
+        try click(.open(.agent))
+        try require(view.inspection?.latestStatus == nil && scene.lease.generation != original, "Retired receipt leaked")
+        try click(.dispatch(.run(.agentEdit)))
+        try press(.input)
+        try click(.open(.agent))
+        try invariant()
+        try require(view.inspection?.sequence == 1 && view.inspection?.latestStatus == "verified"
+                    && scene.inputs.delivered == 5 && scene.lease.quarantined == 0, "No verified edit on return")
+        try write("agent-scope")
+        try click(.dispatch(.run(.agentDelay)))
+        try click(.open(.agent))
+        try click(.dispatch(.run(.agentFinish)))
+        try require(scene.events.first?.status == .verified, "Manual finish failed")
+        try click(.dispatch(.run(.revoke)))
     }
 
     private func draftUpdates() throws {
@@ -317,16 +360,21 @@ extension Checks {
         for _ in 1...25 { view.send(.next) }
         canvas.draw(view)
         try click(.open(.agent))
-        let held = try center(.dispatch(.run(.agentArrange)))
+        // Once a resize is queued the inspector offers cancellation, never a
+        // second conflicting arrangement. Keep that press across revocation.
+        try require(view.inspection?.latestStatus == "queued", "Expected a scoped queued receipt")
+        let held = try center(.dispatch(.run(.agentCancel)))
         view.mouseDown(held)
         view.send(.next)
         canvas.draw(view)
         let fenced = scene
         view.mouseUp(held)
         let stale: [Action] = [.dispatch(.run(.agentArrange)), .dispatch(.run(.agentFault)),
-                               .dispatch(.run(.agentFocus)), .dispatch(.run(.revoke))]
+                               .dispatch(.run(.agentFocus)), .dispatch(.run(.agentDelay)),
+                               .dispatch(.run(.agentFinish)), .dispatch(.run(.agentCancel)),
+                               .dispatch(.run(.agentEdit)), .dispatch(.run(.revoke))]
         try require(scene == fenced && !scene.lease.active && scene.lease.widget == nil && scene.lease.outstanding == 0
-                    && scene.lease.quarantined == 1 && !view.targets.contains { stale.contains($0.action) },
+                    && view.inspection == nil && scene.lease.quarantined == 1 && !view.targets.contains { stale.contains($0.action) },
                     "Stale agent controls remained after the playback fence")
         try press(.escape)
         for _ in 27...120 { view.send(.next) }
