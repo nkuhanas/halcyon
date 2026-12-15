@@ -70,6 +70,18 @@ private func examples(trace: Bool) throws {
     let ambiguous = source.windows.first { $0.match == .ambiguous }!
     draft.send(.toggle(ambiguous.id), at: now)
     try expect(draft.scene.phase == .withheld && draft.scene.selected == pair.selected, "ambiguous join")
+    var joined = draft
+    joined.send(.resize(5), at: now)
+    joined.send(.toggle(ids[2]), at: now)
+    joined.send(.select(ids[2]), at: now)
+    let preceding = joined.scene
+    joined.send(.split(.down), at: now)
+    try expect(joined.scene.phase == .withheld && joined.scene.tree == preceding.tree
+               && joined.scene.rows == preceding.rows, "late anchor silently replaced existing ratios")
+    joined.send(.select(ids[0]), at: now)
+    joined.send(.split(.down), at: now)
+    try expect(joined.scene.phase == .proposed && joined.scene.rows[1] == preceding.rows[1],
+               "late split on existing anchor changed a sibling")
     draft.send(.toggle(ids[2]), at: now)
     draft.send(.split(.down), at: now)
     try expect(draft.scene.tree == "H 1/2 (V 1/2 (W1, W3), W2)" && draft.scene.rows[1] == pair.rows[1],

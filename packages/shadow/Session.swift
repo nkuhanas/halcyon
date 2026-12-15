@@ -112,7 +112,10 @@ package struct ShadowSession: Sendable {
                     return
                 }
                 var proposal: Draft
-                if let draft, draft.includes(anchor), selected.contains(where: { !draft.includes($0) }) {
+                if let draft, selected.contains(where: { !draft.includes($0) }) {
+                    // A late arrival has no pre-insertion bounds. Refuse an
+                    // unanchored join rather than reconstructing existing splits.
+                    guard draft.includes(anchor) else { throw PlanError.refused(.staleAnchor) }
                     proposal = draft
                 } else {
                     proposal = try Draft(displays: snapshot.displays, slot: slot)
