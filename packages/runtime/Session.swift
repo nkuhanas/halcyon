@@ -16,6 +16,8 @@ package final class ObservationSession {
     private var clients: [UInt64: Channel] = [:]
     private var order: [UInt64] = []
     private var serviceIndex = 0
+    private var leases = 0
+    private var leaseOwners: [PrincipalID: Int] = [:]
     private var pendingChecks = 0
     private var nextConnection: UInt64 = 0
     private var byTicket: [UInt64: UInt64] = [:]
@@ -33,6 +35,7 @@ package final class ObservationSession {
     private func stats(at now: Tick) -> Health {
         var h = feed.health
         h.connections = clients.count
+        h.leases = leases
         h.watches = queue.activeStreams
         h.operations = queue.totals
         h.waitingReservations = queue.waiting
@@ -44,13 +47,21 @@ package final class ObservationSession {
     private func remove(_ c: Channel, delivered: Bool = false) {
         guard clients.removeValue(forKey: c.id) != nil else { return }
         order.removeAll { $0 == c.id }
+        if c.leased, let principal = c.principal {
+            leases -= 1
+            leaseOwners[principal, default: 1] -= 1
+            if leaseOwners[principal] == 0 { leaseOwners[principal] = nil }
+        }
+        settle(c, delivered: delivered)
+        c.socket.closeNow()
+    }
+    private func settle(_ c: Channel, delivered: Bool) {
         if let t = c.ticket {
             if !queue.isTerminal(t) { queue.finish(t, cancelled: true) }
             queue.release(t, delivered: delivered)
             byTicket[t.id] = nil
         }
         feed.health.bufferedBytes -= c.output.count
-        c.socket.closeNow()
     }
     private func shutdown() {
         for id in order { if let c = clients[id] { remove(c) } }
@@ -109,12 +120,26 @@ package final class ObservationSession {
         }
     }
 
-    private func receive(_ c: Channel) throws {
-        guard let owner = c.principal, let r = try c.ingest() else { return }
+    private func receive(_ c: Channel, signalled: Tick) throws {
+        guard let owner = c.principal, let r = try c.ingest(at: signalled) else { return }
         let now = clock.now()
+        let long = leases + queue.activeStreams
+        let available = long < Admission.streams && long + queue.waiting < Admission.longLivedLimit
+        if r.reuse == true && !c.leased && available
+            && leaseOwners[owner, default: 0] < Admission.perPrincipal
+        {
+            c.leased = true
+            leases += 1
+            leaseOwners[owner, default: 0] += 1
+        }
+        let capacity =
+            (r.reuse != true || c.leased) && (r.action != .watch || available)
+            && (!r.fresh || c.leased || long + queue.waiting < Admission.longLivedLimit)
         Trace.point("Receipt", connection: c.id)
         let cost = r.action == .snapshot ? 4 : (r.action == .capabilities || r.action == .health ? 1 : 2)
-        guard let t = queue.offer(owner, cost: cost, stream: r.action == .watch, waits: r.fresh, at: now)
+        guard
+            let t = queue.offer(
+                owner, cost: cost, stream: r.action == .watch, waits: r.fresh, capacity: capacity, at: now)
         else {
             feed.health.rejectedCapacity += 1
             try post(Reply(r, origin: .cached, error: .busy), to: c, final: true, at: now)
@@ -204,7 +229,8 @@ package final class ObservationSession {
         reply.error = failure
         reply.connection = c.id
         reply.admission = t.id
-        reply.authNs = c.authenticated.map { $0 - c.arrived }
+        reply.queryNumber = c.rounds
+        reply.authNs = c.rounds == 1 ? c.authenticated.map { $0 - c.opened } : nil
         reply.admittedNs = dispatch - c.arrived
         reply.queuedNs = dispatch - t.received
         reply.waitingNs = r.fresh ? now - dispatch : 0
@@ -217,7 +243,13 @@ package final class ObservationSession {
         guard try c.flush() else { return }
         if c.terminal {
             Trace.point("LastByte", connection: c.id, ticket: c.ticket?.id ?? 0)
-            remove(c, delivered: true)
+            let now = clock.now()
+            if c.leased && c.rounds < Client.rounds && now < c.opened + Client.lifetime {
+                settle(c, delivered: true)
+                c.reset(at: now)
+            } else {
+                remove(c, delivered: true)
+            }
             return
         }
         feed.health.bufferedBytes -= c.output.count
@@ -283,6 +315,7 @@ package final class ObservationSession {
             due = min(deadline, due ?? deadline)
         }
         guard try waitFor(&pollers, until: due) > 0 else { return true }
+        let signalled = clock.now()
         if pollers[0].revents != 0, try !processControl() { return false }
         guard pollers[1].revents & ended == 0 else { throw Reason.disconnected }
         if pollers[2].revents != 0 { feed.receive(clock: clock, observing: queue.activeStreams > 0) }
@@ -295,7 +328,7 @@ package final class ObservationSession {
             guard flags != 0, let c = clients[id] else { continue }
             do {
                 if flags & ended != 0 { throw Reason.disconnected }
-                if flags & readable != 0 { try receive(c) }
+                if flags & readable != 0 { try receive(c, signalled: signalled) }
                 if flags & writable != 0 { try send(c) }
             } catch {
                 if (error as? Reason) == .protocolError { feed.health.malformedClients += 1 }

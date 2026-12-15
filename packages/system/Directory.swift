@@ -8,6 +8,7 @@ package final class Directory {
     private let fd: Int32
     private let path: String
     private var held = false
+    private var boundEndpoint: (dev_t, ino_t)?
     // Only qualification hosts supply an isolated namespace. The CLI always selects the login.
     package init(isolated: UUID? = nil) throws {
         let id = try PeerIdentity()
@@ -80,6 +81,11 @@ package final class Directory {
         let server = try Socket(socket(AF_UNIX, SOCK_STREAM, 0))
         let bound = try address { addr, size in Darwin.bind(server.fd, addr, size) == 0 }
         guard bound else { throw Reason.unavailable }
+        var details = stat()
+        guard fstatat(fd, "observer", &details, AT_SYMLINK_NOFOLLOW) == 0, try checkedEndpoint() else {
+            throw Reason.unauthorized
+        }
+        boundEndpoint = (details.st_dev, details.st_ino)
         guard Darwin.listen(server.fd, 128) == 0 else {
             removeEndpoint()
             throw Reason.unavailable
@@ -87,7 +93,14 @@ package final class Directory {
         return server
     }
     package func removeEndpoint() {
-        if held, (try? checkedEndpoint()) == true { _ = unlinkat(fd, "observer", 0) }
+        var details = stat()
+        if held, let expected = boundEndpoint, (try? checkedEndpoint()) == true,
+            fstatat(fd, "observer", &details, AT_SYMLINK_NOFOLLOW) == 0,
+            details.st_dev == expected.0, details.st_ino == expected.1
+        {
+            _ = unlinkat(fd, "observer", 0)
+        }
+        boundEndpoint = nil
     }
     package func connect(until deadline: Tick) throws -> Socket {
         guard !held, try checkedEndpoint() else { throw Reason.busy }

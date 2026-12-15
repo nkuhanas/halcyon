@@ -23,7 +23,7 @@ package struct Login: Equatable, Sendable {
 // No claim that the invoking human, shell or agent has an individually authenticated identity.
 package struct PeerIdentity: Sendable {
     package let login: Login
-    private let requirement: String
+    private let requirement: Data
 
     package init() throws {
         login = try Login.current()
@@ -37,7 +37,17 @@ package struct PeerIdentity: Sendable {
                 == errSecSuccess,
             let hash = (signing as? [String: Any])?[kSecCodeInfoUnique as String] as? Data, hash.count == 20
         else { throw Reason.unauthorized }
-        requirement = "cdhash H\"" + hash.map { String(format: "%02x", $0) }.joined() + "\""
+        let ruleText = "cdhash H\"" + hash.map { String(format: "%02x", $0) }.joined() + "\""
+        var parsed: SecRequirement?
+        var data: CFData?
+        guard SecRequirementCreateWithString(ruleText as CFString, [], &parsed) == errSecSuccess,
+            let parsed, SecRequirementCopyData(parsed, [], &data) == errSecSuccess, let data
+        else {
+            throw Reason.unauthorized
+        }
+        // Store only immutable requirement bytes across execution lanes. Every peer still
+        // gets a dynamic validity check against a fresh audit token.
+        requirement = data as Data
     }
     @discardableResult package func check(_ fd: Int32, expectedParent: pid_t? = nil) throws -> PrincipalID {
         var token = audit_token_t()
@@ -55,7 +65,7 @@ package struct PeerIdentity: Sendable {
         var rule: SecRequirement?
         let data = withUnsafeBytes(of: &token) { Data($0) }
         let attributes = [kSecGuestAttributeAudit as String: data] as CFDictionary
-        guard SecRequirementCreateWithString(requirement as CFString, [], &rule) == errSecSuccess, let rule,
+        guard SecRequirementCreateWithData(requirement as CFData, [], &rule) == errSecSuccess, let rule,
             SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let code,
             SecCodeCheckValidity(code, [], rule) == errSecSuccess,
             try Login.current() == login

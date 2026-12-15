@@ -49,9 +49,11 @@ def gather(group, timeout=15, *, allow_busy=False):
     return results
 
 
-def burst(binary, level, n, count, action, paced):
+def burst(binary, level, n, count, action, paced, reuse):
     with Lab(binary, level) as lab:
-        group = clients(lab, n, str(math.ceil(count/n)), action, mode="burst")
+        if reuse:
+            assert math.ceil(count/n) < 1024
+        group = clients(lab, n, str(math.ceil(count/n)), action, mode="reuse" if reuse else "burst")
         expect(group, b"ready")
         before = sample([lab.pid])
         start = time.monotonic()
@@ -74,7 +76,7 @@ def burst(binary, level, n, count, action, paced):
         failed = sum(r["failed"] for r in records)
         completed = metrics["elapsed"]["n"]
         assert offered == completed + rejected + failed
-    emit("burst", level=level, clients=n, action=action, paced=paced, offered=offered, rejected=rejected,
+    emit("burst", level=level, clients=n, action=action, paced=paced, reuse=reuse, offered=offered, rejected=rejected,
          failed=failed, errors=dict(errors), completed=completed, successMs=metrics, observer=task,
          goodput=round(completed/elapsed, 1), allOps=lab.health["operations"],
          highBytes=lab.health["peakBytes"], refused=lab.health["refusedConnections"])
@@ -188,6 +190,7 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--runs", type=int, default=10)
     parser.add_argument("--paced", action="store_true")
+    parser.add_argument("--reuse", action="store_true")
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--cycles", type=int, default=100)
     parser.add_argument("--action", choices=["snapshot", "status", "health", "capabilities"], default="snapshot")
@@ -203,7 +206,7 @@ if __name__ == "__main__":
                 active(a.check, level, a.seconds, i)
     elif a.case == "burst":
         for level in levels:
-            burst(a.check, level, a.clients or TIERS[level][0], a.count, a.action, a.paced)
+            burst(a.check, level, a.clients or TIERS[level][0], a.count, a.action, a.paced, a.reuse)
     elif a.case == "churn":
         churn(a.check, a.clients or 100, a.cycles, a.seconds)
     else:

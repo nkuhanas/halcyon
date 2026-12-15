@@ -36,6 +36,7 @@ package struct Request: Codable, Sendable, Equatable {
     package let id: String
     package let action: Action
     package var fresh: Bool
+    var reuse: Bool?
     package var bank: Int?
     package var limit: Int?
     package var seconds: Int?
@@ -49,6 +50,7 @@ package struct Request: Codable, Sendable, Equatable {
     }
     package func validate() throws {
         guard schema == 1, UUID(uuidString: id) != nil,
+            reuse == nil || (reuse == true && action != .watch),
             !fresh || (action != .watch && action != .capabilities),
             bank == nil || ((action == .status || action == .snapshot) && (bank == 1 || bank == 2)),
             action == .watch || (after == nil && limit == nil && seconds == nil),

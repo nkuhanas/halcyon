@@ -5,9 +5,9 @@ import Foundation
 import LocalSystem
 
 // Every possible provider invocation is enumerated here. No passthrough or user-supplied path.
-enum Query: String, CaseIterable {
+package enum Query: String, CaseIterable {
     case version, monitors, spaces, windows, hints
-    var arguments: [String] {
+    package var arguments: [String] {
         switch self {
         case .version: return ["--version"]
         case .monitors:

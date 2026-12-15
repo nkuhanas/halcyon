@@ -18,6 +18,7 @@ import Observer
                 halcyon status|snapshot [--bank 1|2] [--fresh] [--json]
                 halcyon health|explain [--fresh] [--json]
                 halcyon observe [--json]
+                halcyon batch --json    (one JSON argument array per line, active observer required)
                 halcyon watch [--after CURSOR] [--limit 1...1000] [--seconds 1...3600] [--json]
                 """)
             return
@@ -29,11 +30,17 @@ import Observer
                 return
             }
             let observe = args == ["observe"] || args == ["observe", "--json"]
-            let request = observe ? nil : try Request.parse(args)
+            let batch = args == ["batch", "--json"]
+            let request = observe || batch ? nil : try Request.parse(args)
             let directory = try Directory()
             var failed = false
             try withExtendedLifetime(directory) {
                 let owner = try directory.claim()
+                if batch {
+                    guard !owner else { throw Reason.noSession }
+                    failed = try !Batch.run(via: directory)
+                    return
+                }
                 guard let request else {
                     guard owner else { throw Reason.alreadyRunning }
                     try Foreground.run(policy: policy, directory: directory, json: json)

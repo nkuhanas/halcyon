@@ -18,7 +18,7 @@ package struct Health: Codable, Sendable {
         rejectedPeers = 0
     package internal(set) var bufferedBytes = 0, peakBytes = 0, oldestQueuedNs: Tick = 0
     package internal(set) var revocations = 0, projectionHits = 0, projectionBuilds = 0
-    package internal(set) var waitingReservations = 0
+    package internal(set) var waitingReservations = 0, leases = 0
     package internal(set) var responder: ProcessUsage?
     package internal(set) var circuitOpen = false
     package internal(set) var retryAtNs: Tick?
@@ -76,6 +76,9 @@ package struct Reply: Codable, Sendable {
         package var readLimit = Admission.width
         package var waitingLimit = Admission.waitingLimit
         package var streamLimit = Admission.streams
+        package var batchLimit = Client.rounds
+        package var batchIdleSeconds = Client.idle / sec
+        package var batchLifetimeSeconds = Client.lifetime / sec
         package var perProcessLimit = Admission.perPrincipal
         package var failures = Reason.allCases.map(\.rawValue)
         package var schemaVersion = 1
@@ -123,6 +126,7 @@ package struct Reply: Codable, Sendable {
     package var connection: UInt64?
     package var admission: UInt64?
     package var authNs: Tick?
+    package var queryNumber: Int?
     package var clientNs: Tick?
     package var waitingNs: Tick?
     package var refreshNs: Tick?

@@ -1,0 +1,57 @@
+"""Fast regression gates. No desktop or AeroSpace access."""
+from pathlib import Path
+import json
+import re
+import subprocess as sub
+
+if not __debug__:
+    raise RuntimeError("qualification requires assertions")
+root = Path(__file__).resolve().parents[1]
+
+
+def run(*args):
+    return sub.run(args, check=True, cwd=root, capture_output=True, text=True, timeout=90).stdout
+
+
+pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
+assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
+targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
+assert targets == {
+    "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
+    "Observer": {"DesktopCore", "LocalSystem"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem"},
+    "Halcyon": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"},
+    "Qualification": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"}
+}
+for path in (root / "packages/core").glob("*.swift"):
+    assert not re.search(r"\bimport\s|\bAeroSpace\b", path.read_text()), path.name
+
+# Review guardrails, not a proof of purity. Command vectors are independently compared
+# with a language-neutral allowlist in the Swift executable.
+for group in ["apps/cli", "packages", "integrations"]:
+    for path in (root / group).rglob("*.swift"):
+        text = path.read_text()
+        assert not re.search(r"\b(AF_INET6?|URLSession|NSAppleScript|CGEvent|IOHIDManager|AXUIElement|"
+                             r"NSWorkspace|Process|Shell|NSTask|dlopen|dlsym)\b|@unchecked|@preconcurrency", text), path
+        if path.name != "Launch.swift":
+            assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
+nm = run("xcrun", "nm", ".build/release/halcyon")
+for name in ["Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
+             "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
+    assert name not in nm, f"unexpected production symbol {name}"
+assert "_posix_spawn" in nm
+print("PASS · dependency direction, read profile and production symbol guards")
+
+measurements = run(".build/release/halcyon-check", "costs")
+rows = list(map(json.loads, measurements.splitlines()))
+assert len(rows) == 4
+for level, data in enumerate(rows[:-1]):
+    assert data["level"] == level and data["lookupNs"]["count"] == 4096
+    if level == 0:
+        assert data["lookupNs"]["p95"] <= 50_000 and data["lookupNs"]["p99"] <= 250_000
+last = rows[-1]
+assert last["obsoleteIssued"] == 0
+assert last["preemptToLastInvalidationNs"]["p99"] <= 5_000_000
+assert last["admissionNs"]["p95"] < 1_000_000 and last["admissionNs"]["p99"] <= 3_000_000
+assert last["totals"]["unresolved"] == 0 and last["totals"]["offered"] == 153600
+print(measurements, end="")
+print("PASS · native lookup, pressure accounting, scheduling and intent invalidation")

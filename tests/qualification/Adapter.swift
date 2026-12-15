@@ -18,6 +18,23 @@ func rejected(_ label: String, _ op: () throws -> Void) throws {
     throw Failure.mismatch("unexpectedly accepted \(label)")
 }
 func adapterCases() throws {
+    let profile = try JSONDecoder().decode(
+        [String: [String]].self, from: fixture("tests/fixtures/aerospace-read-profile.json"))
+    try check(
+        profile == Dictionary(uniqueKeysWithValues: Query.allCases.map { ($0.rawValue, $0.arguments) }),
+        "command vectors changed")
+    try check(
+        Set(Action.allCases.map(\.rawValue)) == [
+            "status", "snapshot", "watch", "explain", "health", "capabilities",
+        ],
+        "registry contains unexpected capabilities")
+    let unavailableDesk = fresh(try Profile.load())
+    let empty = Registry.answer(
+        Request(.snapshot), desktop: unavailableDesk, health: Health(), origin: .finite, at: 0)
+    try check(
+        empty.windows == nil && empty.workspaces == nil && empty.displays == nil
+            && empty.text.contains("unknown"),
+        "absent observation presented as empty")
     let p = try Profile.load()
     let tool = "0.22.1-Beta 381b3e2b6436024636138a3df11d2922860b1830"
     let text = "aerospace CLI client version: \(tool)\nAeroSpace.app server version: \(tool)\n"

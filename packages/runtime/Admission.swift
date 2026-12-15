@@ -47,11 +47,11 @@ package struct Admission {
 
     package mutating func offer(
         _ principal: PrincipalID, cost: Int = 1, stream: Bool = false, waits: Bool = false,
-        intent: UInt64? = nil, at now: Tick
+        intent: UInt64? = nil, capacity: Bool = true, at now: Tick
     ) -> Ticket? {
         totals.offered += 1
         // Keep eight ordinary slots for cached reads even if every fresh read is stalled.
-        guard (1...4).contains(cost), queued < Self.width,
+        guard capacity, (1...4).contains(cost), queued < Self.width,
             !(stream && waits), !(stream || waits) || activeStreams + waiting < Self.longLivedLimit,
             !waits || (waiting < Self.waitingLimit && (lanes[principal]?.waiting ?? 0) < 6),
             stream ? activeStreams < Self.streams : held - activeStreams < Self.width,

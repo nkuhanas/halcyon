@@ -170,7 +170,7 @@ func localLab(_ args: [String]) throws {
             error = reply.error != nil
         }
         if error { exit(1) }
-    case "tap", "burst", "churn":
+    case "tap", "burst", "churn", "reuse":
         try loadClient(args, via: directory)
     case "trickle", "malformed", "blocked":
         let client = try directory.connect(until: monotonic() + sec)

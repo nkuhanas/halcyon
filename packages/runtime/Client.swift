@@ -3,21 +3,50 @@ import DesktopCore
 import Foundation
 import LocalSystem
 
-package enum Client {
+package final class Client {
+    package static let lifetime: Tick = 60 * sec
+    package static let idle: Tick = 10 * sec
+    package static let rounds = 1024
+    private let directory: Directory
+    private var socket: Socket?
+    private var source: SessionID?
+    private var count = 0
+    private var stopped = false
+    package init(_ directory: Directory) { self.directory = directory }
     // Keep the same signed client and wire path for CLI and qualification. Delivery is
     // synchronous with this caller only. A blocked consumer applies socket backpressure.
     package static func run(
         _ request: Request, via directory: Directory,
         receive: (Reply) throws -> Void
     ) throws {
+        try Client(directory).exchange(request, receive: receive)
+    }
+    package func read(_ request: Request) throws -> Reply {
+        guard !stopped && count < Self.rounds else { throw Reason.resourceLimit }
+        var query = request
+        query.reuse = true
+        var answer: Reply?
+        do {
+            try exchange(query) { answer = $0 }
+            guard let answer else { throw Reason.protocolError }
+            return answer
+        } catch {
+            stopped = true
+            socket?.closeNow()
+            throw error
+        }
+    }
+    private func exchange(_ request: Request, receive: (Reply) throws -> Void) throws {
         try request.validate()
         let start = monotonic()
         let connectionDeadline = start + 1_000 * ms
         let data = try Wire.encode(request)
         guard data.count <= Wire.requestLimit else { throw Reason.outputLimit }
         let outbound = Frames.encode(data)
-        let socket = try directory.connect(until: connectionDeadline)
-        defer { socket.closeNow() }
+        if socket == nil { socket = try directory.connect(until: connectionDeadline) }
+        guard let socket else { throw Reason.noSession }
+        count += 1
+        defer { if request.reuse != true || count == Self.rounds { socket.closeNow() } }
         try socket.sendAll(outbound, until: connectionDeadline)
         let deadline =
             request.action == .watch
@@ -25,7 +54,6 @@ package enum Client {
             : start + (request.fresh ? 2_250 : 1_250) * ms
         var frames = Frames(limit: Wire.responseLimit + 1)
         var pollers = [watches(socket.fd)]
-        var session: SessionID?
         var last: UInt64?
         var resync = false
         while monotonic() < deadline {
@@ -44,10 +72,10 @@ package enum Client {
                     try receive(reply)
                     return
                 }
-                guard let source = reply.session, session == nil || session == source else {
+                guard let source = reply.session, self.source == nil || self.source == source else {
                     throw Reason.protocolError
                 }
-                session = source
+                self.source = source
                 if request.action == .watch {
                     guard let event = reply.event else { throw Reason.protocolError }
                     switch event {

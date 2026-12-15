@@ -2,12 +2,15 @@ import DesktopCore
 import Foundation
 import LocalSystem
 
-// One canonical request per connection. There is room for one response or one
+// One canonical request at a time. There is room for one response or one
 // subscription frame, including while a partially written frame is in flight.
 final class Channel {
     let id: UInt64
     let socket: Socket
-    let arrived: Tick
+    let opened: Tick
+    var arrived: Tick
+    var leased = false
+    var rounds = 0
     var principal: PrincipalID?
     var authenticated: Tick?
     var input = Frames(limit: Wire.requestLimit + 1)
@@ -24,19 +27,36 @@ final class Channel {
     init(_ id: UInt64, _ socket: Socket, at now: Tick) {
         self.id = id
         self.socket = socket
+        opened = now
         arrived = now
         deadline = now + sec
     }
-    func ingest() throws -> Request? {
+    func reset(at now: Tick) {
+        ticket = nil
+        dispatched = nil
+        request = nil
+        waitingFor = nil
+        terminal = false
+        output = Data()
+        offset = 0
+        deadline = min(opened + Client.lifetime, now + Client.idle)
+    }
+    func ingest(at now: Tick) throws -> Request? {
         guard request == nil else {
             if try socket.read(upTo: 1) != nil { throw Reason.protocolError }
             return nil
         }
         guard let bytes = try socket.read(upTo: Wire.requestLimit + 6 - input.held) else { return nil }
+        if rounds > 0 && input.held == 0 {
+            arrived = now
+            deadline = now + sec
+        }
         try input.append(bytes)
         guard let payload = try input.pop() else { return nil }
         guard input.held == 0 else { throw Reason.protocolError }
         let r = try Wire.request(payload)
+        guard rounds == 0 || (leased && r.reuse == true) else { throw Reason.protocolError }
+        rounds += 1
         request = r
         return r
     }

@@ -39,6 +39,9 @@ func fixture(_ name: String) throws -> Data {
             try cursorCases()
             try feedCases()
         case ["oracle"]: try oracle()
+        case ["costs"]:
+            try measureCore()
+            try measurePressure()
         default: throw Failure.mismatch("unknown qualification suite")
         }
     }

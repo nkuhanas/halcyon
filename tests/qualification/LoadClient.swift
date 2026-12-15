@@ -48,16 +48,26 @@ func loadClient(_ args: [String], via directory: Directory) throws {
             }
         }
         try signalParent(String(decoding: Wire.encode(tap), as: UTF8.self))
-    case "burst":
+    case "burst", "reuse":
         let action = args.count == 4 ? Action(rawValue: args[3]) : .snapshot
         guard let action, action != .watch else { throw Reason.unsupported }
-        let warm = Request(action)
-        try Client.run(warm, via: directory) { _ in }
+        let lease = args[0] == "reuse" ? Client(directory) : nil
+        func once(_ consume: (Reply) throws -> Void) throws {
+            let request = Request(action)
+            if let lease {
+                try consume(lease.read(request))
+            } else {
+                try Client.run(request, via: directory, receive: consume)
+            }
+        }
+        try once { _ in }
         try signalParent("ready")
         let fields = readLine()?.split(separator: " ") ?? []
         guard fields.first == "go" else { throw Reason.interrupted }
         let initial = fields.count == 3 ? Tick(fields[1]) ?? 0 : 0
         let period = fields.count == 3 ? Tick(fields[2]) ?? 0 : 0
+        var timebase = mach_timebase_info_data_t()
+        guard mach_timebase_info(&timebase) == KERN_SUCCESS else { throw Reason.unavailable }
         var burst = Burst()
         for index in 0..<amount {
             let target = initial + Tick(index) * period
@@ -65,14 +75,16 @@ func loadClient(_ args: [String], via directory: Directory) throws {
                 while true {
                     let now = monotonic()
                     if now >= target { break }
-                    usleep(useconds_t(min((target - now) / 1000, 1_000_000)))
+                    let nanos = min(target - now, sec)
+                    let ticks = nanos * UInt64(timebase.denom) / UInt64(timebase.numer)
+                    _ = mach_wait_until(mach_absolute_time() + ticks)
                 }
                 burst.late.append(monotonic() - target)
             }
             burst.attempts += 1
             do {
                 try autoreleasepool {
-                    try Client.run(Request(action), via: directory) { reply in
+                    try once { reply in
                         if reply.error == .busy {
                             burst.rejected += 1
                             return
@@ -82,7 +94,7 @@ func loadClient(_ args: [String], via directory: Directory) throws {
                         if period > 0 { burst.scheduled.append(monotonic() - target) }
                         burst.admit.append(reply.admittedNs!)
                         burst.queued.append(reply.queuedNs!)
-                        burst.auth.append(reply.authNs!)
+                        if let auth = reply.authNs { burst.auth.append(auth) }
                         burst.projection.append(reply.servedNs!)
                     }
                 }

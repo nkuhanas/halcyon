@@ -264,9 +264,10 @@ private final class Worker {
 
 // Private child entry. A terminal invocation cannot select a target or supply a command.
 package func supervisedReader(policy: DesktopPolicy) throws {
-    let socket = try Socket(STDIN_FILENO)
-    try PeerIdentity().check(socket.fd, expectedParent: getppid())
     guard getpgrp() == getpid() else { throw Reason.unauthorized }
+    // Do not change file flags on an untrusted caller's stdin.
+    try PeerIdentity().check(STDIN_FILENO, expectedParent: getppid())
+    let socket = try Socket(STDIN_FILENO)
     let worker = Worker(socket, policy)
     do { try worker.run() } catch Reason.disconnected { return }
 }
