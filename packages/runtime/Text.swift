@@ -18,8 +18,8 @@ extension Reply {
         var lines = [
             "\(prefix)Halcyon · \(state) · \(origin.rawValue) · \(via) \(version) · revision \(revision ?? 0)"
         ]
-        if let event, let cursor {
-            lines.append("Cursor \(cursor)")
+        if let event {
+            if let cursor { lines.append("Cursor \(cursor)") }
             if let gapReason { lines.append("Resync · \(gapReason.rawValue)") }
             if event == .end || event == .gap { return lines.joined(separator: "\n") }
         }

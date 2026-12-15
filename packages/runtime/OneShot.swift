@@ -13,12 +13,20 @@ package enum OneShot {
             policy: policy, session: SessionID(UUID().uuidString.lowercased()),
             provider: SourceID("AeroSpace"))
         var health = Health()
+        var queue = Admission()
+        guard let ticket = queue.offer(PrincipalID("local"), at: monotonic()), queue.take() == ticket
+        else { throw Reason.busy }
+        health.operations = queue.totals
+        defer {
+            queue.finish(ticket)
+            queue.release(ticket, delivered: true)
+        }
         if request.action == .capabilities {
             return Registry.answer(request, desktop: desk, health: health, origin: .local, at: monotonic())
         }
         let start = monotonic()
         let deadline = start + 1_500 * ms
-        guard let ticket = desk.begin(at: start) else { throw Reason.busy }
+        guard let reading = desk.begin(at: start) else { throw Reason.busy }
         let result: Observation
         do {
             let source = try makePort()
@@ -45,8 +53,10 @@ package enum OneShot {
             result = Observation(failure: (error as? Reason) ?? .providerExit)
         }
         let now = monotonic()
-        _ = desk.finish(ticket, with: result, at: now)
+        _ = desk.finish(reading, with: result, at: now)
         health.refreshes = 1
+        health.maxInFlight = 1
+        health.attempts = 1
         health.lastRefreshNs = now - start
         health.lastFailure = desk.journal.last?.reason
         return Registry.answer(request, desktop: desk, health: health, origin: .finite, at: now)

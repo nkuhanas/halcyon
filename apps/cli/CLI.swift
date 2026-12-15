@@ -28,14 +28,29 @@ import Observer
                 try supervisedReader(policy: policy)
                 return
             }
-            let request = try Request.parse(args)
+            let observe = args == ["observe"] || args == ["observe", "--json"]
+            let request = observe ? nil : try Request.parse(args)
             let directory = try Directory()
+            var failed = false
             try withExtendedLifetime(directory) {
-                guard try directory.claim() else { throw Reason.busy }
-                try directory.clearStale()
-                let response = try OneShot.run(request, policy: policy, makePort: { try AeroSpacePort() })
-                try response.write(json: json)
+                let owner = try directory.claim()
+                guard let request else {
+                    guard owner else { throw Reason.alreadyRunning }
+                    try Foreground.run(policy: policy, directory: directory, json: json)
+                    return
+                }
+                if owner {
+                    try directory.clearStale()
+                    let response = try OneShot.run(request, policy: policy, makePort: { try AeroSpacePort() })
+                    try response.write(json: json)
+                } else {
+                    try Client.run(request, via: directory) { response in
+                        try response.write(json: json)
+                        failed = response.error != nil
+                    }
+                }
             }
+            if failed { exit(1) }
         } catch {
             let reason = error as? Reason ?? .unavailable
             if json {

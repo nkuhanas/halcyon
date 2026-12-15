@@ -39,7 +39,7 @@ package struct PeerIdentity: Sendable {
         else { throw Reason.unauthorized }
         requirement = "cdhash H\"" + hash.map { String(format: "%02x", $0) }.joined() + "\""
     }
-    package func check(_ fd: Int32, expectedParent: pid_t? = nil) throws {
+    @discardableResult package func check(_ fd: Int32, expectedParent: pid_t? = nil) throws -> PrincipalID {
         var token = audit_token_t()
         var size = socklen_t(MemoryLayout.size(ofValue: token))
         var uid = uid_t.max
@@ -60,5 +60,7 @@ package struct PeerIdentity: Sendable {
             SecCodeCheckValidity(code, [], rule) == errSecSuccess,
             try Login.current() == login
         else { throw Reason.unauthorized }
+        // A server-derived scheduling principal, never a delegated identity or a client field.
+        return PrincipalID("peer.\(audit_token_to_pid(token)).\(audit_token_to_pidversion(token))")
     }
 }

@@ -18,6 +18,8 @@ package struct Health: Codable, Sendable {
         rejectedPeers = 0
     package internal(set) var bufferedBytes = 0, peakBytes = 0, oldestQueuedNs: Tick = 0
     package internal(set) var lastFailure: Reason?
+    package internal(set) var attempts = 0, slowReads = 0, maxInFlight = 0, queuedFollowUp = false
+    package internal(set) var timedOutClients = 0, malformedClients = 0, rejectedCapacity = 0
     package internal(set) var operations = Accounting()
     package internal(set) var lastRefreshNs: Tick?
     package init() {}
@@ -87,6 +89,11 @@ package struct Reply: Codable, Sendable {
     package var admittedNs: Tick?
     package var queuedNs: Tick?
     package var servedNs: Tick?
+    package var connection: UInt64?
+    package var admission: UInt64?
+    package var authNs: Tick?
+    package var clientNs: Tick?
+    package var waitingNs: Tick?
     package var refreshNs: Tick?
 
     package init(_ request: Request, origin: Origin, error: Reason? = nil) {

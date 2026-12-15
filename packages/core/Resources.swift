@@ -99,7 +99,7 @@ package enum Reason: String, Error, Codable, Sendable, CaseIterable {
     case missingDisplay, wrongEpoch, outOfOrder, unknown, invalidated, expired, reseedRequired
     case unauthorized, unavailable, unsupported, busy, cancelled, superseded, revoked
     case noSession, alreadyRunning, protocolError, disconnected, contextChanged, resourceLimit
-    case staleCursor, timedOutClient, interrupted, identityChanged, providerExit
+    case staleCursor, timedOutClient, providerSlow, interrupted, identityChanged, providerExit
 }
 package enum Quality: String, Codable, Sendable {
     case verified, partial, conflicting, stale, unavailable

@@ -165,7 +165,7 @@ package struct Desktop: Sendable {
 
     private mutating func note(_ change: Change, at now: Tick, reason: Reason? = nil) {
         revision += 1
-        let internalCause = change == .expired || change == .reconnect
+        let internalCause = change == .expired || change == .reconnect || reason == .providerSlow
         let e = Explanation(
             revision: revision, source: Stamp(epoch: epoch, sequence: sequence),
             observedAt: now, change: change, reason: reason,
@@ -204,6 +204,13 @@ package struct Desktop: Sendable {
             evidence[field]?.stale(reason)
         }
         note(lost ? .disconnected : .hinted, at: now, reason: reason)
+    }
+
+    // Loss of confidence while waiting must not invalidate the matching late sample.
+    package mutating func markSlow(at now: Tick) {
+        guard pending != nil else { return }
+        for field in Facet.allCases { evidence[field]?.stale(.providerSlow) }
+        note(.degraded, at: now, reason: .providerSlow)
     }
 
     @discardableResult package mutating func expire(at now: Tick) -> Bool {
