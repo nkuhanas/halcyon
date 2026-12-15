@@ -23,6 +23,7 @@ done
 .build/release/halcyon-desktop-check stress
 python3 -B tests/verify_planner.py .build/{debug,release}/halcyon-plan-fixtures
 python3 -B tests/verify_offline.py
+python3 -B tests/bench/offline.py --verify docs/phases/Offline/measurements.jsonl
 
 printf '\n== Private R1 test namespaces and worker regressions ==\n'
 python3 -B tests/bench/corrections.py
