@@ -80,7 +80,7 @@ package struct PaneObservation: Sendable {
         self.presentation = presentation
     }
 
-    func parse() throws(WorkflowIssue) -> PaneAddress {
+    func parse() throws(WorkflowIssue) -> (address: PaneAddress, exited: Bool) {
         guard !row.isEmpty else { throw .lostEvidence }
         guard row.count <= 192 else { throw .overflow }
         let fields = row.dropLast(row.last == 10 ? 1 : 0).split(separator: 9, omittingEmptySubsequences: false)
@@ -100,9 +100,10 @@ package struct PaneObservation: Sendable {
         let process = try ProcessBirth(pid: number(fields[3]), birth: processBirth)
         let dead = try number(fields[4])
         guard dead <= 1 else { throw .malformed }
-        guard server.valid, process.valid, dead == 0 else { throw .lostEvidence }
-        return try PaneAddress(server: server, session: number(fields[1].dropFirst()),
-                               pane: number(fields[2].dropFirst()), process: process)
+        guard server.valid, process.valid else { throw .lostEvidence }
+        let address = try PaneAddress(server: server, session: number(fields[1].dropFirst()),
+                                      pane: number(fields[2].dropFirst()), process: process)
+        return (address, dead == 1)
     }
 }
 
@@ -141,9 +142,10 @@ package struct TaskMonitor: Sendable {
                 guard sample.stamp.sequence > last.sequence else { throw .stale }
             }
             last = sample.stamp
-            let row = try sample.parse()
+            let (row, exited) = try sample.parse()
             guard row.server == request.endpoint.server else { throw .wrongServer }
             guard row == request.endpoint else { throw .wrongPane }
+            guard !exited else { throw .paneExited }
             verifiedPane = true
             presentation = sample.presentation
             guard let update = sample.update else { throw .lostEvidence }
@@ -154,7 +156,7 @@ package struct TaskMonitor: Sendable {
             issue = nil
         } catch {
             issue = error
-            if error == .wrongServer || error == .wrongPane || error == .uncorrelated { retired = error }
+            if [.wrongServer, .wrongPane, .uncorrelated, .paneExited].contains(error) { retired = error }
         }
         return issue
     }

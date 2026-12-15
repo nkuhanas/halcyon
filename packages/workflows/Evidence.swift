@@ -7,7 +7,7 @@ package enum WorkflowIssue: String, Error, Sendable {
     case malformed, expired, stale, unavailable, overflow, wrongReceiver, wrongTab
     case wrongParent, missingFile, waitingForLoad, noEffect, decoyChanged, selectionChanged
     case attentionChanged, clipboardChanged, notIssued, ambiguous, reused, uncorrelated
-    case wrongTask, wrongServer, wrongPane, lostEvidence
+    case wrongTask, wrongServer, wrongPane, paneExited, lostEvidence
 }
 
 package enum WorkflowResult: Equatable, Sendable {
