@@ -22,7 +22,7 @@ extension DesktopSession {
             actions: Registry.descriptors, chords: Registry.chords,
             events: events, scenario: scenario, tick: tick, length: Self.duration, paused: paused,
             selectedSlot: Fixture.number(state.selected) ?? 1, selectedWindow: selectedWindow?.id.generation,
-            ownerTicks: ownerTicks, hud: latest?.tick == tick ? latest?.title : nil, task: task.summary)
+            inputs: inputs, hud: latest?.tick == tick ? latest?.title : nil, task: task.summary)
     }
 
     private func allocationView() -> SceneLease {
@@ -38,7 +38,8 @@ extension DesktopSession {
         return SceneLease(
             active: activeLease, suspended: suspended, cleanupPending: cleanupPending,
             generation: lease?.generation ?? 0,
-            expires: Int(lease?.expires ?? 0), widget: lease.flatMap { broker.widget($0) }, summary: summary)
+            expires: Int(lease?.expires ?? 0), widget: lease.flatMap { broker.widget($0) }, summary: summary,
+            outstanding: totals.unresolved, quarantined: broker.quarantined)
     }
 
     private func display(_ panel: Panel) -> SceneDisplay? {

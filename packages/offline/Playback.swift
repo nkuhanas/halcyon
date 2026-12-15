@@ -20,13 +20,10 @@ extension DesktopSession {
             record(.unknown, "Presentation held", "The grant is fenced. Recover before reallocation.")
         }
 
-        // A blocked lease teardown cannot consume an unrelated owner turn.
-        ownerTicks += 1
-        broker.ownerIntent()
-        if let w = selectedWindow, content[w.id.generation]?.kind == .editor {
-            let count = (content[w.id.generation]?.inputs ?? 0) + 1
-            content[w.id.generation]?.inputs = count
-            content[w.id.generation]?.detail = "Draft · \(count) inputs"
+        // Only a scenario's explicit input schedule can advance editor
+        // delivery or supersede an outstanding attention request.
+        if scenario == .revocation || scenario == .success || (scenario == .workflow && tick <= 4) {
+            deliver(editorInput())
         }
         task.step()
         finishLaunch()

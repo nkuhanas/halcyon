@@ -9,6 +9,7 @@ import OfflineDesktop
             case ["stress"]: try mixed(runs: 125)
             case ["soak"]: try mixed(runs: 1_250)
             case ["latency"]: try costs(short: true)
+            case ["trace-json"]: try inputTrace()
             case ["trace"]:
                 try verifyScenario(.revocation, trace: true)
                 try verifyScenario(.success, trace: true)
@@ -24,6 +25,7 @@ import OfflineDesktop
                 try verifyScenario(.revocation)
                 try verifyScenario(.success)
                 print("PASS · two 120-tick controls, exact layout, receipts, independent readback and replay")
+                try inputAccounting()
                 try failures()
                 try adapterBarriers()
                 try reflowDuringRevocation()
@@ -33,7 +35,7 @@ import OfflineDesktop
                 try providerCoverage()
                 try mixed(runs: 5)
                 print("PASS · Yazi, delayed Ghostty, tmux, both banks, all 83 routes, 11 shared modules")
-            default: throw CheckFailure("usage: halcyon-desktop-check [trace|chords|stress|soak|benchmark|latency]")
+            default: throw CheckFailure("usage: halcyon-desktop-check [trace|trace-json|chords|stress|soak|benchmark|latency]")
             }
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))

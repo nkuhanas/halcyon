@@ -21,8 +21,8 @@ let q = SpaceID("agent.Q")
 func advance(_ session: inout DesktopSession, to tick: Int) throws {
     try check(tick >= session.tick && tick <= DesktopSession.duration, "invalid step")
     for _ in session.tick..<tick { session.send(.next) }
-    try check(session.tick == tick && session.ownerTicks == tick && session.taskProgress == tick,
-              "lost owner delivery at \(tick)")
+    try check(session.tick == tick && session.taskProgress == tick,
+              "lost elapsed turn at \(tick)")
 }
 
 func verifyScenario(_ scenario: Scenario, trace: Bool = false) throws {
@@ -36,10 +36,12 @@ func verifyScenario(_ scenario: Scenario, trace: Bool = false) throws {
     var writes = demo.platformWrites
     for tick in 1...120 {
         owner.send(.next)
+        owner.send(.ownerInput)
         demo.send(.next)
         let scene = demo.scene
         let control = owner.scene
-        try check(demo.ownerTicks == tick && demo.taskProgress == tick, "skipped owner tick \(tick)")
+        try check(scene.inputs == control.inputs && scene.inputs.attempted == tick && demo.ownerTicks == tick
+                  && demo.taskProgress == tick, "skipped owner tick \(tick)")
         try check(scene.displays.first?.windows.first?.inputs == tick, "editor missed a synthetic input")
         try check(scene.selectedWindow == control.selectedWindow && scene.selectedSlot == 9
                     && scene.displays.first == control.displays.first && demo.state.trees[nine] == owner.state.trees[nine],
@@ -93,7 +95,7 @@ func verifyScenario(_ scenario: Scenario, trace: Bool = false) throws {
             let tree = scene.displays.count > 1 ? "g\(panel!.generation) \(panel!.tree)" : "detached"
             let receipts = demo.broker.receipts.map { $0.status.rawValue }.joined(separator: ",")
             let events = scene.events.filter { $0.tick == tick }.map(\.title).joined(separator: ", ")
-            print("t\(tick) owner=\(scene.ownerTicks) secondary=\(tree) [\(receipts)] widget=\(scene.lease.widget ?? "off") \(events)")
+            print("t\(tick) editor=\(scene.inputs.delivered)/\(scene.inputs.attempted) held=\(scene.lease.quarantined) pending=\(scene.lease.outstanding) secondary=\(tree) [\(receipts)] widget=\(scene.lease.widget ?? "off") \(events)")
         }
     }
     let totals = demo.broker.totals

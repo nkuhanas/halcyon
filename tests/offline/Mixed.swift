@@ -26,6 +26,7 @@ private struct Requests {
     mutating func next() -> DesktopCommand {
         switch pick(15) {
         case 0...3: .next
+        case 7: .ownerInput
         case 4: .run(.select(1 + pick(20)))
         case 5: .run(.send(1 + pick(20)))
         case 6: .run(.pick(UInt64(1 + pick(20))))
@@ -36,7 +37,8 @@ private struct Requests {
 
 private func inspect(_ session: DesktopSession) throws {
     let view = session.scene, state = session.state, platform = session.platform
-    try check(session.ownerTicks == session.tick && session.taskProgress == session.tick, "lost owner turn")
+    try check(view.inputs.attempted == view.inputs.delivered + view.inputs.withheld + view.inputs.superseded
+              && session.taskProgress == session.tick, "lost owner turn")
     try check(view.events.count <= 64 && view.metrics.count == 11, "presentation bounds")
     try check(view.slots.filter(\.focused).count == 1 && state.visible.values.contains(state.selected),
               "invalid owner selection")

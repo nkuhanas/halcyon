@@ -24,7 +24,7 @@ package enum DesktopCommand: Equatable, Sendable {
     case run(DesktopAction)
     case invoke(String)  // registry ID from the palette
     case chord(Int)      // simulated emission number, never a physical event
-    case scenario(Scenario), playPause, next, reset, replay, tick
+    case scenario(Scenario), playPause, next, reset, replay, tick, ownerInput
 }
 
 package struct SceneRect: Equatable, Sendable {
@@ -106,6 +106,7 @@ package struct SceneLease: Equatable, Sendable {
     package let expires: Int
     package let widget: String?
     package let summary: String
+    package let outstanding, quarantined: Int
 }
 
 package struct DesktopScene: Equatable, Sendable {
@@ -122,7 +123,8 @@ package struct DesktopScene: Equatable, Sendable {
     package let paused: Bool
     package let selectedSlot: Int
     package let selectedWindow: UInt64?
-    package let ownerTicks: Int
+    package let inputs: EditorInputs
+    package var ownerTicks: Int { inputs.delivered }
     package let hud: String?
     package let task: String
 }

@@ -68,7 +68,8 @@ package struct DesktopSession: Sendable {
     package internal(set) var scenario: Scenario
     package internal(set) var paused = true
     package internal(set) var tick = 0
-    package internal(set) var ownerTicks = 0
+    package internal(set) var inputs = EditorInputs()
+    package var ownerTicks: Int { inputs.delivered }
     package internal(set) var yazi = SimulatedYazi()
     package internal(set) var providers = FixtureProviders()
     package internal(set) var broker = DelegationBroker(login: Fixture.login, startingGeneration: 7)
@@ -140,6 +141,7 @@ package struct DesktopSession: Sendable {
         case .tick:
             guard !paused else { return }
             step()
+        case .ownerInput: deliver(editorInput())
         case .run(let action): dispatch(action)
         case .invoke(let id): route(Registry.byID[id])
         case .chord(let position): route(Registry.byPosition[position])
