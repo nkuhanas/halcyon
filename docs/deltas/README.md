@@ -4,7 +4,8 @@
 | --- | --- | --- |
 | [HAL-DELTA-0001](HAL-DELTA-0001.md) | `97f47e4eea46ea464454a1b06d1cbeb2267f2162` | P0 accepted as a basis. The original record predates D23 approval |
 | [G0.T and D23](../phases/R1/01-phase-specification.md) | `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c` | Owner accepted the Swift-first stack and authorized R1a–R1d |
-| [HAL-DELTA-0002 · R1-D01](../phases/R1/04-delta-register.md) | R1 contract at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`, amended in flight | Owner requires passive reads and accepts incomplete membership. R1 product review remains open |
-| [HAL-DELTA-0003 · D24](HAL-DELTA-0003.md) | `4d6c1a679602f33092754dc827a69ad20b6e5b0b` | Owner selects S4 native Swift WM and closes the derivative path in D13, C01–C03, C08 and R8. R1 corrective review pending |
+| [HAL-DELTA-0002 · R1-D01](../phases/R1/04-delta-register.md) | R1 contract at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`, amended in flight | Owner requires passive reads and accepts incomplete membership. R1 review was pending at that revision |
+| [HAL-DELTA-0003 · D24](HAL-DELTA-0003.md) | `4d6c1a679602f33092754dc827a69ad20b6e5b0b` | Owner selects S4 native Swift WM and closes the derivative path in D13, C01–C03, C08 and R8. R1 review was pending at that revision |
+| [HAL-DELTA-0004 · D25](HAL-DELTA-0004.md) | `d0fa2d0e2f52654a5ffc3cbdd0ae164bd97c3561` | R1 accepted for explicit local passive observation. Integrated offline pass authorized. Live activation remains gated |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

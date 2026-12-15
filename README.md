@@ -2,9 +2,9 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
-**[R1 corrective candidate · owner review pending](docs/phases/R1-review/README.md)**
+**[Integrated offline desktop · authorized scope](docs/deltas/HAL-DELTA-0004.md)** · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The proposed [R7 planner](docs/phases/R1-review/native-wm.md) runs on fixtures with AeroSpace absent. R2 delegation, R7 planning and R8 execution all need further review before implementation.
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/R1-review/native-wm.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. Live activation requires a separate decision.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 
@@ -34,11 +34,11 @@ printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon 
 | Start here | Purpose |
 | --- | --- |
 | [Correction results](docs/phases/R1-review/qualification.md) · [Suite migration](docs/phases/R1-review/suite.md) | Current regression evidence, performance limits and ownership transfers |
-| [Delegation](docs/phases/R1-review/delegation.md) · [Shadow planner](docs/phases/R1-review/native-wm.md) · [Native execution](docs/phases/R1-review/executor.md) | Proposed R2, R7 and R8 gates. Design only |
+| [Delegation](docs/phases/R1-review/delegation.md) · [Shadow planner](docs/phases/R1-review/native-wm.md) · [Native execution](docs/phases/R1-review/executor.md) | Historical design inputs for R2, R7 and R8 |
 | [R1 usage and design](docs/phases/R1/03-implementation-report.md) · [Read contracts](docs/phases/R1/02-contract-bundle.md) | Original R1 lifetimes, behavior and boundaries, subject to the corrective review above |
 | [R1 evidence](docs/phases/R1/05-verification-evidence.md) · [Gate](docs/phases/R1/06-gate-decision.md) | Historical R1 archive, measured limits and prior recommendations |
 | [Concurrent graphical probes](docs/phases/R1/graphics.md) · [Profiling](docs/phases/R1/profiling.md) | Safe fixture results, live proposal and tool requirements |
-| [Master specification](SPEC.md) · [Disposition](docs/phases/G0.T/disposition.md) | Accepted basis, as amended by D23, R1-D01 and D24 |
+| [Master specification](SPEC.md) · [Disposition](docs/phases/G0.T/disposition.md) | Accepted basis, as amended by D23, R1-D01, D24 and D25 |
 | [Technology decision](docs/decisions/HAL-ADR-0001.md) · [Measured results](docs/phases/G0.T/performance.md) | Selection, counterargument and comparative data |
 | [Runtime and proposed tree](docs/phases/G0.T/architecture.md) · [Roadmap](docs/phases/G0.T/roadmap.md) | Earlier design and gates, subject to the current review package |
 | [Sovereignty](docs/phases/G0.T/sovereignty.md) · [Graphics](docs/phases/G0.T/graphics.md) · [Remote](docs/phases/G0.T/remote.md) | Mature ownership, concurrent use, trust and feasibility limits |
