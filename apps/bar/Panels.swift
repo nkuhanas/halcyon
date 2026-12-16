@@ -142,7 +142,8 @@ final class Panels: NSObject, NSApplicationDelegate {
         guard let displays = geometry() else { fail() }
         let old = surfaces
         surfaces = displays.map { _, display in
-            Surface(display: display, painter: painter, owner: self)
+            guard let surface = Surface(display: display, painter: painter, owner: self) else { fail() }
+            return surface
         }
         old.forEach { $0.retire() }
         lastValues = nil
@@ -286,7 +287,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         if phase != .retiring { try? Channel.report(Signal(.leave)) }
     }
 
-    private func fail() -> Never {
+    func fail() -> Never {
         try? Channel.report(Signal(.failed))
         retire(recover: true)
     }

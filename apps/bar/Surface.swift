@@ -37,6 +37,7 @@ enum GestureKind { case primary, secondary, wheel(Int) }
 @MainActor
 final class RailView: NSView, NSViewToolTipOwner {
     private let painter: Painter
+    private let backing: Backing
     private(set) var scene: Layout?
     private var epoch: UInt64 = 0
     private var active: (gesture: Gesture, key: Key, right: Bool)?
@@ -47,9 +48,11 @@ final class RailView: NSView, NSViewToolTipOwner {
     private(set) var draws: UInt64 = 0
     weak var controller: Panels?
 
-    init(frame: CGRect, painter: Painter) {
+    init?(display: DisplayFrame, painter: Painter) {
+        guard let backing = Backing(display) else { return nil }
         self.painter = painter
-        super.init(frame: frame)
+        self.backing = backing
+        super.init(frame: CGRect(origin: .zero, size: display.rail.size))
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         setAccessibilityElement(true)
@@ -78,7 +81,7 @@ final class RailView: NSView, NSViewToolTipOwner {
             active = nil
         }
         scene = next
-        for area in next.damage(since: old) { setNeedsDisplay(area) }
+        for area in next.damage(since: old) { damage(area) }
         if let hover = hovered, !next.pills.contains(where: { $0.key == hover }) { hovered = nil }
         if old?.pills.map(\.hit) != next.pills.map(\.hit) {
             removeAllToolTips()
@@ -108,10 +111,25 @@ final class RailView: NSView, NSViewToolTipOwner {
         scene?.hit(point)?.hint ?? ""
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard let scene else { return }
+    private func damage(_ area: CGRect) {
+        backing.invalidate(area)
+        needsDisplay = true
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard let scene, let layer, backing.needsPaint || layer.contents == nil else { return }
         let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        painter.draw(scene, dirty: dirtyRect, hover: hovered, pressed: active?.key)
+        let screen = scene.surface
+        guard let frame = backing.image(scene, painter: painter, hover: hovered, pressed: active?.key),
+              frame.width == Int(ceil(screen.rail.width * screen.scale)),
+              frame.height == Int(ceil(screen.rail.height * screen.scale)) else {
+            controller?.fail()
+            return
+        }
+        layer.contentsScale = scene.surface.scale
+        layer.contents = frame
         draws &+= 1
         controller?.drawTime.record(ns: clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start)
     }
@@ -126,7 +144,7 @@ final class RailView: NSView, NSViewToolTipOwner {
     }
     private func point(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
     private func invalidate(_ key: Key?) {
-        if let key, let pill = scene?.pills.first(where: { $0.key == key }) { setNeedsDisplay(pill.hit) }
+        if let key, let pill = scene?.pills.first(where: { $0.key == key }) { damage(pill.hit) }
     }
 
     private func setHover(_ key: Key?) {
@@ -182,10 +200,11 @@ final class Surface {
     let display: DisplayFrame
     let panel: RailPanel
     let view: RailView
-    init(display: DisplayFrame, painter: Painter, owner: Panels) {
+    init?(display: DisplayFrame, painter: Painter, owner: Panels) {
+        guard let view = RailView(display: display, painter: painter) else { return nil }
         self.display = display
         panel = RailPanel(frame: display.rail)
-        view = RailView(frame: CGRect(origin: .zero, size: display.rail.size), painter: painter)
+        self.view = view
         view.controller = owner
         panel.contentView = view
     }
@@ -207,6 +226,7 @@ final class Surface {
     func confirmed(primaryTop: CGFloat) -> Bool {
         guard panel.windowNumber > 0, panel.isVisible, !panel.isKeyWindow, !panel.isMainWindow,
               panel.frame == display.rail, view.draws > 0,
+              let contents = view.layer?.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID,
               let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber))
                     as? [[String: Any]], windows.count == 1, let row = windows.first,
               row[kCGWindowOwnerPID as String] as? Int32 == getpid(),

@@ -53,7 +53,42 @@ extension Checks {
         let down = Gesture(in: a, at: point, generation: 4)
         try expect(down?.release(in: c, at: point, generation: 4) == nil, "changed output device")
         try expect(c.damage(since: a).count == 2, "unexpected full repaint")
+        try backing(painter, [a, c, b, c, a], audio: audio)
+        try expect(Backing(DisplayFrame(id: 7, bounds: CGRect(x: 0, y: 0, width: 32_768, height: 500),
+                                        scale: 2, notch: nil)) == nil, "unbounded backing width")
         print("PASS · \(total) layouts, cutout, negative origin, hit identity, narrow widths, release fences, partial redraw")
+    }
+
+    // Compare every damaged image with an independent full paint, and
+    // retain the very first frame across edits to catch accidental aliasing.
+    private static func backing(_ painter: Painter, _ frames: [Layout], audio: Pill) throws {
+        guard let backing = Backing(laptop), let first = frames.first,
+              let initial = backing.image(first, painter: painter) else { throw Failure("initial frame") }
+        func bytes(_ image: CGImage?) throws -> Data {
+            guard let pixels = image?.dataProvider?.data else { throw Failure("missing pixels") }
+            return pixels as Data
+        }
+        let saved = try bytes(initial)
+        var previous = first
+        for next in frames {
+            for area in next.damage(since: previous) { backing.invalidate(area) }
+            let fresh = Backing(laptop)
+            try expect(try bytes(backing.image(next, painter: painter)) == bytes(fresh?.image(next, painter: painter)),
+                       "a partial update differs from a fresh frame")
+            try expect(!backing.needsPaint, "dirty state survived paint")
+            previous = next
+        }
+        for pressed in [false, true] {
+            backing.invalidate(audio.hit)
+            let key = pressed ? audio.key : nil
+            let result = backing.image(first, painter: painter, hover: audio.key, pressed: key)
+            let whole = Backing(laptop)?.image(first, painter: painter, hover: audio.key, pressed: key)
+            try expect(try bytes(result) == bytes(whole) && bytes(result) != saved, "gesture pixels")
+        }
+        backing.invalidate(audio.hit)
+        try expect(try bytes(backing.image(first, painter: painter)) == saved && bytes(initial) == saved,
+                   "stuck highlight or changed published image")
+        print("PASS · incremental and full pixels agree for label changes, hover, press, release and bank swap")
     }
 
     static func render(to directory: URL) throws {
@@ -79,8 +114,10 @@ extension Checks {
             NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: false)
             painter.draw(layout, dirty: CGRect(origin: .zero, size: surface.rail.size))
             NSGraphicsContext.restoreGraphicsState()
-            guard let image = cg.makeImage(),
-                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            guard let reference = cg.makeImage(),
+                  let image = Backing(surface)?.image(layout, painter: painter),
+                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+                  png == NSBitmapImageRep(cgImage: reference).representation(using: .png, properties: [:])
             else { throw Failure("export") }
             try png.write(to: directory.appendingPathComponent(name + ".png"), options: .atomic)
             print("RENDER · \(name) \(width)×\(height) · density \(layout.density)")
