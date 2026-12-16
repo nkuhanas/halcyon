@@ -64,8 +64,8 @@ final class Interrupts {
     }
 }
 
-// The guardian never runs the UI or waits on AX. An expiring right to
-// dispatch is issued once. Receipt of heartbeats cannot extend that right.
+// The guardian never runs the UI or waits on AX. Timed grants cannot
+// be extended. A login grant remains bound to both processes and their locks.
 package final class Guardian {
     private let interlock: Interlock
     private let incumbent: any Pausable
@@ -94,7 +94,12 @@ package final class Guardian {
 
     private func watch(_ grant: Commission, end: UInt64, stop: () -> Bool,
                        report: (Progress) -> Void) throws {
-        var next = Clock.now + 3 * Clock.second
+        // Count awake time for the resident watchdog. A suspended machine
+        // cannot emit heartbeats. An explicit timed grant still expires.
+        func watchdogClock() -> UInt64 {
+            grant.resident ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : Clock.now
+        }
+        var next = watchdogClock() + 3 * Clock.second
         var active = false, steps = 0
         func finish(_ receipt: WriterReceipt) throws {
             report(.finished(receipt))
@@ -108,8 +113,10 @@ package final class Guardian {
             catch TrialError.cancelled { break }
             try incumbent.checkRelease()
             guard fixture?.pollExit() == nil else { throw TrialError.fixture }
-            guard Clock.now < next else { throw TrialError.timeout }
-            if try !worker.waiting(Clock.wait(min(end, next), atMost: 100)) { continue }
+            let awake = watchdogClock()
+            guard awake < next else { throw TrialError.timeout }
+            let by = min(end, Clock.now + (next - awake))
+            if try !worker.waiting(Clock.wait(by, atMost: grant.resident ? 350 : 100)) { continue }
             // A terminal frame may straddle the timer boundary. Receiving a
             // receipt never extends the controller's independent write lease.
             let limit = Clock.now + 200 * Clock.ms
@@ -122,12 +129,14 @@ package final class Guardian {
                 guard active, grant.kind == .proof, ProofStep.allCases.indices.contains(steps),
                       ProofStep.allCases[steps] == step else { throw TrialError.unverified }
                 steps += 1
+            case .sample:
+                guard active, grant.resident else { throw TrialError.channel }
             case .beat:
                 guard active else { throw TrialError.channel }
             case .finished(let receipt): return try finish(receipt)
             default: throw TrialError.channel
             }
-            next = Clock.now + heartbeatMS * Clock.ms
+            next = watchdogClock() + heartbeatMS * Clock.ms
             report(event)
         }
         guard active, grant.kind == .desktop else { throw TrialError.timeout }
@@ -140,21 +149,27 @@ package final class Guardian {
         while Clock.now < grace {
             let event = try receive(grace)
             if case .finished(let receipt) = event { return try finish(receipt) }
+            if case .sample = event, grant.resident { continue }
             guard event == .beat else { throw TrialError.channel }
         }
         throw TrialError.timeout
     }
 
-    package func run(_ kind: TrialKind, seconds: Int, stop: () -> Bool = { false },
+    package func run(_ kind: TrialKind, seconds: Int, resident: Bool = false, stop: () -> Bool = { false },
                      beforePause: () throws -> Void = {}, report: (Progress) -> Void = { _ in }) throws {
-        guard (1...300).contains(seconds) else { throw TrialError.lease }
+        let independent = incumbent.pid == 0 && incumbent.birth == 0
+        let request = Commission(kind, "", seconds: seconds, fixture: fixture?.pid, resident: resident,
+                                 independent: independent)
+        guard request.valid else { throw TrialError.lease }
         let token = try interlock.prepare(pid: incumbent.pid, birth: incumbent.birth)
-        let grant = Commission(kind, token, seconds: seconds, fixture: fixture?.pid)
+        let grant = Commission(kind, token, seconds: seconds, fixture: fixture?.pid, resident: resident,
+                               independent: independent)
         let result: Result<Void, Error> = Result {
             try incumbent.confirm()
             try worker.send(Wire.encode(Direction.prepare(grant)))
             let ready = try receive(Clock.now + 5 * Clock.second)
-            guard case .ready(let screens, let count) = ready, (1...2).contains(screens), count > 0,
+            guard case .ready(let screens, let count) = ready, (1...2).contains(screens),
+                  count > 0 || (independent && count == 0),
                   worker.quiet, !stop() else { throw TrialError.cancelled }
             report(ready)
             if let fixture {
@@ -166,7 +181,7 @@ package final class Guardian {
             guard !stop(), worker.quiet else { throw TrialError.cancelled }
             try interlock.arm()
             offNS = Clock.now
-            let end = offNS + UInt64(seconds) * Clock.second
+            let end = resident ? Commission.running : offNS + UInt64(seconds) * Clock.second
             try incumbent.pause()
             try interlock.ensure(.armed)
             guard !stop(), Clock.now < end else { throw TrialError.cancelled }

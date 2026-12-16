@@ -61,6 +61,24 @@ func exercise() throws -> (Transactions, Simulation, ManagedWindow, ManagedWindo
 }
 
 func checkTransactions() throws {
+    do {
+        let state = try Rig()
+        let cold = try OwnerDesk(session: state.session, screens: state.screens, visible: [1, 11],
+                                 selected: 1, adopting: [], focused: nil)
+        let sink = Simulation()
+        let tx = Transactions(cold, sink)
+        try tx.apply(.acquire)
+        sink.frames[state.a] = Rect(100, 130, 600, 280)
+        refuses { try tx.apply(.arrived(state.a, 1, Placement(), floating: false), observeOnly: true) }
+        check(sink.submitted == 0 && !tx.uncertain && tx.desk.members.isEmpty)
+        try tx.apply(.arrived(state.a, 1, Placement(), floating: true), observeOnly: true)
+        check(sink.submitted == 0 && tx.desk.exposed(state.a))
+        try tx.apply(.owner(OwnerIntent(.workspace(3))))
+        check(Screen.parked(sink.frames[state.a]!, on: state.screens))
+        try tx.apply(.owner(OwnerIntent(.workspace(1))))
+        check(sink.frames[state.a] == Rect(100, 130, 600, 280))
+        print("PASS · observe-only stream adoption on empty slot, no resize, deliberate navigation only")
+    }
     try checkTimings()
     for clamp in [0, 27, 31, 47, 63] {
         let (tx, port, first, second) = try exercise()

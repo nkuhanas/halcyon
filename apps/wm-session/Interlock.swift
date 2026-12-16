@@ -62,6 +62,14 @@ package final class Interlock {
     }
 
     package func state() throws -> State { try record().0 }
+    func independent() throws -> Bool { try record().1?.hasSuffix("/0/0") == true }
+
+    func recoverIdle(_ restore: () throws -> Void) throws {
+        try lockControl()
+        try lockWriter()
+        guard try state() == .clean else { throw TrialError.busy }
+        try restore()
+    }
     private func mark(_ value: UInt8, _ offset: off_t) throws {
         var byte = value
         guard pwrite(control, &byte, 1, offset) == 1 else { throw TrialError.lease }

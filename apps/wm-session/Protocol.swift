@@ -9,11 +9,30 @@ package struct Commission: Codable, Sendable {
     package let session: String
     package let seconds: Int
     package let fixture: pid_t?
-    package init(_ kind: TrialKind, _ session: String, seconds: Int, fixture: pid_t?) {
+    package let resident: Bool
+    package let independent: Bool
+
+    // A resident commission is issued only by the installed login guardian.
+    // Timed requests, including a malformed zero, can never turn into one.
+    package init(_ kind: TrialKind, _ session: String, seconds: Int, fixture: pid_t?,
+                 resident: Bool = false, independent: Bool = false) {
         self.kind = kind
         self.session = session
         self.seconds = seconds
         self.fixture = fixture
+        self.resident = resident
+        self.independent = independent
+    }
+
+    package static let running = UInt64.max - 60 * Clock.second
+    package var valid: Bool {
+        if resident { return kind == .desktop && seconds == 0 && fixture == nil }
+        return !independent && (1...300).contains(seconds)
+    }
+
+    package func accepts(_ end: UInt64, now: UInt64) -> Bool {
+        guard valid, now < end else { return false }
+        return resident ? end == Self.running : end - now <= UInt64(seconds) * Clock.second
     }
 }
 
@@ -84,6 +103,7 @@ package enum Progress: Codable, Sendable, Equatable {
     case ready(screens: Int, joined: Int)
     case active(shortcuts: Int)
     case beat
+    case sample(WriterReceipt)
     case verified(ProofStep, changed: Int, microseconds: UInt64)
     case finished(WriterReceipt)
     case failed(TrialError)

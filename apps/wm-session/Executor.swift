@@ -83,6 +83,16 @@ actor Executor {
         let lock = try Interlock()
         try lock.enter(order.session)
         guardFile = lock
+        guard order.valid, !order.resident || LoginWM.installedParent(parent) else { throw TrialError.lease }
+        if order.independent {
+            guard order.session.hasSuffix("/0/0"), NativeWindow.trusted else { throw TrialError.access }
+            try IndependentStart.exclusive()
+            try lock.ensure(.preparing)
+            try topology.validate()
+            _ = try topology.newDesktop()
+            try Wire.report(.ready(screens: topology.screens.count, joined: 0))
+            return
+        }
         let owner = try Incumbent()
         guard order.session.hasSuffix("/\(owner.lifetime.pid)/\(owner.lifetime.birth)") else {
             throw TrialError.process
@@ -92,15 +102,15 @@ actor Executor {
         initial = inventory
         _ = try inventory.proposed(ServerCut())
         try lock.ensure(.preparing)
-        guard try owner.mode() == .enabled, parent.current, order.seconds > 0, order.seconds <= 300,
+        guard try owner.mode() == .enabled, parent.current,
               !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.lost }
         try Wire.report(.ready(screens: topology.screens.count, joined: inventory.residents.count))
     }
 
     func waitForRelease() throws -> UInt64 {
-        guard let lock = guardFile, let vendor,
+        guard let lock = guardFile,
               case .begin(let deadline) = try Wire.next(until: Clock.now + 6 * Clock.second),
-              deadline > Clock.now, deadline <= Clock.now + UInt64(order.seconds) * Clock.second else {
+              order.accepts(deadline, now: Clock.now) else {
             throw TrialError.cancelled
         }
         grant = try Grant(order, peer: parent, interlock: lock, vendor: vendor,
@@ -109,10 +119,17 @@ actor Executor {
     }
 
     func start() throws -> RailState? {
-        guard let grant, let initial else { throw TrialError.lease }
+        guard let grant else { throw TrialError.lease }
         try grant.check()
         let frames = NativeFrames(grant)
         port = frames
+        if order.independent {
+            let run = try Transactions(topology.newDesktop(), frames)
+            transactions = run
+            try run.apply(.acquire)
+            return RailState(run.desk, "Native WM")
+        }
+        guard let initial else { throw TrialError.lease }
         if let fixture = grant.fixture {
             guard initial.front?.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
                 throw WMFailure.focusChanged
@@ -200,6 +217,13 @@ actor Executor {
         try grant.check()
     }
 
+    func sample() -> WriterReceipt? {
+        guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
+        return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
+                             input: timings.report, launches: launches, tiling: tiling.report,
+                             hover: hoverCosts.summary)
+    }
+
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
         let interrupted = transactions?.uncertain == true
         let cleanup = port?.compensate() ?? ReturnReport()
@@ -209,14 +233,16 @@ actor Executor {
         let writes = transactions?.writes ?? 0
         transactions = nil
         port = nil
-        grant?.monitor.stop()
+        grant?.monitor?.stop()
         grant = nil
-        if let vendor, let lock = guardFile, !parent.current || getppid() != parent.pid {
+        if let lock = guardFile, !parent.current || getppid() != parent.pid {
             // The guardian itself died. This lane has surrendered all handles
             // and is still holding the writer lock. Take the abandoned guard
             // lock too before attempting a last-resort return.
-            try? lock.recover(pid: vendor.lifetime.pid, birth: vendor.lifetime.birth) {
-                try vendor.resume()
+            if let vendor {
+                try? lock.recover(pid: vendor.lifetime.pid, birth: vendor.lifetime.birth) { try vendor.resume() }
+            } else if order.independent {
+                try? lock.recover(pid: 0, birth: 0) { try IndependentStart().resume() }
             }
         }
         guard acquired else {

@@ -3,8 +3,8 @@ import Foundation
 import WindowSession
 
 private final class FakeOwner: Pausable {
-    let pid = getpid()
-    let birth: UInt64 = 12
+    var pid: pid_t { fault == "independent" ? 0 : getpid() }
+    var birth: UInt64 { fault == "independent" ? 0 : 12 }
     let actor: TrialChild
     let fault: String
     var outcome = ""
@@ -47,8 +47,12 @@ func peer(_ fault: String, _ path: String) throws {
         _ = write(STDOUT_FILENO, "!\n", 2)
         exit(1)
     }
-    try Wire.report(.ready(screens: 2, joined: 8))
-    guard case .begin = try Wire.next(until: end) else { exit(74) }
+    try Wire.report(.ready(screens: 2, joined: grant.independent ? 0 : 8))
+    guard case .begin(let until) = try Wire.next(until: end),
+          grant.accepts(until, now: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) else { exit(74) }
+    if grant.resident {
+        check(grant.independent == (fault == "independent") && until == Commission.running)
+    }
     try lock.ensure(.armed)
     if fault == "died" { exit(75) }
     if fault == "registration" {
@@ -58,7 +62,11 @@ func peer(_ fault: String, _ path: String) throws {
     try Wire.report(.active(shortcuts: 56))
     if fault == "noReceipt" { exit(0) }
     if fault == "stall" { while true { usleep(50_000) } }
-    if fault == "stopped" || fault == "expiry" || fault == "cleanup" {
+    if grant.resident {
+        try Wire.report(.sample(WriterReceipt(writes: 0, frames: 1)))
+        try Wire.report(.beat)
+    }
+    if grant.resident || fault == "stopped" || fault == "expiry" || fault == "cleanup" {
         guard case .stop = try Wire.next(until: end) else { exit(77) }
     }
     if fault == "partial" {
@@ -88,18 +96,23 @@ func checkRecovery() throws {
     // accessibility APIs or global session files in the qualification graph.
     for fault in ["normal", "stopped", "absent", "preflight", "uncertain", "died", "registration", "changed",
                   "malformed", "stall", "partial", "failedReturn", "expiry", "simultaneous", "noReceipt",
-                  "interrupted", "cleanup"] {
+                  "interrupted", "cleanup", "resident", "independent"] {
         let lock = try Interlock(directory: base)
         let child = try TrialChild(exe, ["--peer", fault, tmp.path])
         let owner = FakeOwner(child, fault)
         let guardian = Guardian(lock, owner, child, heartbeatMS: fault == "expiry" ? 1_500 : 85)
-        var active = false, succeeded = false
+        let resident = ["resident", "independent"].contains(fault)
+        var active = false, succeeded = false, sampled = false
         var terminal: WriterReceipt?, failure: TrialError?
         do {
-            try guardian.run(fault == "partial" ? .proof : .desktop, seconds: fault == "expiry" ? 1 : 2,
-                             stop: { ["stopped", "simultaneous", "noReceipt", "cleanup"].contains(fault) && active }, beforePause: {
+            try guardian.run(fault == "partial" ? .proof : .desktop, seconds: resident ? 0 : fault == "expiry" ? 1 : 2,
+                             resident: resident, stop: { sampled || ["stopped", "simultaneous", "noReceipt", "cleanup"].contains(fault) && active }, beforePause: {
                 if fault == "preflight" { throw TrialError.inventory }
             }) { event in
+                if case .sample(let sample) = event {
+                    check(resident && sample.writes == 0)
+                    sampled = true
+                }
                 if case .finished(let receipt) = event {
                     check(terminal == nil)
                     terminal = receipt
@@ -120,7 +133,8 @@ func checkRecovery() throws {
             check(failure == (fault == "cleanup" ? .incompleteReturn : .interruptedLayout))
             check(terminal?.stream == true && terminal?.frames == 2 && terminal?.issue == failure)
         }
-        guard succeeded == ["normal", "stopped", "expiry", "simultaneous"].contains(fault) else {
+        check(sampled == resident)
+        guard succeeded == (resident || ["normal", "stopped", "expiry", "simultaneous"].contains(fault)) else {
             fatalError("Unexpected handoff outcome for \(fault)")
         }
         let paused = !["absent", "malformed", "preflight"].contains(fault)
@@ -133,7 +147,25 @@ func checkRecovery() throws {
         check(try lock.state() == .clean)
     }
     try checkInterlock(base)
-    print("PASS · independent guard, 17 process paths including simultaneous exit, expiry, stalled/dead writer, lost incumbent and failed recovery")
+    var rest = SessionRest()
+    rest.wake(1)
+    check(!rest.suspended && !rest.ready(999_000_000))
+    rest.sleep()
+    check(rest.suspended && !rest.ready(999_000_000))
+    rest.wake(10)
+    check(!rest.ready(650_000_009) && rest.ready(650_000_010))
+    rest.sleep()
+    check(!rest.ready(1_000_000_000))
+    rest.wake(100)
+    check(rest.ready(650_000_100))
+    rest.resumed()
+    check(!rest.suspended && !rest.ready(1_000_000_000))
+    check(!Commission(.desktop, "", seconds: 0, fixture: nil).valid)
+    check(!Commission(.proof, "", seconds: 0, fixture: nil, resident: true).valid)
+    check(!Commission(.desktop, "", seconds: 0, fixture: 99, resident: true).valid)
+    check(!Commission(.desktop, "", seconds: 7, fixture: nil, independent: true).valid)
+    check(!Commission(.desktop, "", seconds: 2, fixture: nil).accepts(Commission.running, now: 1))
+    print("PASS · independent guard, 19 process paths including simultaneous exit, expiry, stalled/dead writer, lost incumbent and failed recovery")
 }
 
 private func checkInterlock(_ base: Int32) throws {

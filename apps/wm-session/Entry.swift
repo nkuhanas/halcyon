@@ -12,15 +12,27 @@ package enum WindowSession {
         do {
             if args == ["--controller"] {
                 let app = NSApplication.shared
-                guard app.setActivationPolicy(.accessory) else { throw TrialError.controller }
+                // LSUIElement bundles already have this policy. AppKit can
+                // return false for an otherwise valid no-op policy change.
+                if app.activationPolicy() != .accessory { _ = app.setActivationPolicy(.accessory) }
+                guard app.activationPolicy() == .accessory else { throw TrialError.controller }
                 let controller = try Controller()
                 Task { @MainActor in await controller.run() }
                 withExtendedLifetime(controller) { app.run() }
                 return 1
             }
-            if args == ["status"] {
-                let state = try Interlock().state()
-                print("AeroSpace · \(try Incumbent().mode())   Halcyon WM · \(state)")
+            if args == ["login"], LoginWM.installed {
+                try LoginWM.run()
+                return 0
+            }
+            if args == ["login-check"], LoginWM.installed {
+                guard NativeWindow.trusted else { return 77 }
+                try LoginWM.preflight()
+                print("Ready · login identity authorized")
+                return 0
+            }
+            if args == ["status"] || args == ["status", "--json"] {
+                try status(json: args.count == 2)
                 return 0
             }
             if args == ["restore"] { try restore(); return 0 }
@@ -46,6 +58,10 @@ package enum WindowSession {
             print(usage)
             return args == ["help"] ? 0 : 64
         } catch {
+            if args == ["--controller"] {
+                try? Wire.report(.failed(error as? TrialError ?? .controller))
+                return 1
+            }
             let reason: String
             switch error {
             case TrialError.unsafeSession: reason = "Use an unlocked local desktop with secure entry off and keys released."
@@ -92,7 +108,7 @@ package enum WindowSession {
         }
     }
 
-    private static func worker() throws -> TrialChild {
+    static func worker() throws -> TrialChild {
         try TrialChild(Lifetime(getpid()).executable(), ["--controller"])
     }
 
@@ -130,19 +146,23 @@ package enum WindowSession {
 
     private static func restore() throws {
         let lock = try Interlock()
-        let inc = try Incumbent()
         if try lock.state() != .clean {
             try lock.requestStop()
             let deadline = Clock.now + 12 * Clock.second
             repeat {
                 if try lock.state() == .clean { break }
                 do {
-                    try lock.recover(pid: inc.lifetime.pid, birth: inc.lifetime.birth) { try inc.resume() }
+                    if try lock.independent() {
+                        try lock.recover(pid: 0, birth: 0) { try IndependentStart().resume() }
+                    } else {
+                        let inc = try Incumbent()
+                        try lock.recover(pid: inc.lifetime.pid, birth: inc.lifetime.birth) { try inc.resume() }
+                    }
                     break
                 } catch TrialError.busy { usleep(50_000) }
             } while Clock.now < deadline
         }
-        guard try lock.state() == .clean, try inc.mode() == .enabled else { throw TrialError.restoreFailed }
+        guard try lock.state() == .clean, try Incumbent().mode() == .enabled else { throw TrialError.restoreFailed }
         print("AeroSpace enabled · no native writer")
     }
 
@@ -159,7 +179,7 @@ package enum WindowSession {
         try publish(result)
     }
 
-    @MainActor private static func eligible() throws {
+    @MainActor static func eligible() throws {
         guard !IsSecureEventInputEnabled(),
               NSEvent.pressedMouseButtons == 0,
               NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
@@ -221,7 +241,7 @@ package enum WindowSession {
                 case .verified(let name, let count, let us):
                     result.steps.append(.init(name: name, writes: count, microseconds: us))
                 case .finished(let receipt): result.record(receipt)
-                case .beat, .failed: break
+                case .beat, .sample, .failed: break
                 }
                 for meter in counters { meter.read() }
             }

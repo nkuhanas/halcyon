@@ -76,6 +76,22 @@ struct Rig {
 }
 
 func checkDesk() throws {
+    for fold in [true, false] {
+        var fresh = try Rig(fold: fold)
+        let visible = fold ? [1] : [1, 11]
+        fresh.desk = try OwnerDesk(session: fresh.session, screens: fresh.screens, visible: visible,
+                                   selected: 1, adopting: [], focused: nil)
+        fresh.frames = [:]
+        let empty = try fresh.finish(.acquire)
+        check(empty.writes.isEmpty && fresh.desk.selection == nil && fresh.desk.visible == visible)
+        try fresh.key(.workspace(12))
+        fresh.frames[fresh.a] = Rect(80, 118, 601, 402)
+        try fresh.finish(.arrived(fresh.a, 12, Placement(), floating: false))
+        check(fresh.desk.selection == fresh.a && fresh.desk.exposed(fresh.a))
+        try fresh.key(.workspace(11))
+        check(!fresh.desk.exposed(fresh.a) && Screen.parked(fresh.frames[fresh.a]!, on: fresh.screens))
+    }
+    print("PASS · independent login with no windows, single and dual display, new arrival, bank change")
     var partial = try Rig(partial: true)
     refuses { try partial.finish(.acquire) }
     var r = try Rig()

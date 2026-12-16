@@ -2,6 +2,10 @@ import OwnerDesktop
 import WindowSession
 
 func checkSettlement() throws {
+    let edge = Rect(-1511, 940, 1512, 949), panel = Rect(0, 34, 1512, 948)
+    check(!FrameSettlement.needsResize(edge, panel, stream: true))
+    check(FrameSettlement.needsResize(edge, panel, stream: false))
+    check(FrameSettlement.needsResize(Rect(0, 1, 1512, 950), panel, stream: true))
     var rig = try Rig()
     try rig.finish(.acquire)
     let plan = try rig.propose(.owner(OwnerIntent(.workspace(2))))

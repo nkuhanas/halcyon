@@ -79,11 +79,21 @@ struct Incumbent {
     private let server: PinnedFile
     let lifetime: Lifetime
 
+    private static func serverFile() throws -> PinnedFile {
+        try PinnedFile("/Applications/AeroSpace.app/Contents/MacOS/AeroSpace",
+                       sha: "79bc3a90b71fd0a32d05e7a142fc3b905175980617a20f3aad8d56acfc9c5088")
+    }
+
+    static func openBackup() throws {
+        try serverFile().check()
+        _ = try BarChild.capture("/usr/bin/open", ["-gj", "/Applications/AeroSpace.app"],
+                                 timeout: 3 * Clock.second, limit: 1024)
+    }
+
     init() throws {
         client = try PinnedFile("/opt/homebrew/Caskroom/aerospace/0.22.1-Beta/AeroSpace-v0.22.1-Beta/bin/aerospace",
                                sha: "6e3ca3e32f42156e5a47aa18356e77f4023075fa69fe5cc51e6e4b68f2853406")
-        server = try PinnedFile("/Applications/AeroSpace.app/Contents/MacOS/AeroSpace",
-                               sha: "79bc3a90b71fd0a32d05e7a142fc3b905175980617a20f3aad8d56acfc9c5088")
+        server = try Self.serverFile()
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "bobko.aerospace")
         guard apps.count == 1 else { throw TrialError.incompatible }
         lifetime = try Lifetime(apps[0].processIdentifier)

@@ -4,6 +4,14 @@ import OwnerDesktop
 /// list, or fail to reply even when both update. Only fresh, matching evidence
 /// on the same lifetime can settle it. No retry of the effect is available.
 package enum FrameSettlement {
+    // A borderless stream can keep an extra point at the work-area
+    // boundary. If a move alone already satisfies the exact same edge
+    // test used at commit, do not ask Qt to reconfigure its video surface.
+    package static func needsResize(_ current: Rect, _ to: Rect, stream: Bool) -> Bool {
+        if stream && current.offset(x: to.x, y: to.y).matches(to) { return false }
+        return current.width != to.width || current.height != to.height
+    }
+
     package static func read<T>(
         submitted: Bool, now: () -> UInt64, wait: (UInt32) -> Void, check: () throws -> Void,
         sample: () throws -> T

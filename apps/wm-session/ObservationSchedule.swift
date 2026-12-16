@@ -56,3 +56,19 @@ package struct WindowProbe {
         return min(regular ?? early, early)
     }
 }
+// No queued user intent or pointer sample survives a sleep boundary. A
+// wake hint starts a quiet interval. The caller must also verify the live
+// console, lock state and exact topology before committing a resumption.
+package struct SessionRest {
+    package private(set) var suspended = false
+    private var earliest: UInt64?
+    package init() {}
+    package mutating func sleep() { suspended = true; earliest = nil }
+    package mutating func wake(_ now: UInt64) {
+        if suspended { earliest = now + 650 * Clock.ms }
+    }
+    package func ready(_ now: UInt64) -> Bool {
+        suspended && earliest.map { now >= $0 } == true
+    }
+    package mutating func resumed() { suspended = false; earliest = nil }
+}

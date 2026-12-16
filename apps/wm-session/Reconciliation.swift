@@ -29,10 +29,11 @@ extension Executor {
     // write to a replacement instance.
     private func reconcile(sequence: UInt64, pointer: PointerSample?) throws -> Feedback? {
         let (frames, tx) = try primary()
-        // Karabiner owns the keyboard side. While a stream is frontmost,
-        // leave discovery, hover and pending launch attention idle. A local
-        // workspace request uses the normal authority and readback path.
-        guard ForegroundGuard.current != .stream else { return nil }
+        // Stream adoption on a fresh login can record an existing frame
+        // on an empty slot. Never tile, activate or send AX writes here.
+        if ForegroundGuard.current == .stream {
+            return order.resident ? observeStream(frames, tx, sequence) : nil
+        }
         let server = try ServerCut()
         let evidence = frames.losses(server, pending: departures.pending)
         switch try departures.inspect(evidence, now: Clock.now) {
@@ -75,12 +76,47 @@ extension Executor {
         return nil
     }
 
+    private func observeStream(_ frames: NativeFrames, _ tx: Transactions, _ sequence: UInt64) -> Feedback? {
+        let slot = tx.desk.selected
+        guard tx.desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
+              let pid = foreground, !frames.windows.values.contains(where: { $0.life.pid == pid }),
+              let life = try? Lifetime(pid), let server = try? ServerCut(),
+              let handles = try? NativeWindow.windows(life) else { return nil }
+        let panel = topology.screens[topology.destination(slot) - 1]
+        let rows = server.order.filter {
+            $0.layer == 0 && $0.pid == pid && $0.frame.width >= 120 && $0.frame.height >= 80
+                && $0.frame.intersection(panel.work) > 0
+        }
+        generation += 1
+        guard rows.count == 1, let row = rows.first, !known.contains(row.alias),
+              let stream = try? NativeWindow(row, server, topology.session, generation: generation, life: life,
+                                             handles: handles),
+              stream.isStream, stream.ownsFocus(), sequence == intent else { return nil }
+        do {
+            try frames.admit(stream)
+            do {
+                try tx.apply(.arrived(stream.id, slot, Placement(), floating: true), observeOnly: true) {
+                    guard stream.ownsFocus(), self.intent == sequence else { throw WMFailure.focusChanged }
+                }
+            } catch {
+                frames.retire(stream.id)
+                return nil
+            }
+        } catch { return nil }
+        known.insert(row.alias)
+        return Feedback(tx, "Moonlight")
+    }
+
     private func discover(_ server: ServerCut, _ frames: NativeFrames, _ tx: Transactions,
                           _ sequence: UInt64, _ pointer: PointerSample?) throws -> Feedback? {
+        // A long-lived session prunes retired CG numbers. A live alias
+        // is never rematched by geometry or transferred to a new owner.
+        known = known.intersection(server.rows.keys)
         guard known.count < 65_536 else { throw WMFailure.capacity }
         let appeared = server.order.filter { row in
             row.pid != getpid() && row.layer == 0 && !known.contains(row.alias)
                 && row.frame.width >= 120 && row.frame.height >= 80
+                && !Screen.parked(row.frame, on: topology.screens)
         }
         let now = Clock.now
         pendingCandidates = pendingCandidates.filter { server.rows[$0.key] != nil }
@@ -95,7 +131,10 @@ extension Executor {
                 return false
             }
             if let ticket = arrival, UInt64(row.pid) == ticket.process { return true }
-            guard row.pid == foreground else { return false }
+            if row.pid != foreground {
+                return order.resident && now - first >= 150 * Clock.ms &&
+                    NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier == "org.keepassxc.keepassxc"
+            }
             // Unticketed windows retain the stability interval. Schedule
             // the second cut directly instead of waiting for an idle poll.
             guard now >= first + 70 * Clock.ms else {
@@ -173,7 +212,11 @@ extension Executor {
             }
         }
 
-        guard sequence == intent, let item = additions.first(where: { $0.ownsFocus() }) else { return nil }
+        var candidate = additions.first(where: { $0.ownsFocus() })
+        if candidate == nil && order.resident {
+            candidate = additions.first(where: { $0.bundle == "org.keepassxc.keepassxc" })
+        }
+        guard sequence == intent, let item = candidate else { return nil }
         let destination = item.bundle == "org.keepassxc.keepassxc" ? 20 : tx.desk.selected
         let hint = Placement(anchor: tx.desk.selection?.id, pointer: pointer)
         guard try adopt(item, in: destination, nextTo: hint, frames, tx) != nil else {

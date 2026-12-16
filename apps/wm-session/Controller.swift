@@ -13,6 +13,8 @@ final class Controller {
     private let fences = Fences()
     private var end: UInt64 = 0
     private var heartbeat: UInt64 = 0
+    private var sampled: UInt64 = 0
+    private var rest = SessionRest()
     private var started: UInt64?
     private var schedule = ObservationSchedule()
     private var wake: Timer?
@@ -43,6 +45,7 @@ final class Controller {
     }
 
     private var remaining: Int {
+        guard !order.resident else { return 0 }
         let now = Clock.now
         return now < end ? Int((end - now + Clock.second - 1) / Clock.second) : 0
     }
@@ -58,13 +61,11 @@ final class Controller {
             let state = try await executor.start()
             guard !closing else { return }
             if let state, order.kind == .desktop {
-                let rail = try RailServer(topology) { [weak self] slot in self?.input(.workspace(slot)) }
-                self.rail = rail
-                rail.update(state)
+                try attachRail(state)
             }
-            if order.seconds > 0 { controls.show(remaining: remaining) }
+            if !order.resident { controls.show(remaining: remaining) }
             controls.update(state, remaining: remaining)
-            if order.kind == .desktop, ForegroundGuard.current == .local,
+            if order.kind == .desktop, !order.independent, ForegroundGuard.current == .local,
                let state, !state.occupied.contains(state.selected) {
                 landing.show(state.selected, on: topology)
             }
@@ -80,7 +81,7 @@ final class Controller {
                     .leftMouseUp, .rightMouseUp, .otherMouseUp
                 ]) { [weak self] event in
                     MainActor.assumeIsolated {
-                        guard let self, self.active, !self.closing, !self.controls.stream else { return }
+                        guard let self, self.active, !self.closing, !self.rest.suspended, !self.controls.stream else { return }
                         if event.type == .mouseMoved {
                             guard !self.hover.needsSample else { return }
                             self.hover.moved(at: Clock.now)
@@ -109,11 +110,23 @@ final class Controller {
         } catch { fail(error) }
     }
 
+    private func attachRail(_ state: RailState) throws {
+        let rail = try RailServer(topology) { [weak self] slot in self?.input(.workspace(slot)) }
+        self.rail = rail
+        rail.update(state)
+    }
+
     private func observeChanges() {
         let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(stop), name: NSWorkspace.activeSpaceDidChangeNotification,
+                           object: nil)
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
-                     NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.activeSpaceDidChangeNotification] {
-            center.addObserver(self, selector: #selector(stop), name: name, object: nil)
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            center.addObserver(self, selector: #selector(suspendSession), name: name, object: nil)
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(resumeSession), name: name, object: nil)
         }
         center.addObserver(self, selector: #selector(activated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         for name in [NSWorkspace.didLaunchApplicationNotification,
@@ -125,7 +138,9 @@ final class Controller {
     }
 
     private func foreground() -> ForegroundGuard? {
+        guard !rest.suspended else { return nil }
         let role = ForegroundGuard.current
+        if order.resident && role == .locked { suspendSession(); return nil }
         if let issue = role.refusal(during: order.kind) { finish(issue, hard: true); return nil }
         if role == .stream { observedStream = true }
         if controls.stream != (role == .stream) {
@@ -138,6 +153,7 @@ final class Controller {
     }
 
     @objc private func activated() {
+        if rest.suspended && ForegroundGuard.current != .locked { resumeSession() }
         guard !closing, let role = foreground() else { return }
         // Invalidate old pointer samples and launch attention in both
         // directions. The stream takes precedence over an empty-slot panel.
@@ -147,7 +163,7 @@ final class Controller {
         changed()
     }
     @objc private func changed() {
-        guard active, !closing, order.kind == .desktop else { return }
+        guard active, !closing, !rest.suspended, order.kind == .desktop else { return }
         schedule.request(Clock.now)
         armWake()
     }
@@ -155,7 +171,7 @@ final class Controller {
     // One coalescing one-shot for urgent work. Never speed up the idle
     // heartbeat. An in-progress scan or owner request rearms on completion.
     private func armWake() {
-        guard !closing, active, started == nil, requests.isEmpty,
+        guard !closing, active, !rest.suspended, started == nil, requests.isEmpty,
               let deadline = [schedule.expedited, hover.deadline].compactMap({ $0 }).min(),
               deadline != scheduledAt else { return }
         wake?.invalidate()
@@ -174,9 +190,49 @@ final class Controller {
         wake = timer
         RunLoop.main.add(timer, forMode: .common)
     }
-    @objc private func stop() { finish(.topology, hard: true) }
+    @objc private func suspendSession() {
+        guard order.resident, active else { finish(.topology, hard: true); return }
+        guard !closing else { return }
+        rest.sleep()
+        fences.suspended.store(true, ordering: .releasing)
+        _ = fences.intent.wrappingAdd(1, ordering: .acquiringAndReleasing)
+        _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
+        resetHover()
+        requests.removeAll()
+        wake?.invalidate()
+        wake = nil
+        scheduledAt = nil
+        rail?.stop()
+        rail = nil
+        landing.hide()
+    }
+
+    @objc private func resumeSession() {
+        rest.wake(Clock.now)
+    }
+
+    private func resumeIfSafe(_ now: UInt64) {
+        guard rest.ready(now), started == nil, let state = controls.state,
+              CGDisplayIsAsleep(CGMainDisplayID()) == 0,
+              ForegroundGuard.current != .locked,
+              let info = CGSessionCopyCurrentDictionary() as? [String: Any],
+              info[kCGSessionOnConsoleKey as String] as? Bool == true,
+              info["CGSSessionScreenIsLocked"] as? Bool != true else { return }
+        do {
+            guard try DisplayCut(session: topology.session) == topology else { throw TrialError.topology }
+            try attachRail(state)
+            lastPointer = topology.pointer()
+            fences.suspended.store(false, ordering: .releasing)
+            rest.resumed()
+            schedule.request(now)
+        } catch { finish(.topology, hard: true) }
+    }
+
+    @objc private func stop() {
+        if !rest.suspended { finish(.topology, hard: true) }
+    }
     @objc private func topologyChanged() {
-        if (try? DisplayCut(session: topology.session)) != topology { stop() }
+        if !rest.suspended && (try? DisplayCut(session: topology.session)) != topology { stop() }
     }
 
     private func input(_ command: Command) {
@@ -255,6 +311,14 @@ final class Controller {
         let now = Clock.now
         guard now < end else { finish(nil, endedBy: .timer); return }
         guard parent.current, !Wire.stopped else { finish(nil, endedBy: .supervisor); return }
+        if rest.suspended {
+            if now >= heartbeat + 300 * Clock.ms {
+                do { try Wire.report(.beat) } catch { finish(.channel); return }
+                heartbeat = now
+            }
+            resumeIfSafe(now)
+            return
+        }
         guard let role = foreground() else { return }
         if role == .local && order.kind == .desktop && landing.presented {
             switch landing.check(at: now, fences: fences) {
@@ -269,6 +333,14 @@ final class Controller {
             do { try Wire.report(.beat) } catch { finish(.channel); return }
             heartbeat = now
             rail?.pulse(now)
+            if order.resident && now >= sampled + 15 * Clock.second && started == nil {
+                sampled = now
+                Task {
+                    if let receipt = await executor.sample(), !closing {
+                        try? Wire.report(.sample(receipt))
+                    }
+                }
+            }
             controls.update(controls.state, remaining: remaining)
         }
         guard order.kind == .desktop else { return }

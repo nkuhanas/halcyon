@@ -47,7 +47,7 @@ package struct OwnerTimings {
     }
 }
 
-struct Cost: Encodable {
+struct Cost: Codable {
     let name: String
     let processes, samples: Int
     let elapsedMS: UInt64

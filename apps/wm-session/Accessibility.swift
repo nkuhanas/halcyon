@@ -159,7 +159,7 @@ final class NativeWindow {
         guard current.matches(from), Self.ordinary(element) else { throw WMFailure.drift }
         var size = CGSize(width: to.width, height: to.height)
         var point = CGPoint(x: to.x, y: to.y)
-        let resized = from.width != to.width || from.height != to.height
+        let resized = FrameSettlement.needsResize(current, to, stream: isStream)
         func send(_ key: String, _ value: AXValue?) throws {
             guard let value, life.current else { throw WMFailure.identityChanged }
             try check()

@@ -32,7 +32,7 @@ package final class Transactions {
     }
 
     @discardableResult
-    package func apply(_ change: DesktopEdit, beforeDispatch: () throws -> Void = {}) throws -> Outcome {
+    package func apply(_ change: DesktopEdit, observeOnly: Bool = false, beforeDispatch: () throws -> Void = {}) throws -> Outcome {
         guard !uncertain else { throw TrialError.unverified }
         try port.authorized()
         var required = desk.members
@@ -42,6 +42,7 @@ package final class Transactions {
         let start = Clock.now
         let proposal = try desk.prepare(change, given: before)
         let work = proposal.writes
+        if observeOnly && !work.isEmpty { throw WMFailure.refused }
         let planned = Clock.now
         // The full census may have taken several AX round trips. Recheck
         // intent at the boundary while refusal can still be effect-free.

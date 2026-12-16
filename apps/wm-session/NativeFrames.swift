@@ -8,6 +8,7 @@ final class Fences: Sendable {
     let invalidations = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let cancelled = Atomic<Bool>(false)
     let revoked = Atomic<Bool>(false)
+    let suspended = Atomic<Bool>(false)
     let intent = Atomic<UInt64>(0)
     let generation = Atomic<UInt64>(0)
     let pointer = Atomic<UInt64>(0)
@@ -22,15 +23,15 @@ final class Fences: Sendable {
 final class Grant {
     let interlock: Interlock
     let peer: Lifetime
-    let vendor: Incumbent
-    let monitor: TrialChild
+    let vendor: Incumbent?
+    let monitor: TrialChild?
     let displays: DisplayCut
     let until: UInt64
     let fences: Fences
     let fixture: Lifetime?
     let kind: TrialKind
 
-    init(_ order: Commission, peer: Lifetime, interlock: Interlock, vendor: Incumbent,
+    init(_ order: Commission, peer: Lifetime, interlock: Interlock, vendor: Incumbent?,
          displays: DisplayCut, until: UInt64, fences: Fences) throws {
         self.interlock = interlock
         self.peer = peer
@@ -51,16 +52,19 @@ final class Grant {
             guard order.fixture == nil else { throw TrialError.fixture }
             fixture = nil
         }
-        monitor = try vendor.monitor(.disabled)
+        guard order.independent == (vendor == nil), order.valid else { throw TrialError.lease }
+        monitor = try vendor?.monitor(.disabled)
         try check()
     }
 
     var cleanupDeadline: UInt64 { until + 750 * Clock.ms }
 
     func check(_ target: NativeWindow? = nil, cleaning: Bool = false) throws {
-        guard !fences.revoked.load(ordering: .acquiring), vendor.lifetime.current, monitor.quiet else {
-            throw TrialError.lost
-        }
+        guard !fences.revoked.load(ordering: .acquiring),
+              !fences.suspended.load(ordering: .acquiring) else { throw TrialError.lost }
+        if let vendor, let monitor {
+            guard vendor.lifetime.current, monitor.quiet else { throw TrialError.lost }
+        } else { try IndependentStart.exclusive() }
         if cleaning {
             guard Clock.now < cleanupDeadline else { throw TrialError.lost }
         } else {
