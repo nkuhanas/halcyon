@@ -6,7 +6,7 @@ import Foundation
 
 package enum TrialError: String, Error, Sendable, Codable {
     case process, channel, timeout, incompatible, busy, unrecovered, lease, cancelled, disabled, pauseFailed
-    case unsafeSession, remoteInput, lost, restoreFailed, inventory, access, shortcut, topology, fixture, unverified, controller, unsupported
+    case unsafeSession, remoteInput, sharedStream, lost, restoreFailed, inventory, access, shortcut, topology, fixture, unverified, controller, unsupported
 }
 
 // The incumbent retains its in-memory workspace trees. The only commands

@@ -20,6 +20,7 @@ final class Controller {
     private var followAfter: UInt64?
     private var timer: Timer?
     private var active = false
+    private var observedStream = false
     private var closing = false
     private var requests: [Sample] = []
     private lazy var controls = Controls(topology, kind: order.kind) { [weak self] slot in
@@ -58,7 +59,8 @@ final class Controller {
             guard !closing else { return }
             controls.show(anchors, remaining: remaining)
             controls.update(state, remaining: remaining)
-            if order.kind == .desktop, let state, !state.occupied.contains(state.selected) {
+            if order.kind == .desktop, ForegroundGuard.current == .local,
+               let state, !state.occupied.contains(state.selected) {
                 landing.show(state.selected, on: topology)
             }
             lastPointer = topology.pointer()
@@ -96,8 +98,27 @@ final class Controller {
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
+    private func foreground() -> ForegroundGuard? {
+        let role = ForegroundGuard.current
+        if let issue = role.refusal(during: order.kind) { finish(issue, hard: true); return nil }
+        if role == .stream { observedStream = true }
+        if controls.stream != (role == .stream) {
+            controls.stream = role == .stream
+            controls.update(controls.state, remaining: remaining)
+            followAfter = nil
+            lastPointer = topology.pointer()
+            nextObservation = 0
+        }
+        return role
+    }
+
     @objc private func activated() {
-        if let issue = ForegroundGuard.current { finish(issue, hard: true); return }
+        guard !closing, let role = foreground() else { return }
+        // Invalidate old pointer samples and launch attention in both
+        // directions. The stream takes precedence over an empty-slot panel.
+        followAfter = nil
+        lastPointer = topology.pointer()
+        if role == .stream { landing.hide() }
         _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
         changed()
     }
@@ -110,7 +131,7 @@ final class Controller {
     private func input(_ command: Command) {
         guard !closing else { return }
         guard order.kind == .desktop, active else { finish(.cancelled); return }
-        if let issue = ForegroundGuard.current { finish(issue, hard: true); return }
+        guard let role = foreground(), role.allows(command) else { return }
         // A newer workspace supersedes an undispatched workspace request.
         // Never queue a window action behind another unresolved target.
         if case .workspace = command, case .workspace = requests.last?.command { requests.removeLast() }
@@ -130,18 +151,24 @@ final class Controller {
         started = Clock.now
         let sample = requests.removeFirst()
         Task {
-            do { try accept(await executor.command(sample), sequence: sample.sequence) }
+            do { try accept(await executor.command(sample), sequence: sample.sequence, source: sample) }
             catch { fail(error) }
             started = nil
             pump()
         }
     }
 
-    private func accept(_ reply: Feedback?, sequence: UInt64) {
+    private func accept(_ reply: Feedback?, sequence: UInt64, source: Sample? = nil) {
         guard !closing, let reply else { return }
         controls.update(reply.rail, remaining: remaining)
         guard sequence == fences.intent.load(ordering: .acquiring) else { return }
         if let n = reply.land {
+            // A late response cannot pull attention away from a stream.
+            guard let role = foreground() else { return }
+            if role == .stream {
+                guard let source, case .workspace(n) = source.command,
+                      source.focus.activation == fences.generation.load(ordering: .acquiring) else { return }
+            }
             landing.show(n, on: topology)
         } else if reply.rail.occupied.contains(reply.rail.selected) {
             landing.hide()
@@ -152,8 +179,8 @@ final class Controller {
         guard active, !closing else { return }
         let now = Clock.now
         guard now < end, parent.current, !Wire.stopped else { finish(nil); return }
-        if let issue = ForegroundGuard.current { finish(issue, hard: true); return }
-        if order.kind == .desktop && landing.presented {
+        guard let role = foreground() else { return }
+        if role == .local && order.kind == .desktop && landing.presented {
             switch landing.check(at: now) {
             case .none: break
             case .reconcile: nextObservation = 0
@@ -170,7 +197,7 @@ final class Controller {
         let point = topology.pointer()
         if point?.x != lastPointer?.x || point?.y != lastPointer?.y || point?.display != lastPointer?.display {
             lastPointer = point
-            followAfter = NSEvent.pressedMouseButtons == 0 ? now + 100 * Clock.ms : nil
+            followAfter = role == .local && NSEvent.pressedMouseButtons == 0 ? now + 100 * Clock.ms : nil
         }
         let follow = followAfter.map { $0 <= now } == true && NSEvent.pressedMouseButtons == 0
         guard started == nil, follow || now >= nextObservation || now >= nextBar else { return }
@@ -217,7 +244,7 @@ final class Controller {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         Task {
-            await executor.close(issue)
+            await executor.close(issue, observedStream: observedStream)
             exit(issue == nil ? 0 : 1)
         }
     }

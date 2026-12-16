@@ -30,7 +30,7 @@ package enum Progress: Codable, Sendable, Equatable {
     case active(shortcuts: Int)
     case beat
     case verified(ProofStep, changed: Int, microseconds: UInt64)
-    case finished(writes: Int, frames: Int, input: OwnerCosts? = nil)
+    case finished(writes: Int, frames: Int, input: OwnerCosts? = nil, stream: Bool = false)
     case failed(TrialError)
 }
 

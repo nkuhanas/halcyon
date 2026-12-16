@@ -9,7 +9,7 @@ struct RailState: Equatable, Sendable {
     let selected: Int
     let selection: ManagedWindow?
     let occupied: Set<Int>
-    let status: String
+    var status: String
     let revision: UInt64
 
     init(_ desk: OwnerDesk, _ status: String) {
@@ -185,7 +185,7 @@ actor Executor {
         try grant.check()
     }
 
-    func close(_ failure: TrialError?) {
+    func close(_ failure: TrialError?, observedStream: Bool) {
         let interrupted = transactions?.uncertain == true
         let unresolved = port?.compensate() ?? 0
         let frames = transactions?.commits ?? 0
@@ -204,6 +204,8 @@ actor Executor {
         }
         if let failure { try? Wire.report(.failed(failure)) }
         else if interrupted || unresolved != 0 { try? Wire.report(.failed(.unverified)) }
-        else { try? Wire.report(.finished(writes: writes, frames: frames, input: timings.report)) }
+        else {
+            try? Wire.report(.finished(writes: writes, frames: frames, input: timings.report, stream: observedStream))
+        }
     }
 }

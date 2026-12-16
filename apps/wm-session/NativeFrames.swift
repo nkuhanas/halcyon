@@ -62,7 +62,7 @@ final class Grant {
             guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
                   !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
         }
-        if let issue = ForegroundGuard.current { throw issue }
+        if let issue = ForegroundGuard.current.refusal(during: kind) { throw issue }
         if let target, let fixture, target.life != fixture { throw TrialError.fixture }
         try interlock.ensure(.armed, cleaning: cleaning)
         try displays.validate()
@@ -86,6 +86,10 @@ final class NativeFrames: FramePort {
             $0.id == item.id.id || $0.alias == item.id.alias
         }) else { throw WMFailure.identityChanged }
         windows[item.id] = item
+    }
+
+    func hasStream(in slot: Int, desk: OwnerDesk) -> Bool {
+        desk.layout.trees[Slot.id(slot)]?.members.contains { windows[$0]?.isStream == true } == true
     }
 
     func retire(_ id: ManagedWindow) {

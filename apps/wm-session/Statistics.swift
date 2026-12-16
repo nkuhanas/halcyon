@@ -146,6 +146,7 @@ struct Exercise: Encodable {
     var restored = false
     var costs: [Cost] = []
     var input: OwnerCosts?
+    var observedStream: Bool?
 
     func showSummary() {
         if let input {

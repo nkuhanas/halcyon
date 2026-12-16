@@ -14,6 +14,10 @@ extension Executor {
     // write to a replacement instance.
     func reconcile(sequence: UInt64, pointer: PointerSample?, follow: Bool) throws -> Feedback? {
         let (frames, tx) = try primary()
+        // Karabiner owns the keyboard side. While a stream is frontmost,
+        // leave discovery, hover and pending launch attention idle. A local
+        // workspace request uses the normal authority and readback path.
+        guard ForegroundGuard.current != .stream else { return nil }
         let server = try ServerCut()
         var lost = Set<ManagedWindow>()
         for (id, item) in frames.windows {
@@ -43,6 +47,7 @@ extension Executor {
                 // after its slot was parked. Never infer a new home.
                 return Feedback(tx, "Parked focus", land: true)
             }
+            if item.isStream { return nil }
             if tx.desk.selection != item.id {
                 try tx.apply(.noticed(item.id))
                 return Feedback(tx, "Workspace \(tx.desk.selected)")
@@ -105,7 +110,9 @@ extension Executor {
                                                                       activation: activation)
                     let origin = ticket.origin.home, active = foreground
                     arrival = nil
-                    try adopt(item, in: origin, nextTo: hint, frames, tx)
+                    guard try adopt(item, in: origin, nextTo: hint, frames, tx) else {
+                        return Feedback(tx, "Reserved for stream")
+                    }
                     if attention && tx.desk.exposed(id), activation == ticket.origin.activation,
                        try focus(item, in: frames, sequence: sequence, before: active) {
                         try tx.apply(.noticed(id))
@@ -122,21 +129,26 @@ extension Executor {
         guard sequence == intent, let item = additions.first(where: { $0.ownsFocus() }) else { return nil }
         let destination = item.bundle == "org.keepassxc.keepassxc" ? 20 : tx.desk.selected
         let hint = Placement(anchor: tx.desk.selection?.id, pointer: pointer)
-        try adopt(item, in: destination, nextTo: hint, frames, tx)
+        guard try adopt(item, in: destination, nextTo: hint, frames, tx) else {
+            return Feedback(tx, "Reserved for stream")
+        }
         if tx.desk.exposed(item.id), item.ownsFocus() { try tx.apply(.noticed(item.id)) }
         return Feedback(tx, "Placed on \(destination)", land: !tx.desk.exposed(item.id) && item.ownsFocus())
     }
 
     private func adopt(_ item: NativeWindow, in slot: Int, nextTo hint: Placement, _ frames: NativeFrames,
-                       _ tx: Transactions) throws {
-        guard !item.isStream else { throw TrialError.remoteInput }
-        let group = tx.desk.layout.trees[Slot.id(slot)]
-        if group?.members.contains(where: { frames.windows[$0]?.isStream == true }) == true {
-            throw TrialError.remoteInput
+                       _ tx: Transactions) throws -> Bool {
+        // A stream is a single-window workspace. Withhold the conflicting
+        // join without moving it, replaying it, or tearing down the session.
+        if item.isStream || frames.hasStream(in: slot, desk: tx.desk) {
+            known.insert(item.number)
+            pendingCandidates[item.number] = nil
+            return false
         }
         try frames.admit(item)
         known.insert(item.number)
         pendingCandidates[item.number] = nil
         try tx.apply(.arrived(item.id, slot, hint, floating: item.bundle == "com.apple.systempreferences"))
+        return true
     }
 }

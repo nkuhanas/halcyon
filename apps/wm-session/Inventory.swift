@@ -75,7 +75,7 @@ final class Inventory {
         let items = try residents.values.map { item -> Resident in
             guard let slot = cut.claims[item.number]?.slot else { throw TrialError.inventory }
             let rect = try item.read(server)
-            if item.isStream, cut.claims.values.filter({ $0.slot == slot }).count != 1 { throw TrialError.remoteInput }
+            if item.isStream, cut.claims.values.filter({ $0.slot == slot }).count != 1 { throw TrialError.sharedStream }
             return Resident(item.id, slot: slot, frame: rect, floating: item.bundle == "com.apple.systempreferences")
         }
         return try OwnerDesk(session: displays.session, screens: displays.screens, visible: cut.visible,

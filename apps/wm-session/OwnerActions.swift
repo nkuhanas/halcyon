@@ -39,10 +39,14 @@ extension Executor {
             return Feedback(tx, "Request superseded")
         }
         let current = foreground
+        guard ForegroundGuard.current.allows(sample.command) else { return Feedback(tx, "Moonlight") }
         let selected = front(frames)
         guard sample.focus.permits(sample.command, focused: selected?.id, activation: activation) else {
             return Feedback(tx, "Focus changed")
         }
+        let workspace: Bool
+        if case .workspace = sample.command { workspace = true } else { workspace = false }
+        if !workspace && selected?.isStream == true { return Feedback(tx, "Moonlight") }
         switch sample.command {
         case .close:
             guard let target = selected, tx.desk.exposed(target.id) else { return Feedback(tx, "No focused window") }
@@ -58,10 +62,14 @@ extension Executor {
             catch WMFailure.focusChanged { return Feedback(tx, "Focus changed") }
             return Feedback(tx, "Close requested")
         case .launch(let destination):
+            guard !frames.hasStream(in: tx.desk.selected, desk: tx.desk) else { return Feedback(tx, "Reserved for stream") }
             return try launch(destination, sample, frames, tx)
         case .workspace: break
         default:
-            guard let selected, tx.desk.exposed(selected.id), !selected.isStream else {
+            if case .send(let n) = sample.command, frames.hasStream(in: n, desk: tx.desk) {
+                return Feedback(tx, "Reserved for stream")
+            }
+            guard let selected, tx.desk.exposed(selected.id) else {
                 return Feedback(tx, "No eligible window")
             }
         }
@@ -69,7 +77,8 @@ extension Executor {
         let outcome: Outcome
         do {
             outcome = try tx.apply(.owner(request)) {
-                if case .workspace = sample.command {
+                guard ForegroundGuard.current.allows(sample.command) else { throw WMFailure.focusChanged }
+                if workspace {
                     guard current == foreground, activation == sample.focus.activation else {
                         throw WMFailure.focusChanged
                     }
@@ -90,7 +99,7 @@ extension Executor {
         timings.record(received: sample.at, started: started, firstSubmission: outcome.firstSubmission, committed: Clock.now)
         focusShieldUntil = Clock.now + 300 * Clock.ms
         if let id = outcome.attention, let destination = frames.windows[id] {
-            if try focus(destination, in: frames, sequence: sample.sequence, before: current) {
+            if try focus(destination, in: frames, sequence: sample.sequence, before: current, workspace: workspace) {
                 return Feedback(tx, "Workspace \(tx.desk.selected)")
             }
             if let selected, selected.ownsFocus(), !tx.desk.exposed(selected.id) {
@@ -103,15 +112,18 @@ extension Executor {
         return Feedback(tx, "Workspace \(tx.desk.selected)", land: intent == sample.sequence)
     }
 
-    func focus(_ item: NativeWindow, in frames: NativeFrames, sequence: UInt64, before: pid_t?) throws -> Bool {
+    func focus(_ item: NativeWindow, in frames: NativeFrames, sequence: UInt64, before: pid_t?,
+               workspace: Bool = false) throws -> Bool {
         try frames.grant.check(item)
         guard order.kind == .desktop, sequence == intent else { return false }
-        guard !item.isStream else { throw TrialError.remoteInput }
+        guard ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: workspace) else { return false }
         if item.ownsFocus() { return true }
         do {
             try item.raise {
                 try frames.grant.check(item)
-                guard self.intent == sequence, self.foreground == before || self.foreground == item.life.pid else {
+                guard self.intent == sequence,
+                      ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: workspace),
+                      self.foreground == before || self.foreground == item.life.pid else {
                     throw WMFailure.focusChanged
                 }
             }
@@ -141,7 +153,7 @@ extension Executor {
         configuration.promptsUserIfNeeded = false
         let url = URL(fileURLWithPath: spec.path)
         try frames.grant.check()
-        guard intent == sample.sequence,
+        guard intent == sample.sequence, ForegroundGuard.current.allows(sample.command),
               sample.focus.permits(sample.command, focused: front(frames)?.id, activation: activation)
         else { return Feedback(tx, "Launch superseded") }
         try frames.grant.check()

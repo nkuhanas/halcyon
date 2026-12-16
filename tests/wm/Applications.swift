@@ -41,10 +41,7 @@ func checkLaunch() throws {
     let result = try r.finish(.arrived(new, origin.home, edge, floating: false))
     check(result.attention == nil && r.desk.selected == 20 && r.desk.home(new) == Slot.id(1))
     refuses { _ = try origin.resolve(on: r.desk, tick: 50, intent: 9, activation: 4) }
-    check(ForegroundGuard.refusal("com.moonlight-stream.Moonlight") == .remoteInput)
-    check(ForegroundGuard.refusal("com.apple.loginwindow") == .unsafeSession)
-    check(ForegroundGuard.refusal("com.mitchellh.ghostty") == nil)
-    check(ForegroundGuard.refusal("com.moonlight-stream.MoonlightHelper") == nil)
+    try checkMoonlight()
     checkLanding()
     try checkProfiles()
     print("PASS · launch origin, expired and reused tickets, no late attention, synthetic profile routing")
@@ -97,4 +94,62 @@ private func checkLanding() {
     // A verified arrival retires the panel before the next deadline.
     check(state.select(nil))
     check(state.check(receiving: false, at: 23_000_000_000) == .none)
+}
+
+private func checkMoonlight() throws {
+    let local = ForegroundGuard("com.mitchellh.ghostty")
+    let stream = ForegroundGuard("com.moonlight-stream.Moonlight")
+    let locked = ForegroundGuard("com.apple.loginwindow")
+    check(ForegroundGuard("com.moonlight-stream.MoonlightHelper") == .local)
+    check(local.refusal() == nil && stream.refusal() == .remoteInput)
+    check(stream.refusal(during: .proof) == .remoteInput)
+    check(locked.refusal() == .unsafeSession && locked.refusal(during: .desktop) == .unsafeSession)
+    check(!stream.allowsFocus(onStream: false, workspace: false))
+    check(!local.allowsFocus(onStream: true, workspace: false))
+    check(!locked.allowsFocus(onStream: true, workspace: true))
+    check(local.allowsFocus(onStream: false, workspace: false))
+    var allowed = 0
+    for command in (0..<64).compactMap(Command.chord) {
+        check(local.allows(command) && !locked.allows(command))
+        if case .workspace = command {
+            check(stream.allows(command))
+            allowed += 1
+        } else { check(!stream.allows(command)) }
+    }
+    check(allowed == 20)
+
+    // Model a locally routed command or rail click. Selecting the stream
+    // and returning must work on either the folded or dual-screen desktop.
+    for fold in [true, false] {
+        let r = try Rig(fold: fold)
+        let frames = Simulation()
+        frames.frames = r.frames
+        let tx = Transactions(r.desk, frames)
+        try tx.apply(.acquire)
+        var baseline = frames.frames
+        if fold {
+            // The imported secondary window starts at external size. Once
+            // shown on the laptop it parks with its new laptop dimensions.
+            baseline[r.d] = try r.screens[0].park(r.screens[0].work, avoiding: r.screens)
+        }
+        for _ in 0..<4 {
+            check(local.allows(.workspace(11)) && local.allowsFocus(onStream: true, workspace: true))
+            let enter = try tx.apply(.owner(OwnerIntent(.workspace(11))))
+            check(enter.attention == r.d && tx.desk.exposed(r.d))
+            check(frames.frames[r.d] == r.screens[fold ? 0 : 1].work)
+            let committed = tx.commits, writes = frames.submitted
+            // The previous check terminated on the first active tick.
+            for _ in 0..<60 {
+                check(stream.refusal(during: .desktop) == nil)
+                check(!stream.allows(.close) && !stream.allows(.launch(.yazi)))
+            }
+            check(tx.commits == committed && frames.submitted == writes)
+            check(stream.allows(.workspace(1)) && stream.allowsFocus(onStream: false, workspace: true))
+            let leave = try tx.apply(.owner(OwnerIntent(.workspace(1))))
+            check(leave.attention == r.a && tx.desk.exposed(r.a) && !tx.uncertain)
+            check(frames.frames == baseline && local.refusal(during: .desktop) == nil)
+            check(tx.desk.home(r.d) == Slot.id(11) && tx.desk.exposed(r.d) == !fold)
+        }
+    }
+    print("PASS · simulated Moonlight across both banks, no hover or app authority, locked session refused")
 }

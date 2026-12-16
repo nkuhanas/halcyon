@@ -143,6 +143,12 @@ private extension NSColor {
     private let onClick: (Int?) -> Void
     private var anchors: [UInt64: BarAnchor] = [:]
     private(set) var state: RailState?
+    var stream = false
+    private var presentation: RailState? {
+        var next = state
+        if stream { next?.status = "Moonlight" }
+        return next
+    }
 
     init(_ displays: DisplayCut, kind: TrialKind, onClick: @escaping (Int?) -> Void) {
         self.displays = displays
@@ -169,14 +175,15 @@ private extension NSColor {
 
     private func add(_ rect: CGRect, rail: Bool, slots: [Int], remaining: Int) {
         let view = TrialView(rect.size, rail: rail, slots: slots, click: onClick)
-        view.update(state, remaining: remaining)
+        view.update(presentation, remaining: remaining)
         views.append(view)
         panels.append(TrialPanel(frame: rect, content: view, rail: rail))
     }
 
     func update(_ state: RailState?, remaining: Int) {
         self.state = state
-        for view in views { view.update(state, remaining: remaining) }
+        let next = presentation
+        for view in views { view.update(next, remaining: remaining) }
     }
 
     func hide() {

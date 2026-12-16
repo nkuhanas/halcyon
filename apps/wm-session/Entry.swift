@@ -50,7 +50,8 @@ package enum WindowSession {
             switch error {
             case TrialError.unsafeSession: reason = "Use an unlocked local desktop with secure entry off and keys released."
             case TrialError.access: reason = "Accessibility unavailable in this launch context. No permission was requested."
-            case TrialError.remoteInput: reason = "Protecting Moonlight ownership. Return to a local app first."
+            case TrialError.remoteInput: reason = "Start the handoff from a local app. You can return to Moonlight once the timer appears."
+            case TrialError.sharedStream: reason = "Moonlight needs a workspace of its own for this trial."
             case TrialError.busy: reason = "Another handoff owns the trial lock."
             case TrialError.unrecovered, TrialError.restoreFailed:
                 reason = "Recovery is pending. Run tools/wm.sh restore."
@@ -150,7 +151,7 @@ package enum WindowSession {
               let front = NSWorkspace.shared.frontmostApplication, !front.isTerminated else {
             throw TrialError.unsafeSession
         }
-        if let issue = ForegroundGuard.refusal(front.bundleIdentifier) { throw issue }
+        if let issue = ForegroundGuard(front.bundleIdentifier).refusal() { throw issue }
     }
 
     @MainActor private static func perform(_ kind: TrialKind, seconds: Int, stats: Bool) throws {
@@ -201,7 +202,8 @@ package enum WindowSession {
                     ].compactMap { $0 }
                 case .verified(let name, let count, let us):
                     result.steps.append(.init(name: name, writes: count, microseconds: us))
-                case .finished(let writes, let frames, let input):
+                case .finished(let writes, let frames, let input, let stream):
+                    if kind == .desktop { result.observedStream = stream }
                     result.input = input
                     result.changes = writes
                     result.committed = frames
