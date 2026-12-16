@@ -1,5 +1,6 @@
-// Opt-in, read-only. Sample the two live bar processes independently of the
-// heartbeat, which is phase-aligned with drawing. Never invoke a bar command.
+// Opt-in, read-only. Sample independently of the pre-draw heartbeat.
+// --live retains the two-process D27 workload. --cohort adds a matched
+// comparison of both sides of the D28 migration. Never invoke a bar command.
 import Darwin
 import Foundation
 
@@ -26,11 +27,11 @@ private struct Summary: Encodable {
 }
 
 private func fail() -> Never {
-    FileHandle.standardError.write(Data("Expected the same two running Halcyon bar processes throughout.\n".utf8))
+    FileHandle.standardError.write(Data("The expected group of bar processes changed or could not be verified.\n".utf8))
     exit(1)
 }
 
-private func identity(_ pid: pid_t) -> (path: String, parent: pid_t) {
+private func identity(_ pid: pid_t, executable: String) -> (path: String, parent: pid_t) {
     var info = proc_bsdinfo()
     let size = Int32(MemoryLayout.size(ofValue: info))
     var path = [CChar](repeating: 0, count: 4 * Int(PATH_MAX))
@@ -38,7 +39,7 @@ private func identity(_ pid: pid_t) -> (path: String, parent: pid_t) {
           proc_pidpath(pid, &path, UInt32(path.count)) > 0, let parent = pid_t(exactly: info.pbi_ppid)
     else { fail() }
     let name = String(decoding: path.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
-    guard name.hasSuffix("/halcyon-bar") else { fail() }
+    guard name.hasSuffix("/\(executable)") else { fail() }
     return (name, parent)
 }
 
@@ -51,50 +52,85 @@ private func usage(_ pid: pid_t) -> rusage_info_v6 {
     return info
 }
 
-private func measure(_ pids: [pid_t]) -> Summary {
-    let ids = pids.map(identity)
+private struct Window: Encodable {
+    let native: Summary
+    let predecessor: Summary?
+    let combined: Summary
+}
+
+private func verify(_ pids: [pid_t]) {
+    let ids = pids.prefix(2).map { identity($0, executable: "halcyon-bar") }
     guard ids[0].path == ids[1].path, ids[0].parent == pids[1] || ids[1].parent == pids[0] else { fail() }
+    if pids.count == 3 {
+        guard identity(pids[2], executable: "sketchybar").parent == 1 else { fail() }
+    }
+}
+
+private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Window {
+    verify(pids)
     var scale = mach_timebase_info_data_t()
     guard mach_timebase_info(&scale) == KERN_SUCCESS, scale.denom != 0 else { fail() }
     let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-    let initial = pids.map(usage)
-    var current = initial
-    var footprint = [UInt64](), rss = [UInt64]()
-    var above = 0, longest = 0, run = 0
-    for i in 0...720 {
-        if i > 0 {
-            usleep(250_000)
-            current = pids.map(usage)
-        }
-        guard zip(initial, current).allSatisfy({ $0.ri_proc_start_abstime == $1.ri_proc_start_abstime }) else { fail() }
-        let bytes = current.reduce(0) { $0 + $1.ri_phys_footprint }
-        footprint.append(bytes)
-        rss.append(current.reduce(0) { $0 + $1.ri_resident_size })
-        if bytes > 64 * 1024 * 1024 {
-            run += 1
-            above += 1
-            longest = max(run, longest)
-        } else { run = 0 }
+    var rows: [[rusage_info_v6]] = []
+    for index in 0...steps {
+        if index > 0 { usleep(250_000) }
+        let row = pids.map(usage)
+        guard row.map(\.ri_proc_start_abstime) == birth else { fail() }
+        rows.append(row)
     }
     let seconds = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1e9
-    func rate(_ value: (rusage_info_v6) -> UInt64) -> Double {
-        let difference = zip(initial, current).reduce(0.0) { total, pair in
-            total + Double(value(pair.1)) - Double(value(pair.0))
+    verify(pids)
+    func group(_ members: Range<Int>) -> Summary {
+        func sum(_ row: [rusage_info_v6], _ value: (rusage_info_v6) -> UInt64) -> UInt64 {
+            members.reduce(0) { $0 + value(row[$1]) }
         }
-        return difference / seconds
+        var footprint = [UInt64](), rss = [UInt64]()
+        var above = 0, longest = 0, run = 0
+        for row in rows {
+            let bytes = sum(row) { $0.ri_phys_footprint }
+            footprint.append(bytes)
+            rss.append(sum(row) { $0.ri_resident_size })
+            if bytes > 64 * 1024 * 1024 {
+                run += 1
+                above += 1
+                longest = max(run, longest)
+            } else { run = 0 }
+        }
+        func rate(_ value: (rusage_info_v6) -> UInt64) -> Double {
+            let first = sum(rows[0], value)
+            let last = sum(rows[steps], value)
+            guard last >= first else { fail() }
+            return Double(last - first) / seconds
+        }
+        let percent = Double(scale.numer) / Double(scale.denom) / 1e7
+        return Summary(samples: footprint.count, elapsedSeconds: seconds, combinedFootprintBytes: Peak(footprint),
+                       combinedResidentBytes: Peak(rss), samplesAbove64MiB: above, longestConsecutiveAbove64MiB: longest,
+                       cpuPercentOfOneCore: rate { $0.ri_user_time + $0.ri_system_time } * percent,
+                       reapedChildCPUPercentOfOneCore: rate { $0.ri_child_user_time + $0.ri_child_system_time } * percent,
+                       interruptWakeupsPerSecond: rate { $0.ri_interrupt_wkups },
+                       packageIdleWakeupsPerSecond: rate { $0.ri_pkg_idle_wkups })
     }
-    let percent = Double(scale.numer) / Double(scale.denom) / 1e7
-    return Summary(samples: footprint.count, elapsedSeconds: seconds, combinedFootprintBytes: Peak(footprint),
-                   combinedResidentBytes: Peak(rss), samplesAbove64MiB: above, longestConsecutiveAbove64MiB: longest,
-                   cpuPercentOfOneCore: rate { $0.ri_user_time + $0.ri_system_time } * percent,
-                   reapedChildCPUPercentOfOneCore: rate { $0.ri_child_user_time + $0.ri_child_system_time } * percent,
-                   interruptWakeupsPerSecond: rate { $0.ri_interrupt_wkups },
-                   packageIdleWakeupsPerSecond: rate { $0.ri_pkg_idle_wkups })
+    let native = group(0..<2)
+    return Window(native: native, predecessor: pids.count == 3 ? group(2..<3) : nil,
+                  combined: pids.count == 3 ? group(0..<3) : native)
 }
 
-guard CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--live" else { exit(64) }
-let pids = CommandLine.arguments.dropFirst(2).compactMap { pid_t($0) }
-guard Set(pids).count == 2 else { exit(64) }
+let args = Array(CommandLine.arguments.dropFirst())
+let cohort = args.first == "--cohort"
+guard args.count >= 3, cohort || args.first == "--live", args.count <= (cohort ? 4 : 3) else { exit(64) }
+let pids = args.dropFirst().compactMap { pid_t($0) }
+guard Set(pids).count == args.count - 1 else { exit(64) }
+verify(pids)
+let birth = pids.map(usage).map(\.ri_proc_start_abstime)
 let encoder = JSONEncoder()
-encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-print(String(decoding: try encoder.encode(measure(pids)), as: UTF8.self))
+encoder.outputFormatting = [.sortedKeys]
+if cohort {
+    for _ in 0..<10 {
+        let sample = measure(pids, since: birth, steps: 240)
+        let json = try encoder.encode(sample)
+        try FileHandle.standardOutput.write(contentsOf: json + Data([10]))
+    }
+} else {
+    encoder.outputFormatting.insert(.prettyPrinted)
+    print(String(decoding: try encoder.encode(measure(pids, since: birth, steps: 720).native), as: UTF8.self))
+}
