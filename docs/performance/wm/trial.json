@@ -1,0 +1,164 @@
+{
+  "changes": 22,
+  "committed": 13,
+  "costs": [
+    {
+      "cpuPercent": 6.92987096570487,
+      "elapsedMS": 2685,
+      "idleWakeupsPerSecond": 11.543707946050853,
+      "interruptsPerSecond": 187.3059708665671,
+      "name": "guard-and-writer",
+      "physicalBytes": {
+        "max": 57115872,
+        "median": 19350752,
+        "p95": 54379720
+      },
+      "processes": 2,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 72318976,
+        "median": 60751872,
+        "p95": 67190784
+      },
+      "samples": 21
+    },
+    {
+      "cpuPercent": 0,
+      "elapsedMS": 2685,
+      "idleWakeupsPerSecond": 0,
+      "interruptsPerSecond": 0,
+      "name": "compatibility-streams",
+      "physicalBytes": {
+        "max": 5505936,
+        "median": 5505936,
+        "p95": 5505936
+      },
+      "processes": 2,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 21413888,
+        "median": 21299200,
+        "p95": 21413888
+      },
+      "samples": 21
+    },
+    {
+      "cpuPercent": 0.03678607425095954,
+      "elapsedMS": 2881,
+      "idleWakeupsPerSecond": 0,
+      "interruptsPerSecond": 2.0823943282247717,
+      "name": "suspended-incumbent",
+      "physicalBytes": {
+        "max": 76448656,
+        "median": 32097168,
+        "p95": 76448656
+      },
+      "processes": 1,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 40976384,
+        "median": 40517632,
+        "p95": 40845312
+      },
+      "samples": 22
+    },
+    {
+      "cpuPercent": 5.9640594436782255,
+      "elapsedMS": 2881,
+      "idleWakeupsPerSecond": 1.7353268247297782,
+      "interruptsPerSecond": 29.153490655460274,
+      "name": "disposable-app",
+      "physicalBytes": {
+        "max": 185991960,
+        "median": 139264792,
+        "p95": 185991960
+      },
+      "processes": 1,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 61997056,
+        "median": 58130432,
+        "p95": 58212352
+      },
+      "samples": 22
+    }
+  ],
+  "freshTable": true,
+  "joined": 12,
+  "kind": "proof",
+  "matchedFrames": 12,
+  "offMS": 3576,
+  "restored": true,
+  "resumeMS": 167,
+  "sameFront": true,
+  "sameHomes": true,
+  "screens": 2,
+  "shortcuts": 56,
+  "steps": [
+    {
+      "microseconds": 81702,
+      "name": "tile",
+      "writes": 1
+    },
+    {
+      "microseconds": 27735,
+      "name": "split",
+      "writes": 2
+    },
+    {
+      "microseconds": 26145,
+      "name": "swap",
+      "writes": 2
+    },
+    {
+      "microseconds": 52799,
+      "name": "solo",
+      "writes": 2
+    },
+    {
+      "microseconds": 40997,
+      "name": "restore",
+      "writes": 2
+    },
+    {
+      "microseconds": 29560,
+      "name": "send",
+      "writes": 2
+    },
+    {
+      "microseconds": 28763,
+      "name": "reveal",
+      "writes": 2
+    },
+    {
+      "microseconds": 20355,
+      "name": "back",
+      "writes": 1
+    },
+    {
+      "microseconds": 35365,
+      "name": "reunite",
+      "writes": 2
+    },
+    {
+      "microseconds": 34770,
+      "name": "full",
+      "writes": 2
+    },
+    {
+      "microseconds": 38832,
+      "name": "unmask",
+      "writes": 2
+    },
+    {
+      "microseconds": 29860,
+      "name": "float",
+      "writes": 1
+    },
+    {
+      "microseconds": 30981,
+      "name": "retile",
+      "writes": 1
+    }
+  ]
+}

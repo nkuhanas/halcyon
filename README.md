@@ -2,6 +2,20 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
+## Try the native window manager for a minute
+
+AeroSpace still starts at login. This optional session changes real windows. **Save work and stop screen sharing first.** Parked windows briefly become visible during the handoff. Use a local terminal with existing Accessibility access.
+
+```sh
+cd ~/projects/halcyon
+tools/wm.sh rehearse    # check readiness and cancel before taking over
+tools/wm.sh trial 60    # run only when ready
+```
+
+Try your usual numbered workspaces, directional movement and solo. Click **Restore AeroSpace** on either screen or wait for the timer. The independent escape is `tools/wm.sh restore`. Check `tools/wm.sh status` afterwards. Returning control cannot undo actions you take in apps.
+
+[Controls, differences and recovery](docs/phases/WindowManager/README.md) · [Supervised trial and performance](docs/performance/wm/README.md). Run `tools/verify-wm.sh` for headless tests.
+
 ## Use the native bar
 
 Halcyon draws both bars and starts at login on the owner's Mac. **Click the clock** to choose Poimandres Storm (default) or Catppuccin Mocha. **Click RAM** to see processes by physical footprint, largest first. Choose **End…** to review the target. Force Quit can discard unsaved work.
@@ -22,7 +36,7 @@ tools/bar-login.sh rollback # explicitly restore the saved prior login bar
 
 Run `tools/shadow.sh` on Apple Silicon with macOS 26, Swift 6.3.3 and the macOS 26.5 SDK. Start with **Shadow → Try a fixture**, check **Editor** and **Terminal**, then **Split right**. For an owner-only read using existing permissions choose **Shadow → Read my windows**. The app cannot apply a proposal. In **Simulator** try revocation and fresh work on synthetic windows.
 
-Follow the [review guide](docs/phases/Shadow/README.md) for the walkthrough, evidence and manual checks. `tools/verify-shadow.sh` runs the headless suite including the offline checks. AeroSpace remains the sole live window manager.
+Follow the [review guide](docs/phases/Shadow/README.md) for the walkthrough, evidence and manual checks. `tools/verify-shadow.sh` runs the headless suite including the offline checks. The shadow app never takes control of your windows.
 
 ## Run the offline desktop
 
@@ -36,7 +50,7 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 [Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. The observer and remote clients have no process controls.
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace is the default writer, passive reference and rollback option. [D31](docs/deltas/HAL-DELTA-0010.md) allows a separate timed foreground handoff. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. The observer and remote clients have no process controls.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 

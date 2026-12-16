@@ -1,0 +1,20 @@
+{
+  "cpuPercent": 1.5617181239554556,
+  "elapsedMS": 123070,
+  "idleWakeupsPerSecond": 0.31689056426247386,
+  "interruptsPerSecond": 2.3401149360921147,
+  "name": "incumbent",
+  "physicalBytes": {
+    "max": 76727184,
+    "median": 32015248,
+    "p95": 76579728
+  },
+  "processes": 1,
+  "reapedCPUPercent": 0,
+  "residentBytes": {
+    "max": 40255488,
+    "median": 39469056,
+    "p95": 39976960
+  },
+  "samples": 481
+}

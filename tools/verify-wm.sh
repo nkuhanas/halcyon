@@ -11,6 +11,7 @@ for mode in debug release; do
     ".build/$mode/halcyon-wm-check"
     python3 -B tests/verify_wm.py "$mode"
 done
+python3 -B tests/wm_performance.py --measure
 for mode in address thread; do
     directory=".build/qualified-$mode"
     xcrun swift build --disable-automatic-resolution --disable-dependency-cache \

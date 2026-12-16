@@ -4,6 +4,14 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Window manager · 2026-12-15
+
+[Measurements, workloads and limitations](wm/README.md) · [D31](../deltas/HAL-DELTA-0010.md) · [Timed trial and rollback](../phases/WindowManager/README.md)
+
+One supervised changeover completed 13 layouts and verified 22 real window-frame changes in a disposable application. The handoff including automatic return took 3.576 seconds. Median physical footprint during motion was 18.45 MiB for the guardian and writer, with another 5.25 MiB for two compatibility subscriptions. The incumbent was paused and still resident. Comparing an active exercise with ordinary use would overstate any savings. Keep sustained measurements and broad application qualification open.
+
+For 200 requests with desktop effects replaced, the old shell helper's median was **40.211 ms**. The persistent Swift transaction including synthetic readback had a **0.060 ms** median. The live 13-operation exercise had a **30.981 ms** median through real AX and CG readback. The workloads differ. Do not subtract these values to claim a visible speedup. Run `python3 -B tests/wm_performance.py` to check the aggregate record.
+
 ## Status bar · 2026-12-15
 
 **The largest savings came from retiring the hidden service and its helpers.** With two visible rails, the median physical footprint of the measured bar processes went from **58.03 to 21.83 MiB** (62.4% lower) at cutover. Median CPU including reaped children went from **17.565% to 1.098% of one core** (93.8% lower). Direct CPU alone fell from 0.724% to 0.608%. Resident size rose from 56.21 to 58.58 MiB and package idle wakeups rose from 0.255 to 0.395/s. These are observations of a running desktop.
@@ -17,7 +25,7 @@ The release that includes RAM controls, row reuse and Poimandres Storm measured 
 | [D26 · five meters](../phases/Meters/README.md) | Grouped existing visible updates into one callback | Nominal 76 → 30 invocations per visible minute excluding events. 29 callbacks completed in one trial. CPU readout versus independent per-core deltas differed by 0.42 percentage points at p95 in each of two checks. No measured CPU savings claim. |
 | [D27 · complete rail](../phases/Bar/qualification.md#correcting-the-memory-result) | Replaced AppKit drawing with a fixed bitmap and immutable layer contents | The two Halcyon processes alone went from 62.86 to 19.75 MiB median, 311 to zero samples above 64 MiB in two runs of 721 reads. Direct CPU rose from 0.292% to 0.381%, reaped CPU from 0.421% to 0.569%. Both runs excluded the still-running hidden bar. |
 | D28 · independent login bar | Replaced the hidden publisher and sleep callback | [dual](bar/dual.jsonl) includes the D27 native pair plus SketchyBar 2.24.0. [solo](bar/solo.jsonl) includes the independent renderer and supervisor. Both displayed ten readings on two real panels. |
-| D29 · memory inspector | Added on-demand process sampling and local controls | [ram](bar/ram.jsonl) recorded 13 panel scans during measurement. [Offscreen replay](#memory-inspector) isolates table performance. |
+| D29 · memory inspector | Added on-demand process sampling and local controls | [ram](bar/ram.jsonl) recorded 13 panel scans during measurement. [Offscreen replay](README.md#memory-inspector) isolates table performance. |
 | D30 · selectable themes | Kept optimized rows and added theme selection to the clock | [storm](bar/storm.jsonl) recorded six panel scans. No automatic switching during measurement. |
 | D30 · warm repeat | Same running release after the initial sample | [warm](bar/warm.jsonl) used the [reproduction script](../../tools/profile-bar.sh). The panel scan counter rose from 6 to 21. |
 

@@ -1,5 +1,7 @@
 # Phase register
 
+**Timed WM trial** · [Controls and recovery](WindowManager/README.md) · [Measurements](../performance/wm/README.md). [D31](../deltas/HAL-DELTA-0010.md) authorizes one supervised live test and a rollback-capable owner command. AeroSpace remains the default.
+
 **Current bar** · [Independent login bar](IndependentBar/README.md) · [Release measurements](../performance/README.md). D28–D30 cover startup with rollback, local RAM controls and selectable themes. The [native bar handoff](Bar/README.md) and [five-meter trial](Meters/README.md) are historical. Their temporary launch and restore instructions apply only to the corresponding revisions.
 
 **Separate review** · [Native shadow desktop](Shadow/README.md). The manual reader is opt-in. Agent work stays synthetic. Promotion and new live effects remain pending.
@@ -22,4 +24,4 @@ The progression below preserves the earlier proposal. It has been superseded by 
 | G0.5 | [P0.5 — Window backend decision and trial](P0.5/01-phase-specification.md) | Planned | G0.4 |
 | G0.6 | [P0.6 — Daily-driver qualification](P0.6/01-phase-specification.md) | Planned | G0.5 |
 
-The earlier option to retain AeroSpace as the mature endpoint is superseded. D24 closes fork, vendoring and derivative work. Halcyon will own S4 policy, layout, membership and execution. A live window manager handoff remains outside this authorization.
+The earlier option to retain AeroSpace as the mature endpoint is superseded. D24 closes fork, vendoring and derivative work. Halcyon will own S4 policy, layout, membership and execution. The later D31 exception is limited to a timed trial. Permanent deployment remains outside this authorization.

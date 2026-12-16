@@ -10,6 +10,8 @@ For a change to an accepted contract, document the [delta](docs/deltas/TEMPLATE.
 
 For an in-house replacement or a performance change, update the [replacement ledger](docs/performance/README.md). Preserve the old revision and workload, include CPU for helper processes where available, and report regressions and unavailable evidence alongside wins. Never infer whole-system energy from process counters. Keep raw activity, process identities and diagnostics local.
 
+Run `tools/verify-wm.sh` for the [timed native WM](docs/phases/WindowManager/README.md). It only uses headless fixtures, a simulated incumbent and disposable peers. Check `python3 -B tests/wm_performance.py --require-targets` separately. Never invoke `prove` or `trial` as part of a build or verification. Both take over a real desktop. R1, the login bar and the shadow targets must remain independent from the writer.
+
 Run `tools/verify-bar.sh` for the login bar, process controls and both palettes. The separate `tools/profile-bar.sh --live` samples an already-running session only. Never enable, roll back or stop an installed bar for a test.
 
 For the [integrated offline desktop](docs/phases/Offline/README.md), use `tools/verify-offline.sh`. The headless suite includes deterministic replay, R1 regressions, binary separation checks, both sanitizers and historical checks. Use the existing schema interpreter for the two optional P0 checks. Only an explicit manual launch may enter the preview window. Generate visual evidence with `.build/release/halcyon-preview --render .build/preview`. Keep fixtures out of the observer and production CLI. Retain the [separate release measurements](docs/phases/Offline/performance.md) when changing critical paths.

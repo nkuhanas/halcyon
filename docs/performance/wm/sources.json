@@ -1,0 +1,18 @@
+{
+  "datePacific": "2026-12-15",
+  "machine": "Apple M5, 16 GiB, macOS 26.6.2",
+  "build": "Apple Swift 6.3.3, Swift 6 mode, complete strict concurrency, macOS SDK 26.5, SwiftPM release",
+  "vendor": "AeroSpace 0.22.1-Beta",
+  "trialAndRepeat": "d5b6fd32905aff1e132d8e40137071daf7f9976f",
+  "initial": "Development reference before final eligibility checks, not a qualified release",
+  "isolatedComparison": "cdbdb24a2d29a5bdfe8f5d1d9d11f38f811661c6",
+  "instrumentedRepeat": "231b34d68396d68ab21790e4e01f5f55f6364414",
+  "dotfiles": "8f06bd3fe730021d053184213ada01cdf9283ac7",
+  "commands": {
+    "trial": ".build/release/halcyon-wm prove",
+    "initialAndRepeat": ".build/release/halcyon-wm baseline 120",
+    "intervals": ".build/release/halcyon-wm baseline 30",
+    "workspace": "python3 -B tests/bench/wm.py --compare <dotfiles>/macos/scripts",
+    "instrumented": "python3 -B tests/bench/wm.py"
+  }
+}

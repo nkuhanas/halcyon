@@ -1,0 +1,93 @@
+{
+  "legacy": {
+    "childrenCPUNS": 6395325000,
+    "completed": 200,
+    "helperHashes": {
+      "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+      "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+    },
+    "iterations": 10,
+    "requests": 200,
+    "transactionNS": {
+      "max": 98978708,
+      "p50": 40211042,
+      "p95": 53996375,
+      "p99": 64429500
+    },
+    "warmup": 20
+  },
+  "native": [
+    {
+      "admitted": 200,
+      "completed": 200,
+      "cpuNS": 12337875,
+      "footprintBytes": 2736488,
+      "frameChanges": 600,
+      "iterations": 10,
+      "planningNS": {
+        "max": 136458,
+        "p50": 40208,
+        "p95": 45334,
+        "p99": 77250
+      },
+      "requests": 200,
+      "residentBytes": 10354688,
+      "transactionNS": {
+        "max": 157417,
+        "p50": 59666,
+        "p95": 70875,
+        "p99": 102750
+      },
+      "warmup": 20,
+      "windows": 30
+    },
+    {
+      "admitted": 5000,
+      "completed": 5000,
+      "cpuNS": 297522708,
+      "footprintBytes": 2851176,
+      "frameChanges": 15000,
+      "iterations": 250,
+      "planningNS": {
+        "max": 216875,
+        "p50": 39167,
+        "p95": 45083,
+        "p99": 61167
+      },
+      "requests": 5000,
+      "residentBytes": 10469376,
+      "transactionNS": {
+        "max": 237375,
+        "p50": 58000,
+        "p95": 66625,
+        "p99": 91958
+      },
+      "warmup": 20,
+      "windows": 30
+    },
+    {
+      "admitted": 5000,
+      "completed": 5000,
+      "cpuNS": 733818833,
+      "footprintBytes": 3211624,
+      "frameChanges": 48000,
+      "iterations": 250,
+      "planningNS": {
+        "max": 222166,
+        "p50": 93833,
+        "p95": 101167,
+        "p99": 119292
+      },
+      "requests": 5000,
+      "residentBytes": 10829824,
+      "transactionNS": {
+        "max": 279167,
+        "p50": 145417,
+        "p95": 156625,
+        "p99": 179291
+      },
+      "warmup": 20,
+      "windows": 96
+    }
+  ]
+}

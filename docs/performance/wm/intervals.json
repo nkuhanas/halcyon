@@ -1,0 +1,67 @@
+[
+  {
+    "cpuPercent": 8.94022193590451,
+    "elapsedMS": 30372,
+    "idleWakeupsPerSecond": 0.9548100227873232,
+    "interruptsPerSecond": 15.211111397508388,
+    "name": "incumbent",
+    "physicalBytes": {
+      "max": 77251472,
+      "median": 32572304,
+      "p95": 77120400
+    },
+    "processes": 1,
+    "reapedCPUPercent": 2.20985937131338,
+    "residentBytes": {
+      "max": 40566784,
+      "median": 39501824,
+      "p95": 40501248
+    },
+    "samples": 121
+  },
+  {
+    "deadlineMS": 1200,
+    "error": "timeout",
+    "stage": "initialMode"
+  },
+  {
+    "cpuPercent": 5.977789363409381,
+    "elapsedMS": 30408,
+    "idleWakeupsPerSecond": 0.230198074878986,
+    "interruptsPerSecond": 3.946252712211189,
+    "name": "incumbent",
+    "physicalBytes": {
+      "max": 77202320,
+      "median": 32490384,
+      "p95": 77087632
+    },
+    "processes": 1,
+    "reapedCPUPercent": 1.038351578880706,
+    "residentBytes": {
+      "max": 39862272,
+      "median": 39600128,
+      "p95": 39862272
+    },
+    "samples": 121
+  },
+  {
+    "cpuPercent": 13.385668774015752,
+    "elapsedMS": 30360,
+    "idleWakeupsPerSecond": 0.5928755642041389,
+    "interruptsPerSecond": 16.765203454439263,
+    "name": "incumbent",
+    "physicalBytes": {
+      "max": 77726608,
+      "median": 34980752,
+      "p95": 77726608
+    },
+    "processes": 1,
+    "reapedCPUPercent": 2.676847582551651,
+    "residentBytes": {
+      "max": 40927232,
+      "median": 40124416,
+      "p95": 40927232
+    },
+    "samples": 121
+  }
+]
