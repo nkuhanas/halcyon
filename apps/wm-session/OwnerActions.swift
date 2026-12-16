@@ -142,7 +142,7 @@ extension Executor {
         guard launching == nil && arrival == nil else { return Feedback(tx, "Launch pending") }
         guard let spec = try? LaunchSpec(destination) else { return Feedback(tx, "Launcher unavailable") }
         let origin = LaunchOrigin(tx.desk, sequence: sample.sequence, pointer: sample.pointer,
-                                  activation: sample.focus.activation,
+                                  activation: sample.focus.activation, at: Clock.now,
                                   expires: Clock.now + 6 * Clock.second)
         let snapshot = try ServerCut()
         let previous = Set(snapshot.rows.keys.map(UInt64.init))

@@ -6,12 +6,16 @@ import WindowPlanner
 package struct LaunchOrigin: Sendable {
     package let home: Int
     package let anchor: WindowID?
-    package let pointer: PointerSample?
+    private let pointer: PointerSample?
+    private let split: (frame: PixelRect, side: Side)?
     package let revision, navigation, topology, sequence, activation, expires: UInt64
-    package init(_ desk: OwnerDesk, sequence: UInt64, pointer: PointerSample?, activation: UInt64, expires: UInt64) {
+    package init(_ desk: OwnerDesk, sequence: UInt64, pointer: PointerSample?, activation: UInt64,
+                 at tick: UInt64, expires: UInt64) {
         home = desk.selected
         anchor = desk.selection?.id
         self.pointer = pointer
+        let tree = desk.layout.trees[Slot.id(desk.selected)]
+        split = anchor.flatMap { tree?.launchSplit($0, pointer: pointer, at: tick, policy: desk.layout.policy) }
         revision = desk.layout.version.revision
         navigation = desk.layout.version.navigation
         topology = desk.layout.version.topology
@@ -27,6 +31,9 @@ package struct LaunchOrigin: Sendable {
             && activation == self.activation
         let tree = desk.layout.trees[Slot.id(home)]
         let validAnchor = anchor.flatMap { tree?.window($0)?.id }
+        if let validAnchor, let split, tree?.bounds[validAnchor] == split.frame {
+            return (Placement(direction: split.side, anchor: validAnchor), current)
+        }
         return (Placement(anchor: validAnchor, pointer: pointer), current)
     }
 }

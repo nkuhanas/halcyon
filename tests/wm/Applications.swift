@@ -8,7 +8,7 @@ import WindowSession
 func checkLaunch() throws {
     var r = try Rig()
     try r.finish(.acquire)
-    let origin = LaunchOrigin(r.desk, sequence: 9, pointer: nil, activation: 4, expires: 50)
+    let origin = LaunchOrigin(r.desk, sequence: 9, pointer: nil, activation: 4, at: 1, expires: 50)
     let ticket = LaunchMatch(process: 1024, birth: 530, origin: origin, previous: [1, 2, 3])
     let new = r.window(5)
     check(try ticket.unique([r.a, new], tick: 49) == new)
@@ -42,6 +42,7 @@ func checkLaunch() throws {
     check(result.attention == nil && r.desk.selected == 20 && r.desk.home(new) == Slot.id(1))
     refuses { _ = try origin.resolve(on: r.desk, tick: 50, intent: 9, activation: 4) }
     try checkMoonlight()
+    try checkDwindle()
     checkLanding()
     try checkProfiles()
     print("PASS · launch origin, expired and reused tickets, no late attention, synthetic profile routing")
@@ -152,4 +153,48 @@ private func checkMoonlight() throws {
         }
     }
     print("PASS · simulated Moonlight across both banks, no hover or app authority, locked session refused")
+}
+
+private func checkDwindle() throws {
+    for side in Side.allCases {
+        let r = try Rig(), frames = Simulation()
+        frames.frames = r.frames
+        let tx = Transactions(r.desk, frames)
+        try tx.apply(.acquire)
+        let external = side == .left || side == .right
+        if external { try tx.apply(.noticed(r.d)) }
+        let target = external ? r.d : r.a
+        let original = frames.frames
+        let panel = r.screens[external ? 1 : 0].panel
+        // Wide external at a negative origin, tall built-in at 2x.
+        // Exact midpoints must choose right and down.
+        let x = external ? (side == .left ? -961 : -960) : 700
+        let y = external ? 0 : (side == .up ? 1073 : 1074)
+        let sample = PointerSample(x, y, on: panel.id, at: 100)
+        let origin = LaunchOrigin(tx.desk, sequence: 7, pointer: sample, activation: 5,
+                                  at: 102, expires: 6_000_000_000)
+        let late = UInt64(810_000_000)
+        let (hint, attention) = try origin.resolve(on: tx.desk, tick: late, intent: 7, activation: 6)
+        check(hint.direction == side && hint.anchor == target.id && !attention)
+        let stale = LaunchOrigin(tx.desk, sequence: 7, pointer: sample, activation: 5,
+                                 at: 400_000_000, expires: 6_000_000_000)
+        check(try stale.resolve(on: tx.desk, tick: late, intent: 7, activation: 5).0.direction == nil)
+
+        frames.sequence = late
+        let new = r.window(5)
+        frames.frames[new] = Rect(200, 200, 352, 330)
+        let inserted = try tx.apply(.arrived(new, origin.home, hint, floating: false))
+        check(inserted.attention == nil && inserted.changed == 2 && tx.visibleSplits == 1)
+        let low = external ? Rect(-1920, -66, 960, 1046) : Rect(0, 34, 700, 503)
+        let high = external ? Rect(-960, -66, 960, 1046) : Rect(0, 537, 700, 503)
+        let first = side == .left || side == .up
+        check(frames.frames[new] == (first ? low : high))
+        check(frames.frames[target] == (first ? high : low))
+        for (id, frame) in original where id != target { check(frames.frames[id] == frame) }
+        check(try origin.resolve(on: tx.desk, tick: late + 4, intent: 7, activation: 5).0.direction == nil)
+        frames.frames[new] = nil
+        try tx.apply(.gone(new))
+        check(frames.frames == original)
+    }
+    print("PASS · four delayed dwindle directions, midpoint ties, both scales, sibling stability and collapse")
 }

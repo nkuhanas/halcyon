@@ -333,17 +333,26 @@ extension WorkspaceTree {
     }
 
     // A sampled pointer is advice. It cannot cross display generations.
+    private func fresh(_ sample: PointerSample?, at tick: UInt64, policy: LayoutPolicy) -> PointerSample? {
+        guard let sample, sample.display == lastPanel?.id, sample.at <= tick, tick - sample.at <= policy.pointerTTL,
+              (-PixelRect.limit...PixelRect.limit).contains(sample.x),
+              (-PixelRect.limit...PixelRect.limit).contains(sample.y) else { return nil }
+        return sample
+    }
+
+    // A launch can outlive a pointer sample. Resolve the side at the
+    // gesture, conditional on this exact leaf still having these bounds.
+    package func launchSplit(_ id: WindowID, pointer: PointerSample?, at tick: UInt64,
+                             policy: LayoutPolicy) -> (frame: PixelRect, side: Side)? {
+        guard let frame = bounds[id], let point = fresh(pointer, at: tick, policy: policy) else { return nil }
+        return (frame, frame.side(at: point))
+    }
+
     mutating func insert(
         _ w: ManagedWindow, using p: Placement, cut: LayoutObservation, policy: LayoutPolicy,
         notes: inout [PlanNote]
     ) throws(PlanError) -> Side? {
-        let pointer = p.pointer.flatMap { sample -> PointerSample? in
-            guard sample.display == lastPanel?.id, sample.at <= cut.tick, cut.tick - sample.at <= policy.pointerTTL,
-                (-PixelRect.limit...PixelRect.limit).contains(sample.x),
-                (-PixelRect.limit...PixelRect.limit).contains(sample.y)
-            else { return nil }
-            return sample
-        }
+        let pointer = fresh(p.pointer, at: cut.tick, policy: policy)
         var key = try resolveAnchor(p, notes: &notes)
         guard root != nil else {
             try attach(w, at: nil, policy: policy)
