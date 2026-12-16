@@ -74,6 +74,14 @@ def check_boundaries(folder):
         exe = folder / name
         run("codesign", "--verify", "--strict", exe)
         symbols = run("xcrun", "nm", exe) + run("xcrun", "otool", "-L", exe)
+        if name == "halcyon-preview":
+            # ThemeSelection uses these two Foundation invalidation selectors.
+            # Keep every other Observer symbol (including the Swift module)
+            # subject to the same isolation check as the other binaries.
+            allowed = {b"_objc_msgSend$addObserver:selector:name:object:suspensionBehavior:",
+                       b"_objc_msgSend$removeObserver:name:object:"}
+            symbols = b"\n".join(line for line in symbols.splitlines()
+                                  if line.rpartition(b" ")[2] not in allowed)
         for forbidden in (
             b"BarTrial", b"SystemMeters", b"AeroSpaceReader", b"LocalSystem", b"Observer", b"Qualification", b"_posix_spawn",
             b"_AXUIElement", b"_CGEvent", b"_CGWindow", b"_CGConfigureDisplay", b"_SCStream",
