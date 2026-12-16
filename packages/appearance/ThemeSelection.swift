@@ -1,10 +1,12 @@
 import Foundation
+import HalcyonEvents
 
 /// One appearance preference per profile. A notification is an invalidation
 /// hint only. A sender cannot specify a theme, a profile or an action.
 @MainActor
-package final class ThemeSelection: NSObject {
-    private let signal: Notification.Name
+package final class ThemeSelection {
+    private let signal: EventSignal
+    private var token: EventToken?
     private let fallback: DesktopTheme
     private let read: () -> String?
     private let save: (String) -> Bool
@@ -15,7 +17,7 @@ package final class ThemeSelection: NSObject {
         let key = if let profile, let base { DesktopTheme.preferenceKey(profile: profile, base: base) }
             else { DesktopTheme.preference }
         let domain = DesktopTheme.domain as CFString
-        self.init(signal: .init(DesktopTheme.domain + ".changed"), fallback: .decode(base), read: {
+        self.init(namespace: nil, fallback: .decode(base), read: {
             CFPreferencesAppSynchronize(domain)
             return CFPreferencesCopyAppValue(key as CFString, domain) as? String
         }, save: { value in
@@ -25,9 +27,9 @@ package final class ThemeSelection: NSObject {
     }
 
     // The qualification peer has a private store and notification name.
-    package init(signal: Notification.Name, fallback: DesktopTheme,
+    package init(namespace: UUID?, fallback: DesktopTheme,
                  read: @escaping () -> String?, save: @escaping (String) -> Bool) {
-        self.signal = signal
+        self.signal = EventSignal(.appearance, isolated: namespace)
         self.fallback = fallback
         self.read = read
         self.save = save
@@ -37,19 +39,17 @@ package final class ThemeSelection: NSObject {
     package func observe(_ update: @escaping (DesktopTheme) -> Void) {
         stop()
         changed = update
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(invalidated(_:)),
-            name: signal, object: nil, suspensionBehavior: .coalesce)
+        token = signal.subscribe(on: .main) { [weak self] in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
         // Subscribe first. A change during launch cannot be missed.
         refresh()
     }
 
     package func stop() {
-        DistributedNotificationCenter.default().removeObserver(self, name: signal, object: nil)
+        token?.cancel()
+        token = nil
         changed = nil
-    }
-
-    @objc private func invalidated(_ notification: Notification) {
-        if changed != nil { refresh() }
     }
 
     package func refresh() {
@@ -65,8 +65,7 @@ package final class ThemeSelection: NSObject {
         guard theme != current else { return true }
         guard save(theme.rawValue) else { return false }
         refresh()
-        DistributedNotificationCenter.default().postNotificationName(signal, object: nil,
-                                                                       userInfo: nil, deliverImmediately: true)
+        signal.publish()
         return current == theme
     }
 }

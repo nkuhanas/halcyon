@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import HalcyonEvents
 import OSLog
 import Synchronization
 
@@ -24,7 +25,10 @@ package final class ActivitySession: Sendable {
     private let sink: Sink
 
     package init(_ app: Product, session: String = ActivityItem.sessionID,
-                 sink: @escaping Sink = { try Journal.local.append($0) }) {
+                 sink: @escaping Sink = {
+                     try Journal.local.append($0)
+                     EventSignal(.activity).publish()
+                 }) {
         self.app = app
         self.session = ActivityItem.validID(session) ? session : ActivityItem.sessionID
         self.sink = sink

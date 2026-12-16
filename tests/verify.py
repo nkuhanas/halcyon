@@ -20,8 +20,8 @@ pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
-    "HalcyonActivity": set(), "ActivityRead": {"HalcyonActivity"},
-    "ActivityTool": {"HalcyonActivity", "ActivityRead"}, "ActivityChecks": {"HalcyonActivity", "ActivityRead"},
+    "HalcyonEvents": set(), "HalcyonActivity": {"HalcyonEvents"}, "ActivityRead": {"HalcyonActivity"},
+    "ActivityTool": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"}, "ActivityChecks": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"},
     "CaptureMedia": set(), "CaptureUI": {"CaptureMedia", "HalcyonAppearance"},
     "CaptureApp": {"HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonAppearance", "DesktopProfile"},
     "CaptureChecks": {"CaptureMedia", "CaptureUI", "HalcyonAppearance", "OfflineMetrics"},
@@ -35,7 +35,7 @@ assert targets == {
     "StatusBar": {"HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"NativeBar"},
     "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
-    "HalcyonAppearance": set(), "NativeBar": {"SystemMeters", "HalcyonAppearance"},
+    "HalcyonAppearance": {"HalcyonEvents"}, "NativeBar": {"SystemMeters", "HalcyonAppearance"},
     "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
     "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
     "NativeObservation": {"WindowInventory", "DesktopCore", "SystemMeters"},

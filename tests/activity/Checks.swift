@@ -4,8 +4,8 @@ import HalcyonActivity
 import SQLite3
 import Synchronization
 
-private struct Check: Error { let name: String }
-private func expect(_ flag: Bool, _ name: String) throws {
+struct Check: Error { let name: String }
+func expect(_ flag: Bool, _ name: String) throws {
     guard flag else { throw Check(name: name) }
 }
 private func refuse(_ name: String, _ body: () throws -> Void) throws {
@@ -22,10 +22,14 @@ enum Checks {
         .init(build: build, item: ActivityItem(product, session: run, severity, .interrupted, .frameMismatch, timeMS: time))
     }
 
-    static func main() {
+    @MainActor static func main() {
         do {
             umask(0o077)
             let args = Array(CommandLine.arguments.dropFirst())
+            if args.count == 3, args[0] == "emit", let id = UUID(uuidString: args[2]) {
+                try publish(URL(fileURLWithPath: args[1]), id: id)
+                return
+            }
             if args.count == 3, args[0] == "peer", let app = Product(rawValue: args[2]) {
                 let journal = Journal(root: URL(fileURLWithPath: args[1]))
                 for _ in 0..<10 {
@@ -42,6 +46,7 @@ enum Checks {
             try pressure()
             try reports(temp)
             try filters()
+            try subscriptions(temp)
         } catch {
             FileHandle.standardError.write(Data("Activity check failed · \(error)\n".utf8))
             exit(1)

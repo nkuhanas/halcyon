@@ -1,6 +1,8 @@
 import ActivityRead
 import Foundation
 import HalcyonActivity
+import HalcyonEvents
+import Synchronization
 
 @main
 enum ActivityTool {
@@ -19,6 +21,7 @@ enum ActivityTool {
         do {
             if let days = query.retention {
                 try Journal.local.append([], days: days)
+                EventSignal(.activity).publish()
                 print("Local retention · \(days) days · at most \(Journal.limit) journal entries")
                 return
             }
@@ -32,20 +35,26 @@ enum ActivityTool {
     static func show(_ query: ActivityQuery) throws {
         let reports = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
-        var cursor: Int64 = 0
+        // Subscribe before seeding. The explicit follow command also
+        // reconciles periodically for crash reports and missed signals.
+        let wake = DispatchSemaphore(value: 0)
+        let pending = Mutex(false)
+        let token = query.follow ? EventSignal(.activity).subscribe(on: .global(qos: .utility)) {
+            if pending.withLock({ dirty in defer { dirty = true }; return !dirty }) { wake.signal() }
+        } : nil
+        defer { token?.cancel() }
+        var cursor: ActivityCursor?
         var first = true
         var known = Set<String>()
         var nextScan: UInt64 = 0
         var partial = false
         repeat {
             let now = ActivityItem.now
-            let snapshot = try Journal.local.read(now: now, after: cursor)
+            let (next, delivery) = try Journal.local.updates(after: cursor, limit: Journal.limit, now: now)
+            let snapshot = delivery.snapshot
             let since = query.cutoff(now: now, days: snapshot.days)
-            if snapshot.invalid > 0 { warning("Activity gap · skipped \(snapshot.invalid) invalid entries") }
-            if !first && snapshot.highWater > cursor && snapshot.highWater - cursor > snapshot.rows.count {
-                warning("Activity gap · retention or corruption removed entries")
-            }
-            cursor = max(snapshot.highWater, cursor)
+            if delivery.gap { warning("Activity gap · replaced stream, retention or corruption. Showing a new snapshot.") }
+            cursor = next
             var rows = snapshot.rows
             let uptime = DispatchTime.now().uptimeNanoseconds
             if query.reports && uptime >= nextScan {
@@ -73,7 +82,10 @@ enum ActivityTool {
                 warning("No matching Halcyon events · journal retention \(snapshot.days)d, up to \(Journal.limit) entries")
             }
             first = false
-            if query.follow { sleep(1) }
+            if query.follow {
+                _ = wake.wait(timeout: .now() + .seconds(5))
+                pending.withLock { $0 = false }
+            }
         } while query.follow
     }
 }

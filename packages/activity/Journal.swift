@@ -56,7 +56,7 @@ package struct Journal: Sendable {
         if !write && info.st_size == 0 { return nil }
         // Closing a duplicate POSIX fd after SQLite takes its lock would
         // release that lock. Connection setup does not start a transaction.
-        return try Connection(file.path, write: write)
+        return try Connection(file.path, write: write, identity: Epoch(info))
     }
 
     private static func safe(_ info: stat) -> Bool {
@@ -112,18 +112,38 @@ package struct Journal: Sendable {
             """)
     }
 
+    /// Session-local identity of the store. Never serialized or shown to clients.
+    package struct Epoch: Equatable, Sendable {
+        private let inode: UInt64
+        private let born, nanos: Int
+        fileprivate init(_ info: stat) {
+            inode = info.st_ino
+            born = info.st_birthtimespec.tv_sec
+            nanos = info.st_birthtimespec.tv_nsec
+        }
+    }
+
+    package struct Entry: Sendable {
+        package let id: Int64
+        package let row: ActivityRow
+        package init(id: Int64, row: ActivityRow) { self.id = id; self.row = row }
+    }
+
     package struct Snapshot: Sendable {
-        package let rows: [ActivityRow]
+        package let entries: [Entry]
+        package var rows: [ActivityRow] { entries.map(\.row) }
         package let days: Int
         package let invalid: Int
         package let highWater: Int64
+        package let epoch: Epoch?
     }
 
-    package func read(now: Int64 = ActivityItem.now, after: Int64 = 0) throws -> Snapshot {
+    package func read(now: Int64 = ActivityItem.now, after: Int64 = 0, limit: Int = Self.limit) throws -> Snapshot {
+        guard (1...Self.limit).contains(limit), after >= 0 else { throw ActivityFailure.query }
         Self.transactions.lock()
         defer { Self.transactions.unlock() }
         guard let db = try openStore(write: false) else {
-            return Snapshot(rows: [], days: Self.defaultDays, invalid: 0, highWater: 0)
+            return Snapshot(entries: [], days: Self.defaultDays, invalid: 0, highWater: 0, epoch: nil)
         }
         try db.configure()
         try db.run("BEGIN")
@@ -131,10 +151,13 @@ package struct Journal: Sendable {
         let days = try db.days()
         let cutoff = now - Int64(days) * Self.dayMS
         let decoder = JSONDecoder()
-        var rows = [ActivityRow]()
+        var entries = [Entry]()
         var invalid = 0
-        var latest: Int64 = 0
-        try db.statement("SELECT id,time,body FROM events WHERE id > ? AND time >= ? ORDER BY id DESC LIMIT \(Self.limit)") {
+        let latest = try db.statement("SELECT coalesce(max(seq),0) FROM sqlite_sequence WHERE name='events'") { stmt in
+            guard sqlite3_step(stmt) == SQLITE_ROW else { throw ActivityFailure.query }
+            return sqlite3_column_int64(stmt, 0)
+        }
+        try db.statement("SELECT id,time,body FROM events WHERE id > ? AND time >= ? ORDER BY id DESC LIMIT \(limit)") {
             statement in
             guard sqlite3_bind_int64(statement, 1, after) == SQLITE_OK, sqlite3_bind_int64(statement, 2, cutoff) == SQLITE_OK
             else { throw ActivityFailure.query }
@@ -142,24 +165,26 @@ package struct Journal: Sendable {
                 let code = sqlite3_step(statement)
                 if code == SQLITE_DONE { break }
                 guard code == SQLITE_ROW else { throw ActivityFailure.query }
-                latest = max(latest, sqlite3_column_int64(statement, 0))
+                let id = sqlite3_column_int64(statement, 0)
                 let size = Int(sqlite3_column_bytes(statement, 2))
                 guard (1...512).contains(size), let bytes = sqlite3_column_blob(statement, 2),
                       let row = try? decoder.decode(ActivityRow.self, from: Data(bytes: bytes, count: size)),
                       ActivityItem.validID(row.build), row.item.valid(),
                       row.item.timeMS == sqlite3_column_int64(statement, 1) else { invalid += 1; continue }
-                rows.append(row)
+                entries.append(Entry(id: id, row: row))
             }
         }
-        return Snapshot(rows: rows.reversed(), days: days, invalid: invalid, highWater: latest)
+        return Snapshot(entries: entries.reversed(), days: days, invalid: invalid, highWater: latest, epoch: db.identity)
     }
 }
 
 private final class Connection {
     private let handle: OpaquePointer
     private let writable: Bool
+    let identity: Journal.Epoch
 
-    init(_ path: String, write: Bool) throws {
+    init(_ path: String, write: Bool, identity: Journal.Epoch) throws {
+        self.identity = identity
         let flags = (write ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READONLY) | SQLITE_OPEN_NOFOLLOW
         // Foundation turns /private/var back into /var on macOS. SQLite
         // NOFOLLOW also rejects that system symlink. Resolve only the already

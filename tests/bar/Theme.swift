@@ -6,8 +6,8 @@ extension Checks {
     // channel are private to this run. Never write a login preference.
     private static func selection(_ base: URL, file: String = "choice", readOnly: Bool = false) -> ThemeSelection {
         let store = base.appendingPathComponent(file)
-        let name = Notification.Name("io.halcyon.test." + base.lastPathComponent)
-        return ThemeSelection(signal: name, fallback: .storm, read: {
+        guard let namespace = UUID(uuidString: base.lastPathComponent) else { preconditionFailure("missing private namespace") }
+        return ThemeSelection(namespace: namespace, fallback: .storm, read: {
             try? String(contentsOf: store, encoding: .utf8)
         }, save: { value in
             guard !readOnly else { return false }
