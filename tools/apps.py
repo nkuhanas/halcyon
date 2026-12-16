@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bar_login as bar
+import capture_release as capture
 import desktop_profiles as profiles
 import wm_login as wm
 from personal_release import (BAR, WM, PRODUCTS, Failure, enroll_signer,
@@ -17,7 +18,7 @@ from personal_release import (BAR, WM, PRODUCTS, Failure, enroll_signer,
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "profiles/local/profile.json"
-USAGE = ("tools/apps.sh status | signing-check | enroll | {update|repair} {bar|wm|all} | "
+USAGE = ("tools/apps.sh status | signing-check | enroll | install capture | {update|repair} {bar|wm|capture|all} | "
          "profile {check [FILE]|install|apply}")
 
 
@@ -33,6 +34,7 @@ class Apps:
     def __init__(self, home):
         self.wm = wm.Install(home, wm.Host())
         self.bar = bar.Install(home, bar.Mac())
+        self.capture = capture.Install(home, capture.CaptureHost())
         self.root = self.bar.root.parent
 
     def profile(self, operation, path=PROFILE):
@@ -129,6 +131,13 @@ class Apps:
             except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
                 print(f"{name} · verification failed · {error}")
                 failures.append(name)
+        if self.capture.enrolled():
+            try:
+                record = self.capture.verify()
+                print(f"capture · on demand · signed · {record['installed'][:12]} · permission checked on use")
+            except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
+                print(f"capture · verification failed · {error}")
+                failures.append("capture")
         require(not failures, "Check " + " and ".join(failures) + " before updating")
 
     def signing_check(self, expected):
@@ -172,14 +181,22 @@ class Apps:
             print("Local signing enrolled · WM kept running · signed bar verified")
 
     def maintain(self, operation, scope):
-        selected = ("bar", "wm") if scope == "all" else (scope,)
+        selected = (scope,)
+        if scope == "all":
+            selected = ("bar", "wm")
+            if self.capture.enrolled():
+                selected = ("capture", *selected)
         require(shared_pin(self.root), "First enroll the existing signed WM with tools/apps.sh enroll")
         # Build every selected target before interrupting either. Upgrade one
         # at a time so a verified bar is available for the WM health check.
-        sources = {name: build(name) for name in selected} if operation == "update" else {}
+        sources = {name: build(name) for name in selected} if operation in ("update", "install") else {}
         if sources:
             profiles.current(build("profile"), self.root)
         for name in selected:
+            if name == "capture":
+                record = self.capture.maintain(operation, sources.get(name))
+                print(f"capture · on demand · verified {record['installed'][:12]}")
+                continue
             if name == "bar":
                 with self.bar.exclusive():
                     if name in sources:
@@ -218,6 +235,8 @@ def main(args):
         apps.signing_check(pin)
     elif args == ["enroll"]:
         apps.enroll()
+    elif args == ["install", "capture"]:
+        apps.maintain("install", "capture")
     elif len(args) == 2 and args[0] in ("repair", "update") and args[1] in (*PRODUCTS, "all"):
         apps.maintain(*args)
     else:

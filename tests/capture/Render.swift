@@ -1,0 +1,63 @@
+import AppKit
+import CaptureMedia
+import CaptureUI
+import HalcyonAppearance
+
+@MainActor
+enum Render {
+    static func screen(_ theme: DesktopTheme, zoom: Int = 1) throws -> CGImage {
+        let width = 1000, height = 774
+        guard let ctx = CGContext(data: nil, width: width * zoom, height: height * zoom, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw CaptureIssue.encoder }
+        ctx.translateBy(x: 0, y: CGFloat(ctx.height))
+        ctx.scaleBy(x: CGFloat(zoom), y: -CGFloat(zoom))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        let thumb = try Charts.image()
+        let items: [Card] = [
+            .recording(kind: .video, elapsed: 61, detail: "2560 × 1406  ·  Mac audio on", expanded: false),
+            .recording(kind: .gif, elapsed: 12, detail: "800 × 450  ·  15 fps  ·  60s limit", expanded: true),
+            .saved(title: "Screenshot saved and copied", detail: "1512 × 982  ·  Drag thumbnail to attach", preview: thumb, png: true),
+            .saved(title: "MP4 saved", detail: "2560 × 1406  ·  78.2s  ·  Drag thumbnail to attach", preview: thumb, png: false),
+            .launch, .permission(requested: false),
+        ]
+        for (i, card) in items.enumerated() {
+            let x = i % 2 * 500, y = [0, 128, 285][i / 2]
+            ctx.saveGState()
+            ctx.translateBy(x: CGFloat(x), y: CGFloat(y))
+            NSColor(srgbRed: 0.20, green: 0.32, blue: 0.38, alpha: 1).setFill()
+            CGRect(x: 0, y: 0, width: 500, height: 481 - y).fill()
+            NSColor(srgbRed: 0.14, green: 0.16, blue: 0.21, alpha: 1).setFill()
+            CGRect(x: 0, y: 0, width: 500, height: 34).fill()
+            let attached = i % 2 == 0
+            if attached {
+                NSColor.black.setFill()
+                CGRect(x: 145, y: 0, width: 210, height: 34).fill()
+            }
+            ctx.translateBy(x: (500 - card.size.width) / 2, y: attached ? 34 : 42)
+            card.draw(theme: theme, attached: attached)
+            ctx.restoreGState()
+        }
+        ctx.translateBy(x: 0, y: 481)
+        ctx.draw(thumb, in: CGRect(x: 0, y: 0, width: 1000, height: 293))
+        let screen = Surface(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 293), scale: 2)
+        var selection = Selection(.video, screen: screen)
+        selection.begin(CGPoint(x: 249, y: 101))
+        selection.end(CGPoint(x: 751, y: 233))
+        selection.draw(theme: theme, window: nil, picking: false, instructions: true)
+        guard let image = ctx.makeImage() else { throw CaptureIssue.encoder }
+        return image
+    }
+
+    static func check(_ directory: URL?) throws {
+        let storm = try ImageCodec.png(screen(.storm)), mocha = try ImageCodec.png(screen(.mocha))
+        let again = try ImageCodec.png(screen(.storm))
+        try expect(again == storm && storm != mocha, "palette round trip")
+        if let directory {
+            try storm.write(to: directory.appendingPathComponent("storm.png"))
+            try mocha.write(to: directory.appendingPathComponent("mocha.png"))
+        }
+    }
+}

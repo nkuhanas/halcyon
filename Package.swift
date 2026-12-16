@@ -5,6 +5,8 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-capture", targets: ["CaptureApp"]),
+        .executable(name: "halcyon-capture-check", targets: ["CaptureChecks"]),
         .executable(name: "halcyon-profile", targets: ["ProfileTool"]),
         .executable(name: "halcyon-wm", targets: ["WindowManager"]),
         .executable(name: "halcyon-wm-check", targets: ["WindowManagerChecks"]),
@@ -26,6 +28,12 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
+        .target(name: "CaptureMedia", path: "packages/capture"),
+        .target(name: "CaptureUI", dependencies: ["CaptureMedia", "HalcyonAppearance"], path: "integrations/capture-ui"),
+        .executableTarget(name: "CaptureApp", dependencies: ["CaptureMedia", "CaptureUI", "HalcyonAppearance", "DesktopProfile"],
+                          path: "apps/capture"),
+        .executableTarget(name: "CaptureChecks", dependencies: ["CaptureMedia", "CaptureUI", "HalcyonAppearance", "OfflineMetrics"],
+                          path: "tests/capture"),
         .target(name: "DesktopProfile", path: "packages/profile"),
         .executableTarget(name: "ProfileTool", dependencies: ["DesktopProfile", "OwnerDesktop"], path: "apps/profile"),
         .target(name: "OwnerDesktop", dependencies: ["DesktopCore", "WindowPlanner"], path: "packages/wm"),

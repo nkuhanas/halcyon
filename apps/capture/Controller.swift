@@ -1,0 +1,296 @@
+import AppKit
+import CaptureMedia
+import CaptureUI
+import DesktopProfile
+import HalcyonAppearance
+
+@MainActor
+final class CaptureController: NSObject, NSApplicationDelegate {
+    enum Phase { case menu, permission, selecting, preparing, starting, recording, stopping, exporting, receipt, done }
+    static let dismiss = Notification.Name("io.halcyon.capture.dismissTransientReceipt")
+
+    let folder: URL
+    let initial: CaptureKind?
+    let theme: ThemeSelection
+    let island: IslandWindow
+    var phase: Phase = .menu
+    var gate: CaptureGate?
+    var cut: DesktopCut?
+    var picker: Picker?
+    var job: Task<Void, Never>?
+    var deadline: Task<Void, Never>?
+    var recorder: Recorder?
+    var elapsedTimer: Timer?
+    var expanded = false
+    var stopReason: String?
+    var saved: SavedCapture?
+    var hidden = false
+
+    init(folder: URL, initial: CaptureKind?, gate: CaptureGate?) {
+        self.folder = folder
+        self.initial = initial
+        self.gate = gate
+        let profile = ProfileSnapshot.installed?.profile
+        theme = ThemeSelection(profile: profile?.id, base: profile?.theme)
+        island = IslandWindow(theme: theme.current)
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        theme.observe { [weak self] choice in
+            self?.island.repaint(choice)
+            self?.picker?.theme = choice
+        }
+        island.action = { [weak self] in self?.click($0) }
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(self, selector: #selector(suspended), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        let signals = DistributedNotificationCenter.default()
+        signals.addObserver(self, selector: #selector(suspended), name: .init("com.apple.screenIsLocked"), object: nil)
+        signals.addObserver(self, selector: #selector(dismissReceipt), name: Self.dismiss, object: nil)
+        if let initial { begin(initial) }
+        else if CGPreflightScreenCaptureAccess() { island.present(.launch) }
+        else { permission() }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        switch phase {
+        case .starting, .recording, .stopping, .exporting:
+            hidden = true
+            island.hide()
+            stop()
+            return .terminateCancel
+        default: return .terminateNow
+        }
+    }
+
+    @objc private func displaysChanged() {
+        island.resetAnchor()
+        guard let cut, (try? DesktopCut()) != cut else { return }
+        if phase == .selecting || phase == .preparing {
+            message("Display changed", "Please select the area again.")
+        } else if phase == .recording || phase == .starting {
+            stopReason = "Display changed"
+            stop()
+        }
+    }
+
+    @objc private func suspended() {
+        hidden = true
+        island.hide()
+        switch phase {
+        case .starting, .recording, .stopping: stop()
+        case .exporting: break
+        default: quit()
+        }
+    }
+
+    @objc private func dismissReceipt() {
+        if phase == .receipt && !island.held { quit() }
+    }
+
+    func begin(_ kind: CaptureKind) {
+        guard phase == .menu else { return }
+        do {
+            if gate == nil {
+                switch try CaptureGate.enter(kind, in: folder) {
+                case .acquired(let held): gate = held
+                case .stopSent, .idle: quit(); return
+                case .busy: throw CaptureIssue.busy
+                }
+            }
+            guard CGPreflightScreenCaptureAccess() else { permission(); return }
+            let desktop = try DesktopCut()
+            cut = desktop
+            island.hide()
+            DistributedNotificationCenter.default().postNotificationName(Self.dismiss, object: nil,
+                                                                           userInfo: nil, deliverImmediately: true)
+            if kind.records { gate?.watch { [weak self] in self?.stop() } }
+            if kind == .full {
+                let surface = try Surface.under(NSEvent.mouseLocation, in: desktop.screens)
+                let plan = try surface.plan(kind, surface.bounds)
+                prepare(.init(screen: surface, plan: plan, window: nil, audio: false), kind, desktop)
+            } else {
+                phase = .selecting
+                let selector = Picker(cut: desktop, kind: kind, theme: theme.current)
+                picker = selector
+                selector.show { [weak self] choice in
+                    guard let self, self.phase == .selecting else { return }
+                    self.picker = nil
+                    guard let choice else { self.quit(); return }
+                    self.prepare(choice, kind, desktop)
+                }
+                after(180) { [weak self] in self?.quit() }
+            }
+        } catch CaptureIssue.busy {
+            message("Capture already active", "Finish the current capture before starting another.")
+        } catch { message("Display unavailable", "Use an active, extended display and try again.") }
+    }
+
+    private func prepare(_ area: RequestedArea, _ kind: CaptureKind, _ desktop: DesktopCut) {
+        phase = .preparing
+        after(16) { [weak self] in self?.message("Capture timed out", "No new image was copied.") }
+        if kind.records {
+            island.present(.working("Preparing \(kind.label)…"), screen: area.screen)
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let time = Date()
+        job = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let source = try await Source(area: area, cut: desktop, kind: kind)
+                guard self.phase == .preparing else { return }
+                if kind.records {
+                    let files = try await Self.files(home, kind, time)
+                    guard self.phase == .preparing, !Task.isCancelled else { files.cleanup(); return }
+                    do {
+                        guard try DesktopCut() == desktop else { throw CaptureIssue.changed }
+                        try self.record(source, area, kind, files)
+                    } catch {
+                        files.cleanup()
+                        throw error
+                    }
+                } else {
+                    let image = try await source.screenshot()
+                    guard self.phase == .preparing, try DesktopCut() == desktop, area.window?.current != false else {
+                        throw CaptureIssue.changed
+                    }
+                    let files = try await Self.files(home, kind, time)
+                    guard self.phase == .preparing else { files.cleanup(); return }
+                    let result = try await SavedCapture.save(image, to: files)
+                    guard self.phase == .preparing, !self.hidden else { return }
+                    self.succeed(result, on: area.screen)
+                }
+            } catch {
+                guard self.phase == .preparing || self.phase == .starting else { return }
+                if !CGPreflightScreenCaptureAccess() { self.permission() }
+                else if error as? CaptureIssue == .changed {
+                    self.message("Selection changed", "Select the window or display again.")
+                } else if error as? CaptureIssue == .storage {
+                    self.message("Couldn’t save", "Check folder permissions and available space.")
+                } else { self.message("Capture unavailable", "Check the selected area and Screen Recording access.") }
+            }
+        }
+    }
+
+    @concurrent
+    static func files(_ home: URL, _ kind: CaptureKind, _ time: Date) async throws -> CaptureFiles {
+        do {
+            let files = try CaptureFiles(home: home, kind: kind, at: time)
+            guard !kind.records || files.spaceAvailable() else { files.cleanup(); throw CaptureIssue.storage }
+            return files
+        } catch { throw CaptureIssue.storage }
+    }
+
+    private func permission() {
+        phase = .permission
+        release()
+        island.present(.permission(requested: false))
+        after(120) { [weak self] in self?.quit() }
+    }
+
+    private func click(_ action: CardAction) {
+        switch action {
+        case .start(let kind): begin(kind)
+        case .allow where phase == .permission:
+            // No launch path invokes a permission prompt. Discard the old intent.
+            if CGRequestScreenCaptureAccess() || CGPreflightScreenCaptureAccess() {
+                message("Access granted", "Try your capture shortcut again.")
+            } else { island.present(.permission(requested: true)) }
+        case .settings where phase == .permission:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                NSWorkspace.shared.open(url)
+            }
+            quit()
+        case .close where phase == .menu || phase == .permission || phase == .receipt: quit()
+        case .stop: stop()
+        case .details where phase == .recording:
+            expanded.toggle()
+            elapsedTimer?.fire()
+        case .copyPath, .markdown, .copyPNG, .open:
+            guard phase == .receipt, let saved else { return }
+            var result: Bool
+            switch action {
+            case .open: result = NSWorkspace.shared.open(saved.file)
+            case .copyPNG: result = saved.png.map { CaptureClipboard.image($0, to: .general) } == true
+            case .markdown: result = CaptureClipboard.text(saved.markdown, to: .general)
+            default: result = CaptureClipboard.text(saved.file.path, to: .general)
+            }
+            if action == .open && result { quit(); return }
+            let title = result ? (action == .copyPNG ? "Image copied" : action == .markdown ? "Markdown copied" : "Path copied")
+                               : "Action failed · file already saved"
+            presentSaved(saved, title, screen: nil)
+        default: break
+        }
+    }
+
+    func succeed(_ saved: SavedCapture, on screen: Surface) {
+        guard !hidden else { quit(); return }
+        let title: String
+        if let png = saved.png {
+            title = CaptureClipboard.image(png, to: .general) ? "Screenshot saved and copied" : "PNG saved · copy failed"
+        } else if saved.fallback { title = "GIF failed · kept MP4" }
+        else if let stopReason { title = "\(saved.info.format.uppercased()) saved · \(stopReason)" }
+        else { title = "\(saved.info.format.uppercased()) saved" }
+        phase = .receipt
+        release()
+        self.saved = saved
+        presentSaved(saved, title, screen: screen)
+    }
+
+    private func presentSaved(_ item: SavedCapture, _ title: String, screen: Surface?) {
+        let note = item.png == nil ? String(format: "  ·  %.1fs", item.info.seconds) : ""
+        let description = item.info.pixels.description + note + "  ·  Drag thumbnail to attach"
+        island.present(.saved(title: title, detail: description, preview: item.thumbnail, png: item.png != nil),
+                       screen: screen, saved: item)
+        dismissAfterReading()
+    }
+
+    func message(_ title: String, _ detail: String) {
+        guard !hidden else { quit(); return }
+        phase = .receipt
+        release()
+        island.present(.message(title: title, detail: detail))
+        dismissAfterReading()
+    }
+
+    private func dismissAfterReading(_ seconds: Int = 7, left: Int = 60) {
+        after(seconds) { [weak self] in
+            guard let self else { return }
+            if self.island.held && left > 0 { self.dismissAfterReading(1, left: left - 1) }
+            else { self.quit() }
+        }
+    }
+
+    func after(_ seconds: Int, _ operation: @escaping @MainActor () -> Void) {
+        deadline?.cancel()
+        deadline = Task {
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            operation()
+        }
+    }
+
+    private func release() {
+        picker?.finish()
+        picker = nil
+        gate?.close()
+        gate = nil
+        elapsedTimer?.invalidate()
+        elapsedTimer = nil
+        deadline?.cancel()
+        job?.cancel()
+        cut = nil
+    }
+
+    func quit() {
+        phase = .done
+        release()
+        island.hide()
+        theme.stop()
+        NSApp.terminate(nil)
+    }
+}

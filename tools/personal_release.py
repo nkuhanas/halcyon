@@ -16,7 +16,8 @@ CTL = "/bin/launchctl"
 LOCAL = "Halcyon WM Local Development"
 WM = "io.halcyon.wm"
 BAR = "io.halcyon.bar"
-PRODUCTS = {"wm": WM, "bar": BAR}
+CAPTURE = "io.halcyon.capture"
+PRODUCTS = {"wm": WM, "bar": BAR, "capture": CAPTURE}
 
 
 class Failure(Exception):
