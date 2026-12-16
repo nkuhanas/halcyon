@@ -4,6 +4,10 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## UI, activity and on-demand capture · 2026-12-16 Pacific
+
+[Measurements, raw samples and commands](ui-capture/README.md) cover 1 and 24 UI projections, a full AppKit redraw, synthetic PNG delivery, a paired native and former FFmpeg GIF export, and the live WM plus bar before and after the update. Recompute with `python3 -B tests/suite_cost.py --verify`.
+
 ## One native writer and a shared profile · 2026-12-16 Pacific
 
 [Version-by-version costs](wm/cutover/README.md) · [Aggregate verifier](../../tests/wm_cutover.py) · [Native operation and repairs](../phases/WindowManager/README.md)

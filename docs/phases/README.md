@@ -1,5 +1,7 @@
 # Phase register
 
+**Shared UI and Capture** · [Controls, local log and qualification](SuiteUI/README.md) · [HAL-ADR-0002](../decisions/HAL-ADR-0002.md) · [Measured costs](../performance/ui-capture/README.md). D38–D40 add on-demand media capture, redacted activity, transient alerts and the common Swift presentation layer.
+
 **Shared suite** · [Local profile](../../profiles/README.md) · [D36 signing and maintenance](../deltas/HAL-DELTA-0015.md) · [D37 reusable apps and appearance](../deltas/HAL-DELTA-0016.md). Use the same runtime and independent fixtures for each profile.
 
 **Native login WM** · [Controls and recovery](WindowManager/README.md) · [Measurements](../performance/wm/cutover/README.md). [D32](../deltas/HAL-DELTA-0011.md) extends the D31 trials to native login and [D35](../deltas/HAL-DELTA-0014.md) retires the predecessor. Resume safe work within Halcyon. The owner relaunches after a crash. [D33](../deltas/HAL-DELTA-0012.md) covers personal WM signing across updates.

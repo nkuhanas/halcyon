@@ -19,5 +19,8 @@
 | [HAL-DELTA-0014 · D35](HAL-DELTA-0014.md) | Starting point `73132e8f29457597327f712ec0f1110864ed4487` | One active implementation after cutover, patch native releases and relaunch Halcyon manually after a crash |
 | [HAL-DELTA-0015 · D36](HAL-DELTA-0015.md) | Starting point `d72399c86ba345ad748f6bbb25941d0f5ae549b1` | One local signing key with separate application identities and verified updates |
 | [HAL-DELTA-0016 · D37](HAL-DELTA-0016.md) | Starting point `4dfb39f9be70c8ecfd2cde2481c4cefe3b4e1240` | Durable suite, private owner profile and common live appearance across apps |
+| [HAL-DELTA-0017 · D38](HAL-DELTA-0017.md) | Starting point `ebf62866bfdf44825211aa23c5fe9b3af1bfadc6` | Install signed on-demand Capture and switch personal shortcuts, owner-controlled access |
+| [HAL-DELTA-0018 · D39](HAL-DELTA-0018.md) | Starting point `2935c314f688e9407078ba2d2089224ca633cc47` | Correlate redacted local activity, failures and crash evidence across the suite |
+| [HAL-DELTA-0019 · D40](HAL-DELTA-0019.md) | Starting point `39d2615c7ae7827b6124f73330a6ca90acc9f23e` | Common native UI engine, event bus and notifications |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

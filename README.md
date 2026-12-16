@@ -18,6 +18,14 @@ Click the **clock** or use **Theme** in a simulator or shadow window. Poimandres
 
 [Shared signing](docs/deltas/HAL-DELTA-0015.md) · [Product and profile](docs/deltas/HAL-DELTA-0016.md) · [Replacement costs](docs/performance/README.md)
 
+## Activity and Capture
+
+**Right-click the clock** for recent activity or issues across Halcyon. Left-click for settings and themes. Muting the bar's alerts keeps logging on. To triage a problem, run `tools/apps.sh log --issues --since 2h`. Add `--follow` during reproduction or `--json` for structured output.
+
+Open **Halcyon Capture** for a chooser. In the original owner profile, **Caps+S** selects a region or Space then a window, **Caps+A** takes the pointer display, **Caps+R** selects or stops an MP4 and **Caps+Fn+S** selects a GIF. Capture runs on demand. The camera-housing card shows elapsed time and Stop. The local inspector can inspect a named file and extract a frame without starting a screen session.
+
+[Controls and previews](docs/phases/SuiteUI/README.md) · [Native UI engine](docs/decisions/HAL-ADR-0002.md) · [Performance](docs/performance/ui-capture/README.md) · [Capture decision](docs/deltas/HAL-DELTA-0017.md) · [Activity decision](docs/deltas/HAL-DELTA-0018.md) · [UI and events](docs/deltas/HAL-DELTA-0019.md)
+
 ## Use the native window manager
 
 Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer’s workspace state. In the original owner profile, physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
