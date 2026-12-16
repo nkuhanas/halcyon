@@ -1,4 +1,5 @@
 """Drive the actual installer against private files and a strict fake launchd."""
+from io import StringIO
 from pathlib import Path
 import plistlib
 import tempfile
@@ -116,7 +117,8 @@ class LoginTests(unittest.TestCase):
         host.loaded.side_effect = [False, True]
         with patch.object(wm, "run") as command:
             command.return_value.stdout = b"\tlast exit code = 77: EX_NOPERM\n"
-            with self.assertRaisesRegex(wm.Failure, "remove the old Halcyon WM row.*login-check"):
+            with self.assertRaisesRegex(wm.Failure, "same-certificate updates.*Only for a changed identity"
+                                                   ".*remove the old Halcyon WM row.*login-check"):
                 wm.Host.probe(host, "fixture.plist")
             command.assert_called_once_with(wm.CTL, "print", host.domain + "/" + wm.CHECK)
         host.unload.assert_called_once_with(wm.CHECK)
@@ -190,9 +192,11 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(t.binary.read_bytes(), b"next version")
 
     def test_failed_signing_never_downgrades(self):
-        with patch.object(wm, "run", side_effect=wm.Failure("denied")) as command:
+        with patch.object(wm, "run", side_effect=wm.Failure("denied")) as command, \
+                patch.object(sys, "stderr", new_callable=StringIO) as warning:
             with self.assertRaisesRegex(wm.Failure, "installed app is unchanged"):
                 wm.Host().sign(self.source, b"local")
+            self.assertIn(wm.LOCAL, warning.getvalue())
             self.assertEqual(command.call_count, 1)
             self.assertIn("--keychain", command.call_args.args)
             self.assertNotIn("-", command.call_args.args)

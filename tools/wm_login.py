@@ -96,10 +96,11 @@ class Host(Mac):
                 match = re.search(rb"(?m)^\s*last exit code = (\d+)(?:: [A-Z_]+)?$", result)
                 if match:
                     code = int(match[1])
-                    require(code != 77, "Halcyon WM.app needs Accessibility. After a local build changes, "
-                            "remove the old Halcyon WM row with − and re-add ~/Applications/Halcyon WM.app "
-                            "with + in System Settings → Privacy & Security → Accessibility. Enable it, "
-                            "then run tools/wm.sh login-check again.")
+                    require(code != 77, "The login job lacks Accessibility. Check Halcyon WM under System Settings "
+                            "→ Privacy & Security → Accessibility and check tools/wm.sh login-status. "
+                            "Keep the existing grant for same-certificate updates. Only for a changed identity, "
+                            "remove the old Halcyon WM row with − and add ~/Applications/Halcyon WM.app with +. "
+                            "Enable it and run tools/wm.sh login-check again.")
                     require(code == 0, "Login check did not pass. Check unlocked desktop, local focus and startup hook.")
                     return
                 time.sleep(.15)
