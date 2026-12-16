@@ -22,7 +22,7 @@ print(args[args.index("-package-name") + 1])
 ')"
 objects=()
 for target in DesktopCore WindowPlanner WindowInventory ShadowPlanning Delegation PlatformSimulator \
-              AppWorkflows OfflineDesktop DesktopPresentation; do
+              AppWorkflows OfflineDesktop HalcyonAppearance DesktopPresentation; do
     objects+=(.build/release/"$target".build/*.swift.o)
 done
 xcrun swiftc -O -whole-module-optimization -swift-version 6 -strict-concurrency=complete \

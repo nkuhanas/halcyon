@@ -15,9 +15,9 @@ enum DesktopPreviewMain {
                 let path = arguments.count == 2 ? arguments[1] : ".build/preview-shadow"
                 try Checks.renderShadow(to: URL(fileURLWithPath: path, isDirectory: true))
             } else if arguments.first == "--render-themes", arguments.count == 2 {
-                try Headless.themes(to: arguments[1])
+                try Checks.themes(to: arguments[1])
             } else if arguments == ["--verify"] {
-                try Headless.themes()
+                try Checks.themes()
                 try Checks.run()
                 try Checks.verifyShadow()
             } else if arguments == ["--retention"] {

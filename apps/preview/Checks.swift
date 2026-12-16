@@ -15,6 +15,39 @@ struct Checks {
     let canvas: Bitmap
     var scene: DesktopScene { view.scene }
 
+    static func themes(to path: String? = nil) throws {
+        let directory = path.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if let directory { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        let bitmap = try Bitmap()
+        for shadow in [false, true] {
+            let runner = Checks(canvas: bitmap, supportsShadow: shadow)
+            let view = runner.view
+            if shadow {
+                bitmap.draw(view)
+                try runner.click(.open(.source))
+                try runner.click(.mode(.fixture))
+                view.hover(nil)
+            }
+            bitmap.draw(view)
+            let actions = view.targets
+            var results = Set<Data>()
+            for theme in Preview.themes {
+                view.setTheme(theme)
+                bitmap.draw(view)
+                guard view.targets == actions, !actions.isEmpty,
+                      let pixels = bitmap.context.makeImage()?.dataProvider?.data,
+                      results.insert(pixels as Data).inserted else {
+                    throw PreviewError("Theme lost a target or failed to repaint")
+                }
+                if let directory {
+                    let name = theme + (shadow ? "-shadow" : "-offline")
+                    try bitmap.write(directory.appendingPathComponent(name + ".png"))
+                }
+            }
+        }
+        print("PASS · themed offline and shadow previews preserve controls")
+    }
+
     static func run() throws {
         try Checks(canvas: Bitmap(width: 1040, height: 660)).presentation()
         try Checks(canvas: Bitmap(width: 1296, height: 784, scale: 2)).presentation()
