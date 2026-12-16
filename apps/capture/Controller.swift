@@ -1,3 +1,4 @@
+import HalcyonActivity
 import AppKit
 import CaptureMedia
 import CaptureUI
@@ -52,6 +53,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         let signals = DistributedNotificationCenter.default()
         signals.addObserver(self, selector: #selector(suspended), name: .init("com.apple.screenIsLocked"), object: nil)
         signals.addObserver(self, selector: #selector(dismissReceipt), name: Self.dismiss, object: nil)
+        Activity.record(.info, .ready)
         if let initial { begin(initial) }
         else if CGPreflightScreenCaptureAccess() { island.present(.launch) }
         else { permission() }
@@ -71,8 +73,9 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     @objc private func displaysChanged() {
         island.resetAnchor()
         guard let cut, (try? DesktopCut()) != cut else { return }
+        Activity.record(.warning, .topologyChanged)
         if phase == .selecting || phase == .preparing {
-            message("Display changed", "Please select the area again.")
+            message(.topology, "Display changed", "Please select the area again.")
         } else if phase == .recording || phase == .starting {
             stopReason = "Display changed"
             stop()
@@ -83,7 +86,9 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         hidden = true
         island.hide()
         switch phase {
-        case .starting, .recording, .stopping: stop()
+        case .starting, .recording, .stopping:
+            Activity.record(.warning, .interrupted, .suspended)
+            stop()
         case .exporting: break
         default: quit()
         }
@@ -121,19 +126,22 @@ final class CaptureController: NSObject, NSApplicationDelegate {
                 selector.show { [weak self] choice in
                     guard let self, self.phase == .selecting else { return }
                     self.picker = nil
-                    guard let choice else { self.quit(); return }
+                    guard let choice else { Activity.record(.info, .selectionCancelled); self.quit(); return }
                     self.prepare(choice, kind, desktop)
                 }
-                after(180) { [weak self] in self?.quit() }
+                after(180) { [weak self] in
+                    Activity.record(.warning, .selectionCancelled, .timeout)
+                    self?.quit()
+                }
             }
         } catch CaptureIssue.busy {
-            message("Capture already active", "Finish the current capture before starting another.")
-        } catch { message("Display unavailable", "Use an active, extended display and try again.") }
+            message(.busy, "Capture already active", "Finish the current capture before starting another.")
+        } catch { message(.unavailable, "Display unavailable", "Use an active, extended display and try again.") }
     }
 
     private func prepare(_ area: RequestedArea, _ kind: CaptureKind, _ desktop: DesktopCut) {
         phase = .preparing
-        after(16) { [weak self] in self?.message("Capture timed out", "No new image was copied.") }
+        after(16) { [weak self] in self?.message(.timeout, "Capture timed out", "No new image was copied.") }
         if kind.records {
             island.present(.working("Preparing \(kind.label)…"), screen: area.screen)
         }
@@ -169,10 +177,10 @@ final class CaptureController: NSObject, NSApplicationDelegate {
                 guard self.phase == .preparing || self.phase == .starting else { return }
                 if !CGPreflightScreenCaptureAccess() { self.permission() }
                 else if error as? CaptureIssue == .changed {
-                    self.message("Selection changed", "Select the window or display again.")
+                    self.message(.changed, "Selection changed", "Select the window or display again.")
                 } else if error as? CaptureIssue == .storage {
-                    self.message("Couldn’t save", "Check folder permissions and available space.")
-                } else { self.message("Capture unavailable", "Check the selected area and Screen Recording access.") }
+                    self.message(.storage, "Couldn’t save", "Check folder permissions and available space.")
+                } else { self.message(.unknown, "Capture unavailable", "Check the selected area and Screen Recording access.") }
             }
         }
     }
@@ -187,6 +195,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     }
 
     private func permission() {
+        Activity.record(.warning, .accessNeeded, .screenRecording)
         phase = .permission
         release()
         island.present(.permission(requested: false))
@@ -199,7 +208,8 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         case .allow where phase == .permission:
             // No launch path invokes a permission prompt. Discard the old intent.
             if CGRequestScreenCaptureAccess() || CGPreflightScreenCaptureAccess() {
-                message("Access granted", "Try your capture shortcut again.")
+                Activity.record(.info, .accessGranted, .screenRecording)
+                message(nil, "Access granted", "Try your capture shortcut again.")
             } else { island.present(.permission(requested: true)) }
         case .settings where phase == .permission:
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
@@ -220,6 +230,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
             case .markdown: result = CaptureClipboard.text(saved.markdown, to: .general)
             default: result = CaptureClipboard.text(saved.file.path, to: .general)
             }
+            if !result { Activity.record(.warning, .actionFailed, action == .open ? .unavailable : .clipboard) }
             if action == .open && result { quit(); return }
             let title = result ? (action == .copyPNG ? "Image copied" : action == .markdown ? "Markdown copied" : "Path copied")
                                : "Action failed · file already saved"
@@ -229,10 +240,14 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     }
 
     func succeed(_ saved: SavedCapture, on screen: Surface) {
+        if saved.fallback { Activity.record(.warning, .exportFailed, .encoder) }
+        Activity.record(.info, saved.png != nil ? .imageSaved : saved.info.format == "gif" ? .gifSaved : .videoSaved)
         guard !hidden else { quit(); return }
         let title: String
         if let png = saved.png {
-            title = CaptureClipboard.image(png, to: .general) ? "Screenshot saved and copied" : "PNG saved · copy failed"
+            let copied = CaptureClipboard.image(png, to: .general)
+            if !copied { Activity.record(.warning, .actionFailed, .clipboard) }
+            title = copied ? "Screenshot saved and copied" : "PNG saved · copy failed"
         } else if saved.fallback { title = "GIF failed · kept MP4" }
         else if let stopReason { title = "\(saved.info.format.uppercased()) saved · \(stopReason)" }
         else { title = "\(saved.info.format.uppercased()) saved" }
@@ -250,7 +265,8 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         dismissAfterReading()
     }
 
-    func message(_ title: String, _ detail: String) {
+    func message(_ issue: Cause?, _ title: String, _ detail: String) {
+        if let issue { Activity.record(issue == .busy ? .warning : .error, .failed, issue) }
         guard !hidden else { quit(); return }
         phase = .receipt
         release()

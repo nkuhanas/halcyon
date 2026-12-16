@@ -18,7 +18,7 @@ from personal_release import (BAR, WM, PRODUCTS, Failure, enroll_signer,
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "profiles/local/profile.json"
-USAGE = ("tools/apps.sh status | signing-check | enroll | install capture | {update|repair} {bar|wm|capture|all} | "
+USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install capture | {update|repair} {bar|wm|capture|all} | "
          "profile {check [FILE]|install|apply}")
 
 

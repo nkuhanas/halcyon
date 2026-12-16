@@ -5,6 +5,7 @@ import Darwin
 import DesktopCore
 import DesktopProfile
 import Foundation
+import HalcyonActivity
 import OwnerDesktop
 import WindowPlanner
 
@@ -51,7 +52,7 @@ struct SessionHealth: Codable {
     var lastActiveInterruption: TrialError?
     var startupWithheld: Bool?
 
-    // No disk history, identities, titles, coordinates or keystrokes. An
+    // One health sample, no identities, titles, coordinates or keystrokes. An
     // interrupted write leaves the previous record, whose age stays visible.
     private static func path() throws -> URL {
         let base = try RailEndpoint.path()
@@ -126,6 +127,9 @@ enum LoginWM {
 
     @MainActor static func run() throws {
         guard installed else { throw TrialError.lease }
+        Activity.start(.wm)
+        defer { Activity.finish() }
+        var lastRetry: TrialError?
         var record = SessionHealth(phase: .checking)
         record.save()
         let interrupts = Interrupts()
@@ -139,6 +143,7 @@ enum LoginWM {
             } catch {
                 if stop() { break }
                 let issue = error as? TrialError ?? .controller
+                let cause = Cause(rawValue: issue.rawValue) ?? .unknown
                 record.problem = issue
                 record.lastInterruption = issue
                 // A held key during re-entry must not mask why the
@@ -146,10 +151,15 @@ enum LoginWM {
                 if record.phase == .active { record.lastActiveInterruption = issue }
                 record.shortcuts = 0
                 guard let wait = lifecycle.next(issue, wasActive: record.phase == .active) else {
+                    Activity.record(issue == .writerCrash ? .crash : .error, .failed, cause)
                     record.phase = .failed
                     record.save()
                     throw issue
                 }
+                if record.phase == .active || lastRetry != issue {
+                    Activity.record(.warning, record.phase == .active ? .interrupted : .retrying, cause)
+                }
+                lastRetry = issue
                 record.rebinds = lifecycle.rebinds
                 record.phase = .waiting
                 record.save()
@@ -231,6 +241,9 @@ enum LoginWM {
                 record.screens = screens
                 record.imported = count
             case .active(let count):
+                if let issue = record.problem {
+                    Activity.record(.info, .recovered, Cause(rawValue: issue.rawValue) ?? .unknown)
+                } else { Activity.record(.info, .ready) }
                 record.phase = .active
                 record.shortcuts = count
                 record.problem = nil
@@ -243,9 +256,13 @@ enum LoginWM {
                     // wait off the watchdog and reap the exact child.
                     DispatchQueue.global(qos: .utility).async {
                         guard let file = try? startupFile(),
-                              let child = try? BarChild.launch(file.path, ["halcyon"]) else { return }
+                              let child = try? BarChild.launch(file.path, ["halcyon"]) else {
+                            Activity.record(.warning, .applicationStart, .unavailable)
+                            return
+                        }
                         var code: Int32 = 0
                         while waitpid(child, &code, 0) < 0 && errno == EINTR {}
+                        if code != 0 { Activity.record(.warning, .applicationStart, .failed) }
                     }
                 }
                 counters = meters()
@@ -265,8 +282,11 @@ enum LoginWM {
                     counters.forEach { $0.read() }
                     lastReport = now
                 }
-            case .sample(let sample): record.latest = sample
+            case .sample(let sample):
+                WMDiagnostics.update(sample, after: record.latest)
+                record.latest = sample
             case .finished(let receipt):
+                WMDiagnostics.update(receipt, after: record.latest)
                 record.latest = receipt
                 record.save()
             default: break

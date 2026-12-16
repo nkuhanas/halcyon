@@ -1,5 +1,6 @@
 import DesktopPresentation
 import Foundation
+import HalcyonActivity
 
 @main
 enum DesktopPreviewMain {
@@ -8,6 +9,7 @@ enum DesktopPreviewMain {
         let arguments = Array(CommandLine.arguments.dropFirst())
         do {
             if arguments == ["--window"] {
+                Activity.start(.preview)
                 PreviewWindow.launch()
             } else if arguments.first == "--render", arguments.count <= 2 {
                 try Headless.render(to: arguments.count == 2 ? arguments[1] : ".build/preview")

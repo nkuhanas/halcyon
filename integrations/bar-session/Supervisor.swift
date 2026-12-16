@@ -3,6 +3,12 @@ import Darwin
 import Foundation
 
 package final class Supervisor {
+    package enum Observation {
+        case health(Health)
+        case previousLease
+        case exitFailure, fatalSignal, externalSignal, forcedCleanup
+    }
+
     private let files: SessionFiles
     private var lease: Lease
     private var child: pid_t = 0
@@ -38,13 +44,15 @@ package final class Supervisor {
         try files.publish(lease)
     }
 
-    package func run(executable: String, arguments: [String], ready: () throws -> Void) throws {
+    package func run(executable: String, arguments: [String],
+                     observe: (Observation) -> Void = { _ in }, ready: () throws -> Void) throws {
         try files.claim()
         // A launchd restart can follow a hard kill of both processes.
         // The exclusive lock proves no other supervisor is publishing.
         if let orphan = try files.lease() {
             guard orphan.mode != nil else { throw SessionError.incompatible }
             try files.clear(orphan.id)
+            observe(.previousLease)
         }
         try publish(.preparing)
         let result: Result<Void, Error> = Result {
@@ -54,15 +62,15 @@ package final class Supervisor {
                 defer { close(peer) }
                 child = try BarChild.launch(executable, arguments, input: peer, output: peer)
             }
-            try watch(ready)
+            try watch(ready, observe: observe)
         }
         // Finish reaping the panel before relinquishing ownership.
-        reap()
+        if let termination = reap() { observe(termination) }
         try files.clear(lease.id)
         try result.get()
     }
 
-    private func watch(_ ready: () throws -> Void) throws {
+    private func watch(_ ready: () throws -> Void, observe: (Observation) -> Void) throws {
         var reader = Channel.Reader()
         var last = Self.uptime
         var lastCheck = last
@@ -89,6 +97,7 @@ package final class Supervisor {
                           event.health.confirmed == event.health.panels || (notified && event.health.sleeping)
                     else { throw SessionError.failed }
                     lease.health = event.health
+                    observe(.health(event.health))
                     if !notified {
                         try publish(.active)
                         try ready()
@@ -101,24 +110,37 @@ package final class Supervisor {
         }
     }
 
-    private func reap() {
+    private static func classify(_ status: Int32) -> Observation? {
+        switch status & 0x7f {
+        case 0: return status == 0 ? nil : .exitFailure
+        case SIGSEGV, SIGILL, SIGABRT, SIGBUS, SIGFPE, SIGTRAP: return .fatalSignal
+        default: return .externalSignal
+        }
+    }
+
+    private func reap() -> Observation? {
         if channel >= 0 {
             try? Channel.send(Data([Instruction.quit.rawValue]), to: channel)
             close(channel)
             channel = -1
         }
-        guard child > 1 else { return }
+        guard child > 1 else { return nil }
         var status: Int32 = 0
         let deadline = Self.uptime + 750_000_000
         repeat {
             let result = waitpid(child, &status, WNOHANG)
-            if result == child || (result < 0 && errno == ECHILD) { return }
+            if result == child { return Self.classify(status) }
+            if result < 0 && errno == ECHILD { return nil }
             usleep(10_000)
         } while Self.uptime < deadline
         // Still our own unreaped panel process. No lookup by executable name.
-        if waitpid(child, &status, WNOHANG) == 0 {
+        let state = waitpid(child, &status, WNOHANG)
+        if state == child { return Self.classify(status) }
+        if state == 0 {
             kill(child, SIGKILL)
             while waitpid(child, &status, 0) < 0 && errno == EINTR {}
+            return .forcedCleanup
         }
+        return nil
     }
 }

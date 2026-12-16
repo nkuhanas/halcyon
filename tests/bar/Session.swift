@@ -169,11 +169,19 @@ extension Checks {
                 try abandoned.publish(Lease(id: UUID(), minutes: 0, now: BarChild.now, mode: .login))
             }
             var acknowledged = false
+            var exitFailure = false, reaped = false, previousLease = false
             var error: Error?
             do {
                 let files = try SessionFiles(under: root.path)
                 let monitor = Supervisor(files: files, lease: lease, unresponsive: 900_000_000)
-                try monitor.run(executable: executable, arguments: ["--panel-fixture", mode]) {
+                try monitor.run(executable: executable, arguments: ["--panel-fixture", mode], observe: { event in
+                    switch event {
+                    case .exitFailure: exitFailure = true
+                    case .previousLease: previousLease = true
+                    case .forcedCleanup: reaped = true
+                    default: break
+                    }
+                }) {
                     acknowledged = true
                     try expect(try owner.lease()?.phase == .active, "did not publish active status")
                     try refusal { try owner.claim() }
@@ -188,6 +196,9 @@ extension Checks {
             if ["stop", "orphan", "quit"].contains(mode) {
                 try expect(error == nil, "clean exit failed for \(mode): \(String(describing: error))")
             } else { try expect(error != nil, "missed failure \(mode)") }
+            try expect(previousLease == (mode == "orphan"), "stale lease classification")
+            try expect(reaped == (mode == "stall"), "failure vs intentional cleanup")
+            try expect(exitFailure == ["crash", "handoffDeath"].contains(mode), "wrong exit classification")
             try expect(try owner.lease() == nil, "stranded owner for \(mode)")
         }
         print("PASS · \(modes.count) real process lifecycles including crash, stall, focus refusal and orphan recovery")

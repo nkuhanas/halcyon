@@ -29,7 +29,7 @@ def dependencies(name):
 manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
 graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
 assert dependencies("WindowManager") == {
-    "WindowManager", "WindowSession", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
+    "WindowManager", "WindowSession", "HalcyonActivity", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
     "BarSession", "WorkspaceReports", "DesktopProfile",
 }
 for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "PlannerFixtures"):

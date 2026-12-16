@@ -5,6 +5,8 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-activity", targets: ["ActivityTool"]),
+        .executable(name: "halcyon-activity-check", targets: ["ActivityChecks"]),
         .executable(name: "halcyon-capture", targets: ["CaptureApp"]),
         .executable(name: "halcyon-capture-check", targets: ["CaptureChecks"]),
         .executable(name: "halcyon-profile", targets: ["ProfileTool"]),
@@ -28,16 +30,20 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
+        .target(name: "HalcyonActivity", path: "packages/activity"),
+        .target(name: "ActivityRead", dependencies: ["HalcyonActivity"], path: "tools/activity-read"),
+        .executableTarget(name: "ActivityTool", dependencies: ["HalcyonActivity", "ActivityRead"], path: "apps/activity"),
+        .executableTarget(name: "ActivityChecks", dependencies: ["HalcyonActivity", "ActivityRead"], path: "tests/activity"),
         .target(name: "CaptureMedia", path: "packages/capture"),
         .target(name: "CaptureUI", dependencies: ["CaptureMedia", "HalcyonAppearance"], path: "integrations/capture-ui"),
-        .executableTarget(name: "CaptureApp", dependencies: ["CaptureMedia", "CaptureUI", "HalcyonAppearance", "DesktopProfile"],
+        .executableTarget(name: "CaptureApp", dependencies: ["HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonAppearance", "DesktopProfile"],
                           path: "apps/capture"),
         .executableTarget(name: "CaptureChecks", dependencies: ["CaptureMedia", "CaptureUI", "HalcyonAppearance", "OfflineMetrics"],
                           path: "tests/capture"),
         .target(name: "DesktopProfile", path: "packages/profile"),
         .executableTarget(name: "ProfileTool", dependencies: ["DesktopProfile", "OwnerDesktop"], path: "apps/profile"),
         .target(name: "OwnerDesktop", dependencies: ["DesktopCore", "WindowPlanner"], path: "packages/wm"),
-        .target(name: "WindowSession", dependencies: ["DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner",
+        .target(name: "WindowSession", dependencies: ["HalcyonActivity", "DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner",
             "WorkspaceReports", "BarChild", "BarSession"], path: "apps/wm-session"),
         .executableTarget(name: "WindowManager", dependencies: ["WindowSession"], path: "apps/wm"),
         .executableTarget(name: "WindowManagerChecks", dependencies: ["DesktopProfile", "OwnerDesktop", "WindowPlanner",
@@ -48,7 +54,7 @@ let package = Package(
             path: "packages/inventory"),
         .executableTarget(
             name: "StatusBar",
-            dependencies: ["DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"],
+            dependencies: ["HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"],
             path: "apps/bar"),
         .target(name: "BarSession", dependencies: ["BarChild"], path: "integrations/bar-session",
             linkerSettings: [.linkedLibrary("bsm")]),
@@ -96,7 +102,7 @@ let package = Package(
             path: "packages/presentation"),
         .executableTarget(
             name: "ShadowDesktop",
-            dependencies: ["DesktopPresentation", "WindowInventory", "NativeObservation"],
+            dependencies: ["HalcyonActivity", "DesktopPresentation", "WindowInventory", "NativeObservation"],
             path: "apps/shadow"),
         .target(name: "DesktopCore", path: "packages/core"),
         .target(
@@ -142,7 +148,7 @@ let package = Package(
             name: "DesktopChecks", dependencies: ["OfflineDesktop", "DesktopCore", "WindowPlanner", "Delegation", "PlatformSimulator", "OfflineMetrics"],
             path: "tests/offline"),
         .executableTarget(
-            name: "DesktopPreview", dependencies: ["DesktopPresentation", "OfflineDesktop", "OfflineMetrics", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
+            name: "DesktopPreview", dependencies: ["HalcyonActivity", "DesktopPresentation", "OfflineDesktop", "OfflineMetrics", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
             path: "apps/preview"),
     ],
     swiftLanguageModes: [.v6]

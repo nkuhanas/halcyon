@@ -1,3 +1,4 @@
+import HalcyonActivity
 import AppKit
 import CaptureMedia
 import DesktopProfile
@@ -48,17 +49,27 @@ enum CaptureEntry {
                 switch try CaptureGate.enter(kind, in: folder) {
                 case .acquired(let hold): gate = hold
                 case .idle, .stopSent: return
-                case .busy: NSSound.beep(); return
+                case .busy:
+                    Activity.start(.capture)
+                    Activity.record(.warning, .requestHeld, .busy)
+                    NSSound.beep()
+                    return
                 }
             }
+            Activity.start(.capture)
             let app = NSApplication.shared
             if app.activationPolicy() != .accessory { _ = app.setActivationPolicy(.accessory) }
-            guard app.activationPolicy() == .accessory else { exit(70) }
+            guard app.activationPolicy() == .accessory else {
+                Activity.record(.error, .failed, .runtime)
+                exit(70)
+            }
             let controller = CaptureController(folder: folder, initial: kind, gate: gate)
             gate = nil
             app.delegate = controller
             withExtendedLifetime((running, controller)) { app.run() }
         } catch {
+            Activity.start(.capture)
+            Activity.record(.error, .failed, error as? CaptureIssue == .busy ? .busy : .storage)
             FileHandle.standardError.write(Data("Halcyon Capture is unavailable. Check tools/apps.sh status.\n".utf8))
             exit(75)
         }

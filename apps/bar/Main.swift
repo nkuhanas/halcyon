@@ -4,6 +4,7 @@ import BarHardware
 import BarSession
 import DesktopProfile
 import Foundation
+import HalcyonActivity
 import NativeBar
 
 @main
@@ -103,9 +104,19 @@ enum Bar {
 
     private static func supervise(_ id: UUID, _ minutes: Int, mode: Lease.Mode = .manual) throws {
         let session = Lease(id: id, minutes: minutes, now: BarChild.now, mode: mode)
-        let supervisor = try Supervisor(files: SessionFiles.local(), lease: session)
-        try supervisor.run(executable: executable(), arguments: ["_panels", id.uuidString]) {
-            if mode == .manual { try Channel.send(Data("ready".utf8), to: STDOUT_FILENO) }
+        Activity.start(.bar)
+        defer { Activity.finish() }
+        var diagnostics = BarDiagnostics()
+        do {
+            let supervisor = try Supervisor(files: SessionFiles.local(), lease: session)
+            try supervisor.run(executable: executable(), arguments: ["_panels", id.uuidString],
+                               observe: { diagnostics.accept($0) }) {
+                if mode == .manual { try Channel.send(Data("ready".utf8), to: STDOUT_FILENO) }
+                Activity.record(.info, .ready)
+            }
+        } catch {
+            Activity.record(.error, .failed, BarDiagnostics.reason(error))
+            throw error
         }
     }
 

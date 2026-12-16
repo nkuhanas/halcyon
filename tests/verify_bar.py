@@ -15,7 +15,7 @@ while True:
         linked.update(targets[name])
     if old == linked:
         break
-assert linked == {"DesktopProfile", "StatusBar", "BarSession", "BarChild", "BarHardware", "BarMemory",
+assert linked == {"DesktopProfile", "StatusBar", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
                   "NativeBar", "HalcyonAppearance", "SystemMeters"}, linked
 
 legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
