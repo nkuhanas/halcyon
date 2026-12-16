@@ -189,8 +189,8 @@ enum Bar {
             print("Halcyon bar · \(state). Check tools/bar-login.sh status.")
             return
         }
-        print("Halcyon draws \(health.confirmed) of \(health.panels) bars · 34 pt · \(health.banks) workspace banks")
-        if health.nativeWM == true { print("Workspace source · Halcyon WM") }
+        print("Halcyon draws \(health.confirmed) of \(health.panels) bars · 34 pt · \(health.banks) workspace bank\(health.banks == 1 ? "" : "s")")
+        print("Workspace source · " + Bank.source(native: health.nativeWM, usable: health.banks > 0))
         if let theme = health.theme { print("Theme · " + theme) }
         if let guardState = health.displayGuard { print("Keep-awake · " + guardState) }
         if !health.unavailable.isEmpty { print("Unavailable readings · " + health.unavailable.joined(separator: ", ")) }

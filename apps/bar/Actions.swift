@@ -113,22 +113,20 @@ extension Panels {
         card.orderFrontRegardless()
     }
 
-    private func showSettings(in card: RailPanel, for surface: Surface) {
-        let count = surfaces.count
-        let readings = feed.values(BarChild.now).values.filter(\.available).count
-        let bank = feed.bank(surface.display.id, BarChild.now)
-        let workspace = bank.canNavigate ? (bank.occupancyFresh ? "Workspace counts current" : "Counts unavailable")
-            : "Workspace data stale"
+    func updateSettings(_ content: BarDetails, bank: Bank, readings: Int) {
         let policy: String = switch feed.awake.state {
         case .held: "Display kept awake"
         case .normal: "Sleep allowed"
         case .checking: "Checking sleep"
         case .unconfirmed: "Sleep unconfirmed"
         }
+        content.refresh(bank: bank, native: feed.nativeSource, displays: surfaces.count, readings: readings,
+                        policy: mode == .login ? policy : "Manual bar")
+    }
+
+    private func showSettings(in card: RailPanel, for surface: Surface) {
         let content = BarDetails(
-            theme: painter.theme, summary: "\(count) display\(count == 1 ? "" : "s")  ·  \(readings)/10 readings",
-            workspace: workspace, policy: mode == .login ? policy : "Manual bar",
-            login: mode == .login,
+            theme: painter.theme, login: mode == .login, displayID: surface.display.id,
             choose: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, self.painter.theme != next else { return }
                 self.applyTheme(next)
@@ -140,6 +138,9 @@ extension Panels {
             close: { [weak self, weak card] in
                 if let card, self?.details === card { self?.closeDetails() }
             })
+        let now = BarChild.now
+        updateSettings(content, bank: feed.bank(surface.display.id, now),
+                       readings: feed.values(now).values.filter(\.available).count)
         card.contentView = content
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self, weak card, weak content] in
             if let card, self?.details === card, card.contentView === content { self?.closeDetails() }

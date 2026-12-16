@@ -6,15 +6,21 @@ import HalcyonAppearance
 @MainActor
 package final class BarDetails: NSView {
     private let palette: PanelPalette
+    private let summaryLine, healthLine: NSTextField
+    package let displayID: UInt32?
 
     package static var size: CGSize {
         CGSize(width: 354, height: 193 + CGFloat(DesktopTheme.allCases.count) * 43)
     }
 
-    package init(theme: DesktopTheme, summary: String, workspace: String, policy: String, login: Bool,
+    package init(theme: DesktopTheme, summary: String = "", workspace: String = "", policy: String = "", login: Bool,
+                 displayID: UInt32? = nil,
                  choose: @escaping (DesktopTheme) -> Void, stop: @escaping () -> Void, close: @escaping () -> Void) {
         let style = PanelPalette(theme)
         palette = style
+        self.displayID = displayID
+        summaryLine = style.label(summary, 12.5, tint: style.muted)
+        healthLine = style.label(workspace + "  ·  " + policy, 12.5, tint: style.muted)
         super.init(frame: CGRect(origin: .zero, size: Self.size))
         appearance = NSAppearance(named: .darkAqua)
 
@@ -24,8 +30,8 @@ package final class BarDetails: NSView {
         }
         let w = bounds.width
         add(style.label("Halcyon", 18, .semibold), 18, 13, w - 85, 24)
-        add(style.label(summary, 12.5, tint: style.muted), 18, 41, w - 36, 17)
-        add(style.label(workspace + "  ·  " + policy, 12.5, tint: style.muted), 18, 60, w - 36, 17)
+        add(summaryLine, 18, 41, w - 36, 17)
+        add(healthLine, 18, 60, w - 36, 17)
         let dismiss = PanelButton("✕", style)
         dismiss.actionBlock = close
         dismiss.setAccessibilityLabel("Close bar settings")
@@ -44,6 +50,17 @@ package final class BarDetails: NSView {
         add(button, w - 16 - width, bounds.height - 48, width, 30)
         add(style.label(login ? "Starts at login" : "Current login only", 12, tint: style.muted),
             18, bounds.height - 41, w - 48 - width, 18)
+    }
+
+    package func refresh(bank: Bank, native: Bool?, displays: Int, readings: Int, policy: String) {
+        let source = Bank.source(native: native, usable: bank.canNavigate)
+        let summary = "\(source)  ·  \(displays) display\(displays == 1 ? "" : "s")  ·  \(readings)/10 readings"
+        let workspace = bank.canNavigate && native != nil
+            ? (bank.occupancyFresh ? "Workspace counts current" : "Counts unavailable")
+            : "Workspace data stale"
+        let health = workspace + "  ·  " + policy
+        if summaryLine.stringValue != summary { summaryLine.stringValue = summary }
+        if healthLine.stringValue != health { healthLine.stringValue = health }
     }
 
     required init?(coder: NSCoder) { nil }

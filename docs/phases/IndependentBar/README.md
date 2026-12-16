@@ -1,6 +1,8 @@
 # Halcyon at login
 
-**Click the clock on either display to choose a theme.** Poimandres Storm is the default. Choose Catppuccin Mocha for the previous look. Both 34-point bars change together. A choice from the clock panel becomes your preference for future launches. The offline and shadow windows read it when they open or regain keyboard focus. Terminal, editor, wallpaper and macOS preferences stay as they are.
+**Click the clock to check the window manager or choose a theme.** The panel follows the current source for that display. **Halcyon WM** means a fresh native page, **AeroSpace** means an available compatibility page, and **WM unavailable** means the source is uncertain or the page has expired. Counts can expire independently. Opening the panel adds no new polling.
+
+Poimandres Storm is the default. Choose Catppuccin Mocha for the previous look. Both 34-point bars change together. A choice from the clock panel becomes your preference for future launches. The offline and shadow windows read it when they open or regain keyboard focus. Terminal, editor, wallpaper and macOS preferences stay as they are.
 
 ![Built-in display with camera clearance and slots 1–10](built-in.png)
 ![External display with slots 11–20](external.png)

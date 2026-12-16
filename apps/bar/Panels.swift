@@ -205,6 +205,10 @@ final class Panels: NSObject, NSApplicationDelegate {
         let now = BarChild.now
         let values = feed.values(now)
         let banks = surfaces.map { feed.bank($0.display.id, now) }
+        if let content = details?.contentView as? BarDetails,
+           let index = surfaces.firstIndex(where: { $0.display.id == content.displayID }) {
+            updateSettings(content, bank: banks[index], readings: values.values.filter(\.available).count)
+        }
         guard values != lastValues || banks != lastBanks else { return }
         lastValues = values
         lastBanks = banks
@@ -263,7 +267,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         health.unavailable = Module.allCases.filter { values[$0]?.available != true }.map(\.rawValue)
         health.updates = feed.updates
         health.workspaceSamples = feed.workspaceSamples
-        health.nativeWM = feed.nativeActive
+        health.nativeWM = feed.nativeSource
         health.memorySamples = memorySamples
         health.theme = painter.theme.name
         if mode == .login {

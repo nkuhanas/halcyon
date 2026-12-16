@@ -23,6 +23,13 @@ package struct Bank: Sendable, Equatable {
         self.canNavigate = canNavigate
         self.occupancyFresh = occupancyFresh
     }
+    // This describes the current source of workspace data. A disconnected
+    // or expired page never identifies a manager just by process presence.
+    package static func source(native: Bool?, usable: Bool) -> String {
+        guard usable, let native else { return "WM unavailable" }
+        return native ? "Halcyon WM" : "AeroSpace"
+    }
+
     package static let unavailable = Self(slots: [], canNavigate: false, occupancyFresh: false)
     package var stale: Self {
         Self(slots: slots.map { Slot($0.number, .stale) }, canNavigate: false, occupancyFresh: false)

@@ -128,6 +128,26 @@ extension Checks {
         menu.cacheDisplay(in: menu.bounds, to: image)
         guard let png = image.representation(using: .png, properties: [:]) else { throw Failure("settings PNG") }
         try png.write(to: directory.appendingPathComponent("themes.png"))
+        let available = Bank(slots: [], canNavigate: true, occupancyFresh: true)
+        let sources: [(Bool?, Bank, String, String)] = [
+            (true, available, "Halcyon WM", "native"),
+            (nil, available, "WM unavailable", "disconnected"),
+            (false, available, "AeroSpace", "backup"),
+            (false, available.stale, "WM unavailable", "stale")
+        ]
+        for (native, bank, expected, name) in sources {
+            menu.refresh(bank: bank, native: native, displays: 2, readings: 10, policy: "Display kept awake")
+            let labels = menu.subviews.compactMap { $0 as? NSTextField }
+            let matching = labels.filter { $0.stringValue.hasPrefix(expected + "  ·  2 displays") }
+            try expect(matching.count == 1 && matching[0].intrinsicContentSize.width <= matching[0].frame.width,
+                       "manager source live, fallback, stale and fitted")
+            let health = bank.canNavigate && native != nil ? "Workspace counts current" : "Workspace data stale"
+            try expect(labels.contains { $0.stringValue.hasPrefix(health) }, "source and freshness agree")
+            menu.layoutSubtreeIfNeeded()
+            menu.cacheDisplay(in: menu.bounds, to: image)
+            guard let shot = image.representation(using: .png, properties: [:]) else { throw Failure("source PNG") }
+            try shot.write(to: directory.appendingPathComponent("source-\(name).png"))
+        }
         for option in DesktopTheme.allCases {
             let button = menu.subviews.compactMap { $0 as? NSButton }.first { $0.title == option.name }
             // Direct target/action invocation in a detached view. No system event or preference.

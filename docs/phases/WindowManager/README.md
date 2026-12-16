@@ -1,6 +1,6 @@
 # Halcyon WM at login
 
-[D32](../../deltas/HAL-DELTA-0011.md) authorizes the installed Swift manager now and at login. [D31](../../deltas/HAL-DELTA-0010.md) covers the earlier timed handoffs. The bar and the manager have separate processes and launch items. A running bar alone does not establish which WM is active.
+[D32](../../deltas/HAL-DELTA-0011.md) authorizes the installed Swift manager now and at login. [D31](../../deltas/HAL-DELTA-0010.md) covers the earlier timed handoffs. The bar and the manager have separate processes and launch items. Click the clock to see which manager is supplying workspaces. The panel updates in place on a fallback. **WM unavailable** means the bar lacks a usable page. Check both managers below before trying to restart one.
 
 ```sh
 cd ~/projects/halcyon

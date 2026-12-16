@@ -77,6 +77,9 @@ final class Feed {
     private var reserved = false
     var nativeActive: Bool { reserved && connection != nil && native?.fresh(BarChild.now) == true }
 
+    // A fenced but stale connection cannot be described as the fallback.
+    var nativeSource: Bool? { reserved ? (nativeActive ? true : nil) : false }
+
     private func detach() {
         connection?.stop()
         connection = nil
