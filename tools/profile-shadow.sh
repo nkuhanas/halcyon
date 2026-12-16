@@ -20,11 +20,15 @@ args, = (c["otherArguments"] for c in description["swiftCommands"].values()
          if c["moduleName"] == "DesktopPreview")
 print(args[args.index("-package-name") + 1])
 ')"
+# Follow the actual preview link graph, excluding the replaced executable
+# and its benchmark support. Globs can include stale objects between builds.
 objects=()
-for target in DesktopCore WindowPlanner WindowInventory ShadowPlanning Delegation PlatformSimulator \
-              AppWorkflows OfflineDesktop HalcyonAppearance DesktopPresentation; do
-    objects+=(.build/release/"$target".build/*.swift.o)
-done
+while IFS= read -r object || [[ -n "$object" ]]; do
+    case "$object" in
+        */DesktopPreview.build/*|*/OfflineMetrics.build/*) continue ;;
+    esac
+    objects+=("$object")
+done < .build/release/halcyon-preview.product/Objects.LinkFileList
 xcrun swiftc -O -whole-module-optimization -swift-version 6 -strict-concurrency=complete \
     -warnings-as-errors -package-name "$package" -module-name FrameCosts -parse-as-library \
     -I .build/release/Modules apps/preview/Headless.swift tests/bench/FrameCosts.swift \
