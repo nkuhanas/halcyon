@@ -45,7 +45,8 @@ assert targets == {
     "DesktopPreview": {"DesktopPresentation", "OfflineDesktop", "OfflineMetrics", "DesktopCore",
                        "WindowInventory", "WindowPlanner", "ShadowPlanning"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
-    "Observer": {"DesktopCore", "LocalSystem"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem"},
+    "Observer": {"DesktopCore", "LocalSystem"},
+    "WorkspaceReports": {"DesktopCore"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem", "WorkspaceReports"},
     "Halcyon": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"},
     "Qualification": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"}
 }

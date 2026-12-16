@@ -127,13 +127,9 @@ package struct FocusHint: Sendable {
 
 extension Normalizer {
     private func reportedCounts(_ value: Data, rows: [PlacementSample]) throws -> [SpaceID: Int] {
-        guard let text = String(data: value, encoding: .utf8), text.hasPrefix(" "), text.hasSuffix(" \n"),
-            text.dropLast().allSatisfy({ $0 == " " || ($0.isASCII && $0.isNumber) })
-        else { throw Reason.malformed }
+        let tokens = try Publication.countTokens(value)
         var counts: [SpaceID: Int] = [:]
         for row in rows where row.space.kind == .owner { counts[row.space.id] = 0 }
-        let tokens = text.dropLast().split(separator: " ")
-        guard tokens.count <= 16_384 else { throw Reason.outputLimit }
         for item in tokens {
             guard let space = labels[String(item)], counts[space.id] != nil else {
                 throw Reason.inconsistentAssignment
@@ -149,10 +145,7 @@ extension Normalizer {
         _ note: Publication, focus: FocusHint?, at now: Tick,
         platform: any PlatformEvidence, into r: inout Observation
     ) throws {
-        guard let text = String(data: note.placements.data, encoding: .utf8), text.hasSuffix("\n")
-        else { throw Reason.malformed }
-        let lines = text.dropLast().split(separator: "\n", omittingEmptySubsequences: false)
-        guard (1...4096).contains(lines.count) else { throw Reason.outputLimit }
+        let entries = try note.entries()
         let order = try platform.screenOrder()
         let ids = Set(order)
         guard let panels = r.displays.value, !panels.isEmpty, panels.count == order.count,
@@ -162,17 +155,13 @@ extension Normalizer {
         var rows: [PlacementSample] = []
         var seen = Set<SpaceID>()
         var current: [SpaceID] = []
-        for line in lines {
-            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
-            guard fields.count == 4, let ordinal = UInt32(fields[1]), ordinal != 0,
-                let visible = Bool(String(fields[2])), let selected = Bool(String(fields[3]))
-            else { throw Reason.malformed }
-            guard ordinal <= order.count else { throw Reason.inconsistentAssignment }
-            let display = order[Int(ordinal) - 1]
-            let key = try name(String(fields[0]))
+        for entry in entries {
+            guard entry.ordinal <= order.count else { throw Reason.inconsistentAssignment }
+            let display = order[Int(entry.ordinal) - 1]
+            let key = try name(entry.label)
             guard seen.insert(key.id).inserted else { throw Reason.duplicateIdentity }
-            rows.append(PlacementSample(key, display: display, visible: visible))
-            if selected { current.append(key.id) }
+            rows.append(PlacementSample(key, display: display, visible: entry.visible))
+            if entry.focused { current.append(key.id) }
         }
         r.placement = .reported(rows, at: now, priorAge: note.placements.age, reason: .indirectPublication)
         var leaves: [WindowSample] = []

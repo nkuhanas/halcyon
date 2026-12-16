@@ -69,8 +69,9 @@ let package = Package(
         .target(
             name: "LocalSystem", dependencies: ["DesktopCore"], path: "packages/system",
             linkerSettings: [.linkedLibrary("bsm")]),
+        .target(name: "WorkspaceReports", dependencies: ["DesktopCore"], path: "integrations/publication"),
         .target(
-            name: "AeroSpaceReader", dependencies: ["DesktopCore", "LocalSystem"],
+            name: "AeroSpaceReader", dependencies: ["DesktopCore", "LocalSystem", "WorkspaceReports"],
             path: "integrations/aerospace"),
         .target(name: "Observer", dependencies: ["DesktopCore", "LocalSystem"], path: "packages/runtime"),
         .executableTarget(
