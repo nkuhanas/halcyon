@@ -119,13 +119,18 @@ package final class Transactions {
                 return result
             }
 
-            // A minimum-size window may be larger than the proposed tile.
-            // Accept it as a float only after a reported size mismatch, on
-            // its intended screen, with every other effect accounted for.
+            // A utility can also cap its maximum size. For a smaller frame
+            // require the requested origin and a positive, explicit size
+            // mismatch. A late reply, an arbitrary move or a window on the
+            // wrong panel is never evidence of a maximum. The float gets
+            // its own proposal and a separate verification of every frame.
             guard issue == .sizeMismatch || issue == .frameMismatch, history.sent[id] == requested,
                   let actual = observed.frames[id], actual.valid,
-                  actual.width > requested.desired.width + 1 || actual.height > requested.desired.height + 1,
                   panel.work.intersection(actual) == actual.width * actual.height else { throw issue }
+            let larger = actual.width > requested.desired.width + 1 || actual.height > requested.desired.height + 1
+            let capped = issue == .sizeMismatch && actual.width >= 120 && actual.height >= 80
+                && FrameSettlement.mismatch(requested, actual: actual, stream: false) == .sizeMismatch
+            guard larger || capped else { throw issue }
             for (other, frame) in observed.frames where other != id {
                 guard base.frames[other]?.matches(frame) == true ||
                       history.sent[other]?.verified(frame, screens: desk.screens) == true else { throw issue }

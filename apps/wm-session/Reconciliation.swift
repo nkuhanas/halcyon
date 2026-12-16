@@ -258,7 +258,7 @@ extension Executor {
                     let prior = tx.visibleSplits
                     let seen = pendingCandidates[item.number]?.first
                     launches.awaiting = .placement
-                    let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx, fit: order.resident)
+                    let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx)
                     retireLaunch()
                     guard let placement = adopted else {
                         return Feedback(tx, "Reserved for stream")
@@ -304,7 +304,7 @@ extension Executor {
         let destination = ProfileSnapshot.installed?.profile.home(for: item.bundle) ?? sibling?.slot ?? tx.desk.selected
         let hint = Placement(anchor: sibling?.anchor.id ?? tx.desk.selection?.id,
                              pointer: destination == tx.desk.selected ? pointer : nil)
-        guard try adopt(item, in: destination, nextTo: hint, frames, tx, fit: order.resident && sibling != nil) != nil else {
+        guard try adopt(item, in: destination, nextTo: hint, frames, tx) != nil else {
             return Feedback(tx, "Reserved for stream")
         }
         if tx.desk.exposed(item.id), item.ownsFocus() {
@@ -314,7 +314,7 @@ extension Executor {
     }
 
     private func adopt(_ item: NativeWindow, in slot: Int, nextTo hint: Placement, _ frames: NativeFrames,
-                       _ tx: Transactions, fit: Bool = false) throws -> Outcome? {
+                       _ tx: Transactions) throws -> Outcome? {
         // A stream is a single-window workspace. Withhold the conflicting
         // join without moving it, replaying it, or tearing down the session.
         if item.isStream || frames.hasStream(in: slot, desk: tx.desk) {
@@ -326,7 +326,10 @@ extension Executor {
         let outcome: Outcome
         do {
             let floating = ProfileSnapshot.installed?.profile.floats(item.bundle) == true
-            if fit && !floating {
+            // Focus can discover a regular app with the same size limits
+            // as a launched one. Both use the same settlement and never
+            // repeat a rejected resize on the incoming window.
+            if order.resident && !floating {
                 outcome = try tx.placeArrival(item.id, slot: slot, hint: hint)
             } else {
                 outcome = try tx.apply(.arrived(item.id, slot, hint, floating: floating))

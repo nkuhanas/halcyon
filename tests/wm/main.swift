@@ -36,6 +36,7 @@ do {
     try checkSiblingFit()
     try checkWindowJoin()
     try checkFloatingOrder()
+    try checkUtilityPanel()
     try checkCadence()
     try checkHover()
     try checkDepartures()

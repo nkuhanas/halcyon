@@ -68,9 +68,18 @@ package struct Screen: Equatable, Sendable {
         return true
     }
 
-    // Request one corner point. AppKit may pin up to a title bar's height
-    // at the edge (28–48 points measured). Reject a second column or any
-    // exposure on another display, including displays at negative origins.
+    // A title bar with a toolbar can leave 66 points at the corner.
+    // Permit a bounded vertical clamp only. Never accept another column,
+    // a second display or a frame that missed the requested corner.
+    package static let maxParkedHeight = 72
+
+    package static func confirmsPark(_ frame: Rect, target: Rect, on screens: [Screen]) -> Bool {
+        guard frame.valid, target.valid, abs(frame.x - target.x) <= 1,
+              abs(frame.y - target.y) < maxParkedHeight,
+              parked(frame, on: screens), parked(target, on: screens) else { return false }
+        return screens.contains { frame.intersection($0.bounds) > 0 && target.intersection($0.bounds) > 0 }
+    }
+
     package func park(_ r: Rect, avoiding displays: [Screen]) throws -> Rect {
         let corners = [bounds.right - 1, bounds.x - r.width + 1]
         for x in corners {
@@ -86,7 +95,7 @@ package struct Screen: Equatable, Sendable {
         for screen in displays {
             let b = screen.bounds
             if frame.intersection(b) == 0 { continue }
-            guard !touched, frame.y >= b.bottom - 64,
+            guard !touched, frame.y >= b.bottom - maxParkedHeight,
                   min(frame.right, b.right) - max(frame.x, b.x) <= 1 else { return false }
             touched = true
         }

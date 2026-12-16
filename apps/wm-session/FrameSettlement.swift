@@ -81,8 +81,7 @@ package enum FrameSettlement {
             if request.visible {
                 return abs(observed.x - target.x) <= 1 && abs(observed.y - target.y) <= 1
             }
-            return abs(observed.x - target.x) <= 1 && abs(observed.y - target.y) <= 63
-                && Screen.parked(observed, on: screens)
+            return Screen.confirmsPark(observed, target: target, on: screens)
         }
     }
 

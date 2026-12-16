@@ -39,9 +39,8 @@ package struct PlacementRequest: Equatable, Sendable {
     package func verified(_ frame: Rect, screens: [Screen]) -> Bool {
         guard frame.valid else { return false }
         if visible { return desired.matches(frame) || Screen.clippedAtEdge(frame, target: desired, on: screens) }
-        return abs(frame.x - desired.x) <= 1 && abs(frame.y - desired.y) <= 63
-            && abs(frame.width - desired.width) <= 1 && abs(frame.height - desired.height) <= 1
-            && Screen.parked(frame, on: screens)
+        return abs(frame.width - desired.width) <= 1 && abs(frame.height - desired.height) <= 1
+            && Screen.confirmsPark(frame, target: desired, on: screens)
     }
 }
 
@@ -142,11 +141,14 @@ package struct OwnerDesk: Sendable {
         // A floating window can be moved directly. Remember its most
         // recent visible frame, never its parked or maximized location.
         layout.forEachPlacement { place, _ in
-            if place.visible && place.floating && layout.trees[place.home]?.mask == nil {
-                // A superseded navigation can have parked a floating window
-                // without ever becoming the committed logical workspace.
-                next.floatFrames[place.window] = beforeRedirection[place.window] ?? input.frames[place.window]
-            }
+            guard place.visible, place.floating, layout.trees[place.home]?.mask == nil,
+                  let frame = beforeRedirection[place.window] ?? input.frames[place.window],
+                  !Screen.parked(frame, on: screens),
+                  let panel = screens.first(where: { $0.panel.id == place.display }),
+                  frame.intersection(panel.work) > 0 else { return }
+            // A failed or superseded move may have parked the window
+            // or left it on another display. Neither is a fresh drag.
+            next.floatFrames[place.window] = frame
         }
         var attention: ManagedWindow?
         switch change {
@@ -169,7 +171,9 @@ package struct OwnerDesk: Sendable {
             }
             if floating {
                 try next.advance(.toggleFloat(w, slot), tick: input.tick)
-                next.floatFrames[w] = input.frames[w]
+                guard let frame = input.frames[w], !Screen.parked(frame, on: screens),
+                      let destination = next.layout.panel(for: slot) else { throw WMFailure.drift }
+                next.floatFrames[w] = try next.floatingFrame(frame, for: w, on: destination)
             }
         case .noticed(let w):
             guard let slot = home(w), exposed(w) else { throw WMFailure.noTarget }
@@ -185,14 +189,16 @@ package struct OwnerDesk: Sendable {
             if case .noticed = change {
                 // Observing focus does not authorize a geometry repair.
                 // Still require a complete, independently stable census.
-                guard p.visible || Screen.parked(from, on: screens) else { throw WMFailure.drift }
+                guard p.visible != Screen.parked(from, on: screens) else { throw WMFailure.drift }
                 desired = from
             } else if !p.visible {
                 if Screen.parked(from, on: screens) { desired = from }
                 else { desired = try panel.park(from, avoiding: screens) }
             } else if p.floating, next.layout.trees[p.home]?.mask == nil,
-                      let free = next.floatFrames[p.window], free.intersection(panel.work) > 0 {
-                desired = free
+                      let free = next.floatFrames[p.window] {
+                guard !Screen.parked(free, on: screens) else { throw WMFailure.drift }
+                desired = try next.floatingFrame(free, for: p.window, on: panel.panel)
+                next.floatFrames[p.window] = desired
             } else {
                 desired = panel.points(pixels)
             }
@@ -204,6 +210,24 @@ package struct OwnerDesk: Sendable {
         placements.sort { ($0.visible ? 1 : 0, $0.window.alias) < ($1.visible ? 1 : 0, $1.window.alias) }
         return PendingLayout(base: layout, priorSequence: lastSequence, input: input, proposed: next,
                              placements: placements, attention: attention)
+    }
+
+    // A profiled float can first appear on the wrong monitor. Keep the
+    // native size instead of using the tiling placeholder as its frame.
+    private func floatingFrame(_ frame: Rect, for window: ManagedWindow, on destination: Panel,
+                               from source: Panel? = nil) throws -> Rect {
+        guard let target = screens.first(where: { $0.panel.id == destination.id }) else {
+            throw WMFailure.display
+        }
+        if source == nil && frame.intersection(target.work) > 0 { return frame }
+        let from = source ?? screens.max(by: {
+            frame.intersection($0.bounds) < frame.intersection($1.bounds)
+        })?.panel
+        guard let from else { throw WMFailure.display }
+        if from.id == destination.id, frame.intersection(target.work) > 0 { return frame }
+        let pixels = PixelRect(frame.x * from.scale, frame.y * from.scale,
+                               frame.width * from.scale, frame.height * from.scale)
+        return target.points(try pixels.translated(from: from, to: destination, minimum: window.minimum))
     }
 
     private mutating func perform(_ intent: OwnerIntent, _ input: FrameSample) throws -> ManagedWindow? {
@@ -228,13 +252,9 @@ package struct OwnerDesk: Sendable {
             // float. Keep it exactly on the same display, including a
             // deliberate overhang. Translate once for a different panel.
             if let free = floatFrames[w] {
-                guard let from = layout.panel(for: slot), let to = layout.panel(for: destination),
-                      let target = screens.first(where: { $0.panel.id == to.id }) else { throw WMFailure.display }
-                if from.id != to.id {
-                    let pixels = PixelRect(free.x * from.scale, free.y * from.scale,
-                                           free.width * from.scale, free.height * from.scale)
-                    floatFrames[w] = target.points(try pixels.translated(from: from, to: to, minimum: w.minimum))
-                }
+                guard let from = layout.panel(for: slot), let to = layout.panel(for: destination)
+                else { throw WMFailure.display }
+                floatFrames[w] = try floatingFrame(free, for: w, on: to, from: from)
             }
         case .workspace, .close, .launch: throw WMFailure.unsupported
         }

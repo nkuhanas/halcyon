@@ -89,7 +89,7 @@ func checkTransactions() throws {
         print("PASS · observe-only stream adoption on empty slot, no resize, deliberate navigation only")
     }
     try checkTimings()
-    for clamp in [0, 27, 31, 47, 63] {
+    for clamp in [0, 27, 31, 47, 63, 64, 65, 71] {
         let (tx, port, first, second) = try exercise()
         port.clamp = clamp
         for step in ProofStep.allCases {
@@ -118,7 +118,7 @@ func checkTransactions() throws {
     try pending.apply(move)
     check(sink.submitted == written + 2)
     let (fail, bad, a, b) = try exercise()
-    bad.clamp = 64
+    bad.clamp = 72
     try fail.apply(ProofStep.tile.edit(a, b))
     try fail.apply(ProofStep.split.edit(a, b))
     refuses { try fail.apply(ProofStep.solo.edit(a, b)) }
@@ -138,7 +138,7 @@ func checkTransactions() throws {
             check(written == port.submitted)
         }
     }
-    print("PASS · 13 native operations at 5 edge offsets, 14 fault cases, no replay after uncertain effects")
+    print("PASS · 13 native operations at 8 edge offsets, 14 fault cases, no replay after uncertain effects")
 }
 
 private func checkTimings() throws {
