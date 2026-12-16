@@ -11,7 +11,7 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
     private let pause = PanelButton("Pause")
     private let dismiss = PanelButton("✕")
     private let scroll = NSScrollView()
-    private let table = NSTableView()
+    private let table = FootprintTable()
     private let column = NSTableColumn(identifier: .init("memoryColumn"))
     private let footer = Palette.label("", 11.5, tint: Palette.muted)
     private let prompt = Palette.label("", 14, .semibold)
@@ -151,11 +151,22 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
     // Presentation is shared with offscreen qualification. A detached view
     // cannot authorize an operation, start a timer or inspect application icons.
     package func present(_ snapshot: Footprints) {
+        let prior = latest
         latest = snapshot
         let missing = snapshot.unavailable > 0 ? " · \(snapshot.unavailable) unavailable" : ""
-        subtitle.stringValue = "\(snapshot.rows.count)\(snapshot.truncated ? "+" : "") processes · Physical footprint" + missing
-        if icons.count > 48 { icons.removeAll(keepingCapacity: true) }
-        table.reloadData()
+        let summary = "\(snapshot.rows.count)\(snapshot.truncated ? "+" : "") processes · Physical footprint" + missing
+        if subtitle.stringValue != summary { subtitle.stringValue = summary }
+        if prior.rows.count != snapshot.rows.count { table.noteNumberOfRowsChanged() }
+        // Rebind visible controls in place. The table will ask for the
+        // current rows as it scrolls. No offscreen cell is materialized.
+        table.enumerateAvailableRowViews { [self] view, index in
+            guard snapshot.rows.indices.contains(index),
+                  let cell = view.view(atColumn: 0) as? FootprintCell else { return }
+            let row = snapshot.rows[index]
+            if prior.rows.indices.contains(index), prior.rows[index] == row,
+               prior.rows.first?.footprint == snapshot.rows.first?.footprint { return }
+            bind(cell, row: row)
+        }
         if let id = checking {
             verification += 1
             if snapshot.rows.contains(where: { $0.id == id }) {
@@ -176,12 +187,12 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
             }
         }
         if now >= noticeUntil { idleMessage() }
-        needsLayout = true
     }
 
     private func idleMessage() {
-        footer.stringValue = paused ? "Paused  ·  Resume to refresh the ranking." :
+        let message = paused ? "Paused  ·  Resume to refresh the ranking." :
             "Largest first  ·  Locked processes are read-only."
+        if footer.stringValue != message { footer.stringValue = message }
     }
 
     private func notify(_ text: String) {
@@ -201,8 +212,9 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
         if !paused { refresh() }
     }
 
-    func review(_ row: MemoryRow) {
-        guard canAct, !confirming, row.controllable, latest.rows.contains(where: { $0.id == row.id }) else { return }
+    func review(_ id: MemoryRow.Identity) {
+        guard canAct, !confirming, let row = latest.rows.first(where: { $0.id == id }), row.controllable
+        else { return }
         touched = now
         guard let ticket = EndRequest(row) else {
             notify("Can’t verify identity or access. Nothing sent.")
@@ -272,12 +284,16 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
         let key = NSUserInterfaceItemIdentifier("footprint")
         let cell = tableView.makeView(withIdentifier: key, owner: nil) as? FootprintCell ?? FootprintCell(frame: .zero)
         cell.identifier = key
-        if live && icons[row.id] == nil && icons.count < 48,
+        bind(cell, row: row)
+        return cell
+    }
+
+    private func bind(_ cell: FootprintCell, row: MemoryRow) {
+        if live && icons[row.id] == nil && icons.count < 24,
            let app = NSRunningApplication(processIdentifier: row.id.pid), app.activationPolicy == .regular,
            let icon = app.icon { icons[row.id] = icon }
         cell.configure(row, peak: latest.rows.first?.footprint ?? 1, icon: icons[row.id], parent: self)
         cell.allowReview(!confirming)
-        return cell
     }
 
     override public func layout() {

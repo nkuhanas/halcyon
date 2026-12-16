@@ -86,6 +86,16 @@ final class PanelButton: NSButton {
     }
 }
 
+// AppKit may prepare an entire extra page (and its layers) during
+// momentum scrolling. Limit cell preparation to one look-ahead row.
+@MainActor
+final class FootprintTable: NSTableView {
+    override func prepareContent(in rect: NSRect) {
+        let padded = visibleRect.insetBy(dx: 0, dy: -rowHeight).intersection(bounds)
+        super.prepareContent(in: padded.isEmpty ? visibleRect : padded)
+    }
+}
+
 // Recycle just the visible rows. Each button captures a process lifetime,
 // never the row index. Hold the ordering steady throughout a mouse press.
 @MainActor
@@ -98,9 +108,14 @@ final class FootprintCell: NSTableCellView {
     private let lock = NSImageView()
     private var fraction: CGFloat = 0
     private var protected = false
+    private var shown: MemoryRow?
+    private static let readOnly = Palette.symbol("gearshape.fill", size: 18)
+    private static let program = Palette.symbol("terminal.fill", size: 18)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        // A cell repaints together. Avoid one backing surface per label.
+        canDrawSubviewsIntoLayer = true
         for item in [badge, name, pid, amount, action, lock] { addSubview(item) }
         badge.imageScaling = .scaleProportionallyUpOrDown
         badge.contentTintColor = Palette.muted
@@ -115,6 +130,18 @@ final class FootprintCell: NSTableCellView {
     func allowReview(_ allowed: Bool) { action.isEnabled = allowed }
 
     func configure(_ row: MemoryRow, peak: UInt64, icon: NSImage?, parent: MemoryCard) {
+        let ratio = CGFloat(row.footprint) / CGFloat(max(peak, 1))
+        if let prior = shown, row.id == prior.id && row.controllable == prior.controllable {
+            if prior.footprint != row.footprint {
+                let next = row.size
+                if amount.stringValue != next { amount.stringValue = next }
+            }
+            if (fraction * 82).rounded() != (ratio * 82).rounded() { needsDisplay = true }
+            fraction = ratio
+            shown = row
+            return
+        }
+        shown = row
         name.stringValue = row.id.name
         name.toolTip = row.id.name
         pid.stringValue = "PID \(row.id.pid)"
@@ -124,11 +151,11 @@ final class FootprintCell: NSTableCellView {
         lock.isHidden = !protected
         action.setAccessibilityLabel("End \(row.id.name), PID \(row.id.pid)")
         action.toolTip = "Review quit and force quit options"
-        action.actionBlock = { [weak parent] in parent?.review(row) }
+        action.actionBlock = { [weak parent, id = row.id] in parent?.review(id) }
         action.trackingChanged = { [weak parent] in parent?.tracking = $0 }
-        badge.image = icon ?? Palette.symbol(protected ? "gearshape.fill" : "terminal.fill", size: 18)
+        badge.image = icon ?? (protected ? Self.readOnly : Self.program)
         badge.contentTintColor = icon == nil ? (protected ? Palette.muted : Palette.accent) : nil
-        fraction = CGFloat(row.footprint) / CGFloat(max(peak, 1))
+        fraction = ratio
         needsLayout = true
         needsDisplay = true
     }

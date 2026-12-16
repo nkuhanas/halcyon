@@ -126,6 +126,20 @@ extension Checks {
             guard let png = bitmap.representation(using: .png, properties: [:]) else { throw Failure("memory PNG") }
             try png.write(to: directory.appendingPathComponent(filename + ".png"))
         }
+        guard let scroll = view.subviews.compactMap({ $0 as? NSScrollView }).first,
+              let table = scroll.documentView as? NSTableView else { throw Failure("memory table") }
+        let replacement = entry(777, "New leader", 3500)
+        var next = list.rows
+        next[5] = replacement
+        view.present(Footprints(next))
+        view.layoutSubtreeIfNeeded()
+        let fields = table.view(atColumn: 0, row: 0, makeIfNecessary: false)?.subviews.compactMap {
+            ($0 as? NSTextField)?.stringValue
+        } ?? []
+        try expect(fields.contains("New leader") && fields.contains("PID 777"), "stale controls after reordering")
+        view.present(Footprints([replacement]))
+        view.layoutSubtreeIfNeeded()
+        try expect(table.numberOfRows == 1, "missing row retirement")
         view.stop()
         try expect(app.windows.allSatisfy { !$0.isVisible }, "visible surface")
     }
