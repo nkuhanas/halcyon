@@ -37,14 +37,13 @@ def archive(root):
     return [json.loads(raw[name]) for name in FILES]
 
 
-def costs(rows):
-    require([row["version"] for row in rows] == ["early", "standalone", "profile", "docked"],
-            "missing release")
+def costs(rows, versions):
+    require([row["version"] for row in rows] == versions, "missing release")
     for row in rows:
         fields(row, "wm bar displays version minutes")
         revision(row["wm"])
         revision(row["bar"])
-        require(row["displays"] == (2 if row["version"] == "docked" else 1), "display count")
+        require(row["displays"] == (2 if row["version"] in ("docked", "utility") else 1), "display count")
         require(len(row["minutes"]) == 2, "incomplete collection")
         for i, minute in enumerate(row["minutes"], 1):
             fields(minute, "combined components")
@@ -117,9 +116,38 @@ def comparison(record, pins):
     return switches(record, "comparison")
 
 
+def utility(root):
+    # The active geometry session and the later signed update have
+    # different source revisions. Never pool their measurements.
+    data = (root / "utility.json").read_bytes()
+    require((root / "utility.sha256").read_text() == f"{sha256(data).hexdigest()}  utility.json\n",
+            "utility checksum mismatch")
+    row = json.loads(data)
+    fields(row, "settlement release native")
+    live = row["settlement"]
+    fields(live, "wm displays shortcuts rebinds selectionsVerified selectionsReceived closesSent closesConfirmed input")
+    revision(live["wm"])
+    require(live["wm"] != row["release"]["wm"] and live["displays"] == 2 and live["shortcuts"] == 56,
+            "unexpected utility session")
+    require(live["selectionsReceived"] == live["selectionsVerified"] == 20
+            and live["closesSent"] == live["closesConfirmed"] == 2 and live["rebinds"] == 0,
+            "unsettled utility session")
+    measurements = live["input"]
+    fields(measurements, "count withWrites omitted queueNS submittedNS verifiedNS")
+    require(measurements["count"] == measurements["withWrites"] == 22 and measurements["omitted"] == 0,
+            "incomplete utility session")
+    for metric in ("queueNS", "submittedNS", "verifiedNS"):
+        series(measurements[metric], ("median", "p95", "max"))
+    costs([row["release"]], ["utility"])
+    for run in row["native"]:
+        fields(run, "admitted completed cpuNS footprintBytes frameChanges iterations planningNS "
+                    "requests residentBytes transactionNS warmup windows")
+    return switches(row, "utility")
+
+
 def verify(root):
     releases, observed, paired, meta = archive(root)
-    costs(releases)
+    costs(releases, ["early", "standalone", "profile", "docked"])
     layouts(observed, releases)
     fields(meta, "machine date toolchain dotfiles maintenance monitor installedWM compareInterruption")
     fields(meta["installedWM"], "source installed")
@@ -159,6 +187,7 @@ def verify(root):
             old = median(r["legacy"]["transactionNS"][rank] for r in runs)
             new = median(r["native"][0]["transactionNS"][rank] for r in runs)
             print(f"{row['version']} median of {rank} · helper {old/1e6:.3f} ms · native {new/1e6:.6f} ms")
+    misses += utility(root)
     print("PASS · cutover aggregates, source and terminal accounting. This verifier only read the archive.")
     return misses
 

@@ -56,6 +56,18 @@ Entries are medians across three complete runs at each rank. The stored distribu
 
 The resident Swift path avoids process startup per key, shell helpers, shared-file locks and temporary intent records. It retains a bounded pending slot and coalesces superseded absolute selections. The last comparison removed about 33.24 ms of median measured routing time in this fixture. Real effects, key delivery, compositor work and vendor server time are outside the comparison.
 
+## Utility window on a second display
+
+[Separate aggregate record](utility.json) · [Checksum](utility.sha256) · [Behavior and limitations](../../../phases/WindowManager/README.md#utility-windows-on-two-displays)
+
+A click coincided with the bar losing its workspace page. The active guardian had reached 46 rechecks. Its reported reasons included a size mismatch and a session precondition on re-entry. This does not establish a single cause for all 46. Temporarily floating the utility alone still left seven rechecks. The observed parked strip was one point across and 66 points high. The old verifier allowed only 64 vertically. The utility also capped its size below the larger work area. The [two-display fixture](../../../tests/wm/UtilityPanel.swift) reproduced both a failed readback and a size mismatch.
+
+- **Live geometry, 84b45bf.** After the one-time placement the private profile matched its original bytes. The window had its requested home and a usable preferred frame while parked. All eight managed windows matched the current observations at that check. The session then recorded 20 of 20 verified selections, two of two confirmed closes and no worker rebinds. For 22 successful layouts, queue p95 was 0.653 ms and submission p95 was 10.442 ms, above the 5 ms aspiration. Verification was 31.282 / 71.578 / 77.021 ms at median / p95 / maximum. The counts cannot identify which application received a click or which window closed. Presentation remains unmeasured.
+- **Signed update, 46a97ef.** Seven of seven managed windows matched before and after the update, with both banks and all 56 shortcuts available. The two subsequent minutes had no workspace commands. Median physical footprint was 12.14 / 12.19 MiB for the WM and 30.91 / 30.94 MiB for WM plus bar. Combined CPU was 1.963 / 2.007% of one core, plus 0.598 / 0.591% from reaped children. Interrupt wakeups were 40.23 / 50.06 per second and package-idle wakeups were 14.51 / 18.38 per second. Both were higher than in the earlier docked sample. The workload was uncontrolled. No energy improvement is established.
+- **Headless checks, 46a97ef.** Two disposable worker processes read separate negative placement records. Across two simulated failure paths, 200 repeat attempts made no additional writes. Unrelated windows and replacements remained eligible. The independent release benchmark completed all 10,200 synthetic selections. For the two 5,000-selection runs, planning / verified transaction p95 was 50.292 / 79.000 µs at 30 windows and 94.334 / 160.541 µs at 96. The short 200-selection check ran separately after the live cost sample. These timings exclude macOS delivery.
+
+Use `tools/verify-wm.sh` for the worker regressions and `python3 -B tests/bench/wm.py` after a release build for all three synthetic workloads. The archive check below also verifies the separate utility record. The original four archive files and manifest remain unchanged.
+
 ## Reproduce
 
 ```sh
