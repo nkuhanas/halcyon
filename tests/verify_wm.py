@@ -37,6 +37,11 @@ for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "TrialWi
 for name in ("halcyon-wm", "halcyon-wm-check", "halcyon-wm-stage"):
     run("codesign", "--verify", "--strict", folder / name)
 binary = folder / "halcyon-wm"
+landing = (root / "apps/wm-session/Landing.swift").read_text()
+assert all(label not in binary.read_bytes() for label in (b"Open Ghostty", b"Browse with Yazi"))
+assert not re.search(r"NSButton|NSTextField|addSubview|\.titled", landing)
+assert all(token in landing for token in (".borderless", "ignoresMouseEvents = true", "backgroundColor = .clear",
+                                           "hasShadow = false", "isOpaque = false", "canBecomeKey: Bool { true }"))
 symbols = run("xcrun", "nm", "-u", binary)
 for symbol in ("_RegisterEventHotKey", "_UnregisterEventHotKey", "_AXUIElementSetAttributeValue",
                "_AXUIElementCopyMultipleAttributeValues", "_CGWindowListCopyWindowInfo", "_waitpid", "_flock"):

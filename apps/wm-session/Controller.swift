@@ -31,7 +31,7 @@ final class Controller {
     private lazy var controls = Controls(topology) { [weak self] in self?.finish(nil, endedBy: .button) }
     private var rail: RailServer?
     private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
-    private lazy var landing = Landing { [weak self] command in self?.input(command) }
+    private let landing = Landing()
 
     init() throws {
         let peer = try Lifetime(getppid())
@@ -156,7 +156,7 @@ final class Controller {
         if rest.suspended && ForegroundGuard.current != .locked { resumeSession() }
         guard !closing, let role = foreground() else { return }
         // Invalidate old pointer samples and launch attention in both
-        // directions. The stream takes precedence over an empty-slot panel.
+        // directions. The stream takes precedence over the empty-slot receiver.
         resetHover()
         if role == .stream { landing.hide() }
         _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)

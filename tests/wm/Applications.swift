@@ -6,6 +6,16 @@ import WindowPlanner
 import WindowSession
 
 func checkLaunch() throws {
+    for fold in [false, true] {
+        let rig = try Rig(fold: fold)
+        for screen in rig.screens {
+            let top = rig.screens[0].bounds.height
+            let frame = LandingState.receiverFrame(screen.bounds, primaryHeight: top)
+            check(frame.size == CGSize(width: 1, height: 1))
+            check(frame.minX == CGFloat(screen.bounds.x + 2))
+            check(frame.minY > CGFloat(top - screen.work.y) && frame.maxY < CGFloat(top - screen.bounds.y))
+        }
+    }
     check(Command.chord(33) == .launch(.ghostty) && Command.chord(34) == .launch(.yazi))
     for app in [Destination.ghostty, .yazi, .obsidian, .firefox] {
         // Construct the actual AppKit configuration, never open a URL.

@@ -58,15 +58,29 @@ package struct LandingState {
     }
 }
 
-// A deliberately empty workspace still needs a safe foreground receiver.
-// This real app window does not inspect, save or forward typed characters.
+// Preserve a local key receiver without drawing anything or intercepting
+// pointer events. A borderless window needs explicit key eligibility.
+@MainActor private final class EmptyReceiver: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    override func keyDown(with event: NSEvent) {}
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+extension LandingState {
+    // Keep the entire footprint behind the selected display's rail.
+    package static func receiverFrame(_ screen: Rect, primaryHeight: Int) -> CGRect {
+        CGRect(x: screen.x + 2, y: primaryHeight - screen.y - 3, width: 1, height: 1)
+    }
+}
+
 @MainActor final class Landing {
-    private var panel: NSWindow?
+    private var receiver: EmptyReceiver?
     private var state = LandingState()
     var presented: Bool { state.slot != nil }
 
     func check(at now: UInt64, fences: Fences) -> LandingState.Action {
-        let receiving = NSApp.isActive && panel?.isKeyWindow == true
+        let receiving = NSApp.isActive && receiver?.isKeyWindow == true
         var matched = false
         if !receiving, let slot = state.slot,
            let launch = fences.landingLaunch.withLock({ $0 }),
@@ -78,53 +92,34 @@ package struct LandingState {
         return state.check(receiving: receiving, at: now, matchedLaunch: matched)
     }
 
-    private let send: (Command) -> Void
-    init(_ send: @escaping (Command) -> Void) { self.send = send }
-
     func show(_ number: Int, on screens: DisplayCut) {
-        guard state.select(number) || panel?.isVisible != true else { return }
-        closePanel()
-        let screen = screens.screens[screens.destination(number) - 1].work
-        let rect = NSRect(x: screen.x + (screen.width - 368) / 2,
-                          y: screens.screens[0].bounds.height - screen.y - (screen.height + 144) / 2,
-                          width: 368, height: 144)
-        let window = NSWindow(contentRect: rect, styleMask: [.titled, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.isRestorable = false
-        window.animationBehavior = .none
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.title = "Workspace \(number)"
-        window.appearance = NSAppearance(named: .darkAqua)
-        let text = NSTextField(labelWithString: "Workspace \(number)")
-        text.font = .systemFont(ofSize: 22, weight: .semibold)
-        text.alignment = .center
-        text.frame = CGRect(x: 10, y: 83, width: 348, height: 32)
-        window.contentView?.addSubview(text)
-        for i in 0...1 {
-            let button = NSButton(title: i == 0 ? "Open Ghostty" : "Browse with Yazi",
-                                  target: self, action: #selector(open(_:)))
-            button.tag = i
-            button.bezelStyle = .push
-            button.frame = CGRect(x: 20 + 166 * i, y: 26, width: 162, height: 40)
-            window.contentView?.addSubview(button)
+        guard state.select(number) || receiver?.isKeyWindow != true else { return }
+        let bounds = screens.screens[screens.destination(number) - 1].bounds
+        let rect = LandingState.receiverFrame(bounds, primaryHeight: screens.screens[0].bounds.height)
+        let window: EmptyReceiver
+        if let receiver {
+            window = receiver
+            window.setFrame(rect, display: false)
+        } else {
+            window = EmptyReceiver(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.animationBehavior = .none
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            window.ignoresMouseEvents = true
+            window.isExcludedFromWindowsMenu = true
+            window.collectionBehavior = [.stationary, .ignoresCycle, .fullScreenNone]
+            window.setAccessibilityElement(false)
+            receiver = window
         }
-        panel = window
-        NSApp.activate()
+        if !NSApp.isActive { NSApp.activate() }
         window.makeKeyAndOrderFront(nil)
     }
 
-    @objc private func open(_ button: NSButton) { send(.launch(button.tag == 0 ? .ghostty : .yazi)) }
-
     func hide() {
-        _ = state.select(nil)
-        closePanel()
-    }
-
-    private func closePanel() {
-        panel?.orderOut(nil)
-        panel?.close()
-        panel = nil
+        guard state.select(nil) else { return }
+        receiver?.orderOut(nil)
     }
 }

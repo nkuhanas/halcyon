@@ -125,7 +125,7 @@ extension Executor {
             return Feedback(tx, "Focus unchanged")
         }
         // An empty logical workspace must not leave input going to a
-        // parked application. Land on Halcyon's own visible launch panel.
+        // parked application. Use Halcyon's transparent key receiver.
         return Feedback(tx, "Workspace \(tx.desk.selected)", land: intent == sample.sequence)
     }
 
