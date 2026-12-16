@@ -86,9 +86,10 @@ package struct PixelRect: Equatable, Sendable, Codable {
     }
 
     // Keep a float's logical size and offset when the backing scale changes.
-    func translated(from old: Panel, to new: Panel, minimum: Minimum) throws(PlanError) -> Self {
+    package func translated(from old: Panel, to new: Panel, minimum: Minimum) throws(PlanError) -> Self {
         let canvas = new.usable
-        guard canvas.fits(minimum) else { throw .refused(.infeasible) }
+        guard valid, old.usable.valid, canvas.valid, (1...8).contains(old.scale), (1...8).contains(new.scale),
+              minimum.valid, canvas.fits(minimum) else { throw .refused(.infeasible) }
         func convert(_ pixels: Int) -> Int { pixels * new.scale / old.scale }
         let w = max(minimum.width, min(convert(width), canvas.width))
         let h = max(minimum.height, min(convert(height), canvas.height))

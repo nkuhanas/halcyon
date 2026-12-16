@@ -96,5 +96,44 @@ func checkFloatingOrder() throws {
         try r.finish(.gone(second))
         check(FloatingPage(r.desk) == nil)
     }
+    try checkFloatTransfer()
     print("PASS · workspace-local stacking, manual frames, 12 native orders, revocation, bounded refusal and masks")
+}
+private func checkFloatTransfer() throws {
+    for fold in [true, false] {
+        var r = try Rig(fold: fold)
+        try r.finish(.acquire)
+        let window = r.b
+        try r.key(.float, window)
+        let manual = Rect(132, 140, 611, 338)
+        r.frames[window] = manual
+
+        // A send can be the first observation of a native resize. The
+        // planner's old tile and the parking corner are both stale here.
+        try r.key(.send(2), window)
+        check(r.desk.home(window) == Slot.id(2) && !r.desk.exposed(window))
+        check(Screen.parked(r.frames[window]!, on: r.screens))
+        try r.key(.workspace(2))
+        check(r.frames[window] == manual && FloatingPage(r.desk)?.floats == [window])
+        try r.key(.send(11), window)
+        check(r.desk.home(window) == Slot.id(11) && r.desk.exposed(window) == !fold)
+        try r.key(.workspace(11))
+        let translated = fold ? manual : Rect(-1788, 40, 611, 338)
+        check(r.frames[window] == translated && FloatingPage(r.desk)?.floats == [window])
+        try r.key(.workspace(20))
+        check(Screen.parked(r.frames[window]!, on: r.screens))
+        try r.key(.workspace(11))
+        check(r.frames[window] == translated)
+
+        // A same-panel transfer keeps a partially exposed frame. Moving
+        // from the larger panel clamps only the offset on the smaller one.
+        r.frames[window] = fold ? Rect(-20, 50, 560, 301) : Rect(-580, 693, 560, 301)
+        try r.key(.send(1), window)
+        try r.key(.workspace(1))
+        let returned = fold ? Rect(-20, 50, 560, 301) : Rect(941, 739, 560, 301)
+        check(r.frames[window] == returned && FloatingPage(r.desk)?.floats == [window])
+        try r.key(.float, window)
+        check(FloatingPage(r.desk) == nil && r.frames[window] != returned)
+    }
+    print("PASS · native float sends, same-panel offset, scale changes, negative origin and smaller work area")
 }

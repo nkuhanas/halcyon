@@ -21,7 +21,7 @@ After a warm switch look for **AeroSpace · disabled**, **Halcyon WM · active**
 
 ## Floating windows
 
-Press **Caps+V** or **Option+V** on a window. Move and resize it normally. Clicking the exposed part of a tile should let you type in that tile while the float remains above it. Switch away and back to check its workspace and last on-screen frame. Toggle again to put it back into the layout. Solo and local fullscreen can temporarily hide it.
+Press **Caps+V** or **Option+V** on a window. Move and resize it normally. Clicking the exposed part of a tile should let you type in that tile while the float remains above it. Switch away and back to check its workspace and last on-screen frame. Sending a float to another workspace keeps its latest position and size on that display. A send across displays translates the offset from the work area in points and clamps it to fit the receiving display. Toggle again to put it back into the layout. Solo and local fullscreen can temporarily hide it.
 
 [D34](../../deltas/HAL-DELTA-0013.md) defines this order relative to managed tiles. Halcyon checks the current focus, exact window lifetimes, front-to-back order and workspace membership. It waits through drags and ignores streams, dialogs, masked surfaces and unrelated workspaces. The [order adapter](../../../apps/wm-session/FloatingOrder.swift) uses the existing shared observation lane. A repair can raise one float at a time without requesting activation. An unchanged order at the deadline blocks repetition until the state changes. A new owner action cancels remaining steps. An app can refuse a raise or change its own key window. See `tools/wm.sh status` for verified and unconfirmed raises. A transient overlap is possible while macOS processes a click.
 

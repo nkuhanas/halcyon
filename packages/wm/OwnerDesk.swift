@@ -210,8 +210,20 @@ package struct OwnerDesk: Sendable {
         case .fullscreen: try advance(.toggleFullscreen(w, slot), tick: input.tick)
         case .solo: try advance(.toggleSolo(w, slot), tick: input.tick)
         case .send(let n):
-            try advance(.send(w, from: slot, to: Slot.id(n), Placement(pointer: intent.pointer)), tick: input.tick)
-            floatFrames[w] = nil
+            let destination = Slot.id(n)
+            try advance(.send(w, from: slot, to: destination, Placement(pointer: intent.pointer)), tick: input.tick)
+            // A native drag can be newer than the planner's original
+            // float. Keep it exactly on the same display, including a
+            // deliberate overhang. Translate once for a different panel.
+            if let free = floatFrames[w] {
+                guard let from = layout.panel(for: slot), let to = layout.panel(for: destination),
+                      let target = screens.first(where: { $0.panel.id == to.id }) else { throw WMFailure.display }
+                if from.id != to.id {
+                    let pixels = PixelRect(free.x * from.scale, free.y * from.scale,
+                                           free.width * from.scale, free.height * from.scale)
+                    floatFrames[w] = target.points(try pixels.translated(from: from, to: to, minimum: w.minimum))
+                }
+            }
         case .workspace, .close, .launch: throw WMFailure.unsupported
         }
         return selection
