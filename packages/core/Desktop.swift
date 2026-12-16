@@ -152,6 +152,7 @@ package struct Desktop: Sendable {
     private var counts: [SpaceID: Int] = [:]
     private var reportedCounts: [SpaceID: Int] = [:]
     private var attached: [SpaceID: DisplayID] = [:]
+    private var knownVisibility = Set<UInt32>()
     private var instanceBreak = false
     private var displayBreak = false
     private var membershipCoverage: Set<SpaceID> = []
@@ -222,6 +223,7 @@ package struct Desktop: Sendable {
         panels.removeAll()
         assignments.removeAll()
         attached.removeAll()
+        knownVisibility.removeAll()
         windows.removeAll()
         counts.removeAll()
         reportedCounts.removeAll()
@@ -333,6 +335,7 @@ package struct Desktop: Sendable {
         if let rows = sample.placement.value {
             assignments = Dictionary(uniqueKeysWithValues: rows.map { ($0.space.id, $0) })
             attached = assignments.compactMapValues { panels[$0.display]?.ref }
+            knownVisibility = Set(rows.lazy.filter(\.visible).map(\.display))
         }
         if let f = sample.focus.value {
             focused = f
@@ -387,7 +390,8 @@ package struct Desktop: Sendable {
         let matched = panels[row.display]?.ref == assigned
         return WorkspaceView(
             space: row.space, display: scope.topology && matched ? assigned : nil,
-            visible: row.visible, occupied: membershipCoverage.contains(id) ? counts[id, default: 0] : nil,
+            visible: matched && knownVisibility.contains(row.display) ? row.visible : nil,
+            occupied: membershipCoverage.contains(id) ? counts[id, default: 0] : nil,
             reportedOccupied: reportedCounts[id])
     }
     package func project(_ scope: ViewScope) -> Projection {

@@ -153,7 +153,11 @@ extension Normalizer {
                                 reason: note.configured ? .configuredAssignment : .indirectPublication)
         var leaves: [WindowSample] = []
         var age: Tick = 0
-        if let focus, focus.received <= now, let hint = try? name(focus.workspace) {
+        if current.isEmpty && note.configured {
+            // Empty slots are configured destinations. A missing focused
+            // leaf neither contradicts a hint nor verifies its visibility.
+            r.focus = .incomplete(.ambiguousFocus)
+        } else if let focus, focus.received <= now, let hint = try? name(focus.workspace) {
             if current.count != 1 || current.first != hint.id {
                 r.focus = .conflict(.ambiguousFocus)
             } else {

@@ -96,6 +96,9 @@ extension Reply {
             if let banks {
                 lines.append(banks.map { "\($0.role.rawValue) \($0.state)" }.joined(separator: " · "))
             }
+            if workspaces.contains(where: { $0.visible == nil }) {
+                lines.append("Visibility unknown on displays without a visible workspace report.")
+            }
             let owner = workspaces.filter { $0.kind == .owner }
             let known = owner.compactMap(\.occupied)
             let reported = owner.compactMap(\.reportedOccupied)
@@ -119,7 +122,7 @@ extension Reply {
                         "w\($0.generation)"
                     }.joined(separator: ",")
                     lines.append(
-                        "\(row.id.rawValue) \(row.kind.rawValue)  \(row.display ?? "—")  \(row.visible==true ? "visible":"—")  \(row.occupied.map(String.init) ?? row.reportedOccupied.map { "~" + String($0) } ?? "?")  \(children)"
+                        "\(row.id.rawValue) \(row.kind.rawValue)  \(row.display ?? "—")  \(row.visible == true ? "visible" : row.visible == nil ? "?" : "—")  \(row.occupied.map(String.init) ?? row.reportedOccupied.map { "~" + String($0) } ?? "?")  \(children)"
                     )
                 }
             }

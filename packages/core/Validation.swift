@@ -53,8 +53,14 @@ extension Observation {
             } else if let ds = r.displays.value {
                 let ids = Set(ds.map(\.token))
                 let visible = rows.filter(\.visible).map(\.display)
-                if !rows.allSatisfy({ ids.contains($0.display) }) || visible.count != ids.count
-                    || Set(visible) != ids
+                // A leaf-based report has no row for a visible empty
+                // workspace. Only configured assignments may omit it.
+                let allRequired: Bool
+                if case .reported(_, _, _, .configuredAssignment) = r.placement {
+                    allRequired = false
+                } else { allRequired = true }
+                if !rows.allSatisfy({ ids.contains($0.display) }) || Set(visible).count != visible.count
+                    || (allRequired && visible.count != ids.count)
                 {
                     r.placement = .conflict(.inconsistentAssignment)
                 }

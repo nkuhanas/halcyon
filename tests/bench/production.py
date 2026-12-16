@@ -46,6 +46,52 @@ def rail_spaces(text, displays, order):
     return spaces
 
 
+def watcher_spaces(text, event, displays, order, owners):
+    # Compare the numeric watcher publication with a separate native read.
+    # Never infer a verified window inventory or an empty display's visibility.
+    header, *rows = text.splitlines()
+    name, tick = header.split("\t")
+    assert name == "rail-v1" and tick.isdecimal() and owners
+    ordinal = [i for i, token in enumerate(order, 1) if displays[token][1]]
+    assert len(ordinal) <= 1
+    first = (ordinal or [1])[0]
+    numbers = set(map(str, range(1, 21)))
+    state, counts, seen = {}, Counter(), set()
+    homes = {0: first}
+    for row in rows:
+        label, screen, visible, focused, native, pid = row.split("\t")
+        if label == "other":
+            label += f".{screen}.{visible}"
+        assert state.setdefault(label, (screen, visible, focused)) == (screen, visible, focused)
+        assert native.isdecimal() and int(native) not in seen and int(pid) > 0
+        seen.add(int(native))
+        if label in numbers:
+            assert homes.setdefault((int(label)-1)//10, int(screen)) == int(screen)
+            if owners.get(int(native)) == int(pid):
+                counts[label] += 1
+    if 1 not in homes:
+        assert len(order) == 1 or (len(order) == 2 and first == 1)
+        homes[1] = len(order)
+    empty = numbers - state.keys()
+    for k in empty:
+        state[k] = str(homes[(int(k)-1)//10]), "false", "false"
+    if event:
+        at, k = event.strip().split("\t")
+        newer = int(at) > int(tick)
+        if k in numbers:
+            target = state[k][0]
+            unobserved = k in empty and not any((s == target and v == "true") or f == "true"
+                                                for s, v, f in state.values())
+            if newer or unobserved:
+                for label, (s, v, _) in state.items():
+                    state[label] = (s, "false" if s == target else v, "false")
+                state[k] = target, "true", "true"
+    spaces = rail_spaces("".join(f"{k}\t{s}\t{v}\t{f}\n" for k, (s, v, f) in state.items()), displays, order)
+    known = [s for s, visible, _ in spaces.values() if visible]
+    assert len(known) == len(set(known)) and sum(f for _, _, f in spaces.values()) <= 1
+    return {k: (s, v if s in known else None, f) for k, (s, v, f) in spaces.items()}, counts
+
+
 def reference():
     # Independent read of the existing rail's publications and CoreGraphics.
     # No live command to refresh them. They cannot prove underlying WM truth.
@@ -65,31 +111,54 @@ def reference():
         displays[token] = (bool(cg.CGDisplayIsMain(token)), bool(cg.CGDisplayIsBuiltin(token)),
                            rect.x, rect.y, rect.width, rect.height)
     folder = sub.check_output(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], text=True, timeout=3).strip()
-    rail = Path(folder) / f"sketchybar-workspaces-{os.getuid()}"
+    rail = Path(folder) / f"aerospace-rail-{os.getuid()}"
     assert not rail.is_symlink() and rail.is_dir() and rail.stat().st_uid == os.getuid()
+    assert rail.stat().st_mode & 0o777 == 0o700
+
     def read(name):
-        f = rail/name
-        assert not f.is_symlink() and f.is_file() and f.stat().st_size <= 1 << 20
-        return f.read_text()
+        with os.fdopen(os.open(rail / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+            info = os.fstat(f.fileno())
+            assert info.st_uid == os.getuid() and info.st_mode & 0o177777 == 0o100600 and info.st_nlink == 1
+            data = f.read((1 << 20) + 1)
+            assert len(data) == info.st_size <= 1 << 20
+            if name == "focus.tsv":
+                us = int(data.split(b"\t", 1)[0])
+                age = time.clock_gettime_ns(time.CLOCK_MONOTONIC) - us * 1000
+                if not (0 <= age < 21_000_000_000 and 0 <= time.time_ns() - info.st_mtime_ns < 21_000_000_000):
+                    return None
+            return data.decode("ascii")
     # Independent of the Halcyon executable. Outside measured requests. Do not
     # infer screen order from an unordered Core Graphics dictionary.
     probe = Path(__file__).with_name("ScreenOrder.swift")
-    raw = sub.check_output(["/usr/bin/xcrun", "swift", probe, "--live"],
+    raw = sub.check_output(["/usr/bin/xcrun", "swift", probe, "--live", "--owners"],
                            text=True, timeout=30, stdin=sub.DEVNULL)
-    spaces = rail_spaces(read("snapshot.tsv"), displays, [int(x) for x in raw.splitlines()])
-    counts = Counter(read("occupied.txt").split())
+    order, owners = [], {}
+    for line in raw.splitlines():
+        pair = [int(i) for i in line.split()]
+        if len(pair) == 1:
+            order.append(pair[0])
+        else:
+            window, pid = pair
+            assert window not in owners
+            owners[window] = pid
+    try:
+        hint = read("focus.tsv")
+    except FileNotFoundError:
+        hint = None
+    spaces, counts = watcher_spaces(read("windows.tsv"), hint, displays, order, owners)
     return displays, spaces, counts
 
 
 def desktop_identity():
     paths = [Path.home() / ".config" / x for x in ("aerospace/aerospace.toml",
-                                                   "karabiner/karabiner.json", "sketchybar/sketchybarrc")]
+                                                   "karabiner/karabiner.json")]
+    paths.append(Path.home() / "Library/LaunchAgents/io.halcyon.bar.plist")
     configs = [hashlib.sha256(p.read_bytes()).digest() if p.is_file() else None for p in paths]
-    bar = sub.run(["/usr/bin/pgrep", "-x", "sketchybar"], capture_output=True, timeout=2)
+    bar = sub.run(["/usr/bin/pgrep", "-x", "-U", str(os.getuid()), "halcyon-bar"], capture_output=True, timeout=2)
     bar_ids = [int(x) for x in bar.stdout.splitlines()]
     wm = vendor()
-    assert len(wm) == len(bar_ids) == 1 and all(configs)
-    return [(p, stamp(p)) for p in wm+bar_ids], configs
+    assert len(wm) == 1 and len(bar_ids) == 2 and all(configs)
+    return [(p, stamp(p)) for p in wm + sorted(bar_ids)], configs
 
 
 def parity(binary):
@@ -115,7 +184,7 @@ def parity(binary):
         assigned, visible, focus = spaces[str(i)]
         base.setdefault(assigned, row["display"])
         assert row["kind"] == "owner" and row["display"] == base[assigned]
-        assert row["visible"] == visible and focus == (r.get("focus") == key)
+        assert row.get("visible") == visible and focus == (r.get("focus") == key)
         assert row["reportedOccupied"] == counts[str(i)] and "occupied" not in row
     assert len(set(base.values())) == len(base)
     fields = ("main","builtIn","x","y","width","height")
@@ -126,7 +195,9 @@ def parity(binary):
     assert r["coverage"]["expectedOwnerSlots"] == 20
     emit("bracket", owners=20, topologyCount=len(screens), bankDisposition=[b["state"] for b in r["banks"]],
          coverage=len(r["coverage"]["verifiedFacets"]), assignment="publicationMatch",
-         focus="publicationMatch", visibility="publicationMatch", occupancy="reportedCountsMatch",
+         focus="publicationMatch", visibility="publicationMatch",
+         ownerVisibilityUnknown=sum(row.get("visible") is None for row in rows.values() if row["kind"] == "owner"),
+         occupancy="reportedCountsMatch",
          windows="incomplete", completeMembership=False)
 
 
@@ -617,7 +688,7 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true", required=True)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--binary", type=Path, default=BINARY)
-    parser.add_argument("case", choices=["smoke","faults","ownership","latencies","rates","watched","resources","all"])
+    parser.add_argument("case", choices=["parity", "smoke","faults","ownership","latencies","rates","watched","resources","all"])
     a = parser.parse_args()
     assert 10 <= a.seconds <= 180
     identity = desktop_identity()
@@ -625,6 +696,8 @@ if __name__ == "__main__":
     assert cap["origin"] == "local" and cap["catalog"]["observation"] == "passive only"
     independent_version()
     try:
+        if a.case == "parity":
+            parity(a.binary)
         for suite in [smoke, faults, ownership, latencies, resources, rates, watched]:
             if a.case in ("all", suite.__name__):
                 if suite in (rates, watched):

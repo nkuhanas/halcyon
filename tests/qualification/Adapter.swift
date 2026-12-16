@@ -7,9 +7,12 @@ import Observer
 private struct Platform: PlatformEvidence {
     var main = true
     var missing = false
-    func screenOrder() throws -> [UInt32] { [1] }
+    var second = false
+    func screenOrder() throws -> [UInt32] { second ? [1, 2] : [1] }
     func panels() throws -> [PanelSample] {
-        [PanelSample(1, builtIn: true, main: main, x: 0, y: 0, width: 1600, height: 900)]
+        let panel = PanelSample(1, builtIn: true, main: main, x: 0, y: 0, width: 1600, height: 900)
+        if !second { return [panel] }
+        return [panel, PanelSample(2, builtIn: false, main: false, x: -800, y: 0, width: 800, height: 900)]
     }
     func windows() throws -> [UInt32: Int32] { missing ? [:] : [56: 7] }
     func incarnation(_ pid: Int32) throws -> UInt64 { 9 }
@@ -91,6 +94,51 @@ func adapterCases() throws {
     try check(!String(decoding: data, as: UTF8.self).contains("test-secret"), "private name disclosure")
     let decoded = try JSONDecoder().decode(Reply.self, from: data)
     try check(view.text == decoded.text, "text JSON parity")
+    // A leaf-only report has no record for an empty visible space.
+    // Don't drop the other bank or report every slot hidden.
+    do {
+        let two = Platform(second: true)
+        let projected = (1...20).map { "\($0)\t\($0 <= 10 ? 1 : 2)\t\($0 == 9)\t\($0 == 9)\n" }.joined()
+        let note = Publication(.init(Data(projected.utf8), age: 0),
+                               counts: .init(Data(" 9 9 11 \n".utf8), age: 0), configured: true)
+        var observation = Observation(failure: .unavailable)
+        observation.displays = .value(try two.panels(), at: 1)
+        observation.version = .value("test", at: 1)
+        try reader.reconcile(note, focus: nil, at: 1, platform: two, into: &observation)
+        var target = fresh(p)
+        try apply(observation, 1, &target)
+        let result = Registry.answer(request, desktop: target, health: Health(), origin: .finite, at: 2)
+        let roundTrip = try JSONDecoder().decode(Reply.self, from: Wire.encode(result))
+        try check(roundTrip.quality == .partial && roundTrip.workspaces?.count == 20 &&
+                  roundTrip.workspaces?[8].visible == true && roundTrip.workspaces?[7].visible == false &&
+                  roundTrip.workspaces?.suffix(10).allSatisfy { $0.visible == nil } == true &&
+                  roundTrip.workspaces?[10].reportedOccupied == 1 && roundTrip.text.contains("Visibility unknown") &&
+                  roundTrip.coverage?.completeMembership == false, "an empty display lost both banks")
+        let rows = observation.placement.value!
+        for placement in [Reading<[PlacementSample]>.value(rows, at: 1),
+                          .reported(rows, at: 1, priorAge: 0, reason: .indirectPublication),
+                          .reported(rows.map { PlacementSample($0.space, display: $0.display,
+                              visible: $0.visible || $0.space.id == slot(1)) }, at: 1,
+                                    priorAge: 0, reason: .configuredAssignment)] {
+            var refusal = fresh(p)
+            observation.placement = placement
+            try apply(observation, 1, &refusal)
+            try check(refusal.state(.placement, at: 2).quality == .conflicting, "contradictory visibility accepted")
+        }
+        let empty = projected.replacingOccurrences(of: "true", with: "false")
+        let quiet = Publication(.init(Data(empty.utf8), age: 0), counts: nil, configured: true)
+        var missing = Observation(failure: .unavailable)
+        missing.displays = observation.displays
+        missing.version = observation.version
+        try reader.reconcile(quiet, focus: FocusHint("8", alias: nil, received: 1),
+                             at: 1, platform: two, into: &missing)
+        var blank = fresh(p)
+        try apply(missing, 1, &blank)
+        let unobserved = Registry.answer(request, desktop: blank, health: Health(), origin: .finite, at: 2)
+        try check(unobserved.workspaces?.allSatisfy { $0.visible == nil } == true &&
+                  unobserved.workspaces?.count == 20 && unobserved.focus == nil &&
+                  unobserved.quality == .partial, "fabricated focus or visibility")
+    }
     let filtered = try Request.parse(["snapshot", "--bank", "2"])
     let scoped = Registry.answer(filtered, desktop: desktop, health: Health(), origin: .finite, at: 2)
     try check(

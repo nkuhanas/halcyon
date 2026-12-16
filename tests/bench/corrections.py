@@ -6,7 +6,7 @@ from collections import Counter
 
 from isolated import CHECK, Lab
 from meter import quantiles
-from production import rail_spaces
+from production import rail_spaces, watcher_spaces
 
 
 def parity_reference():
@@ -27,7 +27,15 @@ def parity_reference():
         except AssertionError:
             continue
         raise AssertionError("reference accepted an ambiguous screen")
-    print("PASS · independent one/two/three-screen parity oracle on synthetic ordinals", flush=True)
+    rail = ("rail-v1\t100\n9\t1\ttrue\ttrue\t15\t150\n"
+            "12\t2\tfalse\tfalse\t16\t160\n9\t1\ttrue\ttrue\t18\t180\n")
+    displays = {91: (True, True), 4: (False, False)}
+    for hint in [None, "99\t14", "101\t14"]:
+        spaces, counts = watcher_spaces(rail, hint, displays, [91, 4], {15:150, 16:160, 18:888})
+        assert counts == {"9":1, "12":1} and len(spaces) == 20
+        assert spaces["9"] == (91, True, hint != "101\t14")
+        assert spaces["14"] == ((4, True, True) if hint == "101\t14" else (4, None, False))
+    print("PASS · independent display order, unknown visibility, focus ordering and PID reuse", flush=True)
 
 
 def report_loss():
