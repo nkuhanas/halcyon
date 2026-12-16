@@ -1,0 +1,154 @@
+{
+  "fit": {
+    "native": [
+      {
+        "admitted": 200,
+        "completed": 200,
+        "cpuNS": 30582042,
+        "footprintBytes": 2933096,
+        "frameChanges": 600,
+        "iterations": 10,
+        "planningNS": {
+          "max": 535875,
+          "p50": 92041,
+          "p95": 127417,
+          "p99": 264625
+        },
+        "requests": 200,
+        "residentBytes": 10829824,
+        "transactionNS": {
+          "max": 616333,
+          "p50": 147625,
+          "p95": 203333,
+          "p99": 341375
+        },
+        "warmup": 20,
+        "windows": 30
+      },
+      {
+        "admitted": 5000,
+        "completed": 5000,
+        "cpuNS": 341060958,
+        "footprintBytes": 3047784,
+        "frameChanges": 15000,
+        "iterations": 250,
+        "planningNS": {
+          "max": 96834,
+          "p50": 41583,
+          "p95": 52000,
+          "p99": 65791
+        },
+        "requests": 5000,
+        "residentBytes": 10944512,
+        "transactionNS": {
+          "max": 140750,
+          "p50": 66292,
+          "p95": 83708,
+          "p99": 104167
+        },
+        "warmup": 20,
+        "windows": 30
+      },
+      {
+        "admitted": 5000,
+        "completed": 5000,
+        "cpuNS": 786681750,
+        "footprintBytes": 3539304,
+        "frameChanges": 48000,
+        "iterations": 250,
+        "planningNS": {
+          "max": 189667,
+          "p50": 91833,
+          "p95": 97917,
+          "p99": 110416
+        },
+        "requests": 5000,
+        "residentBytes": 11436032,
+        "transactionNS": {
+          "max": 284125,
+          "p50": 156292,
+          "p95": 166417,
+          "p99": 182875
+        },
+        "warmup": 20,
+        "windows": 96
+      }
+    ]
+  },
+  "signed": {
+    "native": [
+      {
+        "admitted": 200,
+        "completed": 200,
+        "cpuNS": 13744750,
+        "footprintBytes": 2867560,
+        "frameChanges": 600,
+        "iterations": 10,
+        "planningNS": {
+          "max": 60291,
+          "p50": 42708,
+          "p95": 44083,
+          "p99": 52750
+        },
+        "requests": 200,
+        "residentBytes": 10731520,
+        "transactionNS": {
+          "max": 87000,
+          "p50": 68459,
+          "p95": 70709,
+          "p99": 81166
+        },
+        "warmup": 20,
+        "windows": 30
+      },
+      {
+        "admitted": 5000,
+        "completed": 5000,
+        "cpuNS": 336441167,
+        "footprintBytes": 2998656,
+        "frameChanges": 15000,
+        "iterations": 250,
+        "planningNS": {
+          "max": 87500,
+          "p50": 41625,
+          "p95": 42958,
+          "p99": 46334
+        },
+        "requests": 5000,
+        "residentBytes": 10846208,
+        "transactionNS": {
+          "max": 115958,
+          "p50": 67291,
+          "p95": 69458,
+          "p99": 75292
+        },
+        "warmup": 20,
+        "windows": 30
+      },
+      {
+        "admitted": 5000,
+        "completed": 5000,
+        "cpuNS": 831534625,
+        "footprintBytes": 3457384,
+        "frameChanges": 48000,
+        "iterations": 250,
+        "planningNS": {
+          "max": 658458,
+          "p50": 95667,
+          "p95": 99833,
+          "p99": 108625
+        },
+        "requests": 5000,
+        "residentBytes": 11321344,
+        "transactionNS": {
+          "max": 768500,
+          "p50": 165625,
+          "p95": 172375,
+          "p99": 186458
+        },
+        "warmup": 20,
+        "windows": 96
+      }
+    ]
+  }
+}

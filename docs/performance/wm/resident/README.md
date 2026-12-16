@@ -73,6 +73,35 @@ The first stopped at `writeTimeout`. The second continued after eleven size-mism
 
 [Settlement switch loops](settlement-switches.json) use the same fixture schedule on `7426ca7`. Planner / verified synthetic p95 in µs was 44.708 / 70.542 for 200 ordinary switches, 99.292 / 150.042 for 5,000 ordinary switches and 111.416 / 188.334 for 5,000 at 96 windows. The longer ordinary run was slower than `c06fd5c`. All three completed. A synthetic comparison cannot attribute an application timeout to planner performance.
 
+## Constrained splits and the floating layer
+
+2026-12-16 Pacific, built-in display only. Same M5 and compiler. The first locally signed build sealed the same input as `7426ca7`. After the one-time owner grant, a different executable (`bf12a79`) passed the launch-job Accessibility check with the same certificate and designated requirement. No key material, certificate identifier, app titles or window IDs are included here.
+
+### Interrupted session on `bf12a79`
+
+[Failure receipt](signed-failure.json) · 8 imported windows, 56 receivers. The owner reported launching Yazi beside Discord on 10, then seeing Yazi on 3 with AeroSpace active. The last recorded launch reached placement. Halcyon observed `sizeMismatch`, stopped and verified the return of all nine targets in 133 ms. A separate check found AeroSpace enabled. The imported selection had been 3. A return to the backup layout is consistent with this report. The receipt cannot identify the failing window, prove its minimum size, or show that a Halcyon switch to 3 occurred.
+
+- 77 navigation requests. 64 verified, 12 superseded, one coalesced, zero withheld. 83 deferrals could repeat for one request. Receipt to verified layout median / p95 / max was 40.057 / 327.248 / 1,221.942 ms. The longest wait before processing was 1,165.084 ms.
+- 30 local launch requests, 13 submitted, 13 process matches, 12 placements and seven verified visible splits. The older counters do not classify the other 17 requests. The new code records the last reason for withholding a launch. An attempted input, an app starting and a completed split have separate counters.
+- Among seven splits, median time from launch to candidate was 310.063 ms, from candidate to verified layout 106.256 ms, and from chord receipt to verified layout 434.620 ms (max 466.961 ms). Medians need not add. Seven reflows had median 65.534 ms and max 3,619.227 ms. A stream was present during the run. These figures include observation delays and exclude physical key delivery and visible presentation.
+- Last aligned interval only, 14.197 seconds. WM plus guard used 4.146% of one core, 17.30 MiB median physical memory and 3.17 package-idle wakeups per second. The two-minute whole-suite run was interrupted and discarded.
+
+### Corrective checks on `acc1050`
+
+The [existing leaf fixture](../../../../tests/wm/SiblingFit.swift) failed at `087a141` with `sizeMismatch`. Its constraint is synthetic. At `acc1050`, 24 layouts passed across directions, folded and dual displays, uneven widths and a negative origin, including switches to 3 and back. Eight unsafe cuts stayed refused. Repair requires two stable observations and a new independently verified plan. The normal path retains equal halves. If a verified neighbor takes additional space, give the arriving tile the remainder. Below the minimum useful remainder, restore the old tile and keep the arrival floating. Never repeat the launch.
+
+The [floating fixtures](../../../../tests/wm/Floating.swift) check 12 orders, preserved geometry, mask and home, stale lifetimes, refusal, supersession and independent readback. They do not establish how each application responds to AXRaise. The [launch fixtures](../../../../tests/wm/CloseLaunch.swift) exercise a key during navigation, the late empty receiver, 300 blocked observations, exact expiry, displacement, a stream and close-to-open paths.
+
+[Release switch replay](fit-switches.json) in clean detached checkouts, 20 warmup switches per row. The first row is small and sensitive to system load. Each column gives planning / verified synthetic transaction p95 in µs. Each run completed every request.
+
+| Windows | Switches | `bf12a79` | `acc1050` |
+| ---: | ---: | ---: | ---: |
+| 30 | 200 | 44.083 / 70.709 | 127.417 / 203.333 |
+| 30 | 5,000 | 42.958 / 69.458 | 52.000 / 83.708 |
+| 96 | 5,000 | 99.833 / 172.375 | 97.917 / 166.417 |
+
+Both 30-window planning runs met the 500 µs p95 target. The ordinary synthetic transaction regressed in this pair. The larger p95 improved slightly. These loops replace desktop effects and do not measure a real split or float repair. Do not infer a general speedup.
+
 ## Reproduction
 
 ```sh

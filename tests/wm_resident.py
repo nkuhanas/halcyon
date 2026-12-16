@@ -12,7 +12,7 @@ from wm_performance import BYTES as SESSION_BYTES, RATES as SESSION_RATES, serie
 ROOT = Path(__file__).resolve().parents[1] / "docs/performance/wm/resident"
 COST_FILES = ("initial.jsonl",)
 RECORDS = ("sources.json", "return.json", "switches.json", "timeout.json", "unsettled.json",
-           "settlement-switches.json")
+           "settlement-switches.json", "signed-failure.json", "fit-switches.json")
 
 
 def costs(path):
@@ -81,13 +81,27 @@ def main():
     expected = {f"{sha256((ROOT/name).read_bytes()).hexdigest()}  {name}" for name in entries}
     require(len(sums) == len(entries) and set(sums) == expected, "resident result checksum")
     sources = json.loads((ROOT / "sources.json").read_text())
-    for key in ("first", "updated", "dotfiles", "sampler", "settlement", "singleBankBar"):
+    for key in ("first", "updated", "dotfiles", "sampler", "settlement", "singleBankBar",
+                "sourceBar", "signed", "fit", "samplerV2"):
         require(re.fullmatch(r"[a-f0-9]{40}", sources[key]), "missing source")
-    for key in ("firstHashes", "updatedHashes", "settlementHashes"):
+    for key in ("firstHashes", "updatedHashes", "settlementHashes", "signedInitialHashes", "signedHashes"):
         require(set(sources[key]) == {"source", "installed"} and
                 all(re.fullmatch(r"[a-f0-9]{64}", v) for v in sources[key].values()), "unidentified build")
     require(re.fullmatch(r"[a-f0-9]{64}", sources["loginBar"]), "missing bar build")
     require(re.fullmatch(r"[a-f0-9]{64}", sources["singleBankBarHash"]), "missing folded bar build")
+    require(re.fullmatch(r"[a-f0-9]{64}", sources["sourceBarHash"]), "missing source-indicator bar build")
+    require(sources["settlementHashes"]["source"] == sources["signedInitialHashes"]["source"]
+            and sources["settlementHashes"]["installed"] != sources["signedInitialHashes"]["installed"],
+            "signing transition must preserve the original input binary")
+    failed_split = checked_session("signed-failure.json", "sizeMismatch", (77, 64, 12, 0), (9, 9))
+    launches = failed_split["launches"]
+    require(failed_split["interrupted"] and failed_split["displayCount"] == 1
+            and failed_split["matchedWindows"] == 8 and failed_split["navigation"]["coalesced"] == 1
+            and failed_split["navigation"]["deferred"] == 83, "incomplete signed run accounting")
+    require(launches["input"]["received"] == 30 and launches["requested"] == launches["started"] == 13
+            and launches["placed"] == 12 and launches["awaiting"] == "placement"
+            and failed_split["visibleSplits"] == failed_split["tiling"]["splits"] == 7,
+            "launch receipts must distinguish request, dispatch, placement and split")
     timeout = checked_session("timeout.json", "writeTimeout", (5, 2, 2, 1), (8, 8))
     require(timeout["interrupted"] and timeout["launches"]["requested"] == 0, "timeout classification")
     pending = checked_session("unsettled.json", "unsettledWindow", (66, 51, 3, 12), (8, 10))
@@ -113,6 +127,10 @@ def main():
     for key in ("first", "updated"):
         misses.extend(switches(benchmarks[key], key))
     misses.extend(switches(json.loads((ROOT / "settlement-switches.json").read_text()), "settlement"))
+    replay = json.loads((ROOT / "fit-switches.json").read_text())
+    require(set(replay) == {"signed", "fit"}, "missing fitted launch comparison")
+    for key in ("signed", "fit"):
+        misses.extend(switches(replay[key], key))
     for miss in misses:
         print("NUMERICAL MISS ·", miss)
     print("PASS · resident archive integrity only, including incomplete returns and interrupted sessions")
