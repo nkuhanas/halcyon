@@ -112,11 +112,28 @@ package struct OwnerDesk: Sendable {
     // Recreate logical homes from a local hint only after two equal,
     // complete live reads. This publishes an observation, never a placement
     // or an attention effect. The next owner intent plans from fresh frames.
-    package mutating func rejoin(_ first: FrameSample, _ second: FrameSample) throws {
+    package mutating func rejoin(_ first: FrameSample, _ second: FrameSample,
+                                 observedSplit: Int? = nil) throws {
         guard lastSequence == 0, first.sequence > 0, second.sequence > first.sequence,
               second.tick >= first.tick, first.frames == second.frames,
               first.frames.values.allSatisfy(\.valid), Set(first.frames.keys) == members
         else { throw WMFailure.noReadback }
+        if let slot = observedSplit {
+            // Adopt only a proven visible split. Keep logical attention
+            // on the other bank if it was selected before the interruption.
+            let prior = layout.selected, shown = Slot.id(slot)
+            guard let panel = layout.panel(for: shown), layout.visible[panel.id] != shown,
+                  let tree = layout.trees[shown], tree.leaves.count >= 2,
+                  tree.members.allSatisfy({ id in
+                      second.frames[id].map { !Screen.parked($0, on: screens) } == true
+                  }) else { throw WMFailure.incomplete }
+            var next = self
+            try next.advance(.navigate(shown), tick: second.tick)
+            if layout.panel(for: prior)?.id != panel.id {
+                try next.advance(.navigate(prior), tick: second.tick)
+            }
+            self = next
+        }
         lastSequence = second.sequence
         lastTick = second.tick
     }

@@ -345,6 +345,9 @@ extension WindowSession {
                           + "\(input.displaced) displaced · \(input.expired) expired while waiting")
                 }
             }
+            if record?.latest?.recovery?.observedSplit == true {
+                print("Reopen · recovered split visibility without moving or focusing windows")
+            }
             if let counters = record?.latest?.recovery, counters.lastIssue != nil || counters.resumed > 0 {
                 print("Recovery · \(counters.resumed) continued · \(counters.restored) kept previous workspace · "
                       + "\(counters.constrainedArrivals) constrained arrivals floated")

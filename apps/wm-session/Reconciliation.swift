@@ -78,6 +78,8 @@ extension Executor {
             if !tx.desk.exposed(item.id) {
                 // Do not select a window just because an app retained focus
                 // after its slot was parked. Never infer a new home.
+                guard LandingState.parkedFocus(try? item.read(server), on: tx.desk.screens),
+                      item.ownsFocus(), sequence == intent, NSEvent.pressedMouseButtons == 0 else { return nil }
                 return Feedback(tx, "Parked focus", land: true)
             }
             if item.isStream { return nil }

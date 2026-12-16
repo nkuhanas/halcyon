@@ -13,6 +13,8 @@ private enum ParkedFault: CaseIterable {
 func checkParkedSplit() throws {
     for fault in ParkedFault.allCases { try exerciseParkedSplit(fault) }
     print("PASS · send 13 to 12, verify split, ignored position and resize, late reply, supersession and reselection")
+    try checkInterruptedRejoin()
+    print("PASS · split visibility recovered independently of placement, no stolen focus, contradictory reads withheld")
 }
 
 private func exerciseParkedSplit(_ fault: ParkedFault) throws {
@@ -99,5 +101,83 @@ private func exerciseParkedSplit(_ fault: ParkedFault) throws {
         _ = try tx.navigate(13, current: { true })
         _ = try tx.navigate(12, current: { true })
         check(tx.desk.selected == 12 && tx.desk.visible == [10, 12] && staged == stageCount)
+    }
+}
+
+
+// Recreate the first interrupted switch. The checkpoint has empty 13
+// selected. One tile of 12 reached its requested frame, the other reached
+// its origin but retained full width. An update or worker restart must
+// distinguish the page on screen from a verified placement.
+private func checkInterruptedRejoin() throws {
+    enum State: CaseIterable {
+        case partialSize, complete, otherBank, missing, wrongOrigin, wrongSize, competing, reused, changing
+        case oneParked, bothWide, oldPage
+    }
+    let rig = try Rig()
+    let top = try Screen(id: rig.screens[1].panel.id, number: 5, builtIn: false, main: false,
+                         scale: 1, bounds: Rect(-999, -1440, 2500, 1440), work: Rect(-999, -1406, 2500, 1406))
+    let laptop = rig.screens[0], screens = [laptop, top]
+    let left = Rect(-999, -1406, 1250, 1406), right = Rect(251, -1406, 1250, 1406)
+    let wide = top.work.offset(x: right.x, y: right.y)
+    let parked = try top.park(top.work, avoiding: screens)
+    check(LandingState.parkedFocus(parked, on: screens))
+    for frame in [nil, left, right, wide, Rect(parked.x + 1, parked.y, parked.width, parked.height)] {
+        check(!LandingState.parkedFocus(frame, on: screens))
+    }
+
+    for state in State.allCases {
+        let selected = state == .otherBank ? 10 : 13
+        let sources = [Resident(rig.a, slot: 12, frame: left), Resident(rig.b, slot: 12, frame: right),
+                       Resident(rig.c, slot: 10, frame: laptop.work),
+                       Resident(rig.d, slot: state == .oldPage ? 13 : 14, frame: top.work)]
+        let old = try OwnerDesk(session: rig.session, screens: screens, visible: [10, 13], selected: selected,
+                                adopting: sources, focused: nil)
+        let original = [rig.a: parked, rig.b: parked, rig.c: laptop.work, rig.d: state == .oldPage ? top.work : parked]
+        let ledger = try NativeLedger(old, frames: original, login: 61)
+        let renewed = sources.compactMap { resident -> Resident? in
+            let id = resident.window
+            if state == .missing && id == rig.d { return nil }
+            let next = ManagedWindow(id: rig.window(id.alias + 10).id, alias: id.alias, process: id.process,
+                                     birth: state == .reused ? id.birth + 1 : id.birth)
+            return Resident(next, slot: resident.slot, frame: resident.frame)
+        }
+        let cold = try OwnerDesk(session: rig.session, screens: screens, visible: [10, 13], selected: selected,
+                                 adopting: renewed, focused: nil)
+        let sink = Simulation()
+        let first = renewed[0].window, second = renewed[1].window
+        sink.frames = [first: left, second: state == .complete ? right : wide, renewed[2].window: laptop.work]
+        if state != .missing {
+            sink.frames[renewed[3].window] = (state == .competing || state == .oldPage) ? top.work : parked
+        }
+        if state == .oneParked { sink.frames[second] = parked }
+        if state == .bothWide { sink.frames[first] = top.work }
+        if state == .wrongOrigin { sink.frames[second] = wide.offset(x: wide.x + 30, y: wide.y) }
+        if state == .wrongSize { sink.frames[second] = Rect(right.x, right.y, 2010, right.height) }
+        let tx = Transactions(cold, sink)
+        if state == .changing {
+            var reads = 0
+            sink.onRead = { [unowned sink] _ in
+                reads += 1
+                if reads == 2 { sink.frames[second] = right }
+            }
+            refuses { try tx.rejoin(following: ledger) }
+            check(tx.desk.visible == [10, 13] && tx.commits == 0 && sink.submitted == 0)
+            continue
+        }
+        try tx.rejoin(following: ledger)
+        check(sink.submitted == 0 && tx.writes == 0 && tx.visibleSplits == 0)
+        check(tx.desk.home(first) == Slot.id(12) && tx.desk.home(second) == Slot.id(12))
+        switch state {
+        case .partialSize, .complete, .otherBank:
+            check(tx.desk.visible == [10, 12] && tx.recovery.observedSplit == true)
+            check(tx.desk.selected == (state == .otherBank ? 10 : 12))
+            check(sink.frames[second] == (state == .complete ? right : wide))
+            _ = try tx.navigate(12, current: { true })
+            check(tx.desk.selected == 12 && sink.frames[second] == right)
+            check(sink.submitted == (state == .complete ? 0 : 1))
+        default:
+            check(tx.desk.visible == [10, 13] && tx.recovery.observedSplit == nil)
+        }
     }
 }

@@ -33,14 +33,16 @@ package final class Transactions {
 
     var checkpoint: ((OwnerDesk, FrameSample) -> Void)?
 
-    package func rejoin() throws {
+    package func rejoin(following ledger: NativeLedger? = nil) throws {
         guard !uncertain, commits == 0 else { throw TrialError.unverified }
         let members = desk.members
         try port.authorized()
         let first = try port.read(members, confirming: [:], checking: port.authorized)
         let after = try port.read(members, confirming: [:], checking: port.authorized)
         try port.authorized()
-        try desk.rejoin(first, after)
+        let split = ledger?.revealedSplit(in: desk, observed: after)
+        try desk.rejoin(first, after, observedSplit: split)
+        if split != nil { recovery.observedSplit = true }
         commits += 1
         checkpoint?(desk, after)
     }
@@ -50,6 +52,7 @@ package final class Transactions {
         package fileprivate(set) var restored = 0
         package fileprivate(set) var constrainedArrivals = 0
         package fileprivate(set) var fittedSplits: Int?
+        package fileprivate(set) var observedSplit: Bool?
         package fileprivate(set) var lastIssue: TrialError?
         package init() {}
     }

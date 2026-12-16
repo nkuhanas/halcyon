@@ -68,6 +68,13 @@ package struct LandingState {
 }
 
 extension LandingState {
+    // The last page can lag a partially completed switch. A hidden
+    // assignment alone cannot take focus from a still visible surface.
+    package static func parkedFocus(_ observed: Rect?, on screens: [Screen]) -> Bool {
+        guard let observed else { return false }
+        return Screen.parked(observed, on: screens)
+    }
+
     // Keep the entire footprint behind the selected display's rail.
     package static func receiverFrame(_ screen: Rect, primaryHeight: Int) -> CGRect {
         CGRect(x: screen.x + 2, y: primaryHeight - screen.y - 3, width: 1, height: 1)

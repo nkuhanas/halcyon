@@ -130,7 +130,8 @@ actor Executor {
         checkpoints = cache
         if order.independent {
             let desk: OwnerDesk
-            if let ledger = NativeLedger.read(cache.url, login: cache.login) {
+            let checkpoint = NativeLedger.read(cache.url, login: cache.login)
+            if let ledger = checkpoint {
                 admissions = ledger.admissions(guardian: parent.pid, birth: parent.birth)
                 let matches = try ledger.matching(topology, generation: &generation)
                 let page = try ledger.page(screens: topology.screens, banks: topology.banks)
@@ -149,7 +150,7 @@ actor Executor {
             let run = Transactions(desk, frames)
             transactions = run
             run.checkpoint = cache.submit
-            try run.rejoin()
+            try run.rejoin(following: checkpoint)
             return RailState(run.desk, "Native WM")
         }
         guard let initial else { throw TrialError.lease }

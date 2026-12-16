@@ -128,6 +128,48 @@ package struct NativeLedger: Codable, Sendable, Equatable {
         return Resident(id, slot: home.slot, frame: home.preferred.frame, floating: home.floating)
     }
 
+    // An interrupted reveal can leave *all* tiles of a previously
+    // parked split showing while the checkpoint still names an empty
+    // workspace. Prove visibility only. Never assign homes, accept a
+    // placement, replay the navigation, or infer anything from focus.
+    func revealedSplit(in desk: OwnerDesk, observed: FrameSample) -> Int? {
+        guard homes.count == observed.frames.count, Set(visible) == Set(desk.visible),
+              desk.selected == selected, visible.count == desk.screens.count,
+              hadBuiltIn == desk.screens.contains(where: { $0.panel.builtIn }),
+              banks == desk.layout.policy.banks.map({ $0.slots.compactMap(Slot.number) })
+        else { return nil }
+        let records = Dictionary(uniqueKeysWithValues: homes.map { (UInt64($0.alias), $0) })
+        var showing: [DisplayID: Int] = [:]
+        var candidate: Int?
+        var tileCount = 0, exact = 0
+        for (id, frame) in observed.frames {
+            guard let home = records[id.alias], UInt64(home.pid) == id.process, home.birth == id.birth,
+                  let placement = desk.layout.placed(id, in: Slot.id(home.slot)),
+                  let panel = desk.screens.first(where: { $0.panel.id == placement.display })
+            else { return nil }
+            if Screen.parked(frame, on: desk.screens) { continue }
+            if let prior = showing[panel.panel.id], prior != home.slot { return nil }
+            showing[panel.panel.id] = home.slot
+            if visible.contains(home.slot) { continue }
+            guard candidate == nil || candidate == home.slot, !home.floating, !placement.floating,
+                  let pixels = placement.frame, panel.points(pixels).matches(home.preferred.frame),
+                  Screen.parked(home.observed.frame, on: desk.screens),
+                  panel.work.intersection(frame) > 0,
+                  desk.screens.allSatisfy({ $0.panel.id == panel.panel.id || frame.intersection($0.bounds) == 0 })
+            else { return nil }
+            // Each window must either be at its planned tile or retain
+            // exactly its parked size at the requested tile origin.
+            let goal = home.preferred.frame
+            if frame.matches(goal) { exact += 1 }
+            else if !frame.matches(home.observed.frame.offset(x: goal.x, y: goal.y)) { return nil }
+            candidate = home.slot
+            tileCount += 1
+        }
+        guard let candidate, tileCount >= 2, tileCount - exact <= 1,
+              tileCount == homes.lazy.filter({ $0.slot == candidate }).count else { return nil }
+        return candidate
+    }
+
     func matching(_ topology: DisplayCut, generation: inout UInt64) throws -> [(NativeWindow, Resident)] {
         let server = try ServerCut()
         let deadline = Clock.now + 850 * Clock.ms
