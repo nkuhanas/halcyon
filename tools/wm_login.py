@@ -65,8 +65,14 @@ class Host(Mac):
         # installer pins the full certificate by SHA-256 before and after.
         signer = ["--keychain", self.login_keychain, "--sign", hashlib.sha1(certificate).hexdigest()] \
             if certificate else ["--sign", "-"]
-        run("/usr/bin/codesign", "--force", *signer, "--timestamp=none",
-            "--identifier", LABEL, str(path), timeout=60)
+        if certificate:
+            print("Signing Halcyon WM · if macOS asks, review the codesign request for " + LOCAL
+                  + " in Keychain. Waiting up to five minutes.", file=sys.stderr, flush=True)
+        try:
+            run("/usr/bin/codesign", "--force", *signer, "--timestamp=none",
+                "--identifier", LABEL, str(path), timeout=300 if certificate else 15)
+        except Failure as error:
+            raise Failure("Signing did not complete. The installed app is unchanged.") from error
 
     def check_signer(self, path, pin):
         with tempfile.TemporaryDirectory() as folder:

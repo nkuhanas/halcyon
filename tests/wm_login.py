@@ -189,6 +189,15 @@ class LoginTests(unittest.TestCase):
             t.prepare(self.source, local_signing=True)
         self.assertEqual(t.binary.read_bytes(), b"next version")
 
+    def test_failed_signing_never_downgrades(self):
+        with patch.object(wm, "run", side_effect=wm.Failure("denied")) as command:
+            with self.assertRaisesRegex(wm.Failure, "installed app is unchanged"):
+                wm.Host().sign(self.source, b"local")
+            self.assertEqual(command.call_count, 1)
+            self.assertIn("--keychain", command.call_args.args)
+            self.assertNotIn("-", command.call_args.args)
+            self.assertEqual(command.call_args.kwargs["timeout"], 300)
+
     def test_ambiguous_certificate(self):
         certificate = b"-----BEGIN CERTIFICATE-----\nQQ==\n-----END CERTIFICATE-----\n"
         with patch.object(wm, "run") as command:
