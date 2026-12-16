@@ -1,0 +1,61 @@
+import OwnerDesktop
+import WindowSession
+
+func checkSettlement() throws {
+    var rig = try Rig()
+    try rig.finish(.acquire)
+    let plan = try rig.propose(.owner(OwnerIntent(.workspace(2))))
+    guard let request = plan.writes.first(where: { $0.visible }),
+          let parking = plan.writes.first(where: { !$0.visible }) else { fatalError() }
+    let ms: UInt64 = 1_000_000
+    var t: UInt64 = 0, attempts = 0, observations = 0
+    func pause(_ delay: UInt32) { t += UInt64(delay) * 1_000 }
+    func run(_ item: PlacementRequest, target: Rect, revoke: Bool = false, refuse: Bool = false) throws -> Bool {
+        t = 0
+        attempts = 0
+        observations = 0
+        return try FrameSettlement.submit(item, screens: rig.screens, now: { t }, wait: pause, check: {
+            if revoke && t >= 75 * ms { throw TrialError.cancelled }
+        }, once: {
+            attempts += 1
+            if refuse { throw TrialError.writeRefused }
+            throw PlatformReply.timedOut
+        }, observe: {
+            observations += 1
+            if t < 110 * ms { throw WMFailure.noReadback }
+            return t < 310 * ms ? item.expected : target
+        })
+    }
+
+    for item in [parking, request] {
+        let late = try run(item, target: item.desired)
+        check(late && t >= 310 * ms && t < 500 * ms && attempts == 1 && observations < 48)
+        refuses { _ = try run(item, target: item.expected) }
+        check(attempts == 1 && t < 500 * ms && observations < 48)
+        refuses { _ = try run(item, target: item.desired, revoke: true) }
+        check(attempts == 1 && t < 100 * ms)
+        refuses { _ = try run(item, target: item.desired, refuse: true) }
+        check(attempts == 1 && observations == 0)
+    }
+    t = 0
+    refuses {
+        try FrameSettlement.read(submitted: true, now: { t }, wait: pause, check: {}) {
+            t += 500 * ms // a slow final sample cannot extend the deadline
+        }
+    }
+    t = 0
+    refuses {
+        try FrameSettlement.read(submitted: false, now: { t }, wait: pause, check: {}) {
+            throw WMFailure.noReadback
+        }
+    }
+    check(t < 180 * ms)
+    t = 0
+    refuses {
+        try FrameSettlement.read(submitted: true, now: { t }, wait: pause, check: {}) {
+            throw WMFailure.identityChanged
+        }
+    }
+    check(t == 0)
+    print("PASS · delayed park and return, timed-out write with independent confirmation, mismatch, revocation, no replay")
+}

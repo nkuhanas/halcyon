@@ -9,6 +9,7 @@ package enum TrialError: String, Error, Sendable, Codable {
     case process, channel, timeout, incompatible, busy, unrecovered, lease, cancelled, disabled, pauseFailed
     case unsafeSession, remoteInput, sharedStream, lost, restoreFailed, inventory, access, shortcut, topology, fixture
     case unverified, interruptedLayout, incompleteReturn, missingVisibility, controller, unsupported
+    case writeTimeout, writeRefused, frameMismatch, streamMismatch
     case reusedWindow, unsettledWindow, unconfirmedClose
     case landingLost, landingLaunchExpired, readback, changedFrame, focusChanged, noTarget, capacity, parking, refused
 

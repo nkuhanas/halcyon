@@ -136,10 +136,11 @@ final class NativeFrames: FramePort {
     }
 
     func read(_ expected: Set<ManagedWindow>) throws -> FrameSample {
-        let timeout = Clock.now + 180 * Clock.ms
-        repeat {
-            try authorized()
-            do {
+        var mismatch: TrialError?
+        do {
+            return try FrameSettlement.read(submitted: !submitted.isEmpty, now: { Clock.now },
+                                            wait: { usleep($0) }, check: authorized) {
+                mismatch = nil
                 let server = try ServerCut()
                 var frames: [ManagedWindow: Rect] = [:]
                 for id in expected {
@@ -159,17 +160,18 @@ final class NativeFrames: FramePort {
                         throw error
                     }
                     if let request = submitted[id], !request.verified(frame, screens: grant.displays.screens) {
+                        mismatch = item.isStream ? .streamMismatch : .frameMismatch
                         throw WMFailure.noReadback
                     }
                     frames[id] = frame
                 }
                 sequence += 1
                 return FrameSample(sequence: sequence, tick: Clock.now, frames: frames)
-            } catch WMFailure.noReadback where Clock.now < timeout {
-                // Read-only settling. Never replay a platform write.
-                usleep(4_000)
             }
-        } while true
+        } catch WMFailure.noReadback {
+            if let mismatch { throw mismatch }
+            throw WMFailure.noReadback
+        }
     }
 
     func submit(_ request: PlacementRequest) throws {
@@ -179,7 +181,11 @@ final class NativeFrames: FramePort {
         try grant.check(target)
         submitted[request.window] = request
         if !order.contains(request.window) { order.append(request.window) }
-        try target.setFrame(from: request.expected, to: request.desired) { try grant.check(target) }
+        _ = try FrameSettlement.submit(request, screens: grant.displays.screens,
+                                       now: { Clock.now }, wait: { usleep($0) },
+                                       check: { try grant.check(target) }, once: {
+            try target.setFrame(from: request.expected, to: request.desired) { try grant.check(target) }
+        }, observe: { try target.read(ServerCut(single: target.number)) })
     }
 
     func verified(_ result: FrameSample) {

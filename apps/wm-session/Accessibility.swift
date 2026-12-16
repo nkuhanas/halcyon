@@ -164,9 +164,9 @@ final class NativeWindow {
             guard let value, life.current else { throw WMFailure.identityChanged }
             try check()
             lastSent = to
-            guard AXUIElementSetAttributeValue(element, key as CFString, value) == .success else {
-                throw WMFailure.noReadback
-            }
+            let reply = AXUIElementSetAttributeValue(element, key as CFString, value)
+            if reply == .cannotComplete { throw PlatformReply.timedOut }
+            guard reply == .success else { throw TrialError.writeRefused }
         }
         // Shrink before crossing screens. A final size correction is needed
         // for apps which constrain their frame to the former screen.

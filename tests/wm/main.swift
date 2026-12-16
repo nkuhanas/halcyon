@@ -22,6 +22,7 @@ do {
     try checkDesk()
     try checkLaunch()
     try checkTransactions()
+    try checkSettlement()
     try checkCadence()
     try checkHover()
     try checkDepartures()
