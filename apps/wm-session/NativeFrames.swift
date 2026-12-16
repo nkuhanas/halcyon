@@ -164,23 +164,19 @@ final class NativeFrames: FramePort {
         try grant.check(target)
         let current = try target.validateFrame(request.expected)
         var sent = false
-        let screens = request.visible ? grant.displays.screens : []
-        for step in FrameSettlement.steps(from: current, to: request.desired, stream: target.isStream,
-                                          revealingOn: screens) {
-            _ = try FrameSettlement.submit(request, step: step, screens: grant.displays.screens,
-                                           now: { Clock.now }, wait: { usleep($0) }, check: {
+        try FrameSettlement.place(request, from: current, stream: target.isStream,
+                                  screens: grant.displays.screens, now: { Clock.now }, wait: { usleep($0) }, check: {
+            try grant.check(target)
+            try checking()
+        }, write: { step in
+            try target.write(step, to: request.desired) {
                 try grant.check(target)
                 try checking()
-            }, once: {
-                try target.write(step, to: request.desired) {
-                    try grant.check(target)
-                    try checking()
-                    if !sent {
-                        try beforeFirstWrite()
-                        sent = true
-                    }
+                if !sent {
+                    try beforeFirstWrite()
+                    sent = true
                 }
-            }, observe: { try target.read(ServerCut(single: target.number)) })
-        }
+            }
+        }, observe: { try target.read(ServerCut(single: target.number)) })
     }
 }

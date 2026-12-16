@@ -191,8 +191,10 @@ final class NativeWindow {
             var size = CGSize(width: to.width, height: to.height)
             key = kAXSizeAttribute
             value = AXValueCreate(.cgSize, &size)
-        case .position:
-            var point = CGPoint(x: to.x, y: to.y)
+        case .position, .stage:
+            let origin: Rect
+            if case .stage(let frame) = step { origin = frame } else { origin = to }
+            var point = CGPoint(x: origin.x, y: origin.y)
             key = kAXPositionAttribute
             value = AXValueCreate(.cgPoint, &point)
         }

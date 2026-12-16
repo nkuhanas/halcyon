@@ -48,6 +48,7 @@ struct SessionHealth: Codable {
     var problem: TrialError?
     var rebinds: Int?
     var lastInterruption: TrialError?
+    var lastActiveInterruption: TrialError?
     var startupWithheld: Bool?
 
     // No disk history, identities, titles, coordinates or keystrokes. An
@@ -140,6 +141,9 @@ enum LoginWM {
                 let issue = error as? TrialError ?? .controller
                 record.problem = issue
                 record.lastInterruption = issue
+                // A held key during re-entry must not mask why the
+                // active worker first relinquished its lease.
+                if record.phase == .active { record.lastActiveInterruption = issue }
                 record.shortcuts = 0
                 guard let wait = lifecycle.next(issue, wasActive: record.phase == .active) else {
                     record.phase = .failed
@@ -311,6 +315,9 @@ extension WindowSession {
             if record?.startupWithheld == true { print("Background startup hook unavailable") }
             if let n = record?.rebinds, let issue = record?.lastInterruption {
                 print("Native rechecks · \(n) · most recent \(issue.rawValue)")
+                if let cause = record?.lastActiveInterruption, cause != issue {
+                    print("Last active worker interruption · \(cause.rawValue)")
+                }
             }
             if let c = record?.latest?.closes {
                 print("Closes · \(c.sent) requested · \(c.removed) gone · \(c.hidden) hidden · \(c.pending) pending · \(c.unresolved) unconfirmed · \(c.noReply) without reply")

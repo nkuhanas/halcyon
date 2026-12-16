@@ -47,7 +47,24 @@ package enum FrameSettlement {
         throw WMFailure.noReadback
     }
 
-    package enum Step: Sendable { case size, position }
+    package enum Step: Equatable, Sendable {
+        case size, position
+        case stage(Rect)
+    }
+
+    // Some applications refuse to shrink entirely away from a display.
+    // A full-width window parked at the left edge cannot resize there.
+    // Move to the nearest origin that fits its old AND final dimensions
+    // on the destination, never through an adjacent screen.
+    private static func stage(from: Rect, to: Rect, on screens: [Screen]) -> Rect? {
+        guard Screen.parked(from, on: screens),
+              let panel = screens.first(where: { $0.work.intersection(to) == to.width * to.height }),
+              from.width <= panel.work.width, from.height <= panel.work.height else { return nil }
+        let at = from.offset(x: min(to.x, panel.work.right - from.width),
+                             y: min(to.y, panel.work.bottom - from.height))
+        guard at.x != to.x || at.y != to.y else { return nil }
+        return at
+    }
 
     package static func steps(from: Rect, to: Rect, stream: Bool,
                               revealingOn screens: [Screen] = []) -> [Step] {
@@ -60,6 +77,9 @@ package enum FrameSettlement {
             $0.work.intersection(to) == to.width * to.height
         }), moved.intersection(panel.work) == moved.width * moved.height {
             return [.position, .size]
+        }
+        if resize, !stream, let at = stage(from: from, to: to, on: screens) {
+            return [.stage(at), .size, .position]
         }
         if resize && (to.width < from.width || to.height < from.height) { result.append(.size) }
         if from.x != to.x || from.y != to.y || resize { result.append(.position) }
@@ -75,6 +95,8 @@ package enum FrameSettlement {
         guard observed.valid else { return false }
         let target = request.desired
         switch step {
+        case .stage(let rect):
+            return rect.matches(observed)
         case .size:
             return abs(observed.width - target.width) <= 1 && abs(observed.height - target.height) <= 1
         case .position:
@@ -87,28 +109,63 @@ package enum FrameSettlement {
 
     package static func intermediate(_ request: PlacementRequest, observed: Rect, screens: [Screen]) -> Bool {
         let before = request.expected
+        if request.visible, let at = stage(from: before, to: request.desired, on: screens),
+           at.matches(observed) || request.desired.offset(x: at.x, y: at.y).matches(observed) {
+            return true
+        }
         let sameOrigin = abs(observed.x - before.x) <= 1 && abs(observed.y - before.y) <= 1
         let sameSize = abs(observed.width - before.width) <= 1 && abs(observed.height - before.height) <= 1
         return sameOrigin && confirms(.size, request: request, observed: observed, screens: screens)
             || sameSize && confirms(.position, request: request, observed: observed, screens: screens)
     }
 
+    // The old frame may span a whole panel. Observe the intermediate
+    // move and shrink before its final position could expose another
+    // display. Ordinary switches keep their single final census.
+    package static func place(
+        _ request: PlacementRequest, from current: Rect, stream: Bool, screens: [Screen],
+        now: () -> UInt64, wait: (UInt32) -> Void, check: () throws -> Void,
+        write: (Step) throws -> Void, observe: () throws -> Rect
+    ) throws {
+        var staging: Rect?
+        for step in steps(from: current, to: request.desired, stream: stream,
+                          revealingOn: request.visible ? screens : []) {
+            let checkpoint: Rect?
+            switch step {
+            case .stage(let frame):
+                staging = frame
+                checkpoint = frame
+            case .size:
+                checkpoint = staging.map { request.desired.offset(x: $0.x, y: $0.y) }
+            case .position:
+                checkpoint = nil
+            }
+            _ = try submit(request, step: step, screens: screens, now: now, wait: wait, check: check,
+                           once: { try write(step) }, observe: observe, checkpoint: checkpoint)
+        }
+    }
+
     package static func submit(
         _ request: PlacementRequest, step: Step, screens: [Screen], now: () -> UInt64, wait: (UInt32) -> Void,
-        check: () throws -> Void, once: () throws -> Void, observe: () throws -> Rect
+        check: () throws -> Void, once: () throws -> Void, observe: () throws -> Rect,
+        checkpoint: Rect? = nil
     ) throws -> Bool {
         try check()
-        do { try once(); return false }
-        catch PlatformReply.timedOut {
-            do {
-                try read(submitted: true, now: now, wait: wait, check: check) {
-                    guard try confirms(step, request: request, observed: observe(), screens: screens) else {
-                        throw WMFailure.noReadback
-                    }
-                }
-            } catch WMFailure.noReadback { throw TrialError.writeTimeout }
-            return true
+        var timedOut = false
+        do { try once() }
+        catch PlatformReply.timedOut { timedOut = true }
+        guard timedOut || checkpoint != nil else { return false }
+        do {
+            try read(submitted: timedOut, now: now, wait: wait, check: check) {
+                let frame = try observe()
+                guard checkpoint?.matches(frame) ?? confirms(step, request: request, observed: frame, screens: screens)
+                else { throw WMFailure.noReadback }
+            }
+        } catch WMFailure.noReadback {
+            if timedOut { throw TrialError.writeTimeout }
+            throw step == .size ? TrialError.sizeMismatch : TrialError.originMismatch
         }
+        return timedOut
     }
 }
 

@@ -41,6 +41,7 @@ do {
     try checkWindowJoin()
     try checkFloatingOrder()
     try checkUtilityPanel()
+    try checkParkedSplit()
     try checkCadence()
     try checkHover()
     try checkDepartures()

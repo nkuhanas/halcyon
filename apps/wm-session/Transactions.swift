@@ -232,9 +232,11 @@ package final class Transactions {
         if restore {
             let prior = try desk.prepare(next, given: observed, beforeRedirection: history.original)
             for request in prior.writes {
-                guard history.sent[request.window] != nil, !history.repeating(request),
+                guard let priorWrite = history.sent[request.window], !history.repeating(request),
                       let original = base.frames[request.window],
-                      request.verified(original, screens: desk.screens) else { throw TrialError.unverified }
+                      request.verified(original, screens: desk.screens)
+                        || canRepark(request, after: priorWrite, original: original)
+                else { throw TrialError.unverified }
             }
         }
         history.inFlight = false
@@ -246,6 +248,21 @@ package final class Transactions {
         }
         recovery.resumed += 1
         return result
+    }
+
+    // A sibling that reached its verified tile can have a different
+    // width than it had while parked. Re-hide the new size at the same
+    // display edge, without undoing the resize or replaying the failure.
+    private func canRepark(_ request: PlacementRequest, after sent: PlacementRequest, original: Rect) -> Bool {
+        let screens = desk.screens
+        guard !request.visible, sent.visible, sent.expected == original,
+              sent.verified(request.expected, screens: screens),
+              request.desired.width == request.expected.width,
+              request.desired.height == request.expected.height,
+              Screen.parked(original, on: screens), Screen.parked(request.desired, on: screens),
+              let bounds = screens.first(where: { original.intersection($0.bounds) > 0 })?.bounds,
+              request.desired.intersection(bounds) > 0 else { return false }
+        return (original.x < bounds.x) == (request.desired.x < bounds.x)
     }
 
     // Focus discovery has no geometry effects. Yield its census immediately
