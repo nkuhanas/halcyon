@@ -25,6 +25,10 @@ enum Checks {
                 try panelChild(args[1])
                 return
             }
+            if args == ["--memory-workload"] {
+                try memoryWorkload()
+                return
+            }
             if args == ["--live-memory-cost"] {
                 try scanCost()
                 return
