@@ -44,10 +44,12 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let failure: TrialError?
     package let launches: LaunchCounts
     package let endedBy: EndReason
+    package let tiling: TilingCosts?
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
                  interrupted: Bool = false, cleanup: ReturnReport = ReturnReport(), failure: TrialError? = nil,
-                 launches: LaunchCounts = LaunchCounts(), endedBy: EndReason = .timer) {
+                 launches: LaunchCounts = LaunchCounts(), endedBy: EndReason = .timer,
+                 tiling: TilingCosts? = nil) {
         self.writes = writes
         self.frames = frames
         self.visibleSplits = visibleSplits
@@ -58,6 +60,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.failure = failure
         self.launches = launches
         self.endedBy = endedBy
+        self.tiling = tiling
     }
 
     package var issue: TrialError? {

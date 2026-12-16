@@ -153,6 +153,7 @@ struct Exercise: Encodable {
     var writerIssue: TrialError?
     var launches: LaunchCounts?
     var endedBy: EndReason?
+    var tiling: TilingCosts?
     var sameMembership, sameVisibility, sameSelectedSlot: Bool?
 
     mutating func record(_ receipt: WriterReceipt) {
@@ -166,6 +167,7 @@ struct Exercise: Encodable {
         writerIssue = receipt.issue
         launches = receipt.launches
         endedBy = receipt.endedBy
+        tiling = receipt.tiling
     }
 
     func showSummary() {
@@ -173,6 +175,13 @@ struct Exercise: Encodable {
             print("App requests · \(launches.requested) sent · \(launches.started) process matches · \(launches.placed) windows placed")
         }
         if let visibleSplits, visibleSplits > 0 { print("\(visibleSplits) visible dwindle splits verified") }
+        if let tiling, let total = tiling.receiptToVerifiedNS, let tile = tiling.candidateToVerifiedNS {
+            print(String(format: "Dwindle median · %.2f ms from request · %.2f ms from first sight of window",
+                         Double(total.median) / 1e6, Double(tile.median) / 1e6))
+        }
+        if let reflow = tiling?.missingToReflowNS {
+            print(String(format: "Reflow median · %.2f ms from first missing window", Double(reflow.median) / 1e6))
+        }
         if let cleanup, cleanup.targets > 0 {
             let reason = cleanup.firstIssue.map { " · \($0.rawValue)" } ?? ""
             print("Before return · \(cleanup.verified)/\(cleanup.targets) frames confirmed · \(cleanup.settledLate) settled late\(reason)")

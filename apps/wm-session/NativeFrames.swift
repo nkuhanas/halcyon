@@ -5,6 +5,7 @@ import Synchronization
 import WindowPlanner
 
 final class Fences: Sendable {
+    let invalidations = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let cancelled = Atomic<Bool>(false)
     let revoked = Atomic<Bool>(false)
     let intent = Atomic<UInt64>(0)
@@ -74,6 +75,8 @@ final class Grant {
 final class NativeFrames: FramePort {
     let grant: Grant
     var windows: [ManagedWindow: NativeWindow] = [:]
+    private var signals: [Lifetime: WindowSignals] = [:]
+    private var subscribed = Set<ManagedWindow>()
     private var order: [ManagedWindow] = []
     private var sequence: UInt64 = 0
     private var submitted: [ManagedWindow: PlacementRequest] = [:]
@@ -94,8 +97,27 @@ final class NativeFrames: FramePort {
         desk.layout.trees[Slot.id(slot)]?.members.contains { windows[$0]?.isStream == true } == true
     }
 
+    // Install on the AX lane in small batches, after the first verified
+    // layout. Unsupported notifications never prevent fallback discovery.
+    func registerSignals() {
+        guard grant.kind == .desktop, subscribed.count < windows.count else { return }
+        let budget = Clock.now + 8 * Clock.ms
+        for (id, item) in windows where !subscribed.contains(id) {
+            guard Clock.now < budget, (try? grant.check(item)) != nil else { break }
+            subscribed.insert(id)
+            if signals[item.life] == nil {
+                signals[item.life] = WindowSignals(item.life, sink: grant.fences.invalidations.continuation)
+            }
+            signals[item.life]?.watch(item)
+        }
+    }
+
     func retire(_ id: ManagedWindow) {
-        windows[id] = nil
+        if let old = windows.removeValue(forKey: id), !windows.values.contains(where: { $0.life == old.life }) {
+            signals[old.life] = nil
+        }
+        subscribed.remove(id)
+        submitted[id] = nil
         order.removeAll { $0 == id }
     }
 
@@ -141,6 +163,7 @@ final class NativeFrames: FramePort {
     // post-release, on-screen frame. The incumbent restores its own tree.
     // A partial/unobservable restore never prevents the hand-back.
     func compensate() -> ReturnReport {
+        signals.removeAll()
         guard grant.kind == .desktop else { return ReturnReport() }
         let targets = order.reversed().compactMap { windows[$0] }.filter { $0.lastSent != nil }
         let limit = min(grant.cleanupDeadline, Clock.now + 750 * Clock.ms)

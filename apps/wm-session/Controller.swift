@@ -14,7 +14,10 @@ final class Controller {
     private var end: UInt64 = 0
     private var heartbeat: UInt64 = 0
     private var started: UInt64?
-    private var nextObservation: UInt64 = 0
+    private var schedule = ObservationSchedule()
+    private var wake: Timer?
+    private var scheduledAt: UInt64?
+    private var notices: Task<Void, Never>?
     private var nextBar: UInt64 = 0
     private var lastPointer: PointerSample?
     private var followAfter: UInt64?
@@ -66,6 +69,11 @@ final class Controller {
             lastPointer = topology.pointer()
             try Wire.report(.active(shortcuts: count))
             active = true
+            if order.kind == .desktop {
+                notices = Task { [weak self, events = fences.invalidations.stream] in
+                    for await _ in events { self?.changed() }
+                }
+            }
             heartbeat = Clock.now
             timer = Timer(timeInterval: 0.10, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
@@ -107,7 +115,7 @@ final class Controller {
             controls.update(controls.state, remaining: remaining)
             followAfter = nil
             lastPointer = topology.pointer()
-            nextObservation = 0
+            schedule.request(Clock.now)
         }
         return role
     }
@@ -122,7 +130,33 @@ final class Controller {
         _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
         changed()
     }
-    @objc private func changed() { nextObservation = 0 }
+    @objc private func changed() {
+        guard active, !closing, order.kind == .desktop else { return }
+        schedule.request(Clock.now)
+        armWake()
+    }
+
+    // One coalescing one-shot for urgent work. Never speed up the idle
+    // heartbeat. An in-progress scan or owner request rearms on completion.
+    private func armWake() {
+        guard !closing, active, started == nil, requests.isEmpty,
+              let deadline = schedule.expedited, deadline != scheduledAt else { return }
+        wake?.invalidate()
+        scheduledAt = deadline
+        let now = Clock.now
+        let delay = deadline > now ? Double(deadline - now) / 1e9 : 0
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.wake = nil
+                self.scheduledAt = nil
+                self.tick()
+                self.armWake()
+            }
+        }
+        wake = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
     @objc private func stop() { finish(.topology, hard: true) }
     @objc private func topologyChanged() {
         if (try? DisplayCut(session: topology.session)) != topology { stop() }
@@ -155,6 +189,7 @@ final class Controller {
             catch { fail(error) }
             started = nil
             pump()
+            armWake()
         }
     }
 
@@ -184,7 +219,7 @@ final class Controller {
         if role == .local && order.kind == .desktop && landing.presented {
             switch landing.check(at: now) {
             case .none: break
-            case .reconcile: nextObservation = 0
+            case .reconcile: schedule.request(Clock.now)
             case .expire: finish(.unverified); return
             }
         }
@@ -201,17 +236,20 @@ final class Controller {
             followAfter = role == .local && NSEvent.pressedMouseButtons == 0 ? now + 100 * Clock.ms : nil
         }
         let follow = followAfter.map { $0 <= now } == true && NSEvent.pressedMouseButtons == 0
-        guard started == nil, follow || now >= nextObservation || now >= nextBar else { return }
+        guard started == nil, requests.isEmpty, follow || schedule.ready(now) || now >= nextBar else { return }
         let refreshBar = now >= nextBar
         if refreshBar { nextBar = now + 2 * Clock.second }
-        nextObservation = now + 650 * Clock.ms
+        schedule.begin(now)
+        wake?.invalidate()
+        wake = nil
+        scheduledAt = nil
         started = now
         if follow { followAfter = nil }
         let sequence = fences.intent.load(ordering: .acquiring)
         Task {
             do {
                 let (update, followup) = try await executor.observe(sequence: sequence, pointer: point, follow: follow)
-                if followup { nextObservation = 0 }
+                if let followup { schedule.request(followup) }
                 accept(update, sequence: sequence)
                 if refreshBar && !closing {
                     let anchors = try await executor.barAnchors()
@@ -220,6 +258,7 @@ final class Controller {
             } catch { fail(error) }
             started = nil
             pump()
+            armWake()
         }
     }
 
@@ -244,6 +283,11 @@ final class Controller {
         fences.cancel(hard: hard)
         timer?.invalidate()
         timer = nil
+        wake?.invalidate()
+        wake = nil
+        fences.invalidations.continuation.finish()
+        notices?.cancel()
+        notices = nil
         keys.uninstall()
         controls.hide()
         landing.hide()

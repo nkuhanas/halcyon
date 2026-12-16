@@ -54,8 +54,14 @@ actor Executor {
     var launching: LaunchOrigin?
     var arrival: LaunchMatch?
     var pendingCandidates: [UInt32: UInt64] = [:]
+    var launchProbe = WindowProbe()
+    var closeProbe = WindowProbe()
+    var closingWindow: ManagedWindow?
+    var recheckAt: UInt64?
     var focusShieldUntil: UInt64 = 0
     var timings = OwnerTimings()
+    var tiling = TilingTimings()
+    var missingSince: UInt64?
     var launches = LaunchCounts()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
@@ -211,7 +217,7 @@ actor Executor {
         }
         let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
                                     stream: observedStream, interrupted: interrupted, cleanup: cleanup, failure: failure,
-                                    launches: launches, endedBy: endedBy)
+                                    launches: launches, endedBy: endedBy, tiling: tiling.report)
         try? Wire.report(.finished(receipt))
     }
 }

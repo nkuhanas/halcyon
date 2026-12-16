@@ -60,6 +60,9 @@ extension Executor {
                 }
             } catch WMFailure.unsupported { return Feedback(tx, "Close withheld") }
             catch WMFailure.focusChanged { return Feedback(tx, "Focus changed") }
+            closingWindow = target.id
+            closeProbe.restart(at: Clock.now)
+            fences.invalidations.continuation.yield(())
             return Feedback(tx, "Close requested")
         case .launch(let destination):
             guard !frames.hasStream(in: tx.desk.selected, desk: tx.desk) else { return Feedback(tx, "Reserved for stream") }
@@ -156,23 +159,28 @@ extension Executor {
         try frames.grant.check()
         launching = origin
         launches.requested += 1
+        tiling.requested(received: sample.at, sent: Clock.now)
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] app, _ in
+            let callback = Clock.now
             let life: Lifetime?
             if let app, app.bundleIdentifier == spec.bundle {
                 life = try? Lifetime(app.processIdentifier)
             } else { life = nil }
-            Task { await self?.opened(life, origin, previous) }
+            Task { await self?.opened(life, origin, previous, callback) }
         }
         return Feedback(tx, "Launch requested")
     }
 
-    private func opened(_ life: Lifetime?, _ origin: LaunchOrigin, _ previous: Set<UInt64>) {
+    private func opened(_ life: Lifetime?, _ origin: LaunchOrigin, _ previous: Set<UInt64>, _ callback: UInt64) {
         guard launching?.sequence == origin.sequence else { return }
         launching = nil
         guard let life, life.current, Clock.now < origin.expires, let port, (try? port.authorized()) != nil else {
             return
         }
         launches.started += 1
+        tiling.started(at: callback)
+        launchProbe.restart(at: Clock.now)
+        fences.invalidations.continuation.yield(())
         arrival = LaunchMatch(process: UInt64(life.pid), birth: life.birth, origin: origin, previous: previous)
     }
 }
