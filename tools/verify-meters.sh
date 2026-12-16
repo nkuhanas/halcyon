@@ -14,6 +14,10 @@ for mode in debug release; do
 done
 
 export MACOSX_DEPLOYMENT_TARGET=26.0
+# The independent per-core comparison requires explicit opt-in. Compile only.
+xcrun swiftc -O -swift-version 6 -strict-concurrency=complete -warnings-as-errors \
+    -package-name MeterCrossCheck tests/bench/MeterCPU.swift integrations/meters/Sensors.swift \
+    -o .build/check-meter-cpu
 for mode in address thread; do
     directory=".build/qualified-$mode"
     xcrun swift build --disable-automatic-resolution --disable-dependency-cache \
