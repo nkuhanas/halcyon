@@ -23,6 +23,17 @@ package enum Direction: Codable, Sendable {
     case stop
 }
 
+package struct LaunchCounts: Codable, Sendable, Equatable {
+    package var requested = 0
+    package var started = 0
+    package var placed = 0
+    package init() {}
+}
+
+package enum EndReason: String, Codable, Sendable {
+    case button, timer, supervisor, interrupted, proof, failure
+}
+
 // Keep verified work even when the last transaction or return fails.
 // The guardian still rejects the receipt on ANY unresolved effect.
 package struct WriterReceipt: Codable, Sendable, Equatable {
@@ -31,9 +42,12 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let stream, interrupted: Bool
     package let cleanup: ReturnReport
     package let failure: TrialError?
+    package let launches: LaunchCounts
+    package let endedBy: EndReason
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
-                 interrupted: Bool = false, cleanup: ReturnReport = ReturnReport(), failure: TrialError? = nil) {
+                 interrupted: Bool = false, cleanup: ReturnReport = ReturnReport(), failure: TrialError? = nil,
+                 launches: LaunchCounts = LaunchCounts(), endedBy: EndReason = .timer) {
         self.writes = writes
         self.frames = frames
         self.visibleSplits = visibleSplits
@@ -42,6 +56,8 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.interrupted = interrupted
         self.cleanup = cleanup
         self.failure = failure
+        self.launches = launches
+        self.endedBy = endedBy
     }
 
     package var issue: TrialError? {

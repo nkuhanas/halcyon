@@ -9,10 +9,18 @@ extension Executor {
         return BarAnchor.locate(topology, try ServerCut())
     }
 
+    // A new candidate needs a second cut after 70 ms. Schedule one on
+    // the next control tick without raising the steady-state polling rate.
+    func observe(sequence: UInt64, pointer: PointerSample?, follow: Bool) throws -> (Feedback?, Bool) {
+        let start = Clock.now
+        let update = try reconcile(sequence: sequence, pointer: pointer, follow: follow)
+        return (update, pendingCandidates.values.contains { $0 >= start })
+    }
+
     // A single census, shared across applications. A disappearance must
     // survive two cuts. A missing or reused lifetime never authorizes a
     // write to a replacement instance.
-    func reconcile(sequence: UInt64, pointer: PointerSample?, follow: Bool) throws -> Feedback? {
+    private func reconcile(sequence: UInt64, pointer: PointerSample?, follow: Bool) throws -> Feedback? {
         let (frames, tx) = try primary()
         // Karabiner owns the keyboard side. While a stream is frontmost,
         // leave discovery, hover and pending launch attention idle. A local
@@ -37,8 +45,11 @@ extension Executor {
             frames.retire(id)
             return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && foreground == Int32(id.process))
         }
-        if let origin = launching, Clock.now >= origin.expires { launching = nil }
-        if let ticket = arrival, Clock.now >= ticket.origin.expires { arrival = nil }
+        if let expiry = launching?.expires ?? arrival?.origin.expires, Clock.now >= expiry {
+            launching = nil
+            arrival = nil
+            return Feedback(tx, "No matching window")
+        }
         if let update = try discover(server, frames, tx, sequence, pointer) { return update }
         guard sequence == intent, Clock.now >= focusShieldUntil else { return nil }
         if let item = front(frames) {
@@ -113,11 +124,17 @@ extension Executor {
                     guard try adopt(item, in: origin, nextTo: hint, frames, tx) else {
                         return Feedback(tx, "Reserved for stream")
                     }
-                    if attention && tx.desk.exposed(id), activation == ticket.origin.activation,
-                       try focus(item, in: frames, sequence: sequence, before: active) {
+                    launches.placed += 1
+                    let exposed = tx.desk.exposed(id)
+                    if exposed && item.ownsFocus() {
+                        // The app activated itself. Record the observation
+                        // without issuing a second foreground request.
+                        try tx.apply(.noticed(id))
+                    } else if attention && exposed, activation == ticket.origin.activation,
+                              try focus(item, in: frames, sequence: sequence, before: active) {
                         try tx.apply(.noticed(id))
                     }
-                    return Feedback(tx, "Placed on \(origin)")
+                    return Feedback(tx, "Placed on \(origin)", land: !exposed && item.ownsFocus())
                 }
             } catch WMFailure.ambiguous {
                 for item in additions where item.id.process == ticket.process { known.insert(item.number) }

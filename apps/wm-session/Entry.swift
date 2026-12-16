@@ -56,6 +56,7 @@ package enum WindowSession {
             case TrialError.unrecovered, TrialError.restoreFailed:
                 reason = "Recovery is pending. Run tools/wm.sh restore."
             case TrialError.disabled: reason = "AeroSpace must be in main mode before a trial."
+            case TrialError.missingVisibility: reason = "Select an occupied workspace on each display and wait for the bar to settle."
             case TrialError.inventory: reason = "Window evidence changed or is incomplete. Retry check once the bar settles."
             case TrialError.topology: reason = "Need a stable, unlocked desktop with one or two independent displays."
             case TrialError.incompatible: reason = "The running installation or mode did not match the qualified build."

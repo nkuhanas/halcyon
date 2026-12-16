@@ -7,7 +7,17 @@ package struct LaunchSpec: Sendable {
     let bundle: String
     let path: String
     let arguments: [String]
-    let fresh: Bool
+    // The launch is an explicit owner action. A fresh instance and a
+    // background launch are separate choices. Ghostty creates its first
+    // terminal on applicationDidBecomeActive, including when hosting Yazi.
+    package static func configuration(for app: Destination, arguments: [String]) -> NSWorkspace.OpenConfiguration {
+        let config = NSWorkspace.OpenConfiguration()
+        config.arguments = arguments
+        config.createsNewApplicationInstance = app != .obsidian
+        config.activates = app != .firefox
+        config.promptsUserIfNeeded = false
+        return config
+    }
 
     init(_ app: Destination) throws {
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
@@ -23,12 +33,10 @@ package struct LaunchSpec: Sendable {
             bundle = "com.mitchellh.ghostty"
             path = "/Applications/Ghostty.app"
             arguments = app == .yazi ? base + ["-e", yazi, home.path] : base
-            fresh = true
         case .obsidian:
             bundle = "md.obsidian"
             path = "/Applications/Obsidian.app"
             arguments = []
-            fresh = false
         case .firefox:
             bundle = "org.mozilla.firefox"
             path = "/Applications/Firefox.app"
@@ -41,7 +49,6 @@ package struct LaunchSpec: Sendable {
             let lock = profile.appendingPathComponent(".parentlock")
             let open = try Self.locked(lock)
             arguments = ["--profile", profile.path] + (open ? ["--new-window", "about:newtab"] : ["--profiles-activate"])
-            fresh = true
         }
         guard Bundle(path: path)?.bundleIdentifier == bundle else { throw TrialError.unsupported }
     }

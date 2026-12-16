@@ -57,8 +57,8 @@ struct ImportCut: Equatable, Sendable {
         let entries = try watcher.project(screenCount: topology.screens.count, builtIn: topology.builtIn,
                                           live: nil).entries()
         let candidates = try watcher.candidates()
+        guard entries.filter(\.visible).count == topology.screens.count else { throw TrialError.missingVisibility }
         guard entries.count == 20, candidates.count <= OwnerDesk.limit,
-              entries.filter(\.visible).count == topology.screens.count,
               entries.filter(\.focused).count == 1, let focus = entries.first(where: \.focused),
               let n = Int(focus.label), focus.visible else { throw TrialError.inventory }
         for (index, entry) in entries.enumerated() {

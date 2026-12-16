@@ -125,7 +125,12 @@ private func checkTimings() throws {
     let data = record.report
     check(data?.count == 2_048 && data?.omitted == 43 && data?.withWrites == 2_047)
     check(data?.queueNS.max == 2 && data?.submittedNS?.median == 1_026 && data?.verifiedNS.max == 2_079)
-    let final = Progress.finished(WriterReceipt(writes: 67, frames: 2_048, input: data, stream: true))
+    var launches = LaunchCounts()
+    launches.requested = 3
+    launches.started = 2
+    launches.placed = 1
+    let final = Progress.finished(WriterReceipt(writes: 67, frames: 2_048, visibleSplits: 1, input: data,
+                                                stream: true, launches: launches, endedBy: .button))
     let wire = try Wire.encode(final)
     let decoded = try JSONDecoder().decode(Progress.self, from: wire)
     check(wire.count <= 1_024 && decoded == final)

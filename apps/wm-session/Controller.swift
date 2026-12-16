@@ -25,7 +25,7 @@ final class Controller {
     private var requests: [Sample] = []
     private lazy var controls = Controls(topology, kind: order.kind) { [weak self] slot in
         if let slot { self?.input(.workspace(slot)) }
-        else { self?.finish(nil) }
+        else { self?.finish(nil, endedBy: .button) }
     }
     private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
     private lazy var landing = Landing { [weak self] command in self?.input(command) }
@@ -78,7 +78,7 @@ final class Controller {
                     controls.update(result, remaining: remaining)
                     try await Task.sleep(for: .milliseconds(175))
                 }
-                finish(nil)
+                finish(nil, endedBy: .proof)
             }
         } catch { fail(error) }
     }
@@ -178,7 +178,8 @@ final class Controller {
     private func tick() {
         guard active, !closing else { return }
         let now = Clock.now
-        guard now < end, parent.current, !Wire.stopped else { finish(nil); return }
+        guard now < end else { finish(nil, endedBy: .timer); return }
+        guard parent.current, !Wire.stopped else { finish(nil, endedBy: .supervisor); return }
         guard let role = foreground() else { return }
         if role == .local && order.kind == .desktop && landing.presented {
             switch landing.check(at: now) {
@@ -209,7 +210,8 @@ final class Controller {
         let sequence = fences.intent.load(ordering: .acquiring)
         Task {
             do {
-                let update = try await executor.reconcile(sequence: sequence, pointer: point, follow: follow)
+                let (update, followup) = try await executor.observe(sequence: sequence, pointer: point, follow: follow)
+                if followup { nextObservation = 0 }
                 accept(update, sequence: sequence)
                 if refreshBar && !closing {
                     let anchors = try await executor.barAnchors()
@@ -222,7 +224,11 @@ final class Controller {
     }
 
     private func fail(_ error: Error) {
-        if let error = error as? TrialError { finish(error == .cancelled && active ? nil : error) }
+        if let error = error as? TrialError {
+            if error == .cancelled && active {
+                finish(nil, endedBy: Clock.now >= end ? .timer : .interrupted)
+            } else { finish(error) }
+        }
         else if let failure = error as? WMFailure {
             switch failure {
             case .identityChanged, .ambiguous, .stale, .incomplete, .missingWindow: finish(.inventory)
@@ -232,7 +238,7 @@ final class Controller {
         } else { finish(.controller) }
     }
 
-    private func finish(_ issue: TrialError?, hard: Bool = false) {
+    private func finish(_ issue: TrialError?, hard: Bool = false, endedBy: EndReason = .failure) {
         guard !closing else { return }
         closing = true
         fences.cancel(hard: hard)
@@ -244,7 +250,7 @@ final class Controller {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
         Task {
-            await executor.close(issue, observedStream: observedStream)
+            await executor.close(issue, observedStream: observedStream, endedBy: endedBy)
             exit(issue == nil ? 0 : 1)
         }
     }

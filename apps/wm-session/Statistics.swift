@@ -151,6 +151,8 @@ struct Exercise: Encodable {
     var visibleSplits: Int?
     var interrupted: Bool?
     var writerIssue: TrialError?
+    var launches: LaunchCounts?
+    var endedBy: EndReason?
     var sameMembership, sameVisibility, sameSelectedSlot: Bool?
 
     mutating func record(_ receipt: WriterReceipt) {
@@ -162,9 +164,14 @@ struct Exercise: Encodable {
         cleanup = receipt.cleanup
         interrupted = receipt.interrupted
         writerIssue = receipt.issue
+        launches = receipt.launches
+        endedBy = receipt.endedBy
     }
 
     func showSummary() {
+        if let launches, launches.requested > 0 {
+            print("App requests · \(launches.requested) sent · \(launches.started) process matches · \(launches.placed) windows placed")
+        }
         if let visibleSplits, visibleSplits > 0 { print("\(visibleSplits) visible dwindle splits verified") }
         if let cleanup, cleanup.targets > 0 {
             let reason = cleanup.firstIssue.map { " · \($0.rawValue)" } ?? ""

@@ -146,18 +146,16 @@ extension Executor {
                                   expires: Clock.now + 6 * Clock.second)
         let snapshot = try ServerCut()
         let previous = Set(snapshot.rows.keys.map(UInt64.init))
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.arguments = spec.arguments
-        configuration.createsNewApplicationInstance = spec.fresh
-        configuration.activates = !spec.fresh
-        configuration.promptsUserIfNeeded = false
+        let configuration = LaunchSpec.configuration(for: destination, arguments: spec.arguments)
         let url = URL(fileURLWithPath: spec.path)
         try frames.grant.check()
-        guard intent == sample.sequence, ForegroundGuard.current.allows(sample.command),
+        guard intent == sample.sequence, Clock.now < sample.at + 700 * Clock.ms,
+              ForegroundGuard.current.allows(sample.command),
               sample.focus.permits(sample.command, focused: front(frames)?.id, activation: activation)
         else { return Feedback(tx, "Launch superseded") }
         try frames.grant.check()
         launching = origin
+        launches.requested += 1
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] app, _ in
             let life: Lifetime?
             if let app, app.bundleIdentifier == spec.bundle {
@@ -174,6 +172,7 @@ extension Executor {
         guard let life, life.current, Clock.now < origin.expires, let port, (try? port.authorized()) != nil else {
             return
         }
+        launches.started += 1
         arrival = LaunchMatch(process: UInt64(life.pid), birth: life.birth, origin: origin, previous: previous)
     }
 }

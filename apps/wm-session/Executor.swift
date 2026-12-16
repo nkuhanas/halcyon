@@ -56,6 +56,7 @@ actor Executor {
     var pendingCandidates: [UInt32: UInt64] = [:]
     var focusShieldUntil: UInt64 = 0
     var timings = OwnerTimings()
+    var launches = LaunchCounts()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
         self.order = order
@@ -185,7 +186,7 @@ actor Executor {
         try grant.check()
     }
 
-    func close(_ failure: TrialError?, observedStream: Bool) {
+    func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
         let interrupted = transactions?.uncertain == true
         let cleanup = port?.compensate() ?? ReturnReport()
         let acquired = transactions != nil
@@ -209,7 +210,8 @@ actor Executor {
             return
         }
         let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
-                                    stream: observedStream, interrupted: interrupted, cleanup: cleanup, failure: failure)
+                                    stream: observedStream, interrupted: interrupted, cleanup: cleanup, failure: failure,
+                                    launches: launches, endedBy: endedBy)
         try? Wire.report(.finished(receipt))
     }
 }

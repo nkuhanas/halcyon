@@ -6,6 +6,15 @@ import WindowPlanner
 import WindowSession
 
 func checkLaunch() throws {
+    check(Command.chord(33) == .launch(.ghostty) && Command.chord(34) == .launch(.yazi))
+    for app in [Destination.ghostty, .yazi, .obsidian, .firefox] {
+        // Construct the actual AppKit configuration, never open a URL.
+        let config = LaunchSpec.configuration(for: app, arguments: ["--fixture"])
+        check(config.arguments == ["--fixture"] && !config.promptsUserIfNeeded)
+        if app == .ghostty || app == .yazi { check(config.activates && config.createsNewApplicationInstance) }
+        if app == .obsidian { check(config.activates && !config.createsNewApplicationInstance) }
+        if app == .firefox { check(!config.activates && config.createsNewApplicationInstance) }
+    }
     var r = try Rig()
     try r.finish(.acquire)
     let origin = LaunchOrigin(r.desk, sequence: 9, pointer: nil, activation: 4, at: 1, expires: 50)
