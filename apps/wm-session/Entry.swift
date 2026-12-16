@@ -5,7 +5,7 @@ import Foundation
 import OwnerDesktop
 
 package enum WindowSession {
-    private static let usage = "halcyon-wm status | check | rehearse | baseline SECONDS | prove | trial SECONDS | restore"
+    private static let usage = "halcyon-wm status | check | rehearse | baseline SECONDS | prove | trial SECONDS [--stats] | restore"
 
     @MainActor package static func run(_ args: [String]) -> Int32 {
         signal(SIGPIPE, SIG_IGN)
@@ -28,18 +28,19 @@ package enum WindowSession {
                 try check(peer: args == ["rehearse"])
                 return 0
             }
-            if args.count == 2, let seconds = Int(args[1]), (5...300).contains(seconds) {
+            let stats = args.count == 3 && args[0] == "trial" && args[2] == "--stats"
+            if args.count == 2 || stats, let seconds = Int(args[1]), (5...300).contains(seconds) {
                 if args[0] == "baseline" {
                     try baseline(seconds)
                     return 0
                 }
                 if args[0] == "trial" {
-                    try perform(.desktop, seconds: seconds)
+                    try perform(.desktop, seconds: seconds, stats: stats)
                     return 0
                 }
             }
             if args == ["prove"] {
-                try perform(.proof, seconds: 9)
+                try perform(.proof, seconds: 9, stats: true)
                 return 0
             }
             print(usage)
@@ -57,6 +58,11 @@ package enum WindowSession {
             case TrialError.inventory: reason = "Window evidence changed or is incomplete. Retry check once the bar settles."
             case TrialError.topology: reason = "Need a stable, unlocked desktop with one or two independent displays."
             case TrialError.incompatible: reason = "The running installation or mode did not match the qualified build."
+            case TrialError.timeout: reason = "Timed out waiting for a response. Check tools/wm.sh status."
+            case TrialError.cancelled: reason = "Cancelled before the handoff finished."
+            case TrialError.shortcut: reason = "Could not reserve every shortcut. Check tools/wm.sh status."
+            case TrialError.lost: reason = "Lost contact with the original session. Check tools/wm.sh status."
+            case TrialError.unverified: reason = "Could not confirm every effect. Check tools/wm.sh status."
             case let issue as TrialError: reason = issue.rawValue
             case let issue as WMFailure: reason = issue.rawValue
             default: reason = "Cannot establish a safe, current session."
@@ -145,7 +151,7 @@ package enum WindowSession {
               front.bundleIdentifier != "com.apple.loginwindow" else { throw TrialError.unsafeSession }
     }
 
-    @MainActor private static func perform(_ kind: TrialKind, seconds: Int) throws {
+    @MainActor private static func perform(_ kind: TrialKind, seconds: Int, stats: Bool) throws {
         try eligible()
         let owner = try Incumbent()
         guard try owner.mode() == .enabled else { throw TrialError.disabled }
@@ -193,7 +199,8 @@ package enum WindowSession {
                     ].compactMap { $0 }
                 case .verified(let name, let count, let us):
                     result.steps.append(.init(name: name, writes: count, microseconds: us))
-                case .finished(let writes, let frames):
+                case .finished(let writes, let frames, let input):
+                    result.input = input
                     result.changes = writes
                     result.committed = frames
                 case .beat, .failed: break
@@ -221,7 +228,7 @@ package enum WindowSession {
                 _ = RunLoop.current.run(mode: .default, before: Date())
             } while Clock.now < deadline
         }
-        try publish(result)
+        if stats { try publish(result) } else { result.showSummary() }
         try running.get()
         guard result.passed, try owner.mode() == .enabled else { throw TrialError.unverified }
         print("PASS · \(result.committed) layouts · \(result.changes) frame changes · \(result.shortcuts) shortcuts")

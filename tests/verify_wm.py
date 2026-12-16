@@ -51,7 +51,8 @@ for name in ("halcyon-wm-stage", "halcyon", "halcyon-bar"):
                                           "_AXUIElementPerformAction"))
 run(binary, "help")
 for args in [[], ["trial"], ["trial", "0"], ["trial", "301"], ["trial", "10", "more"], ["prove", "5"],
-             ["enable", "off"], ["run", "arbitrary"], ["trial", "-1"], ["--help"]]:
+             ["enable", "off"], ["run", "arbitrary"], ["baseline", "5", "--stats"], ["trial", "0", "--stats"],
+             ["trial", "5", "--stats", "--more"], ["restore", "--stats"], ["trial", "-1"], ["--help"]]:
     run(binary, *args, expected=64)
 run(folder / "halcyon-wm-stage", expected=64)
 

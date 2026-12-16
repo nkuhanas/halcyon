@@ -15,6 +15,7 @@ package struct Outcome: Sendable {
     package let changed: Int
     package let attention: ManagedWindow?
     package let planNS, dispatchNS, readbackNS: UInt64
+    package let firstSubmission: UInt64?
 }
 
 package final class Transactions {
@@ -47,10 +48,12 @@ package final class Transactions {
         try port.authorized()
         // From the first possible write, failure poisons the session. Do
         // not assume a failed or timed-out AX message had no effect.
+        var firstSubmission: UInt64?
         for request in work {
             try port.authorized()
             uncertain = true
             writes += 1
+            if firstSubmission == nil { firstSubmission = Clock.now }
             try port.submit(request)
         }
         let sent = Clock.now
@@ -62,7 +65,7 @@ package final class Transactions {
         commits += 1
         uncertain = false
         return Outcome(changed: work.count, attention: proposal.attention, planNS: planned - start,
-                       dispatchNS: sent - planned, readbackNS: Clock.now - sent)
+                       dispatchNS: sent - planned, readbackNS: Clock.now - sent, firstSubmission: firstSubmission)
     }
 }
 

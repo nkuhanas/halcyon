@@ -1,14 +1,49 @@
 import Darwin
 import Foundation
 
-struct Ranges: Encodable {
-    let median, p95, max: UInt64
+package struct Ranges: Codable, Equatable, Sendable {
+    package let median, p95, max: UInt64
     init(_ values: [UInt64]) {
         let sorted = values.sorted()
         func at(_ percent: Int) -> UInt64 { sorted[(sorted.count * percent - 1) / 100] }
         median = at(50)
         p95 = at(95)
         max = at(100)
+    }
+}
+
+// Timing only, with no application, window, command or key identifiers.
+// Record the first 2,048 verified owner layouts and disclose truncation.
+// Queue time includes work already running on the serial execution lane.
+package struct OwnerCosts: Codable, Equatable, Sendable {
+    package let count, omitted, withWrites: Int
+    package let queueNS, verifiedNS: Ranges
+    package let submittedNS: Ranges?
+}
+
+package struct OwnerTimings {
+    private var queue = [UInt64]()
+    private var submitted = [UInt64]()
+    private var verified = [UInt64]()
+    private var omitted = 0
+    package init() {}
+
+    package mutating func record(received: UInt64, started: UInt64, firstSubmission: UInt64?, committed: UInt64) {
+        guard verified.count < 2_048, received <= started, started <= committed,
+              firstSubmission.map({ (started...committed).contains($0) }) ?? true else {
+            omitted += 1
+            return
+        }
+        queue.append(started - received)
+        if let firstSubmission { submitted.append(firstSubmission - received) }
+        verified.append(committed - received)
+    }
+
+    package var report: OwnerCosts? {
+        guard !verified.isEmpty else { return nil }
+        return OwnerCosts(count: verified.count, omitted: omitted, withWrites: submitted.count,
+                          queueNS: Ranges(queue), verifiedNS: Ranges(verified),
+                          submittedNS: submitted.isEmpty ? nil : Ranges(submitted))
     }
 }
 
@@ -110,6 +145,21 @@ struct Exercise: Encodable {
     var matchedFrames = 0
     var restored = false
     var costs: [Cost] = []
+    var input: OwnerCosts?
+
+    func showSummary() {
+        if let input {
+            let ms = Double(input.verifiedNS.median) / 1e6
+            let delay = Double(input.queueNS.median) / 1e6
+            print(String(format: "%d owner layouts · %.2f ms median through readback · %.2f ms median in queue",
+                         input.count, ms, delay))
+            if input.omitted > 0 { print("\(input.omitted) additional layouts outside the timing sample") }
+        }
+        if let cost = costs.first(where: { $0.name == "guard-and-writer" }) {
+            print(String(format: "Halcyon WM + guard · %.2f%% CPU · %.2f MiB median physical memory",
+                         cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))
+        }
+    }
     var passed: Bool {
         guard restored && shortcuts == 56 && committed > 0 else { return false }
         return kind == .desktop || (sameFront && sameHomes && freshTable && matchedFrames == joined &&

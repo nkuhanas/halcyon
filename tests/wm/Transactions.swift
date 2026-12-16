@@ -1,4 +1,5 @@
 import DesktopCore
+import Foundation
 import OwnerDesktop
 import WindowPlanner
 import WindowSession
@@ -60,12 +61,13 @@ func exercise() throws -> (Transactions, Simulation, ManagedWindow, ManagedWindo
 }
 
 func checkTransactions() throws {
+    try checkTimings()
     for clamp in [0, 27, 31, 47, 63] {
         let (tx, port, first, second) = try exercise()
         port.clamp = clamp
         for step in ProofStep.allCases {
             let receipt = try tx.apply(step.edit(first, second))
-            check(receipt.changed > 0)
+            check(receipt.changed > 0 && receipt.firstSubmission != nil)
         }
         check(tx.commits == ProofStep.allCases.count && tx.writes == port.submitted)
         check(tx.desk.members == [first, second] && !tx.uncertain && tx.desk.selected == 1)
@@ -110,4 +112,21 @@ func checkTransactions() throws {
         }
     }
     print("PASS · 13 native operations at 5 edge offsets, 14 fault cases, no replay after uncertain effects")
+}
+
+private func checkTimings() throws {
+    var record = OwnerTimings()
+    check(record.report == nil)
+    record.record(received: 5, started: 7, firstSubmission: nil, committed: 20)
+    check(record.report?.submittedNS == nil)
+    for i in 1...2_090 {
+        record.record(received: 10, started: 12, firstSubmission: UInt64(i + 12), committed: UInt64(i + 42))
+    }
+    let data = record.report
+    check(data?.count == 2_048 && data?.omitted == 43 && data?.withWrites == 2_047)
+    check(data?.queueNS.max == 2 && data?.submittedNS?.median == 1_026 && data?.verifiedNS.max == 2_079)
+    let final = Progress.finished(writes: 67, frames: 2_048, input: data)
+    let wire = try Wire.encode(final)
+    let decoded = try JSONDecoder().decode(Progress.self, from: wire)
+    check(wire.count <= 512 && decoded == final)
 }

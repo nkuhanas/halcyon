@@ -33,6 +33,7 @@ extension Executor {
     }
 
     func command(_ sample: Sample) throws -> Feedback {
+        let started = Clock.now
         let (frames, tx) = try primary()
         guard sample.sequence == intent, Clock.now < sample.at + 700 * Clock.ms else {
             return Feedback(tx, "Request superseded")
@@ -86,6 +87,7 @@ extension Executor {
         catch PlanError.refused(let issue) {
             return Feedback(tx, issue == .boundary ? "At edge" : "Layout held")
         }
+        timings.record(received: sample.at, started: started, firstSubmission: outcome.firstSubmission, committed: Clock.now)
         focusShieldUntil = Clock.now + 300 * Clock.ms
         if let id = outcome.attention, let destination = frames.windows[id] {
             if try focus(destination, in: frames, sequence: sample.sequence, before: current) {

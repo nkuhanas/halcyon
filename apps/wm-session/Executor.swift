@@ -55,6 +55,7 @@ actor Executor {
     var arrival: LaunchMatch?
     var pendingCandidates: [UInt32: UInt64] = [:]
     var focusShieldUntil: UInt64 = 0
+    var timings = OwnerTimings()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
         self.order = order
@@ -203,6 +204,6 @@ actor Executor {
         }
         if let failure { try? Wire.report(.failed(failure)) }
         else if interrupted || unresolved != 0 { try? Wire.report(.failed(.unverified)) }
-        else { try? Wire.report(.finished(writes: writes, frames: frames)) }
+        else { try? Wire.report(.finished(writes: writes, frames: frames, input: timings.report)) }
     }
 }
