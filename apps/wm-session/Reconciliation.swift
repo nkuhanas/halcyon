@@ -4,17 +4,25 @@ import DesktopCore
 import OwnerDesktop
 import WindowPlanner
 
+struct Census: Sendable {
+    let update: Feedback?
+    let followup: UInt64?
+    let ready, launchReady: Bool
+    let outline: OutlineObservation?
+}
+
 extension Executor {
-    func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?, Bool, Bool) {
+    func observe(sequence: UInt64, pointer: PointerSample?, panels: [UInt32]?) throws -> Census {
         recheckAt = nil
-        let update = try reconcile(sequence: sequence, pointer: pointer)
+        var outline: OutlineObservation?
+        let update = try reconcile(sequence: sequence, pointer: pointer, panels: panels, outline: &outline)
         requestCut(closes.next(after: Clock.now))
         guard ForegroundGuard.current == .local else {
             floatOrder.interrupt()
             // A stream may defer a pending removal. Never release the
             // same blocked navigation on an unexamined cut.
             let ready = departures.pending.isEmpty
-            return (update, recheckAt, ready, true)
+            return Census(update: update, followup: recheckAt, ready: ready, launchReady: true, outline: nil)
         }
         let now = Clock.now
         if arrival != nil { requestCut(launchProbe.next(after: now)) }
@@ -24,7 +32,8 @@ extension Executor {
         // Leave the split path clear for its next observation.
         if recheckAt == nil { port?.registerSignals() }
         let closePending = transactions.map { closes.affects($0.desk.selected) } ?? false
-        return (update, recheckAt, departures.pending.isEmpty, !closePending && launching == nil && arrival == nil)
+        return Census(update: update, followup: recheckAt, ready: departures.pending.isEmpty,
+                      launchReady: !closePending && launching == nil && arrival == nil, outline: outline)
     }
 
     func requestCut(_ at: UInt64?) {
@@ -34,7 +43,8 @@ extension Executor {
     // A single census, shared across applications. A disappearance must
     // survive two cuts. A missing or reused lifetime never authorizes a
     // write to a replacement instance.
-    private func reconcile(sequence: UInt64, pointer: PointerSample?) throws -> Feedback? {
+    private func reconcile(sequence: UInt64, pointer: PointerSample?, panels: [UInt32]?,
+                           outline: inout OutlineObservation?) throws -> Feedback? {
         let (frames, tx) = try primary()
         // Stream adoption on a fresh login can record an existing frame
         // on an empty slot. Never tile, activate or send AX writes here.
@@ -72,9 +82,17 @@ extension Executor {
             return Feedback(tx, "No matching window")
         }
         if let update = try discover(server, frames, tx, sequence, pointer) { return update }
-        guard sequence == intent, Clock.now >= focusShieldUntil,
-              NSEvent.pressedMouseButtons == 0 else { return nil }
+        let shield = Clock.now < focusShieldUntil
+        guard sequence == intent, (!shield || panels != nil), NSEvent.pressedMouseButtons == 0 else { return nil }
         if let item = front(frames) {
+            // An explicit key shields the chosen slot from a late AX focus
+            // change. During the shield we may draw a match, never adopt it.
+            defer {
+                if let panels, !closes.contains(item.id), sequence == intent {
+                    outline = OutlineObservation(item, tx, server, panels: panels)
+                }
+            }
+            guard !shield else { return nil }
             if !tx.desk.exposed(item.id) {
                 // Do not select a window just because an app retained focus
                 // after its slot was parked. Never infer a new home.

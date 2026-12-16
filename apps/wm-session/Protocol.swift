@@ -84,6 +84,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let heldArrivals: Int?
     package let refusals: Refusals?
     package let floating: FloatingOrder.Counts?
+    package let outline: OutlineHealth?
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
                  interrupted: Bool = false, failure: TrialError? = nil,
@@ -91,7 +92,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
                  tiling: TilingCosts? = nil, hover: HoverCosts.Summary? = nil, navigation: OwnerInbox.Counts? = nil,
                  recovery: Transactions.Recovery? = nil, floating: FloatingOrder.Counts? = nil,
                  closes: CloseWatch.Counts? = nil, refusals: Refusals? = nil,
-                 unmatched: Int? = nil, checkpointFailed: Bool? = nil, heldArrivals: Int? = nil) {
+                 outline: OutlineHealth? = nil, unmatched: Int? = nil, checkpointFailed: Bool? = nil, heldArrivals: Int? = nil) {
         self.writes = writes
         self.frames = frames
         self.visibleSplits = visibleSplits
@@ -106,6 +107,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.navigation = navigation
         self.recovery = recovery
         self.floating = floating
+        self.outline = outline
         self.closes = closes
         self.refusals = refusals
         self.unmatched = unmatched

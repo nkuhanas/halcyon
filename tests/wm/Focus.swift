@@ -1,0 +1,100 @@
+import DesktopCore
+import Foundation
+import OwnerDesktop
+import WindowPlanner
+import WindowSession
+
+func checkFocusDecoration() throws {
+    let ms: UInt64 = 1_000_000
+    var r = try Rig()
+    let (a, b, c, d) = (r.a, r.b, r.c, r.d)
+    try r.finish(.acquire)
+    func target(_ w: ManagedWindow, _ frame: Rect? = nil, pid: pid_t = 1024,
+                alias: UInt32? = nil) -> FocusTarget? {
+        FocusTarget(desk: r.desk, focused: w, alias: alias ?? UInt32(w.alias),
+                    process: pid, bounds: frame ?? r.frames[w]!)
+    }
+    guard let first = target(a), let frame = r.frames[a] else { throw FailureAtFocus() }
+    check(first.frame == CGRect(x: 0, y: 0, width: 700, height: 1006))
+    check(target(b) == nil && target(c) == nil && target(d) == nil)
+    check(target(a, pid: 1025) == nil && target(a, alias: 2) == nil)
+    let recycled = ManagedWindow(id: a.id, alias: a.alias, process: a.process, birth: a.birth + 1)
+    check(target(recycled, frame) == nil)
+    check(target(a, r.frames[c]) == nil && target(a, r.frames[d]) == nil)
+    check(target(a, Rect(-1, 34, 701, 1006)) == nil)
+    check(target(a, Rect(0, 0, 1501, 1040)) == nil)
+    check(target(a, Rect(0, 34, 700, 1008)) == first)
+    check(target(a, Rect(0, 34, 700, 1009)) == nil)
+    check(target(a, Rect(88, 88, 12, 89)) == nil)
+
+    func allowed(_ current: Bool = true, _ foreground: pid_t? = 1024, _ local: Bool = true,
+                 _ now: UInt64 = 15, _ selected: ManagedWindow? = nil) -> Bool {
+        OutlineState.admits(first, selected: selected ?? a, foreground: foreground, local: local,
+                            current: current, started: 1, now: now)
+    }
+    check(allowed() && !allowed(false) && !allowed(true, nil) && !allowed(true, 1234))
+    check(!allowed(true, 1024, false) && !allowed(true, 1024, true, 4, recycled))
+    check(!allowed(true, 1024, true, 0) && !allowed(true, 1024, true, 250 * ms + 1))
+
+    // Order is front to back. Unrelated panels may be interspersed if
+    // they cannot intersect this window. Missing or stale strips fail.
+    let panels: [UInt32] = [21, 22, 23, 24]
+    check(OutlineStack(first, owner: 77, panels: [21, 22, 21, 24]) == nil)
+    let stackFrames: [UInt32: Rect] = [
+        21: Rect(0, 34, 700, 12), 22: Rect(0, 1028, 700, 12),
+        23: Rect(0, 46, 2, 982), 24: Rect(698, 46, 2, 982),
+        1: frame, 2: r.frames[b]!, 8: Rect(500, 90, 300, 202)
+    ]
+    func checked(_ order: [UInt32], stale: UInt32? = nil, wrong: UInt32? = nil) -> Bool {
+        var audit = OutlineStack(first, owner: 77, panels: panels)!
+        for id in order {
+            audit.visit(id, pid: wrong == id ? 99 : (id > 20 ? 77 : 1024),
+                        frame: stale == id ? frame : stackFrames[id]!)
+        }
+        return audit.verified
+    }
+    check(checked([8, 22, 23, 2, 24, 21, 1]))
+    check(!checked([21, 8, 22, 23, 24, 1]) && !checked([21, 22, 23, 1, 24]))
+    check(!checked([22, 23, 24, 1]) && !checked(panels))
+    for panel in panels {
+        check(!checked(panels + [1], stale: panel) && !checked(panels + [1], wrong: panel))
+    }
+
+    var state = OutlineState()
+    check(state.update(first, verified: false, now: 0) == .present)
+    check(state.update(first, verified: false, now: 31 * ms) == .keep)
+    check(state.update(first, verified: true, now: 32 * ms) == .keep)
+    for n in 33...10_032 { check(state.update(first, verified: true, now: UInt64(n) * ms) == .keep) }
+    check(state.health.confirmations == 1 && state.health.submissions == 1)
+    check(state.update(first, verified: false, now: 10_033 * ms) == .present)
+    check(state.update(first, verified: false, now: 10_065 * ms) == .present)
+    check(state.update(first, verified: false, now: 10_097 * ms) == .hide)
+    for n in 10_098...20_097 { check(state.update(first, verified: false, now: UInt64(n) * ms) == .keep) }
+    check(state.health.holds == 1 && state.health.phase == .withheld && state.health.submissions == 3)
+    let result = Progress.sample(WriterReceipt(writes: 0, frames: 1, outline: state.health))
+    let data = try Wire.encode(result)
+    let report = try JSONDecoder().decode(Progress.self, from: data)
+    check(report == result && !String(decoding: data, as: UTF8.self).contains("alias"))
+
+    try r.key(.workspace(11))
+    guard let external = target(d) else { throw FailureAtFocus() }
+    check(target(a) == nil && external.frame == CGRect(x: -1920, y: 60, width: 1920, height: 1046))
+    check(state.update(external, verified: false, now: 21_000 * ms) == .present)
+    check(state.expire(at: 22_249 * ms) == .keep && state.expire(at: 22_250 * ms) == .hide)
+    check(state.target == nil && state.clear(enabled: false) == .keep && state.health.phase == .disabled)
+    try r.key(.workspace(1))
+    try r.key(.solo, a)
+    check(target(a) != nil && target(b) == nil)
+    try r.key(.solo, a)
+    try r.key(.fullscreen, a)
+    check(target(a) == nil)
+    try r.key(.fullscreen, a)
+    try r.key(.float, a)
+    let free = Rect(100, 244, 545, 392)
+    check(target(a, free)?.frame == CGRect(x: 100, y: 404, width: 545, height: 392))
+    try r.key(.workspace(10))
+    check(r.desk.selection == nil && target(a, free) == nil && target(d) == nil)
+    print("PASS · focused lifetime, both banks, empty, solo, floating, stack, supersession, expiry and bounded readback")
+}
+
+private struct FailureAtFocus: Error {}

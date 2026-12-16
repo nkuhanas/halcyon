@@ -194,14 +194,14 @@ actor Executor {
         try grant.check()
     }
 
-    func sample() -> WriterReceipt? {
+    func sample(outline: OutlineHealth?) -> WriterReceipt? {
         guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
         launches.input = fences.inbox.launchInput
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
                              input: timings.report, launches: launches, tiling: tiling.report,
                              hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery,
                              floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
-                             unmatched: unmatched, checkpointFailed: checkpoints?.failed,
+                             outline: outline, unmatched: unmatched, checkpointFailed: checkpoints?.failed,
                              heldArrivals: admissions.count > 0 ? admissions.count : nil)
     }
 

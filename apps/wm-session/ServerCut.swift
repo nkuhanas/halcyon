@@ -13,16 +13,28 @@ struct ServerCut {
         let onScreen: Bool
     }
     let rows: [UInt32: Row]
+    // The complete inventory has no z-order guarantee. Only visible-only
+    // and at-or-above queries may use these rows as a front-to-back stack.
     let order: [Row]
     let byPID: [pid_t: [Row]]
 
     init(single: UInt32? = nil, visibleOnly: Bool = false) throws {
         let scope: CGWindowListOption = visibleOnly ? .optionOnScreenOnly : .optionAll
         let options: CGWindowListOption = single == nil ? [scope, .excludeDesktopElements] : .optionIncludingWindow
-        guard let raw = CGWindowListCopyWindowInfo(options, single ?? kCGNullWindowID) as? [[String: Any]],
+        try self.init(options: options, relativeTo: single ?? kCGNullWindowID)
+    }
+
+    init(atOrAbove number: UInt32) throws {
+        guard number != 0 else { throw WMFailure.missingWindow }
+        try self.init(options: [.optionOnScreenAboveWindow, .optionIncludingWindow, .excludeDesktopElements],
+                      relativeTo: number)
+    }
+
+    private init(options: CGWindowListOption, relativeTo number: CGWindowID) throws {
+        guard let raw = CGWindowListCopyWindowInfo(options, number) as? [[String: Any]],
               raw.count <= 32_768 else { throw TrialError.inventory }
         if raw.isEmpty {
-            if single != nil { throw WMFailure.missingWindow }
+            if number != kCGNullWindowID { throw WMFailure.missingWindow }
             throw TrialError.inventory
         }
         var result: [UInt32: Row] = [:]

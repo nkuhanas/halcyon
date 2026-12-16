@@ -32,8 +32,7 @@ package struct Hover: Equatable, Sendable {
 
     @MainActor static func hit() -> UInt64 {
         guard NSEvent.pressedMouseButtons == 0 else { return 0 }
-        let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
-        return UInt64(exactly: number) ?? 0
+        return FocusDecoration.hit(at: NSEvent.mouseLocation)
     }
 }
 

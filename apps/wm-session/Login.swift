@@ -327,6 +327,9 @@ extension WindowSession {
             if active, let record {
                 let display = record.screens == 1 ? "display" : "displays"
                 print("\(record.screens) \(display) · \(record.shortcuts) shortcuts · \(record.independent ? "native login" : "imported desktop")")
+                if let outline = record.latest?.outline {
+                    print("Focus outline · \(outline.phase.rawValue) at last sample · \(outline.confirmations) confirmed · \(outline.holds) held")
+                }
                 if let cost = record.costs.first {
                     print(String(format: "WM + guard · %.2f%% CPU · %.2f MiB median physical memory",
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))

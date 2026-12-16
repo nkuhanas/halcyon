@@ -44,6 +44,7 @@ do {
     try checkParkedSplit()
     try checkCadence()
     try checkHover()
+    try checkFocusDecoration()
     try checkDepartures()
     try checkCloseLaunch()
     try checkContinuity()

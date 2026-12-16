@@ -27,7 +27,7 @@ assert targets == {
     "CaptureChecks": {"CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "OfflineMetrics"},
     "DesktopProfile": set(), "ProfileTool": {"DesktopProfile", "OwnerDesktop"},
     "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
-    "WindowSession": {"HalcyonActivity", "DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
+    "WindowSession": {"HalcyonActivity", "HalcyonAppearance", "HalcyonUI", "DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
     "WindowManager": {"WindowSession"},
     "WindowManagerChecks": {"DesktopProfile", "OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},

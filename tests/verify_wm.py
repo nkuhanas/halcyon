@@ -30,7 +30,7 @@ manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
 graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
 assert dependencies("WindowManager") == {
     "WindowManager", "WindowSession", "HalcyonEvents", "HalcyonActivity", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
-    "BarSession", "WorkspaceReports", "DesktopProfile",
+    "BarSession", "WorkspaceReports", "DesktopProfile", "HalcyonUI", "HalcyonAppearance",
 }
 for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "PlannerFixtures"):
     assert not dependencies(name).intersection({"WindowSession", "OwnerDesktop", "WindowManager"})
@@ -38,6 +38,13 @@ for name in ("halcyon-wm", "halcyon-wm-check"):
     run("codesign", "--verify", "--strict", folder / name)
 binary = folder / "halcyon-wm"
 landing = (root / "apps/wm-session/Landing.swift").read_text()
+outline = (root / "apps/wm-session/FocusDecoration.swift").read_text()
+assert "surfaces.show(target.drawing, theme: themes.current, above: Int(target.window.alias))" in outline
+outline += (root / "apps/wm-session/OutlineSurfaces.swift").read_text()
+assert "edge.panel.order(.above, relativeTo: window)" in outline
+assert "ServerCut(atOrAbove: item.number)" in (session_path := root / "apps/wm-session/FocusOutline.swift").read_text()
+assert ".optionOnScreenAboveWindow, .optionIncludingWindow" in (session_path.parent / "ServerCut.swift").read_text()
+assert not re.search(r"orderFront|becomeKey|makeKey|\.activate\(|AXUIElement|Timer\(|CGWindowList", outline)
 assert all(label not in binary.read_bytes() for label in (b"Open Ghostty", b"Browse with Yazi"))
 assert not re.search(r"NSButton|NSTextField|addSubview|\.titled", landing)
 assert all(token in landing for token in (".borderless", "ignoresMouseEvents = true", "backgroundColor = .clear",

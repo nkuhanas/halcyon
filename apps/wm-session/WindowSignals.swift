@@ -24,6 +24,8 @@ final class WindowSignals {
         // census is independent and remains authoritative in either case.
         _ = AXObserverAddNotification(source, app, kAXWindowCreatedNotification as CFString, nil)
         _ = AXObserverAddNotification(source, app, kAXFocusedWindowChangedNotification as CFString, nil)
+        _ = AXObserverAddNotification(source, app, kAXWindowMovedNotification as CFString, nil)
+        _ = AXObserverAddNotification(source, app, kAXWindowResizedNotification as CFString, nil)
     }
 
     func watch(_ item: NativeWindow) {
