@@ -48,6 +48,16 @@ def routes_ready(login):
             and login.get("expectedShortcuts", count if "profileRevision" not in login else None) == count)
 
 
+def waiting_for_topology(state):
+    # An armed lease or a healthy process is never a repair target. A
+    # launchctl kickstart alone has no effect on a running, waiting guard.
+    login = state.get("login") or {}
+    return (state.get("state") == "dormant" and state.get("active") is False
+            and state.get("held") is False and state.get("incumbent") == "absent"
+            and login.get("phase") == "waiting" and login.get("problem") == "topology"
+            and login.get("shortcuts") == 0 and type(login.get("rebinds")) is int and login["rebinds"] >= 3)
+
+
 class Host(MacHost):
     identifier = WM
 
@@ -263,6 +273,23 @@ class Install:
             require(old == "native" and loaded, "Another WM session is in progress")
         else:
             self.probe()
+            if relaunch and loaded and waiting_for_topology(state):
+                # The independent login-context probe passed on the current
+                # displays. Recheck under the installer lock after that slow
+                # probe. A returning writer wins and keeps its session.
+                current = self.host.status(self.binary)
+                if waiting_for_topology(current):
+                    self.host.unload(LABEL)
+                    wait_for(lambda: not self.host.loaded(LABEL)
+                             and not self.host.status(self.binary).get("held"), 10,
+                             "The previous guardian has not released the desktop")
+                    loaded = False
+                elif current.get("held") or current.get("active"):
+                    wait_for(lambda: self.host.active(self.binary, bar), 24,
+                             "Native writer returned during repair. Check tools/wm.sh status")
+                    return
+                else:
+                    raise Failure("WM state changed during repair. Check tools/wm.sh status")
             if state["incumbent"] == "enabled":
                 self.host.stage(self.binary)
             if state["incumbent"] != "absent" and self.conf.exists():

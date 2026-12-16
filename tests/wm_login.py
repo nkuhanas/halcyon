@@ -148,6 +148,26 @@ class LoginTests(unittest.TestCase):
         self.assertNotIn("unload", self.host.history)
         self.assertFalse(hasattr(t, "rollback"))
 
+    def test_explicit_repair_waiting_for_display(self):
+        self.host.owner = "absent"
+        self.target.enable()
+        old = self.host.status
+        stalled = {"active": False, "held": False, "state": "dormant", "incumbent": "absent",
+                   "login": {"shortcuts": 0, "problem": "topology", "rebinds": 10, "phase": "waiting"}}
+        for changes in ({"held": True}, {"active": True}, {"incumbent": "enabled"},
+                        {"state": "armed"}, {"login": dict(stalled["login"], rebinds=1)}):
+            self.assertFalse(wm.waiting_for_topology(dict(stalled, **changes)))
+        self.host.history.clear()
+        healthy = old(self.target.binary)
+        with patch.object(self.host, "status", side_effect=[stalled, stalled, healthy]):
+            self.target.enable(relaunch=True)
+        self.assertEqual(self.host.history, ["check"])
+        self.host.history.clear()
+        with patch.object(self.host, "status", side_effect=[stalled, stalled, stalled, stalled]):
+            self.target.enable(relaunch=True)
+        self.assertEqual(self.host.history, ["check", "unload", "login"])
+        self.assertTrue(self.host.registered)
+
     def test_cold_login(self):
         self.host.owner = "absent"
         self.target.conf.unlink()
