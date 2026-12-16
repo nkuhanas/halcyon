@@ -23,8 +23,10 @@ package struct NativeRail: Codable, Sendable, Equatable {
 
         package func slots(_ display: UInt32) -> [Int] {
             guard displays.contains(display) else { return [] }
-            if displays.count == 1 { return Array(1...20) }
-            return display == firstBank ? Array(1...10) : Array(11...20)
+            // Both banks remain addressable by key on a folded display.
+            // Only the selected page is drawn and eligible for clicks.
+            let first = displays.count == 1 ? selected <= 10 : display == firstBank
+            return first ? Array(1...10) : Array(11...20)
         }
 
         package var valid: Bool {
@@ -71,7 +73,8 @@ package struct NativeRail: Codable, Sendable, Equatable {
         }
         package func applies(to rail: NativeRail, after prior: UInt64, now: UInt64) -> Bool {
             session == rail.session && revision == rail.revision && sequence > prior
-                && sent <= now && now - sent < 200_000_000 && rail.fresh(now) && (1...20).contains(slot)
+                && sent <= now && now - sent < 200_000_000 && rail.fresh(now)
+                && rail.page.displays.contains { rail.page.slots($0).contains(slot) }
         }
     }
 }

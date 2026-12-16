@@ -17,9 +17,18 @@ extension Checks {
             try expect(!NativeRail.Page(displays: display, firstBank: 55, visible: bad,
                                        selected: 5, occupied: []).valid, "conflicting banks")
         }
-        let fold = NativeRail.Page(displays: [55], firstBank: 55, visible: [15],
-                                   selected: 15, occupied: [])
-        try expect(fold.valid && fold.slots(55) == Array(1...20), "folded bank")
+        for n in 1...20 {
+            let fold = NativeRail.Page(displays: [55], firstBank: 55, visible: [n],
+                                       selected: n, occupied: [1, 10, 11, 20])
+            let expected = n <= 10 ? Array(1...10) : Array(11...20)
+            try expect(fold.valid && fold.slots(55) == expected && fold.slots(7).isEmpty, "folded bank")
+            let view = NativeRail(session: session, revision: UInt64(n), sent: now, page: fold)
+            for slot in 1...20 {
+                let event = NativeRail.Selection(view, slot: slot, sequence: 1, now: now)
+                try expect(event.applies(to: view, after: 0, now: now) == expected.contains(slot),
+                           "folded bank release")
+            }
+        }
         let press = NativeRail.Selection(start, slot: 12, sequence: 1, now: now)
         try expect(press.applies(to: start, after: 0, now: now), "in-scope release")
         try expect(!press.applies(to: start, after: 1, now: now), "duplicate")
