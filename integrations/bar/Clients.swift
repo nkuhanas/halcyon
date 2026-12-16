@@ -47,7 +47,7 @@ package enum Clients {
     private static let qualified = [
         "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
         "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0",
-        "aerospace-client.sh": "d7164dde20f061a359769a4115f540b94dfacfecd18f58922be920d8de0515a1",
+        "aerospace-client.sh": "1d09ef82e25139ec03a6ae23fe9417bcd6078325f7c8bf12fd87346a156f9b21",
         "sleep-mode.sh": "d7d8e97974f34ee6971da0b272d854fb338e5d8e6536f2201302f12afe9b1ac9"
     ]
 

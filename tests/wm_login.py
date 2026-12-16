@@ -1,0 +1,170 @@
+"""Drive the actual installer against private files and a strict fake launchd."""
+from pathlib import Path
+import plistlib
+import tempfile
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import wm_login as wm
+
+
+class Fixtures:
+    def __init__(self):
+        self.registered = False
+        self.owner = "enabled"
+        self.history = []
+        self.fail = None
+
+    def verify(self, file):
+        if not file.exists():
+            raise wm.Failure("missing executable")
+
+    def sign(self, app):
+        self.verify(app / wm.BINARY)
+
+    def stage(self, binary):
+        self.history.append("rehearse")
+        if self.fail == "stage":
+            raise wm.Failure("not ready")
+
+    def probe(self, path):
+        record = plistlib.loads(path.read_bytes())
+        assert record["Label"] == wm.CHECK and record["ProgramArguments"][1] == "login-check"
+        assert "KeepAlive" not in record and path.parent.name.startswith("preflight-")
+        self.history.append("check")
+        if self.fail == "permission":
+            raise wm.Failure("denied")
+
+    def status(self, binary):
+        return {"state": "clean" if self.owner == "enabled" else "armed", "incumbent": self.owner}
+
+    def loaded(self, label):
+        assert label == wm.LABEL
+        return self.registered
+
+    def load(self, file):
+        assert not self.registered
+        record = plistlib.loads(file.read_bytes())
+        assert record["RunAtLoad"] and record["LimitLoadToSessionType"] == "Aqua" and "KeepAlive" not in record
+        if record["ProgramArguments"] == ["/usr/bin/open", "-gj", wm.VENDOR]:
+            assert self.owner == "enabled"
+            self.history.append("compatibility")
+        else:
+            assert record["ProgramArguments"][1:] == ["login"] and self.owner == "enabled"
+            self.history.append("login")
+            if self.fail == "bootstrap":
+                raise wm.Failure("job failed")
+            self.owner = "disabled"
+        self.registered = True
+
+    def unload(self, label):
+        assert self.registered and label == wm.LABEL and self.owner == "enabled"
+        self.history.append("unload")
+        self.registered = False
+
+    def active(self, binary, bar):
+        if self.fail == "rail":
+            raise wm.Failure("no authenticated rail")
+        return self.owner == "disabled"
+
+    def restore(self, binary):
+        assert self.owner == "disabled"
+        self.history.append("return")
+        self.owner = "enabled"
+
+
+class LoginTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        home = Path(scratch.name)
+        self.host = Fixtures()
+        target = self.target = wm.Install(home, self.host)
+        target.app.parent.mkdir()
+        target.agents.mkdir(parents=True)
+        target.root.parent.mkdir(parents=True, mode=0o700)
+        target.conf.parent.mkdir(parents=True)
+        target.conf.write_text("start-at-login = false\n")
+        bar = target.root.parent / "Bar/releases" / wm.digest(b"bar") / "halcyon-bar"
+        bar.parent.mkdir(parents=True)
+        bar.write_bytes(b"bar")
+        (target.agents / "io.halcyon.bar.plist").write_bytes(
+            plistlib.dumps({"ProgramArguments": [str(bar), "login"]}))
+        self.source = home / "release"
+        self.source.write_bytes(b"first")
+        with target.lock():
+            target.prepare(self.source)
+
+    def test_switch_and_return(self):
+        t = self.target
+        self.assertFalse(t.agent.exists())
+        t.enable()
+        self.assertEqual(t.current(), "native")
+        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        t.enable()
+        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        t.rollback()
+        self.assertEqual(t.current(), "backup")
+        self.assertEqual(self.host.history[-3:], ["return", "unload", "compatibility"])
+        t.enable()
+        self.assertEqual(self.host.owner, "disabled")
+
+    def test_ineligible(self):
+        for cause in ["permission", "stage"]:
+            self.host.fail = cause
+            with self.assertRaises(wm.Failure):
+                self.target.enable()
+            self.assertFalse(self.target.agent.exists())
+            self.assertFalse(self.host.registered)
+        self.host.fail = None
+        self.target.conf.write_text("start-at-login = true\n")
+        with self.assertRaises(wm.Failure):
+            self.target.enable()
+        self.assertEqual(self.host.owner, "enabled")
+
+    def test_bootstrap_fault(self):
+        self.host.fail = "bootstrap"
+        with self.assertRaises(wm.Failure):
+            self.target.enable()
+        self.assertEqual(self.target.current(), "backup")
+        self.assertEqual(self.host.owner, "enabled")
+
+    def test_rail_fault(self):
+        self.host.fail = "rail"
+        with self.assertRaises(wm.Failure):
+            self.target.enable()
+        self.assertEqual(self.target.current(), "backup")
+        self.assertEqual(self.host.history[-3:], ["return", "unload", "compatibility"])
+
+    def test_release_and_lock(self):
+        t = self.target
+        with t.lock(), self.assertRaises(wm.Failure), t.lock():
+            self.fail()
+        t.prepare(self.source)
+        self.source.write_bytes(b"replacement")
+        t.prepare(self.source)
+        t.enable()
+        self.source.write_bytes(b"third")
+        with self.assertRaises(wm.Failure):
+            t.prepare(self.source)
+        self.assertEqual(t.binary.read_bytes(), b"replacement")
+        t.binary.write_bytes(b"tampered")
+        with self.assertRaises(wm.Failure):
+            t.verify()
+
+    def test_reject_foreign_files(self):
+        t = self.target
+        t.agent.symlink_to(self.source)
+        with self.assertRaises(wm.Failure):
+            t.enable()
+        t.agent.unlink()
+        t.agent.write_bytes(b"someone else's job")
+        with self.assertRaises(wm.Failure):
+            t.enable()
+        self.assertEqual(t.agent.read_bytes(), b"someone else's job")
+        self.assertEqual(self.host.history, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

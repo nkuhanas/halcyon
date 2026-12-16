@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if (( $# )); then exit 64; fi
 bash -n tools/wm.sh
+/usr/bin/python3 -IB tests/wm_login.py
 export MACOSX_DEPLOYMENT_TARGET=26.0
 for mode in debug release; do
     tools/build.sh "$mode"
