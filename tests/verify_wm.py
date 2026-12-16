@@ -39,7 +39,8 @@ for name in ("halcyon-wm", "halcyon-wm-check"):
 binary = folder / "halcyon-wm"
 landing = (root / "apps/wm-session/Landing.swift").read_text()
 outline = (root / "apps/wm-session/FocusDecoration.swift").read_text()
-assert "surfaces.show(target.drawing, theme: themes.current, above: Int(target.window.alias))" in outline
+assert "surfaces.show(target.drawing, theme: themes.current, above: Int(target.window.alias)," in outline
+assert outline.count("plane: observation.plane)") == 2
 outline += (root / "apps/wm-session/OutlineSurfaces.swift").read_text()
 assert "edge.panel.order(.above, relativeTo: window)" in outline
 assert "ServerCut(atOrAbove: item.number)" in (session_path := root / "apps/wm-session/FocusOutline.swift").read_text()
@@ -48,7 +49,7 @@ controller = (session_path.parent / "Controller.swift").read_text()
 delivery = controller.split("let current = route == .normal", 1)[1].split("if submitted {", 1)[0]
 assert "pressedMouseButtons" not in delivery.split("let pressed", 1)[0]
 assert "pressed: pressed" in delivery and "checkDrag(at:" in controller
-assert "state.update(target, verified: observation.verified, now: now, pressed: pressed)" in outline
+assert "state.update(target, verified: observation.verified, now: now," in outline
 reconcile = (session_path.parent / "Reconciliation.swift").read_text()
 assert reconcile.index("let focus = FocusRead(") < reconcile.index("outline = OutlineObservation(") < reconcile.index(
     "guard focus == .reconcile, NSEvent.pressedMouseButtons == 0") < reconcile.index("try tx.notice(")

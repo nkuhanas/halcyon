@@ -83,6 +83,17 @@ private enum Probe {
         else { throw Failure.bounds }
         FileHandle.standardOutput.write(Data([1]))
         var fd = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+        for _ in 0..<10 {
+            guard poll(&fd, 1, 5_000) == 1, FileHandle.standardInput.readData(ofLength: 1) == Data([2]) else { return }
+            // The application can reorder both its windows while handling
+            // a click. Only raise our two disposable peers, with no focus.
+            try checkBounds()
+            for panel in panels { panel.order(.above, relativeTo: 0) }
+            NSApp.updateWindows()
+            CATransaction.flush()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.025))
+            FileHandle.standardOutput.write(Data([1]))
+        }
         _ = poll(&fd, 1, 5_000)
     }
 
@@ -90,6 +101,7 @@ private enum Probe {
         let id: UInt32
         let frame: CGRect
         let ours: Bool
+        let layer: Int
     }
 
     private static func rows(_ peer: pid_t, through: UInt32? = nil) throws -> [Row] {
@@ -101,11 +113,11 @@ private enum Probe {
         return list.compactMap { item in
             guard let pid = item[kCGWindowOwnerPID as String] as? pid_t, pid == peer || pid == getpid(),
                   let id = item[kCGWindowNumber as String] as? UInt32,
-                  item[kCGWindowLayer as String] as? Int == 0,
+                  let layer = item[kCGWindowLayer as String] as? Int, (0...1).contains(layer),
                   let raw = item[kCGWindowBounds as String] as? NSDictionary,
                   let f = CGRect(dictionaryRepresentation: raw) else { return nil }
             return Row(id: id, frame: CGRect(x: f.minX, y: first.frame.maxY - f.maxY,
-                                            width: f.width, height: f.height), ours: pid == getpid())
+                                            width: f.width, height: f.height), ours: pid == getpid(), layer: layer)
         }
     }
 
@@ -132,14 +144,14 @@ private enum Probe {
         func confirm(_ theme: DesktopTheme) throws {
             try checkBounds()
             guard child.isRunning else { throw Failure.launch }
-            surfaces.show(plan, theme: theme, above: Int(pair[1].id))
+            surfaces.show(plan, theme: theme, above: Int(pair[1].id), plane: .relative)
             NSApp.updateWindows()
             CATransaction.flush()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.020))
             let observed = try rows(child.processIdentifier, through: pair[1].id)
             let independent = try rows(child.processIdentifier)
             guard observed.count == 6, observed.map(\.id) == independent.map(\.id), observed.first?.id == pair[0].id, observed.last?.id == pair[1].id,
-                  surfaces.numbers.count == 4 else { throw Failure.order }
+                  surfaces.numbers.count == 4, observed.allSatisfy({ $0.layer == 0 }) else { throw Failure.order }
             for (strip, number) in zip(plan.strips, surfaces.numbers) {
                 guard observed.contains(where: { $0.ours && $0.id == number && $0.frame == strip.frame })
                 else { throw Failure.position }
@@ -166,12 +178,39 @@ private enum Probe {
             guard lowered.count == 6, lowered.prefix(2).map(\.id) == pair.map(\.id),
                   lowered.suffix(4).allSatisfy({ $0.ours }) else { throw Failure.order }
             try confirm(theme)
+
+            // Move to the front, unobstructed window. A new normal-level
+            // order in the foreign process must not cover the border, even
+            // without another submission from the panel host.
+            let front = pair[0]
+            guard let clear = FocusOutline(frame: front.frame),
+                  NSWindow.Level.normal.rawValue == OutlinePlane.relative.rawValue,
+                  NSWindow.Level.floating.rawValue > OutlinePlane.exposed.rawValue else { throw Failure.invalid }
+            surfaces.show(clear, theme: theme, above: Int(front.id), plane: .exposed)
+            NSApp.updateWindows()
+            CATransaction.flush()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.020))
+            try stop.fileHandleForWriting.write(contentsOf: Data([2]))
+            guard poll(&fd, 1, 3_000) == 1, ready.fileHandleForReading.readData(ofLength: 1) == Data([1])
+            else { throw Failure.launch }
+            let lifted = try rows(child.processIdentifier, through: front.id)
+            let visible = try rows(child.processIdentifier)
+            guard lifted.count == 5, visible.count == 6, lifted.last?.id == front.id,
+                  visible.prefix(5).map(\.id) == lifted.map(\.id),
+                  visible.suffix(2).map(\.id) == pair.map(\.id) else { throw Failure.order }
+            for (strip, number) in zip(clear.strips, ids) {
+                guard lifted.contains(where: { $0.ours && $0.layer == 1 && $0.id == number && $0.frame == strip.frame })
+                else { throw Failure.position }
+            }
+            // Back to an overlapping window. Verify demotion behind
+            // the foreign blocker on the same four reusable surfaces.
+            try confirm(theme)
             guard surfaces.numbers == ids else { throw Failure.invalid }
             surfaces.hide()
             CATransaction.flush()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.020))
             guard try rows(child.processIdentifier).map(\.id) == pair.map(\.id) else { throw Failure.cleanup }
         }
-        print("PASS · 10 detached orders, 10 deliberate obscurations and repairs, 80 exact edges, no activation, all withdrawn")
+        print("PASS · 10 press restacks, repairs and overlap returns, 160 exact edges, no activation, all withdrawn")
     }
 }

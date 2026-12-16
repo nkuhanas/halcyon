@@ -81,11 +81,13 @@ final class FocusDecoration {
             return false
         }
         let target = observation.target
-        switch state.update(target, verified: observation.verified, now: now, pressed: pressed) {
+        switch state.update(target, verified: observation.verified, now: now,
+                            pressed: pressed, plane: observation.plane) {
         case .keep: return false
         case .hide: surfaces.hide(); return false
         case .present:
-            surfaces.show(target.drawing, theme: themes.current, above: Int(target.window.alias))
+            surfaces.show(target.drawing, theme: themes.current, above: Int(target.window.alias),
+                          plane: observation.plane)
             return true
         }
     }

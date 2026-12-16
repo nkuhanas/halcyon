@@ -45,20 +45,42 @@ func checkFocusDecoration() throws {
         23: Rect(0, 46, 2, 982), 24: Rect(698, 46, 2, 982),
         1: frame, 2: r.frames[b]!, 8: Rect(500, 90, 300, 202)
     ]
-    func checked(_ order: [UInt32], stale: UInt32? = nil, wrong: UInt32? = nil) -> Bool {
-        var audit = OutlineStack(first, owner: 77, panels: panels)!
+    func audit(_ order: [UInt32], initial: Bool = false, layer: Int = 0, different: UInt32? = nil,
+               stale: UInt32? = nil, wrong: UInt32? = nil) -> OutlineStack {
+        var stack = OutlineStack(first, owner: 77, panels: initial ? [] : panels)!
         for id in order {
-            audit.visit(id, pid: wrong == id ? 99 : (id > 20 ? 77 : 1024),
-                        frame: stale == id ? frame : stackFrames[id]!)
+            stack.visit(id, pid: wrong == id ? 99 : (id > 20 ? 77 : 1024),
+                        frame: stale == id ? frame : stackFrames[id]!,
+                        layer: different == id ? 2 : (id > 20 ? layer : 0))
         }
-        return audit.verified
+        return stack
     }
-    check(checked([8, 22, 23, 2, 24, 21, 1]))
-    check(!checked([21, 8, 22, 23, 24, 1]) && !checked([21, 22, 23, 1, 24]))
-    check(!checked([22, 23, 24, 1]) && !checked(panels))
+    let clear = audit([2, 1], initial: true)
+    let covered = audit([8, 2, 1], initial: true)
+    check(clear.plane == .exposed && !clear.verified)
+    check(covered.plane == .relative && !covered.verified)
+    check(audit([8, 22, 23, 2, 24, 21, 1]).verified)
+    check(audit([22, 23, 24, 21, 2, 1], layer: 1).verified)
+    check(!audit([21, 8, 22, 23, 24, 1]).verified && !audit([21, 22, 23, 1, 24]).verified)
+    check(!audit([22, 23, 24, 1]).verified && !audit(panels).verified)
+    check(!audit(panels + [1]).verified && !audit([8] + panels + [1], layer: 1).verified)
+    let occluded = audit(panels + [8, 1], layer: 1)
+    check(occluded.plane == .relative && !occluded.verified)
+    check(audit([8] + panels + [1], different: 8).plane == .exposed)
     for panel in panels {
-        check(!checked(panels + [1], stale: panel) && !checked(panels + [1], wrong: panel))
+        check(!audit(panels + [1], layer: 1, stale: panel).verified)
+        check(!audit(panels + [1], layer: 1, wrong: panel).verified)
+        check(!audit(panels + [1], layer: 1, different: panel).verified)
     }
+    var levels = OutlineState()
+    check(levels.update(first, verified: false, now: 0, plane: clear.plane) == .present)
+    check(levels.update(first, verified: true, now: 35 * ms, pressed: true, plane: .exposed) == .keep)
+    check(levels.update(first, verified: false, now: 36 * ms, pressed: true, plane: occluded.plane) == .present)
+    check(levels.update(first, verified: true, now: 73 * ms, pressed: true, plane: .relative) == .keep)
+    check(levels.update(first, verified: false, now: 75 * ms, pressed: true, plane: .exposed) == .present)
+    check(levels.update(first, verified: true, now: 110 * ms, plane: .exposed) == .keep)
+    check(levels.health.confirmations == 3 && levels.health.holds == 0)
+    print("PASS · preflight clear edge, foreign obstruction, mixed levels, safe fallback and recovery during press")
 
     // A click used to skip the observation and hide the decoration
     // until release. With a live target it may only inspect and repair

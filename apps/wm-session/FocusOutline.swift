@@ -46,12 +46,16 @@ package struct OutlineStack {
     private let target: FocusTarget
     private let owner: pid_t
     private var remaining: [UInt32: Rect]
-    private var inGroup = false
+    private var actualLayer: Int?
     private var complete = false
     private var failed = false
+    package private(set) var plane: OutlinePlane = .exposed
 
     package init?(_ focus: FocusTarget, owner: pid_t, panels: [UInt32]) {
-        guard panels.count == 4, !panels.contains(0), Set(panels).count == 4 else { return nil }
+        // Before the first submission, still establish whether another
+        // window occludes this one. Absence of strips cannot verify a draw.
+        guard panels.isEmpty || (panels.count == 4 && !panels.contains(0) && Set(panels).count == 4)
+        else { return nil }
         self.owner = owner
         target = focus
         remaining = Dictionary(uniqueKeysWithValues: zip(panels, focus.drawing.strips).map { number, strip in
@@ -60,46 +64,52 @@ package struct OutlineStack {
         })
     }
 
-    package mutating func visit(_ id: UInt32, pid: pid_t, frame: Rect) {
-        guard !complete, !failed else { return }
+    package mutating func visit(_ id: UInt32, pid: pid_t, frame: Rect, layer: Int) {
+        guard !complete else { return }
         if UInt64(id) == target.window.alias {
             complete = true
-            failed = !remaining.isEmpty || pid <= 1 || UInt64(pid) != target.window.process
+            if layer != 0 || pid <= 1 || UInt64(pid) != target.window.process { failed = true }
         } else if let expected = remaining.removeValue(forKey: id) {
-            inGroup = true
-            failed = pid != owner || frame != expected
-        } else if inGroup {
+            if pid != owner || frame != expected || (actualLayer != nil && actualLayer != layer) { failed = true }
+            actualLayer = layer
+        } else if (0...OutlinePlane.exposed.rawValue).contains(layer) {
             let rect = CGRect(x: frame.x, y: target.primaryHeight - frame.bottom,
                               width: frame.width, height: frame.height)
-            if target.frame.intersects(rect) { failed = true }
+            if target.frame.intersects(rect) {
+                // Continue checking for occluders even after a failed
+                // readback. A repair must use the safe plane for this cut.
+                plane = .relative
+                if actualLayer != nil { failed = true }
+            }
         }
     }
 
-    package var verified: Bool { complete && !failed }
+    package var verified: Bool {
+        complete && !failed && remaining.isEmpty && actualLayer == plane.rawValue
+    }
 }
 
 struct OutlineObservation: Sendable {
     let target: FocusTarget
+    let plane: OutlinePlane
     let verified: Bool
 
     init?(_ item: NativeWindow, _ tx: Transactions, _ cut: ServerCut, panels: [UInt32]) {
         guard !tx.uncertain, !item.isStream, let row = cut.rows[item.number], row.layer == 0, row.onScreen,
               let subject = FocusTarget(desk: tx.desk, focused: item.id, alias: row.alias,
-                                        process: row.pid, bounds: row.frame) else { return nil }
-        target = subject
-        guard var stack = OutlineStack(subject, owner: getpid(), panels: panels) else {
-            verified = false
-            return
-        }
+                                        process: row.pid, bounds: row.frame),
+              var stack = OutlineStack(subject, owner: getpid(), panels: panels) else { return nil }
         // The main census must include hidden rows for lifetime fences.
-        // Its optionAll order is unspecified. Ask only for the portion of
-        // the visible stack above and including this window, then rejoin.
+        // Its optionAll order is unspecified. Rejoin the visible stack
+        // even on the first draw, before selecting a panel level.
         guard let visible = try? ServerCut(atOrAbove: item.number),
               visible.rows[item.number] == row else { return nil }
-        for window in visible.order where window.layer == 0 {
-            stack.visit(window.alias, pid: window.pid, frame: window.frame)
+        for window in visible.order {
+            stack.visit(window.alias, pid: window.pid, frame: window.frame, layer: window.layer)
             if window.alias == item.number { break }
         }
+        target = subject
+        plane = stack.plane
         verified = stack.verified
     }
 }
@@ -122,6 +132,7 @@ package struct OutlineState {
     private var retryAt: UInt64 = 0
     private var attempts = 0
     private var nextDragCheck: UInt64 = 0
+    private var plane: OutlinePlane = .relative
 
     package init() {}
 
@@ -156,14 +167,15 @@ package struct OutlineState {
     }
 
     package mutating func update(_ subject: FocusTarget, verified: Bool, now: UInt64,
-                                 pressed: Bool = false) -> Change {
+                                 pressed: Bool = false, plane: OutlinePlane = .relative) -> Change {
         // Only maintain an already displayed, identical lifetime and
         // frame through a press. A genuine move withdraws the old strips.
         // A different target has to qualify afresh after button release.
         if pressed && target != subject { return clear(enabled: true) }
         observed = now
-        if target != subject {
+        if target != subject || self.plane != plane {
             target = subject
+            self.plane = plane
             attempts = 0
         } else if health.phase == .withheld {
             return .keep
