@@ -1,5 +1,7 @@
 """Explicit per-user native WM installation. Importing this module never runs a command."""
+import base64
 import contextlib
+import hashlib
 import fcntl
 import json
 import os
@@ -19,6 +21,7 @@ CHECK = LABEL + ".preflight"
 VENDOR = "/Applications/AeroSpace.app"
 MAX_BINARY = 32 * 1024 * 1024
 BINARY = "Contents/MacOS/halcyon-wm"
+LOCAL = "Halcyon WM Local Development"
 
 
 def info():
@@ -43,9 +46,39 @@ def job(binary, *, probe=False, backup=False):
 
 
 class Host(Mac):
-    def sign(self, path):
-        run("/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none",
-            "--identifier", LABEL, str(path))
+    @property
+    def login_keychain(self):
+        return str(Path.home() / "Library/Keychains/login.keychain-db")
+
+    def certificate(self):
+        # Look up only the public certificate on explicit opt-in or upgrade.
+        # A name can identify a candidate, never a replacement signer.
+        data = run("/usr/bin/security", "find-certificate", "-a", "-p", "-c", LOCAL,
+                   self.login_keychain).stdout
+        match = re.fullmatch(rb"\s*-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\r\n]+)"
+                             rb"-----END CERTIFICATE-----\s*", data)
+        require(match, "Expected one local Halcyon WM code-signing certificate")
+        return base64.b64decode(b"".join(match[1].split()), validate=True)
+
+    def sign(self, path, certificate):
+        # codesign uses the SHA-1 fingerprint as a Keychain selector. The
+        # installer pins the full certificate by SHA-256 before and after.
+        signer = ["--keychain", self.login_keychain, "--sign", hashlib.sha1(certificate).hexdigest()] \
+            if certificate else ["--sign", "-"]
+        run("/usr/bin/codesign", "--force", *signer, "--timestamp=none",
+            "--identifier", LABEL, str(path), timeout=60)
+
+    def check_signer(self, path, pin):
+        with tempfile.TemporaryDirectory() as folder:
+            prefix = str(Path(folder) / "cert")
+            run("/usr/bin/codesign", "-d", "--extract-certificates=" + prefix, str(path))
+            certificate = checked(Path(prefix + "0")).read_bytes()
+        require(digest(certificate) == pin, "Unexpected installed certificate")
+        fingerprint = hashlib.sha1(certificate).hexdigest()
+        expected = f'identifier "{LABEL}" and certificate leaf = H"{fingerprint}"'
+        run("/usr/bin/codesign", "--verify", "--strict", "-R=" + expected, str(path))
+        actual = run("/usr/bin/codesign", "-d", "-r-", str(path)).stdout.decode().strip()
+        require(actual == "designated => " + expected, "Unexpected local WM code requirement")
 
     def probe(self, path):
         require(not self.loaded(CHECK), "A login check is already running")
@@ -131,6 +164,8 @@ class Install:
         require(digest(checked(self.binary, limit=MAX_BINARY).read_bytes()) == record["installed"],
                 "Installed WM differs from the sealed release")
         self.host.verify(self.app)
+        if "signer" in record:
+            self.host.check_signer(self.app, record["signer"])
         return record
 
     def bar(self):
@@ -154,28 +189,38 @@ class Install:
                 return mode
         raise Failure("Refusing to replace a different login item")
 
-    def prepare(self, source):
+    def prepare(self, source, *, local_signing=False):
         current = self.current()
         self.host.verify(source)
         data = checked(source, limit=MAX_BINARY).read_bytes()
         fresh = digest(data)
+        prior = None
         if os.path.lexists(self.app):
             existing = self.verify()
-            if existing["source"] == fresh:
+            prior = existing.get("signer")
+            if existing["source"] == fresh and (prior or not local_signing):
                 return
             require(current != "native" and self.host.status(self.binary)["state"] == "clean",
                     "Return WM ownership before changing a running or configured release")
         else:
             require(not os.path.lexists(self.manifest), "Missing installed app")
+        certificate = None
+        if prior or local_signing:
+            certificate = self.host.certificate()
+            require(certificate and (not prior or digest(certificate) == prior),
+                    "Local signing certificate changed. Leaving the installed WM untouched.")
         with tempfile.TemporaryDirectory(dir=self.app.parent, prefix=".halcyon-") as folder:
             folder = Path(folder)
             staged = folder / self.app.name
             (staged / BINARY).parent.mkdir(mode=0o700, parents=True)
             put(staged / BINARY, data, 0o700)
             put(staged / "Contents/Info.plist", info())
-            self.host.sign(staged)
+            self.host.sign(staged, certificate)
             self.host.verify(staged)
             evidence = {"source": fresh, "installed": digest((staged / BINARY).read_bytes())}
+            if certificate:
+                evidence["signer"] = digest(certificate)
+                self.host.check_signer(staged, evidence["signer"])
             previous = checked(self.manifest).read_bytes() if self.manifest.exists() else None
             old = folder / "prior.app"
             if previous:
@@ -243,8 +288,8 @@ class Install:
 def main(args):
     target = Install(Path.home(), Host())
     with target.lock():
-        if len(args) == 2 and args[0] == "prepare":
-            target.prepare(Path(args[1]))
+        if len(args) >= 2 and args[0] == "prepare" and args[2:] in ([], ["--local-signing"]):
+            target.prepare(Path(args[1]), local_signing=len(args) == 3)
             print("Prepared · ~/Applications/Halcyon WM.app")
         elif args == ["login-check"]:
             target.probe()
@@ -258,7 +303,9 @@ def main(args):
         elif args == ["login-status"]:
             print("Login selection · " + (target.current() or "unmanaged"))
             if target.manifest.exists():
-                print("Installed release · " + target.verify()["installed"][:12])
+                release = target.verify()
+                print("Installed release · " + release["installed"][:12])
+                print("Signing · " + ("pinned local certificate" if "signer" in release else "ad hoc"))
         else:
             raise Failure("Invalid WM login command")
 

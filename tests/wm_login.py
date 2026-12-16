@@ -21,8 +21,21 @@ class Fixtures:
         if not file.exists():
             raise wm.Failure("missing executable")
 
-    def sign(self, app):
+    def certificate(self):
+        if self.fail == "missing":
+            raise wm.Failure("missing local certificate")
+        return b"second" if self.fail == "rotated" else b"first"
+
+    def sign(self, app, certificate):
         self.verify(app / wm.BINARY)
+        if certificate:
+            self.history.append("local")
+            if self.fail == "signature":
+                raise wm.Failure("signature failed")
+
+    def check_signer(self, app, pin):
+        if pin != wm.digest(b"first") or (self.fail == "wrong-key" and app.parent.name.startswith(".halcyon-")):
+            raise wm.Failure("certificate mismatch")
 
     def stage(self, binary):
         self.history.append("rehearse")
@@ -148,6 +161,42 @@ class LoginTests(unittest.TestCase):
             self.target.enable()
         self.assertEqual(self.target.current(), "backup")
         self.assertEqual(self.host.history[-3:], ["return", "unload", "compatibility"])
+
+    def test_pinned_upgrades(self):
+        t = self.target
+        self.assertNotIn("signer", t.verify())
+        # The initial migration must sign even when the source is identical.
+        t.prepare(self.source, local_signing=True)
+        self.assertEqual(self.host.history, ["local"])
+        self.assertEqual(t.verify()["signer"], wm.digest(b"first"))
+        t.prepare(self.source)
+        self.assertEqual(self.host.history, ["local"])
+        self.source.write_bytes(b"next version")
+        prior = t.manifest.read_bytes()
+        for fault in ("rotated", "missing", "signature", "wrong-key"):
+            self.host.fail = fault
+            with self.assertRaises(wm.Failure):
+                t.prepare(self.source)
+            self.assertEqual(t.manifest.read_bytes(), prior)
+            self.assertEqual(t.binary.read_bytes(), b"first")
+        self.host.fail = None
+        t.prepare(self.source)
+        self.assertEqual(t.binary.read_bytes(), b"next version")
+        self.assertEqual(t.verify()["signer"], wm.digest(b"first"))
+        t.enable()
+        self.source.write_bytes(b"third")
+        with self.assertRaises(wm.Failure):
+            t.prepare(self.source, local_signing=True)
+        self.assertEqual(t.binary.read_bytes(), b"next version")
+
+    def test_ambiguous_certificate(self):
+        certificate = b"-----BEGIN CERTIFICATE-----\nQQ==\n-----END CERTIFICATE-----\n"
+        with patch.object(wm, "run") as command:
+            command.return_value.stdout = certificate
+            self.assertEqual(wm.Host().certificate(), b"A")
+            command.return_value.stdout = 2 * certificate
+            with self.assertRaises(wm.Failure):
+                wm.Host().certificate()
 
     def test_release_and_lock(self):
         t = self.target

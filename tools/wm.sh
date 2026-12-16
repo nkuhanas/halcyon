@@ -13,9 +13,10 @@ build_product() {
 }
 case "${1:-}" in
     prepare)
-        (( $# == 1 )) || exit 64
+        shift
+        [[ $# == 0 || ( $# == 1 && $1 == --local-signing ) ]] || exit 64
         build_product halcyon-wm
-        exec /usr/bin/python3 -IB tools/wm_login.py prepare "$PWD/$wm"
+        exec /usr/bin/python3 -IB tools/wm_login.py prepare "$PWD/$wm" "$@"
         ;;
     login-check|enable|rollback|login-status)
         (( $# == 1 )) || exit 64
@@ -39,7 +40,7 @@ case "${1:-}" in
         fi
         ;;
     *)
-        echo "usage: tools/wm.sh check | rehearse | status | baseline SECONDS | prove | trial SECONDS [--stats] | restore | prepare | login-check | enable | rollback | login-status" >&2
+        echo "usage: tools/wm.sh check | rehearse | status | baseline SECONDS | prove | trial SECONDS [--stats] | restore | prepare [--local-signing] | login-check | enable | rollback | login-status" >&2
         exit 64
         ;;
 esac
