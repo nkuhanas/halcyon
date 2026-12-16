@@ -141,7 +141,7 @@ def archive():
     manifest = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(paths))
     require((ARCHIVE / "SHA256SUMS").read_text() == manifest, "bar archive hash drift")
     sources = json.loads((ARCHIVE / "sources.json").read_text())
-    versions = ("dual", "solo", "ram", "storm")
+    versions = ("dual", "solo", "ram", "storm", "warm")
     require(set(sources["revisions"]) >= set(versions) | {"ui-after", "ui-previous", "ui-storm", "sampler",
                                                          "companion"}, "unidentified release")
     for rev in sources["revisions"].values():
@@ -157,8 +157,11 @@ def archive():
         require(abs(end["sessionSeconds"] - start["sessionSeconds"] - elapsed) < 30, "run timing mismatch")
         for key in ("commits", "draws", "policyChecks", "workspaceSamples", "memorySamples", "controlFailures"):
             require(end.get(key, 0) >= start.get(key, 0), "decreasing counter")
+    require(sources["revisions"]["warm"] == sources["revisions"]["storm"] and
+            sources["status"]["warm"]["start"]["sessionSeconds"] >= sources["status"]["storm"]["end"]["sessionSeconds"],
+            "warm run mismatch")
     results = show_cohorts(groups)
-    for name in ("solo", "ram", "storm"):
+    for name in versions[1:]:
         print(f"\nRelative to dual, {name} used {compare(results['dual'][0], results[name][0])} less physical memory"
               f" and {compare(results['dual'][1], results[name][1])} less direct plus reaped CPU.")
     print("\n| Table | Changed ms | Repeated ms | Scroll ms | CPU s | Peak MiB | Warm / end MiB |")

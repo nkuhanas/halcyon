@@ -10,6 +10,8 @@ When Halcyon takes over a function, keep the predecessor's measured cost. Compar
 
 The release that includes RAM controls, row reuse and Poimandres Storm measured **31.67 MiB** and **1.061%** with some inspector use. Physical footprint exceeded the 64 MiB steady reference in 12 of 2,410 samples, all within one interval. Peak **80.24 MiB**. Treat this as an open transient cost. The previous RAM version reached 94.22 MiB. The two runs had different activity, so attributing the difference to palette or table changes would be unsound.
 
+**Warm repeat.** A second ten-minute window on the same Storm processes included 15 additional RAM scans. It measured **32.53 MiB** median, **47.11 MiB** peak and **0.997%** median CPU with reaped helpers. No samples exceeded 64 MiB. The highest interval reached 6.951% CPU and 43.551 interrupt wakeups/s. The lower memory peak does not resolve the earlier excursion. This is an active workload.
+
 | Step | What changed | Evidence |
 | --- | --- | --- |
 | [D26 · five meters](../phases/Meters/README.md) | Grouped existing visible updates into one callback | Nominal 76 → 30 invocations per visible minute excluding events. 29 callbacks completed in one trial. CPU readout versus independent per-core deltas differed by 0.42 percentage points at p95 in each of two checks. No measured CPU savings claim. |
@@ -17,10 +19,11 @@ The release that includes RAM controls, row reuse and Poimandres Storm measured 
 | D28 · independent login bar | Replaced the hidden publisher and sleep callback | [dual](bar/dual.jsonl) includes the D27 native pair plus SketchyBar 2.24.0. [solo](bar/solo.jsonl) includes the independent renderer and supervisor. Both displayed ten readings on two real panels. |
 | D29 · memory inspector | Added on-demand process sampling and local controls | [ram](bar/ram.jsonl) recorded 13 panel scans during measurement. [Offscreen replay](#memory-inspector) isolates table performance. |
 | D30 · selectable themes | Kept optimized rows and added theme selection to the clock | [storm](bar/storm.jsonl) recorded six panel scans. No automatic switching during measurement. |
+| D30 · warm repeat | Same running release after the initial sample | [warm](bar/warm.jsonl) used the [reproduction script](../../tools/profile-bar.sh). The panel scan counter rose from 6 to 21. |
 
 ### Process measurements
 
-Apple M5 with 16 GiB, macOS 26.6.2, one built-in 2× display and one 1× external display. Swift 6.3.3 release builds, SDK 26.5. Ten consecutive windows per run, 241 readings per window with 250 ms requested spacing. Total measured times were 607.56, 607.15, 607.73 and 609.20 seconds respectively. The dual run started warm. The subsequent releases were sampled shortly after switching. Telemetry stayed active. Normal desktop activity and concurrent builds varied.
+Apple M5 with 16 GiB, macOS 26.6.2, one built-in 2× display and one 1× external display. Swift 6.3.3 release builds, SDK 26.5. Ten consecutive windows per run, 241 readings per window with 250 ms requested spacing. Total measured times were 607.56, 607.15, 607.73, 609.20 and 609.86 seconds respectively. The dual run started warm. The next three runs started shortly after switching. The final run started about twelve minutes into the Storm session. Telemetry stayed active. Normal desktop activity and concurrent builds varied.
 
 - **Footprint** gives median of per-window p50, median of p95, then absolute max in MiB. RSS is the median of window p50 resident sizes. **Over / run** gives samples above 64 MiB and longest consecutive run within one window. The [sampler](../../tests/bench/BarCost.swift) sums simultaneous samples before ranking.
 - **Rates** give median / highest interval rate. Shorter spikes may be larger. CPU percentages use one core and the Mach timebase. Together adds direct process CPU and CPU charged for children reaped during that interval before taking the median. Interrupt and package idle wakeups count the named processes only.
@@ -34,6 +37,7 @@ Apple M5 with 16 GiB, macOS 26.6.2, one built-in 2× display and one 1× externa
 | solo | 21.83 / 21.86 / 23.66 | 58.58 | 0 / 0 | 0.608 / 1.348 | 0.490 / 0.601 | 1.098 / 1.789 | 3.377 / 9.223 | 0.395 / 1.350 |
 | ram | 40.02 / 40.27 / 94.22 | 76.54 | 18 / 10 | 0.554 / 5.648 | 0.486 / 0.533 | 1.044 / 6.181 | 3.134 / 25.383 | 0.403 / 1.136 |
 | storm | 31.67 / 32.84 / 80.24 | 51.88 | 12 / 12 | 0.566 / 3.803 | 0.457 / 0.666 | 1.061 / 4.288 | 3.495 / 19.534 | 0.033 / 3.450 |
+| warm | 32.53 / 32.56 / 47.11 | 50.11 | 0 / 0 | 0.538 / 6.475 | 0.438 / 0.543 | 0.997 / 6.951 | 3.387 / 43.551 | 0.090 / 4.538 |
 
 The separate watcher, its changed output filter, AeroSpace, application services, WindowServer, uncharged descendants and the sampling tool are outside these numbers. Memory excludes transient helper processes and RSS can double-count shared pages. This comparison measures the cost of running the two bars together versus Halcyon alone. It cannot isolate whole-machine energy, establish the cost of SketchyBar as the only bar, or qualify the paused-telemetry idle budget.
 
@@ -45,6 +49,7 @@ The [start and end counters](bar/sources.json) also capture what the renderer re
 | solo | 0.341 / 31.915 | 1.828 / 4.403 | 124 / 0 |
 | ram | 0.326 / 23.467 | 1.588 / 4.201 | 125 / 0 |
 | storm | 0.558 / 20.274 | 1.721 / 6.665 | 122 / 0 |
+| warm | 0.424 / 20.274 | 1.914 / 6.665 | 266 / 0, cumulative |
 
 ### Memory inspector
 

@@ -6,13 +6,15 @@
     "bitmap": "38d9a9725939e1584b5536353e8adc358ea2e518",
     "companion": "0eefb987ea13afcd8bc42a54ccf4b42e6569e362",
     "dual": "892b58d7be048174a436d062a445a08d80b6dad5",
+    "profile-script": "8d825f721eaaff0c8e9d4efa71d965cdc94a79f8",
     "ram": "d221b6b93f07271a488acf51e2b86bbb6e9fafc0",
     "sampler": "c1c156d218902306e9c8256525420c144826ee3a",
     "solo": "a31d995fd62bb43e9719a432c2cd57331ba42437",
     "storm": "aeaf9d30542661b7f0ee73b70ebee897222aac32",
     "ui-after": "55580e904dc11ab4d01e92ab4a220ad6fb0d53d7",
     "ui-previous": "e934cfe1a055d68fe5fa13ee58880be6144fbc68",
-    "ui-storm": "aeaf9d30542661b7f0ee73b70ebee897222aac32"
+    "ui-storm": "aeaf9d30542661b7f0ee73b70ebee897222aac32",
+    "warm": "aeaf9d30542661b7f0ee73b70ebee897222aac32"
   },
   "status": {
     "dual": {
@@ -175,6 +177,52 @@
         "worstCommitUS": 20274,
         "worstDrawUS": 6665
       }
+    },
+    "warm": {
+      "end": {
+        "banks": 2,
+        "commits": 851,
+        "confirmed": 2,
+        "controlFailures": 0,
+        "displayGuard": "held",
+        "draws": 1627,
+        "freshCounts": 2,
+        "memorySamples": 21,
+        "ownsFocus": false,
+        "p95CommitUS": 424,
+        "p95DrawUS": 1914,
+        "panels": 2,
+        "policyChecks": 266,
+        "repairAttempts": 0,
+        "sessionSeconds": 1330,
+        "theme": "Poimandres Storm",
+        "unavailable": [],
+        "workspaceSamples": 707,
+        "worstCommitUS": 20274,
+        "worstDrawUS": 6665
+      },
+      "start": {
+        "banks": 2,
+        "commits": 455,
+        "confirmed": 2,
+        "controlFailures": 0,
+        "displayGuard": "held",
+        "draws": 891,
+        "freshCounts": 2,
+        "memorySamples": 6,
+        "ownsFocus": false,
+        "p95CommitUS": 314,
+        "p95DrawUS": 1667,
+        "panels": 2,
+        "policyChecks": 144,
+        "repairAttempts": 0,
+        "sessionSeconds": 721,
+        "theme": "Poimandres Storm",
+        "unavailable": [],
+        "workspaceSamples": 379,
+        "worstCommitUS": 20274,
+        "worstDrawUS": 6665
+      }
     }
   },
   "workloads": {
@@ -184,6 +232,7 @@
     "scans": "one hundred read-only scans per revision in the separate check executable, no live controls",
     "solo": "native pair only, first independent login release",
     "storm": "native pair with optimized RAM inspector and selectable theme",
-    "ui": "three release processes per revision, ten panel cycles each, 600 synthetic rows, 120 changed, 120 repeated and 120 scroll paints per process"
+    "ui": "three release processes per revision, ten panel cycles each, 600 synthetic rows, 120 changed, 120 repeated and 120 scroll paints per process",
+    "warm": "same installed Storm supervisor and renderer, additional warm interval using tools/profile-bar.sh --live"
   }
 }
