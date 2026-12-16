@@ -185,6 +185,7 @@ actor Executor {
     }
 
     func close(_ failure: TrialError?) {
+        let interrupted = transactions?.uncertain == true
         let unresolved = port?.compensate() ?? 0
         let frames = transactions?.commits ?? 0
         let writes = transactions?.writes ?? 0
@@ -201,7 +202,7 @@ actor Executor {
             }
         }
         if let failure { try? Wire.report(.failed(failure)) }
-        else if unresolved != 0 { try? Wire.report(.failed(.unverified)) }
+        else if interrupted || unresolved != 0 { try? Wire.report(.failed(.unverified)) }
         else { try? Wire.report(.finished(writes: writes, frames: frames)) }
     }
 }

@@ -53,9 +53,12 @@ final class Grant {
     }
 
     func check(_ target: NativeWindow? = nil, cleaning: Bool = false) throws {
-        guard !fences.revoked.load(ordering: .acquiring), vendor.lifetime.current, monitor.quiet,
-              Clock.now < until + (cleaning ? 750 * Clock.ms : 0) else { throw TrialError.lost }
-        if !cleaning {
+        guard !fences.revoked.load(ordering: .acquiring), vendor.lifetime.current, monitor.quiet else {
+            throw TrialError.lost
+        }
+        if cleaning {
+            guard Clock.now < until + 750 * Clock.ms else { throw TrialError.lost }
+        } else {
             guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
                   !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
         }

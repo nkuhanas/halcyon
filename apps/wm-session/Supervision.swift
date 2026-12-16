@@ -103,7 +103,10 @@ package final class Guardian {
             guard fixture?.pollExit() == nil else { throw TrialError.fixture }
             guard Clock.now < next else { throw TrialError.timeout }
             if try !worker.waiting(Clock.wait(min(end, next), atMost: 100)) { continue }
-            let event = try receive(min(end, Clock.now + 200 * Clock.ms))
+            // A terminal frame may straddle the timer boundary. Receiving a
+            // receipt never extends the controller's independent write lease.
+            let limit = Clock.now + 200 * Clock.ms
+            let event = try receive(active && grant.kind == .desktop ? limit : min(end, limit))
             switch event {
             case .active(let routes):
                 guard !active, routes == 56 else { throw TrialError.shortcut }
@@ -126,7 +129,11 @@ package final class Guardian {
             report(event)
         }
         guard active, grant.kind == .desktop else { throw TrialError.timeout }
-        try worker.send(Wire.encode(Direction.stop))
+        // Both ends have a deadline. The worker can send its final receipt
+        // and close before this send. Fence via the interlock first. EPIPE
+        // alone neither disproves completion nor counts as a receipt.
+        try interlock.requestStop()
+        try? worker.send(Wire.encode(Direction.stop))
         let grace = Clock.now + Clock.second
         while Clock.now < grace {
             let event = try receive(grace)
