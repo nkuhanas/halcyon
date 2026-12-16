@@ -48,6 +48,7 @@ enum Checks {
             try binding()
             try lanes()
             try panels()
+            try outline(save)
             try policy(temp)
             try delivery(temp)
             try pictures(temp, save: save)
@@ -151,14 +152,14 @@ enum Checks {
         guard let frame = SurfacePlacement.belowRail(rail, in: screen, size: size) else { throw Failure("placement") }
         try expect(screen.contains(frame) && frame.maxY + 7 == rail.minY, "anchor below own rail")
         try expect(SurfacePlacement.belowRail(rail, in: screen, size: screen.size) == nil, "no spill")
-        for role: SurfaceRole in [.rail, .popover, .notice, .transient, .prompt, .selection] {
+        for role: SurfaceRole in [.rail, .popover, .notice, .transient, .prompt, .selection, .decoration] {
             let panel = SurfacePanel(frame: frame, role: role)
             try expect(!panel.isVisible && !panel.canBecomeMain && panel.styleMask.contains(.nonactivatingPanel),
                        "inactive host")
             try expect(panel.canBecomeKey == (role == .selection || role == .prompt), "key ownership")
-            if role == .notice { try expect(panel.ignoresMouseEvents, "passive notice") }
+            if role.ignoresPointer { try expect(panel.ignoresMouseEvents, "passive notice") }
             panel.close()
         }
-        print("PASS · six nonactivating host roles, key and pointer policy, negative-origin placement")
+        print("PASS · seven nonactivating host roles, key and pointer policy, negative-origin placement")
     }
 }

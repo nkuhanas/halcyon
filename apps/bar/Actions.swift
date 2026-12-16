@@ -128,11 +128,16 @@ extension Panels {
     }
 
     private func showSettings(in card: SurfacePanel, for surface: Surface) {
+        outlines.refresh()
         let content = BarDetails(
             theme: painter.theme, login: mode == .login, displayID: surface.display.id,
             activity: { [weak self, weak card, weak surface] in
                 guard let self, let card, self.details === card, let surface else { return }
                 self.toggleActivity(surface)
+            },
+            outline: outlines.current, setOutline: { [weak self, weak card] next in
+                guard let self, let card, self.details === card, card.contentView is BarDetails else { return }
+                if !self.outlines.choose(next) { NSSound.beep() }
             },
             choose: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, self.painter.theme != next else { return }

@@ -167,3 +167,42 @@ private final class ThemeRow: PanelButton {
         }
     }
 }
+
+/// The indicator and text share one release target. A failed save must
+/// leave the current appearance and accessibility state untouched.
+@MainActor
+package final class PanelSwitch: PanelButton {
+    private let style: PanelPalette
+    package private(set) var on: Bool
+
+    package init(_ title: String, _ appearance: PanelPalette, on: Bool) {
+        self.style = appearance
+        self.on = on
+        super.init(title, appearance)
+        setAccessibilityRole(.checkBox)
+        setAccessibilityLabel(title)
+        apply(on: on)
+    }
+
+    required package init?(coder: NSCoder) { nil }
+
+    package func apply(on: Bool) {
+        self.on = on
+        setAccessibilityValue(on ? 1 : 0)
+        needsDisplay = true
+    }
+
+    override package func draw(_ dirtyRect: NSRect) {
+        if inside || isHighlighted {
+            Paint.fill(bounds, style.track.withAlphaComponent(isHighlighted ? 0.9 : 0.5), radius: 7)
+        }
+        let track = CGRect(x: bounds.maxX - 36, y: bounds.midY - 8, width: 30, height: 16)
+        let tint = on ? NSColor.ink(style.theme.colors.visible) : style.track
+        Paint.fill(track, tint, radius: 8)
+        let x = on ? track.maxX - 14 : track.minX + 2
+        Paint.fill(CGRect(x: x, y: track.minY + 2, width: 12, height: 12),
+                   on ? style.surface : style.muted, radius: 6)
+        Paint.text(title, CGRect(x: 3, y: 0, width: track.minX - 12, height: bounds.height),
+                   12, on ? style.text : style.muted, weight: .medium, align: .right)
+    }
+}

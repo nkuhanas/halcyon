@@ -3,10 +3,10 @@ import AppKit
 /// Window input policy belongs to the host. A child component cannot grant
 /// itself key status, activate the application, or change desktops.
 package enum SurfaceRole: Sendable {
-    case rail, popover, notice, transient, prompt, selection
+    case rail, popover, notice, transient, prompt, selection, decoration
 
     package var acceptsKeys: Bool { self == .selection || self == .prompt }
-    package var ignoresPointer: Bool { self == .notice }
+    package var ignoresPointer: Bool { self == .notice || self == .decoration }
     package var overlaysFullScreen: Bool { self == .selection || self == .prompt || self == .transient }
 }
 
@@ -30,6 +30,7 @@ package final class SurfacePanel: NSPanel {
         isExcludedFromWindowsMenu = true
         isReleasedWhenClosed = false
         switch role {
+        case .decoration: level = .normal
         case .rail: level = .floating
         case .popover: level = .init(rawValue: NSWindow.Level.floating.rawValue + 1)
         case .notice: level = .init(rawValue: NSWindow.Level.floating.rawValue + 2)
@@ -39,14 +40,19 @@ package final class SurfacePanel: NSPanel {
         backgroundColor = .clear
         isMovable = false
         hidesOnDeactivate = false
-        isFloatingPanel = true
+        isFloatingPanel = role != .decoration
         becomesKeyOnlyIfNeeded = !role.acceptsKeys
         acceptsMouseMovedEvents = !role.ignoresPointer
         // Arm rails/popovers only after their view and owner are ready.
         ignoresMouseEvents = role.ignoresPointer || role == .rail || role == .popover
-        hasShadow = role != .rail && role != .selection
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle,
-                              role.overlaysFullScreen ? .fullScreenAuxiliary : .fullScreenNone]
+        hasShadow = role != .rail && role != .selection && role != .decoration
+        if role == .decoration {
+            collectionBehavior = [.transient, .ignoresCycle, .fullScreenNone]
+            setAccessibilityElement(false)
+        } else {
+            collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle,
+                                  role.overlaysFullScreen ? .fullScreenAuxiliary : .fullScreenNone]
+        }
         setFrame(frame, display: false)
     }
 

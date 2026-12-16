@@ -17,6 +17,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     private var locked = false
     let feed: Feed
     let themes: ThemeSelection
+    let outlines: OutlineSelection
     private let profileRevision: String
     var surfaces: [Surface] = []
     var details: SurfacePanel?
@@ -49,6 +50,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         }
         profileRevision = snapshot.revision
         themes = ThemeSelection(profile: profile.id, base: profile.theme)
+        outlines = OutlineSelection(profile: profile.id)
         painter = Painter(theme: themes.current, left: left, right: right)
         feed = Feed(modules: Set(left + right))
         self.session = session
@@ -70,6 +72,9 @@ final class Panels: NSObject, NSApplicationDelegate {
         actions.owner = self
         observeDesktop()
         themes.observe { [weak self] next in self?.applyTheme(next) }
+        outlines.observe { [weak self] mode in
+            (self?.details?.contentView as? BarDetails)?.refresh(outline: mode)
+        }
         rebuild(initial: true)
         feed.observe()
         let source = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)
@@ -152,6 +157,7 @@ final class Panels: NSObject, NSApplicationDelegate {
 
     @objc private func wake() {
         themes.refresh()
+        outlines.refresh()
         wakePending = true
         screensChanged()
     }
@@ -390,6 +396,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     private func retire(recover: Bool) -> Never {
         phase = .retiring
         themes.stop()
+        outlines.stop()
         fence()
         timer?.cancel()
         input?.cancel()

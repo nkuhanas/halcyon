@@ -16,9 +16,30 @@ extension Checks {
         })
     }
 
+    private static func outline(_ directory: URL, _ profile: String = "fixture") -> OutlineSelection {
+        let file = directory.appendingPathComponent(OutlineMode.key(profile: profile))
+        let id = UUID(uuidString: directory.lastPathComponent)!
+        return OutlineSelection(namespace: id, fallback: .standard, read: {
+            try? String(contentsOf: file, encoding: .utf8)
+        }, save: { value in
+            do { try Data(value.utf8).write(to: file, options: .atomic); return true }
+            catch { return false }
+        })
+    }
+
     static func sendChoices(_ identifier: String) throws {
         guard UUID(uuidString: identifier)?.uuidString == identifier else { throw Failure("theme fixture") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(identifier)
+        let outlines = outline(root)
+        for mode: OutlineMode in [.off, .on] {
+            try expect(outlines.choose(mode), "failed to save outline")
+            let receipt = root.appendingPathComponent(mode.rawValue)
+            let until = Date(timeIntervalSinceNow: 3)
+            while !FileManager.default.fileExists(atPath: receipt.path), Date() < until {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            try expect(FileManager.default.fileExists(atPath: receipt.path), "outline change undelivered")
+        }
         let choices = selection(root)
         for item in [DesktopTheme.mocha, .storm] {
             try expect(choices.choose(item) && choices.choose(item), "preference not committed")
@@ -47,6 +68,18 @@ extension Checks {
             try? Data().write(to: root.appendingPathComponent(next.rawValue))
         }
         defer { listener.stop(); second.stop() }
+        let focus = outline(root)
+        let other = outline(root, "fixture-b")
+        try expect(focus.current == .on && other.current == .on, "absent preference must be on")
+        var modes = [OutlineMode]()
+        focus.observe { mode in
+            modes.append(mode)
+            if outline(root).current == mode {
+                try? Data().write(to: root.appendingPathComponent(mode.rawValue))
+            }
+        }
+        other.observe { _ in unrelated += 1 }
+        defer { focus.stop(); other.stop() }
         let sender = Process()
         sender.executableURL = Bundle.main.executableURL
         sender.arguments = ["--theme-sender", id]
@@ -59,6 +92,10 @@ extension Checks {
         sender.waitUntilExit()
         try expect(sender.terminationStatus == 0 && delivered == [.mocha, .storm], "theme did not follow another app")
         try expect(unrelated == 0 && second.current == .storm, "second profile changed")
+        try expect(modes == [.off, .on] && other.current == .on && focus.current == .on,
+                   "outline and theme crossed profiles")
+        try expect(focus.choose(.off) && outline(root).current == .off && outline(root, "fixture-b").current == .on,
+                   "per-profile preference retained")
         listener.stop()
         try expect(selection(root).choose(.mocha), "fixture save")
         listener.refresh()
@@ -67,6 +104,6 @@ extension Checks {
         try Data("unsupported".utf8).write(to: root.appendingPathComponent("choice"))
         listener.refresh()
         try expect(listener.current == .storm, "unknown preference")
-        print("PASS · cross-process theme delivery, both directions, independent profile, restart and refusal")
+        print("PASS · cross-process theme and focus outline delivery, both directions, independent profile, restart and refusal")
     }
 }

@@ -52,6 +52,14 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
         }
     }
 
+    // Diagonal active-window accents in sRGB. No inactive tint.
+    package var focusOutline: (start: UInt32, end: UInt32) {
+        switch self {
+        case .storm: (colors.blue, colors.green)
+        case .mocha: (colors.blue, 0xffcba6f7)
+        }
+    }
+
     package struct Colors: Sendable {
         package let base, pill, crust, occupied, text, subtle, dim: UInt32
         package let blue, lavender, yellow, green, red, peach, maroon: UInt32

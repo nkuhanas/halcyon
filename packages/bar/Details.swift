@@ -9,6 +9,7 @@ package final class BarDetails: NSView {
     private let palette: PanelPalette
     private let summaryLine, healthLine: NSTextField
     package let displayID: UInt32?
+    private var outlineButton: PanelSwitch?
 
     package static var size: CGSize {
         CGSize(width: 354, height: 193 + CGFloat(DesktopTheme.allCases.count) * 43)
@@ -16,6 +17,7 @@ package final class BarDetails: NSView {
 
     package init(theme: DesktopTheme, summary: String = "", workspace: String = "", policy: String = "", login: Bool,
                  displayID: UInt32? = nil, activity: (() -> Void)? = nil,
+                 outline: OutlineMode = .standard, setOutline: ((OutlineMode) -> Void)? = nil,
                  choose: @escaping (DesktopTheme) -> Void, stop: @escaping () -> Void, close: @escaping () -> Void) {
         let style = PanelPalette(theme)
         palette = style
@@ -46,6 +48,16 @@ package final class BarDetails: NSView {
         add(dismiss, w - 44, 15, 26, 25)
 
         add(style.label("THEME", 10.5, .semibold, tint: style.accent), 18, 98, w - 36, 16)
+        if let setOutline {
+            let control = PanelSwitch("Focus outline", style, on: outline == .on)
+            control.toolTip = "Outline the focused window in this profile"
+            control.actionBlock = { [weak control] in
+                guard let control else { return }
+                setOutline(control.on ? .off : .on)
+            }
+            outlineButton = control
+            add(control, w - 156, 91, 140, 26)
+        }
         for (index, option) in DesktopTheme.allCases.enumerated() {
             let row = style.themeRow(option)
             row.actionBlock = { choose(option) }
@@ -58,6 +70,10 @@ package final class BarDetails: NSView {
         add(button, w - 16 - width, bounds.height - 48, width, 30)
         add(style.label(login ? "Starts at login" : "Current login only", 12, tint: style.muted),
             18, bounds.height - 41, w - 48 - width, 18)
+    }
+
+    package func refresh(outline: OutlineMode) {
+        outlineButton?.apply(on: outline == .on)
     }
 
     package func refresh(bank: Bank, native: Bool?, displays: Int, readings: Int,

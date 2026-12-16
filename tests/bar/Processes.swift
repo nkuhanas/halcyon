@@ -130,18 +130,44 @@ extension Checks {
         guard let png = image.representation(using: .png, properties: [:]) else { throw Failure("settings PNG") }
         try png.write(to: directory.appendingPathComponent("themes.png"))
         var history = 0
+        var outlineRequests: [OutlineMode] = []
         let current = BarDetails(theme: theme, summary: "Halcyon WM  ·  2 displays  ·  10/10 readings",
                                  workspace: "Workspace counts current", policy: "Display kept awake",
-                                 login: true, activity: { history += 1 }, choose: { _ in }, stop: {}, close: {})
+                                 login: true, activity: { history += 1 }, setOutline: { outlineRequests.append($0) },
+                                 choose: { _ in }, stop: {}, close: {})
         let controls = current.subviews.compactMap { $0 as? NSButton }
         guard let link = controls.first(where: { $0.title == "Activity" }), let callback = link.action
         else { throw Failure("activity entry") }
         try expect(controls.allSatisfy { $0 === link || !$0.frame.intersects(link.frame) }, "activity hit target")
         try expect(link.sendAction(callback, to: link.target) && history == 1, "owner activity action")
-        current.layoutSubtreeIfNeeded()
-        current.cacheDisplay(in: current.bounds, to: image)
-        guard let updated = image.representation(using: .png, properties: [:]) else { throw Failure("activity menu PNG") }
+        func renderSettings() throws -> Data {
+            current.layoutSubtreeIfNeeded()
+            // Draw each transparent corner over a fresh, empty destination.
+            guard let bitmap = current.bitmapImageRepForCachingDisplay(in: current.bounds)
+            else { throw Failure("settings bitmap") }
+            current.cacheDisplay(in: current.bounds, to: bitmap)
+            guard let png = bitmap.representation(using: .png, properties: [:])
+            else { throw Failure("activity menu PNG") }
+            return png
+        }
+        let updated = try renderSettings()
         try updated.write(to: directory.appendingPathComponent("activity-menu.png"))
+        guard let toggle = controls.first(where: { $0.title == "Focus outline" }) as? PanelSwitch,
+              let change = toggle.action else { throw Failure("outline control") }
+        try expect(toggle.on && toggle.accessibilityLabel() == "Focus outline"
+            && controls.allSatisfy { $0 === toggle || !$0.frame.intersects(toggle.frame) }, "default and hit area")
+        try expect(toggle.sendAction(change, to: toggle.target) && outlineRequests == [.off] && toggle.on,
+                   "owner request waits for persistence")
+        current.refresh(outline: .off)
+        try expect(!toggle.on, "switch reflects preference")
+        let off = try renderSettings()
+        guard off != updated
+        else { throw Failure("outline control disabled") }
+        try off.write(to: directory.appendingPathComponent("outline-off.png"))
+        try expect(toggle.sendAction(change, to: toggle.target) && outlineRequests == [.off, .on],
+                   "owner can restore default")
+        current.refresh(outline: .on)
+        try expect(try renderSettings() == updated, "switch round trip")
         let available = Bank(slots: [], canNavigate: true, occupancyFresh: true)
         let sources: [(Bool?, Bank, String, String)] = [
             (true, available, "Halcyon WM", "native"),
