@@ -9,6 +9,11 @@ do {
         try peer(args[2], args[3])
         exit(0)
     }
+    if args.count == 4, args[1] == "benchmark", let count = Int(args[2]), let cycles = Int(args[3]),
+       (20...96).contains(count), (1...500).contains(cycles) {
+        try benchmark(windows: count, iterations: cycles)
+        exit(0)
+    }
     if args.dropFirst().elementsEqual(["bindings"]) {
         for key in Shortcut.all { print("\(key.name)\t\(key.command.route)") }
         exit(0)
