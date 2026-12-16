@@ -2,6 +2,16 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
+## Five meters on your existing bar
+
+Halcyon can supply **CPU, RAM, disk, battery and time** directly from macOS. SketchyBar keeps drawing the same items. No separate window or installation is needed.
+
+- `tools/meters.sh status` shows which readings Halcyon supplies and the time left.
+- `tools/meters.sh stop` restores the five original scripts immediately.
+- `tools/meters.sh sample` prints the native readings without changing the bar.
+
+See the [temporary trial](docs/phases/Meters/README.md) for starting a session, automatic expiry and testing. The [owner's authorization](docs/deltas/HAL-DELTA-0005.md) is limited to these five items.
+
 ## Try the native shadow desktop
 
 Run `tools/shadow.sh` on Apple Silicon with macOS 26, Swift 6.3.3 and the macOS 26.5 SDK. Start with **Shadow → Try a fixture**, check **Editor** and **Terminal**, then **Split right**. For an owner-only read using existing permissions choose **Shadow → Read my windows**. The app cannot apply a proposal. In **Simulator** try revocation and fresh work on synthetic windows.
@@ -20,7 +30,7 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 [Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. Live activation requires a separate decision.
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. Live activation outside the five-meter trial requires a separate decision.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 

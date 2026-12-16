@@ -1,6 +1,8 @@
 # Phase register
 
-**Current review** · [Native shadow desktop](Shadow/README.md). The manual reader is opt-in. Agent work stays synthetic. Promotion and new live effects remain pending.
+**Current trial** · [Five bar meters](Meters/README.md). [D26](../deltas/HAL-DELTA-0005.md) authorizes temporary replacement with rollback. The existing SketchyBar retains presentation and controls.
+
+**Separate review** · [Native shadow desktop](Shadow/README.md). The manual reader is opt-in. Agent work stays synthetic. Promotion and new live effects remain pending.
 
 **Offline baseline** · [Integrated offline desktop](Offline/README.md) · [Qualification](Offline/qualification.md) · [Performance](Offline/performance.md). [D25](../deltas/HAL-DELTA-0004.md) records R1 disposition and supersedes the earlier stop point. [R1 corrective review](R1-review/README.md) · [R1a–R1d scope](R1/01-phase-specification.md). The owner accepted [P0 discovery](../discovery/README.md) as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. [D01–D22](G0.T/disposition.md) govern scope. The owner [accepted D23](R1/01-phase-specification.md) against `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [G0.T package](G0.T/README.md) records the prior proposal.
 
