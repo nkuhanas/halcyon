@@ -133,6 +133,17 @@ assert dispatch.index("tx.repeatsSelection") < dispatch.index("try command(") < 
 assert "reply.navigationVerified" in dispatch and "!frames.hasStream(" in dispatch and "frames.authorized()" in dispatch
 for path in session.glob("*.swift"):
     source = path.read_text()
+    if path.name == "Reattachment.swift":
+        assert source.count('dlsym(process, "_AXUIElementGetWindow")') == 1
+        assert source.count("dlopen(nil, RTLD_LAZY | RTLD_LOCAL)") == 1
+        assert not re.search(r"AXUIElement(?:Set|Perform)|CGWarp|@_silgen_name", source)
+    else:
+        assert not re.search(r"_AXUIElementGetWindow|dlsym\(|dlopen\(|RestartWindowNumber", source), path
+    if path.name == "NativeLedger.swift":
+        assert source.index("catch WMFailure.ambiguous") < source.index("NativeWindow.reattach(")
+        assert "home.observed.frame == row.frame" in source and "home.birth == life.birth" in source
+    else:
+        assert "NativeWindow.reattach(" not in source, path
     if path.name == "WorkspaceCursor.swift":
         allowed = "CGWarpMouseCursorPosition(CGPoint(x: x, y: y)) == .success"
         assert source.count(allowed) == 1

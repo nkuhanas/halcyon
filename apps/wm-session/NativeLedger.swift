@@ -178,13 +178,29 @@ package struct NativeLedger: Codable, Sendable, Equatable {
             guard Clock.now < deadline else { break }
             guard let life = try? Lifetime(pid), group.contains(where: { $0.birth == life.birth }),
                   let handles = try? NativeWindow.windows(life) else { continue }
+            var collisions: [Rect: [UInt32: UInt64]] = [:]
             for home in group where home.birth == life.birth {
                 guard Clock.now < deadline, let row = server.rows[home.alias], row.pid == life.pid else { continue }
                 generation += 1
-                guard let handle = try? NativeWindow(row, server, topology.session, generation: generation,
-                                                     life: life, handles: handles),
-                      let entry = resident(handle.id, frame: row.frame, screens: topology.screens) else { continue }
-                found.append((handle, entry))
+                do {
+                    let handle = try NativeWindow(row, server, topology.session, generation: generation,
+                                                  life: life, handles: handles)
+                    if let entry = resident(handle.id, frame: row.frame, screens: topology.screens) {
+                        found.append((handle, entry))
+                    }
+                } catch WMFailure.ambiguous {
+                    guard home.observed.frame == row.frame else { continue }
+                    collisions[row.frame, default: [:]][home.alias] = generation
+                } catch { continue }
+            }
+            for (frame, ids) in collisions where ids.count > 1 {
+                guard let cluster = Reattachment(Set(ids.keys), at: frame),
+                      let windows = try? NativeWindow.reattach(cluster, generations: ids, in: topology.session,
+                                                              server: server, life: life, handles: handles,
+                                                              until: deadline) else { continue }
+                let entries = windows.compactMap { resident($0.id, frame: frame, screens: topology.screens) }
+                guard entries.count == ids.count else { continue }
+                found.append(contentsOf: zip(windows, entries))
             }
         }
         return found

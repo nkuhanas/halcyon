@@ -92,8 +92,8 @@ final class NativeWindow {
         return pair
     }
 
-    init(_ row: ServerCut.Row, _ server: ServerCut, _ session: SessionID, generation: UInt64,
-         life: Lifetime, handles: [(AXUIElement, Rect)], retained: [NativeWindow] = []) throws {
+    convenience init(_ row: ServerCut.Row, _ server: ServerCut, _ session: SessionID, generation: UInt64,
+                     life: Lifetime, handles: [(AXUIElement, Rect)], retained: [NativeWindow] = []) throws {
         guard row.pid == life.pid, life.current, row.layer == 0, row.onScreen else { throw WMFailure.stale }
         let held = retained.filter { $0.life == life }
         let pair = try Self.joined(row, server, handles, held)
@@ -108,6 +108,34 @@ final class NativeWindow {
                   fresh[again.index].1 == frame, CFEqual(handle, fresh[again.index].0)
             else { throw WMFailure.ambiguous }
         }
+        try self.init(joined: row, session, generation: generation, life: life, handle: handle, frame: frame)
+    }
+
+    // Restart only. No frame or focus effects. AX order may change across
+    // the two enumerations, but each number must resolve to the same element.
+    static func reattach(_ group: Reattachment, generations: [UInt32: UInt64], in session: SessionID,
+                         server: ServerCut, life: Lifetime, handles: [(AXUIElement, Rect)],
+                         until deadline: UInt64) throws -> [NativeWindow] {
+        let first = try group.identify(handles, in: server, owner: life, until: deadline)
+        guard Clock.now < deadline else { throw WMFailure.stale }
+        let fresh = try windows(life)
+        let after = try ServerCut()
+        let second = try group.identify(fresh, in: after, owner: life, until: deadline)
+        guard group.stable(first, second, same: { CFEqual(handles[$0].0, fresh[$1].0) }) else {
+            throw WMFailure.identityChanged
+        }
+        let result = try group.aliases.sorted().map { alias in
+            guard Clock.now < deadline, let index = second[alias], let row = after.rows[alias],
+                  server.rows[alias] == row, let generation = generations[alias] else { throw WMFailure.stale }
+            return try NativeWindow(joined: row, session, generation: generation, life: life,
+                                    handle: fresh[index].0, frame: fresh[index].1)
+        }
+        guard Clock.now < deadline, life.current else { throw WMFailure.stale }
+        return result
+    }
+
+    private init(joined row: ServerCut.Row, _ session: SessionID, generation: UInt64, life: Lifetime,
+                 handle: AXUIElement, frame: Rect) throws {
         guard Self.ordinary(handle), Self.writable(handle, kAXSizeAttribute), Self.writable(handle, kAXPositionAttribute)
         else { throw WMFailure.unsupported }
         self.life = life
