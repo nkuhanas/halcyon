@@ -70,9 +70,9 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The later installed WM decisions govern the current desktop. The R1 observer remains passive.
 
-## Use the historical R1 observer
+## Use the observer
 
-The native bar and WM do not require this separate tool. On a migrated desktop use `tools/apps.sh status` for current health. Legacy publisher data may be absent. Never restart the old manager to populate this observer.
+**Historical R1 tool.** The native bar and WM do not require this separate tool. On a migrated desktop use `tools/apps.sh status` for current health. Legacy publisher data may be absent. Never restart the old manager to populate this observer.
 
 On an Apple Silicon Mac running macOS 26 with Swift 6.3.3 and the macOS 26.5 SDK, build in Terminal. Use the same executable from the current local graphical login. No installation or configuration change is required.
 
