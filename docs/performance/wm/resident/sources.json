@@ -4,7 +4,8 @@
     "cohort": "tools/profile-desktop.sh --live",
     "floating": "python3 -B tests/bench/wm.py --floating",
     "return": "tools/wm.sh status --json (selected aggregate fields from login.latest)",
-    "switches": "python3 -B tests/bench/wm.py"
+    "switches": "python3 -B tests/bench/wm.py",
+    "warmUpdate": "tools/wm.sh prepare with tools/wm.sh login-check before and after, then tools/wm.sh enable"
   },
   "dotfiles": "901f053e79656b92666714853c0fc0c9ed9cf7ab",
   "first": "757dc1d4c8d592b01e831816ae0499382768e2e5",
@@ -14,6 +15,11 @@
   },
   "fit": "acc105078aeea385936dbfa2a10b98456dca7d4f",
   "floatBench": "9ba8c4408e64d98e6177aacdd918b64a70c28216",
+  "floatLogin": "73132e8f29457597327f712ec0f1110864ed4487",
+  "floatLoginHashes": {
+    "installed": "98a24c3db9f2ce74d468f438c5b2213571dd3d14cb9819654f0bdf42228f8e0d",
+    "source": "71788fac2b6c798660e2eaece6694a31f893446795354f832e03a9a95703cd91"
+  },
   "floatTransfer": "91d9ac1a07e3af9ccc96f6aa890282c1acea2187",
   "loginBar": "22f23b18ecead7c1f1cacd275ff97556de182a527ce1e8c6b4c5d0542e5f20a9",
   "machine": "Apple M5, 16 GiB, macOS 26.6.2",

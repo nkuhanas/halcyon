@@ -130,3 +130,9 @@ tools/profile-desktop.sh --live > "$TMPDIR/halcyon-desktop-cost.jsonl"
 ```
 
 The first command checks debug, release, ASan, TSan, binary boundaries and isolated process faults. The archive verifier checks digests, aligned samples, rate sums, quantile bounds and failure accounting. A passing integrity check does not certify the failed run or any latency budget. Preserve the preceding [trial series](../README.md).
+
+## 2026-12-16 · Last automatic hand-back
+
+[Signed build 73132e8](sources.json) kept its login Accessibility grant across a changed executable with the same pinned signer and designated requirement. Its [final aggregate receipt](unconfirmed-close.json) covers one display, seven imported windows and **12/12** verified selections. Receipt to verified layout was 44.677 ms median, 100.704 ms p95 and maximum. Queue time was 0.162 ms median, 47.417 ms maximum. No launches, no hover repairs and no interrupted layout. The owner reported closing a development app. The receipt records `unconfirmedClose`, without app identity or evidence the close failed.
+
+The last 15.290 s interval measured 1.464% of one core, 16.36 MiB median physical footprint, 71.09 interrupt wakeups/s and 5.23 package-idle wakeups/s for the guard and writer. It is a short active sample. The obsolete return routine verified 7/7 frames in 113 ms before enabling the predecessor. This incident motivated the one-way cutover. Preserve this failure in the archive. It cannot certify the replacement.

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1] / "docs/performance/wm/resident"
 COST_FILES = ("initial.jsonl",)
 RECORDS = ("sources.json", "return.json", "switches.json", "timeout.json", "unsettled.json",
            "settlement-switches.json", "signed-failure.json", "fit-switches.json", "order-float.json",
-           "order-switches.json")
+           "order-switches.json", "unconfirmed-close.json")
 
 
 def costs(path):
@@ -102,9 +102,9 @@ def main():
     require(len(sums) == len(entries) and set(sums) == expected, "resident result checksum")
     sources = json.loads((ROOT / "sources.json").read_text())
     for key in ("first", "updated", "dotfiles", "sampler", "settlement", "singleBankBar",
-                "sourceBar", "signed", "fit", "samplerV2", "floatTransfer", "floatBench"):
+                "sourceBar", "signed", "fit", "samplerV2", "floatTransfer", "floatBench", "floatLogin"):
         require(re.fullmatch(r"[a-f0-9]{40}", sources[key]), "missing source")
-    for key in ("firstHashes", "updatedHashes", "settlementHashes", "signedInitialHashes", "signedHashes"):
+    for key in ("firstHashes", "updatedHashes", "settlementHashes", "signedInitialHashes", "signedHashes", "floatLoginHashes"):
         require(set(sources[key]) == {"source", "installed"} and
                 all(re.fullmatch(r"[a-f0-9]{64}", v) for v in sources[key].values()), "unidentified build")
     require(re.fullmatch(r"[a-f0-9]{64}", sources["loginBar"]), "missing bar build")
@@ -113,6 +113,9 @@ def main():
     require(sources["settlementHashes"]["source"] == sources["signedInitialHashes"]["source"]
             and sources["settlementHashes"]["installed"] != sources["signedInitialHashes"]["installed"],
             "signing transition must preserve the original input binary")
+    closed = checked_session("unconfirmed-close.json", "unconfirmedClose", (12, 12, 0, 0), (7, 7))
+    require(not closed["interrupted"] and closed["displayCount"] == 1 and closed["matchedWindows"] == 7,
+            "changed late close baseline")
     failed_split = checked_session("signed-failure.json", "sizeMismatch", (77, 64, 12, 0), (9, 9))
     launches = failed_split["launches"]
     require(failed_split["interrupted"] and failed_split["displayCount"] == 1
