@@ -2,7 +2,7 @@
 // aggregated durations leave the worker. A sample never identifies the
 // app, workspace, window, command arguments or input contents.
 package struct TilingCosts: Equatable, Codable, Sendable {
-    package let splits, removals, omitted: Int
+    package let splits, removals, retiredWindows, omitted: Int
     package let receiptToLaunchNS, launchToCallbackNS, launchToCandidateNS: Ranges?
     package let candidateToSubmitNS, planNS, submitToVerifiedNS: Ranges?
     package let candidateToVerifiedNS, receiptToVerifiedNS, missingToReflowNS: Ranges?
@@ -16,6 +16,7 @@ package struct TilingTimings {
     private var samples: [Split] = []
     private var removals: [UInt64] = []
     private var omitted = 0
+    private var retiredWindows = 0
     package init() {}
 
     package mutating func requested(received: UInt64, sent: UInt64) { current = (received, sent, nil) }
@@ -34,17 +35,20 @@ package struct TilingTimings {
                              tile: verified - firstSeen, total: verified - received))
     }
 
-    package mutating func removed(missing: UInt64, verified: UInt64) {
+    package mutating func removed(missing: UInt64, verified: UInt64, count: Int = 1, changed: Bool = true) {
+        retiredWindows += count
+        guard changed else { return }
         guard removals.count < 2048, missing <= verified else { omitted += 1; return }
         removals.append(verified - missing)
     }
 
     package var report: TilingCosts? {
-        guard !samples.isEmpty || !removals.isEmpty || omitted > 0 else { return nil }
+        guard !samples.isEmpty || retiredWindows > 0 || omitted > 0 else { return nil }
         func range(_ key: KeyPath<Split, UInt64>) -> Ranges? {
             samples.isEmpty ? nil : Ranges(samples.map { $0[keyPath: key] })
         }
-        return TilingCosts(splits: samples.count, removals: removals.count, omitted: omitted,
+        return TilingCosts(splits: samples.count, removals: removals.count, retiredWindows: retiredWindows,
+                           omitted: omitted,
                            receiptToLaunchNS: range(\.before), launchToCallbackNS: range(\.callback),
                            launchToCandidateNS: range(\.candidate), candidateToSubmitNS: range(\.dispatch),
                            planNS: range(\.plan), submitToVerifiedNS: range(\.effect),

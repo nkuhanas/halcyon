@@ -263,6 +263,10 @@ final class Controller {
     }
 
     private func fail(_ error: Error) {
+        if error is WindowTransition, active, order.kind == .desktop {
+            schedule.request(Clock.now + 10 * Clock.ms)
+            return
+        }
         if let error = error as? TrialError {
             if error == .cancelled && active {
                 finish(nil, endedBy: Clock.now >= end ? .timer : .interrupted)

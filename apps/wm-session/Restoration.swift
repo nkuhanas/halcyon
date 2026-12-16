@@ -49,7 +49,13 @@ package struct ReturnReport: Codable, Sendable, Equatable {
         }
         func blocked(_ error: Error, fallback: Issue) -> Issue {
             if now() >= deadline { return .deadline }
-            if error is TrialError { return .authority }
+            if let error = error as? TrialError {
+                switch error {
+                case .inventory, .access: return .unreadable
+                case .reusedWindow: return .identity
+                default: return .authority
+                }
+            }
             if let issue = error as? WMFailure, issue == .identityChanged || issue == .missingWindow { return .identity }
             return fallback
         }

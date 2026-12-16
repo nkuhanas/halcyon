@@ -12,6 +12,7 @@ final class NativeWindow {
     let life: Lifetime
     let element: AXUIElement
     let initial: Rect
+    private let application: NSRunningApplication?
     let bundle: String?
     var snapshot: Rect
     var lastSent: Rect?
@@ -83,7 +84,8 @@ final class NativeWindow {
         initial = frame
         snapshot = frame
         number = row.alias
-        bundle = NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier
+        application = NSRunningApplication(processIdentifier: row.pid)
+        bundle = application?.bundleIdentifier
         id = ManagedWindow(id: WindowID(session: session, epoch: 1, generation: generation),
                            alias: UInt64(row.alias), process: UInt64(row.pid), birth: life.birth)
         try validate(row)
@@ -102,6 +104,31 @@ final class NativeWindow {
         try validate(row)
         guard let ax = Self.frame(element), ax.matches(row.frame) else { throw WMFailure.noReadback }
         return ax
+    }
+
+    // A WindowServer row can survive its owner briefly. Conversely, a
+    // minimized or hidden window can retain its original AX handle even
+    // when no visible row remains. No title or geometry-based rematching.
+    func departure(in server: ServerCut, suspect: Bool) -> Departures.Evidence? {
+        let row = server.rows[number]
+        if let row, row.pid != life.pid || row.layer != 0 { return .reused }
+        let process = try? Lifetime(life.pid)
+        if let process, process != life { return .reused }
+        if let row {
+            guard row.onScreen, process != nil, application?.isTerminated != true else { return .settling }
+            if suspect {
+                guard let observed = try? read(server), observed.matches(row.frame) else { return .settling }
+            }
+            return nil
+        }
+        if process == nil {
+            guard application?.isTerminated == true || NSRunningApplication(processIdentifier: life.pid) == nil
+            else { return .settling }
+            return .absent
+        }
+        var role: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        return status == .invalidUIElement ? .absent : .settling
     }
 
     func checkHandle(_ handles: [(AXUIElement, Rect)]) throws {

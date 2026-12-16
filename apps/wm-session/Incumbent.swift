@@ -8,6 +8,7 @@ package enum TrialError: String, Error, Sendable, Codable {
     case process, channel, timeout, incompatible, busy, unrecovered, lease, cancelled, disabled, pauseFailed
     case unsafeSession, remoteInput, sharedStream, lost, restoreFailed, inventory, access, shortcut, topology, fixture
     case unverified, interruptedLayout, incompleteReturn, missingVisibility, controller, unsupported
+    case reusedWindow, unsettledWindow, unconfirmedClose
 }
 
 // The incumbent retains its in-memory workspace trees. The only commands

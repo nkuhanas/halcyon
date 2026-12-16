@@ -19,7 +19,11 @@ struct ServerCut {
     init(single: UInt32? = nil) throws {
         let options: CGWindowListOption = single == nil ? [.optionAll, .excludeDesktopElements] : .optionIncludingWindow
         guard let raw = CGWindowListCopyWindowInfo(options, single ?? kCGNullWindowID) as? [[String: Any]],
-              !raw.isEmpty, raw.count <= 32_768 else { throw TrialError.inventory }
+              raw.count <= 32_768 else { throw TrialError.inventory }
+        if raw.isEmpty {
+            if single != nil { throw WMFailure.missingWindow }
+            throw TrialError.inventory
+        }
         var result: [UInt32: Row] = [:]
         var z: [Row] = []
         var byPID: [pid_t: [Row]] = [:]

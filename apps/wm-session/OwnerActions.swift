@@ -38,6 +38,7 @@ extension Executor {
         guard sample.sequence == intent, Clock.now < sample.at + 700 * Clock.ms else {
             return Feedback(tx, "Request superseded")
         }
+        guard departures.pending.isEmpty, !unconfirmedClose else { return Feedback(tx, "Window closing") }
         let current = foreground
         guard ForegroundGuard.current.allows(sample.command) else { return Feedback(tx, "Moonlight") }
         let selected = front(frames)
@@ -50,6 +51,8 @@ extension Executor {
         switch sample.command {
         case .close:
             guard let target = selected, tx.desk.exposed(target.id) else { return Feedback(tx, "No focused window") }
+            guard closingWindow != target.id else { return Feedback(tx, "Close pending") }
+            var dispatched = false
             do {
                 try target.requestClose {
                     try frames.grant.check(target)
@@ -57,13 +60,21 @@ extension Executor {
                           self.activation == sample.focus.activation, target.ownsFocus() else {
                         throw WMFailure.focusChanged
                     }
+                    dispatched = true
                 }
             } catch WMFailure.unsupported { return Feedback(tx, "Close withheld") }
             catch WMFailure.focusChanged { return Feedback(tx, "Focus changed") }
+            catch WMFailure.missingWindow { throw WindowTransition() }
+            catch WMFailure.noReadback {
+                guard dispatched else { throw WindowTransition() }
+                // Some apps exit before AX replies. Require independent
+                // retirement evidence and never press the button a second time.
+                unconfirmedClose = true
+            }
             closingWindow = target.id
             closeProbe.restart(at: Clock.now)
             fences.invalidations.continuation.yield(())
-            return Feedback(tx, "Close requested")
+            return Feedback(tx, unconfirmedClose ? "Checking close" : "Close requested")
         case .launch(let destination):
             guard !frames.hasStream(in: tx.desk.selected, desk: tx.desk) else { return Feedback(tx, "Reserved for stream") }
             return try launch(destination, sample, frames, tx)

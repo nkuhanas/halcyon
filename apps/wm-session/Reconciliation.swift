@@ -17,6 +17,7 @@ extension Executor {
         if arrival != nil { requestCut(launchProbe.next(after: now)) }
         if closingWindow != nil {
             if let next = closeProbe.next(after: now) { requestCut(next) }
+            else if unconfirmedClose { throw TrialError.unconfirmedClose }
             else { closingWindow = nil }
         }
         // Leave the split path clear for its next observation.
@@ -38,38 +39,24 @@ extension Executor {
         // workspace request uses the normal authority and readback path.
         guard ForegroundGuard.current != .stream else { return nil }
         let server = try ServerCut()
-        var lost = Set<ManagedWindow>()
-        for (id, item) in frames.windows {
-            guard let row = server.rows[item.number] else { lost.insert(id); continue }
-            guard row.pid == item.life.pid, item.life.current else { throw WMFailure.identityChanged }
-            if !row.onScreen { lost.insert(id) }
-        }
-        if lost.isEmpty { missingSince = nil }
-        else if lost != missing { missingSince = Clock.now }
-        defer { missing = lost }
-        if !lost.isEmpty {
-            guard lost.isSubset(of: missing) else {
-                if lost.allSatisfy({ server.rows[UInt32($0.alias)] == nil }) {
-                    requestCut(Clock.now + 10 * Clock.ms)
-                }
-                return nil
+        let evidence = frames.losses(server, pending: departures.pending)
+        switch try departures.inspect(evidence, now: Clock.now) {
+        case .stable: break
+        case .wait(let until):
+            requestCut(until)
+            return nil
+        case .retire(let lost, let since):
+            let removal = try tx.apply(.departed(lost))
+            tiling.removed(missing: since, verified: Clock.now, count: lost.count, changed: removal.changed > 0)
+            for id in lost { frames.retire(id) }
+            if let closingWindow, lost.contains(closingWindow) {
+                self.closingWindow = nil
+                unconfirmedClose = false
+                closeProbe.clear()
             }
-            guard lost.count == 1, let id = lost.first else { throw TrialError.inventory }
-            // An offscreen row with a live handle can be a minimized window,
-            // another Space or a transient app state. Return control instead
-            // of declaring it dead or unminimizing it.
-            if server.rows[UInt32(id.alias)] != nil {
-                // A fast probe may catch a closing animation. Never write
-                // to an offscreen row or mistake minimization for closure.
-                guard let missingSince, Clock.now < missingSince + 650 * Clock.ms else { throw TrialError.inventory }
-                requestCut(Clock.now + 45 * Clock.ms)
-                return nil
-            }
-            let removal = try tx.apply(.gone(id))
-            if let missingSince, removal.changed > 0 { tiling.removed(missing: missingSince, verified: Clock.now) }
-            frames.retire(id)
-            if id == closingWindow { closingWindow = nil; closeProbe.clear() }
-            return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && foreground == Int32(id.process))
+            departures = Departures()
+            let removedFront = lost.contains { Int32($0.process) == foreground }
+            return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront)
         }
         if let expiry = launching?.expires ?? arrival?.origin.expires, Clock.now >= expiry {
             launching = nil
@@ -160,10 +147,11 @@ extension Executor {
                     let (hint, attention) = try ticket.origin.resolve(on: tx.desk, tick: Clock.now, intent: intent,
                                                                       activation: activation)
                     let origin = ticket.origin.home, active = foreground
-                    arrival = nil
                     let prior = tx.visibleSplits
                     let seen = pendingCandidates[item.number]
-                    guard let placement = try adopt(item, in: origin, nextTo: hint, frames, tx) else {
+                    let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx)
+                    arrival = nil
+                    guard let placement = adopted else {
                         return Feedback(tx, "Reserved for stream")
                     }
                     if tx.visibleSplits > prior, let seen {
@@ -210,8 +198,18 @@ extension Executor {
             return nil
         }
         try frames.admit(item)
+        let outcome: Outcome
+        do {
+            outcome = try tx.apply(.arrived(item.id, slot, hint, floating: item.bundle == "com.apple.systempreferences"))
+        } catch is WindowTransition {
+            // The new handle was never committed. Leave the original
+            // launch ticket in place. This never resubmits the launch.
+            guard !tx.uncertain else { throw TrialError.interruptedLayout }
+            frames.retire(item.id)
+            throw WindowTransition()
+        }
         known.insert(item.number)
         pendingCandidates[item.number] = nil
-        return try tx.apply(.arrived(item.id, slot, hint, floating: item.bundle == "com.apple.systempreferences"))
+        return outcome
     }
 }

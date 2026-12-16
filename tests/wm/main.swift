@@ -23,6 +23,7 @@ do {
     try checkLaunch()
     try checkTransactions()
     try checkCadence()
+    try checkDepartures()
     try checkRestoration()
     try checkRecovery()
     try checkAbandoned()

@@ -17,7 +17,9 @@ package enum DesktopEdit: Sendable {
     case owner(OwnerIntent)
     case noticed(ManagedWindow)
     case arrived(ManagedWindow, Int, Placement, floating: Bool)
-    case gone(ManagedWindow)
+    // Publish one final layout when several hosts exit between two cuts.
+    case departed(Set<ManagedWindow>)
+    package static func gone(_ window: ManagedWindow) -> Self { .departed([window]) }
 }
 
 package struct FrameSample: Sendable {
@@ -117,8 +119,9 @@ package struct OwnerDesk: Sendable {
         switch change {
         case .arrived(let w, _, _, _):
             guard expected.insert(w).inserted else { throw WMFailure.identityChanged }
-        case .gone(let w):
-            guard expected.remove(w) != nil else { throw WMFailure.identityChanged }
+        case .departed(let lost):
+            guard !lost.isEmpty, lost.isSubset(of: expected) else { throw WMFailure.identityChanged }
+            expected.subtract(lost)
         default: break
         }
         guard Set(input.frames.keys) == expected else { throw WMFailure.incomplete }
@@ -134,10 +137,12 @@ package struct OwnerDesk: Sendable {
         switch change {
         case .acquire:
             guard lastSequence == 0 else { throw WMFailure.stale }
-        case .gone(let w):
-            guard let id = home(w) else { throw WMFailure.identityChanged }
-            try next.advance(.remove(w, id), tick: input.tick)
-            next.floatFrames[w] = nil
+        case .departed(let lost):
+            for w in lost.sorted(by: { $0.alias < $1.alias }) {
+                guard let id = home(w) else { throw WMFailure.identityChanged }
+                try next.advance(.remove(w, id), tick: input.tick)
+                next.floatFrames[w] = nil
+            }
         case .arrived(let w, let n, let hint, let floating):
             let slot = Slot.id(n)
             try next.advance(.insert(w, slot, hint), tick: input.tick)

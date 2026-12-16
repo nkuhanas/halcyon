@@ -37,7 +37,7 @@ package final class Transactions {
         try port.authorized()
         var required = desk.members
         if case .arrived(let w, _, _, _) = change { required.insert(w) }
-        if case .gone(let w) = change { required.remove(w) }
+        if case .departed(let lost) = change { required.subtract(lost) }
         let before = try port.read(required)
         let start = Clock.now
         let proposal = try desk.prepare(change, given: before)

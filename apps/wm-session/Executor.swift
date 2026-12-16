@@ -50,18 +50,18 @@ actor Executor {
     private var examples: (ManagedWindow, ManagedWindow)?
     var generation: UInt64 = 0
     var known = Set<UInt32>()
-    var missing = Set<ManagedWindow>()
+    var departures = Departures()
     var launching: LaunchOrigin?
     var arrival: LaunchMatch?
     var pendingCandidates: [UInt32: UInt64] = [:]
     var launchProbe = WindowProbe()
     var closeProbe = WindowProbe()
     var closingWindow: ManagedWindow?
+    var unconfirmedClose = false
     var recheckAt: UInt64?
     var focusShieldUntil: UInt64 = 0
     var timings = OwnerTimings()
     var tiling = TilingTimings()
-    var missingSince: UInt64?
     var launches = LaunchCounts()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
@@ -216,7 +216,8 @@ actor Executor {
             return
         }
         let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
-                                    stream: observedStream, interrupted: interrupted, cleanup: cleanup, failure: failure,
+                                    stream: observedStream, interrupted: interrupted, cleanup: cleanup,
+                                    failure: failure ?? (unconfirmedClose ? .unconfirmedClose : nil),
                                     launches: launches, endedBy: endedBy, tiling: tiling.report)
         try? Wire.report(.finished(receipt))
     }

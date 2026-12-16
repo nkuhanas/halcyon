@@ -77,6 +77,7 @@ final class NativeFrames: FramePort {
     var windows: [ManagedWindow: NativeWindow] = [:]
     private var signals: [Lifetime: WindowSignals] = [:]
     private var subscribed = Set<ManagedWindow>()
+    private var suspect = Set<ManagedWindow>()
     private var order: [ManagedWindow] = []
     private var sequence: UInt64 = 0
     private var submitted: [ManagedWindow: PlacementRequest] = [:]
@@ -117,8 +118,19 @@ final class NativeFrames: FramePort {
             signals[old.life] = nil
         }
         subscribed.remove(id)
+        suspect.remove(id)
         submitted[id] = nil
         order.removeAll { $0 == id }
+    }
+
+    func losses(_ cut: ServerCut, pending: Set<ManagedWindow>) -> [ManagedWindow: Departures.Evidence] {
+        var changes: [ManagedWindow: Departures.Evidence] = [:]
+        for (id, item) in windows {
+            let status = item.departure(in: cut, suspect: suspect.contains(id) || pending.contains(id))
+            changes[id] = status
+            if status == nil { suspect.remove(id) }
+        }
+        return changes
     }
 
     func read(_ expected: Set<ManagedWindow>) throws -> FrameSample {
@@ -130,7 +142,20 @@ final class NativeFrames: FramePort {
                 var frames: [ManagedWindow: Rect] = [:]
                 for id in expected {
                     guard let item = windows[id] else { throw WMFailure.missingWindow }
-                    let frame = try item.read(server)
+                    let frame: Rect
+                    do { frame = try item.read(server) }
+                    catch let error as WMFailure {
+                        // A different window can disappear between the
+                        // census and an implicit focus update. Hand the
+                        // loss back to reconciliation only before writes.
+                        if submitted.isEmpty, grant.kind == .desktop,
+                           let status = item.departure(in: server, suspect: true) {
+                            guard status != .reused else { throw TrialError.reusedWindow }
+                            suspect.insert(id)
+                            throw WindowTransition()
+                        }
+                        throw error
+                    }
                     if let request = submitted[id], !request.verified(frame, screens: grant.displays.screens) {
                         throw WMFailure.noReadback
                     }
