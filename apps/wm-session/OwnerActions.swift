@@ -37,31 +37,42 @@ extension Executor {
         return (port, transactions)
     }
 
+    private func withheld(_ sample: Sample, _ reason: LaunchCounts.Withheld, _ desk: Transactions,
+                          _ status: String) -> Feedback {
+        if case .launch = sample.command {
+            launches.lastWithheld = reason
+            launches.withheld = (launches.withheld ?? 0) + 1
+        }
+        return Feedback(desk, status)
+    }
+
     func command(_ sample: Sample) throws -> Feedback {
         let started = Clock.now
         let (frames, tx) = try primary()
         let workspace = sample.destination != nil
         guard workspace ? fences.inbox.current(sample.sequence)
                         : sample.sequence == intent && sample.fresh(at: Clock.now) else {
-            return Feedback(tx, "Request superseded")
+            return withheld(sample, sample.sequence == intent ? .expired : .superseded, tx, "Request superseded")
+        }
+        let current = foreground
+        guard ForegroundGuard.current.allows(sample.command) else {
+            return withheld(sample, .stream, tx, "Moonlight")
         }
         guard departures.pending.isEmpty, !unconfirmedClose else {
             if workspace || sample.localLaunch { throw WindowTransition() }
-            return Feedback(tx, "Window closing")
+            return withheld(sample, .closing, tx, "Window closing")
         }
-        let current = foreground
-        guard ForegroundGuard.current.allows(sample.command) else { return Feedback(tx, "Moonlight") }
         // Absolute navigation does not operate on the previously focused
         // window. Its delayed application activation cannot veto a later key.
         if sample.localLaunch {
-            if closingWindow != nil { throw WindowTransition() }
+            if closingWindow != nil || launching != nil || arrival != nil { throw WindowTransition() }
             if case .launch(let destination) = sample.command { return try launch(destination, sample, frames, tx) }
         }
         let selected = workspace ? nil : front(frames)
         guard sample.focus.permits(sample.command, focused: selected?.id, activation: activation) else {
-            return Feedback(tx, "Focus changed")
+            return withheld(sample, .focus, tx, "Focus changed")
         }
-        if selected?.isStream == true { return Feedback(tx, "Moonlight") }
+        if selected?.isStream == true { return withheld(sample, .stream, tx, "Moonlight") }
         switch sample.command {
         case .close:
             guard let target = selected, tx.desk.exposed(target.id) else { return Feedback(tx, "No focused window") }
@@ -191,8 +202,9 @@ extension Executor {
 
     private func launch(_ destination: Destination, _ sample: Sample,
                         _ frames: NativeFrames, _ tx: Transactions) throws -> Feedback {
-        guard launching == nil && arrival == nil else { return Feedback(tx, "Launch pending") }
-        guard let spec = try? LaunchSpec(destination) else { return Feedback(tx, "Launcher unavailable") }
+        guard launching == nil && arrival == nil else { return withheld(sample, .previousLaunch, tx, "Launch pending") }
+        guard sample.home == tx.desk.selected else { return withheld(sample, .destination, tx, "Destination changed") }
+        guard let spec = try? LaunchSpec(destination) else { return withheld(sample, .unavailable, tx, "Launcher unavailable") }
         let origin = LaunchOrigin(tx.desk, sequence: sample.sequence, pointer: sample.pointer,
                                   activation: sample.focus.activation, at: Clock.now,
                                   expires: Clock.now + 6 * Clock.second)
@@ -211,7 +223,13 @@ extension Executor {
               sample.mayLaunch(in: tx.desk, focused: focused, activation: activation,
                                localReceiver: foreground == getpid(), latest: intent, now: Clock.now,
                                streamReserved: reserved)
-        else { return Feedback(tx, "Launch superseded") }
+        else {
+            let reason: LaunchCounts.Withheld = if reserved || ForegroundGuard.current != .local { .stream }
+                else if sample.sequence != intent { .superseded }
+                else if !sample.fresh(at: Clock.now) { .expired }
+                else { .focus }
+            return withheld(sample, reason, tx, "Launch superseded")
+        }
         launching = origin
         launches.requested += 1
         launches.awaiting = .process
@@ -227,9 +245,17 @@ extension Executor {
         return Feedback(tx, "Launch requested")
     }
 
+    func retireLaunch() {
+        launching = nil
+        arrival = nil
+        launches.awaiting = nil
+        launchProbe.clear()
+    }
+
     private func opened(_ life: Lifetime?, _ origin: LaunchOrigin, _ previous: Set<UInt64>, _ callback: UInt64) {
         guard launching?.sequence == origin.sequence else { return }
-        launching = nil
+        retireLaunch()
+        fences.invalidations.continuation.yield(())
         guard let life, life.current, Clock.now < origin.expires, let port, (try? port.authorized()) != nil else {
             return
         }
@@ -237,7 +263,6 @@ extension Executor {
         launches.awaiting = .surface
         tiling.started(at: callback)
         launchProbe.restart(at: Clock.now)
-        fences.invalidations.continuation.yield(())
         arrival = LaunchMatch(process: UInt64(life.pid), birth: life.birth, origin: origin, previous: previous)
     }
 }

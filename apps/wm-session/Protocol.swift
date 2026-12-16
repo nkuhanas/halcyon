@@ -48,6 +48,11 @@ package struct LaunchCounts: Codable, Sendable, Equatable {
     }
     package var awaiting: Waiting?
     package var input: OwnerInbox.LaunchInput?
+    package enum Withheld: String, Sendable, Codable {
+        case previousLaunch, destination, focus, expired, superseded, stream, unavailable, closing
+    }
+    package var lastWithheld: Withheld?
+    package var withheld: Int?
     package var requested = 0
     package var started = 0
     package var placed = 0

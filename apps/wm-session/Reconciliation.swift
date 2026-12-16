@@ -4,10 +4,16 @@ import OwnerDesktop
 import WindowPlanner
 
 extension Executor {
-    func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?, Bool) {
+    func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?, Bool, Bool) {
         recheckAt = nil
         let update = try reconcile(sequence: sequence, pointer: pointer)
-        guard ForegroundGuard.current == .local else { return (update, nil, true) }
+        guard ForegroundGuard.current == .local else {
+            floatOrder.interrupt()
+            // A stream may defer a pending removal. Never release the
+            // same blocked navigation on an unexamined cut.
+            let ready = departures.pending.isEmpty && !unconfirmedClose
+            return (update, recheckAt, ready, true)
+        }
         let now = Clock.now
         if arrival != nil { requestCut(launchProbe.next(after: now)) }
         if closingWindow != nil {
@@ -20,7 +26,8 @@ extension Executor {
         }
         // Leave the split path clear for its next observation.
         if recheckAt == nil { port?.registerSignals() }
-        return (update, recheckAt, departures.pending.isEmpty && closingWindow == nil && !unconfirmedClose)
+        let ready = departures.pending.isEmpty && closingWindow == nil && !unconfirmedClose
+        return (update, recheckAt, ready, launching == nil && arrival == nil)
     }
 
     func requestCut(_ at: UInt64?) {
@@ -34,7 +41,9 @@ extension Executor {
         let (frames, tx) = try primary()
         // Stream adoption on a fresh login can record an existing frame
         // on an empty slot. Never tile, activate or send AX writes here.
-        if ForegroundGuard.current == .stream {
+        let stream = ForegroundGuard.current == .stream
+        if stream && !fences.inbox.awaitingNavigation(sequence) {
+            departures.pause()
             return order.resident ? observeStream(frames, tx, sequence) : nil
         }
         let server = try ServerCut()
@@ -45,16 +54,24 @@ extension Executor {
             requestCut(until)
             return nil
         case .retire(let lost, let since):
-            return try detach(lost, pausing: [], since: since, frames, tx)
+            return try detach(lost, pausing: [], since: since, frames, tx, observingStream: stream)
         case .suspend(let hidden, let lost, let since):
-            return try detach(lost, pausing: hidden, since: since, frames, tx)
+            return try detach(lost, pausing: hidden, since: since, frames, tx, observingStream: stream)
         }
+        if stream { return nil }
         if !frames.suspended.isEmpty, let feedback = try revisit(server, frames, tx, sequence: sequence) {
             return feedback
         }
+        if let ticket = arrival, let pid = pid_t(exactly: ticket.process) {
+            let process = try? Lifetime(pid)
+            if process.map({ $0.birth != ticket.birth }) ?? (NSRunningApplication(processIdentifier: pid) == nil) {
+                // A closed receiver cannot acquire a later window. Leave
+                // its launch unverified and free the slot for new work.
+                retireLaunch()
+            }
+        }
         if let expiry = launching?.expires ?? arrival?.origin.expires, Clock.now >= expiry {
-            launching = nil
-            arrival = nil
+            retireLaunch()
             return Feedback(tx, "No matching window")
         }
         if let update = try discover(server, frames, tx, sequence, pointer) { return update }
@@ -76,14 +93,22 @@ extension Executor {
     }
 
     private func detach(_ lost: Set<ManagedWindow>, pausing: Set<ManagedWindow>, since: UInt64,
-                        _ frames: NativeFrames, _ tx: Transactions) throws -> Feedback {
+                        _ frames: NativeFrames, _ tx: Transactions, observingStream: Bool) throws -> Feedback? {
         let all = lost.union(pausing)
         let hold = try pausing.map { id -> SuspendedWindow in
             guard let handle = frames.windows[id] else { throw WMFailure.identityChanged }
             return SuspendedWindow(home: try SuspendedHome(id, in: tx.desk), handle: handle)
         }
         let oldSelection = tx.desk.selection
-        let removal = try tx.apply(.departed(all))
+        let removal: Outcome
+        do {
+            removal = try tx.apply(.departed(all), observeOnly: observingStream)
+        } catch WMFailure.refused where observingStream && !tx.uncertain {
+            // Reflow would move another window. No geometry work while
+            // the remote app owns foreground input. Do not spin.
+            departures.pause()
+            return nil
+        }
         if !lost.isEmpty {
             tiling.removed(missing: since, verified: Clock.now, count: lost.count, changed: removal.changed > 0)
         }
@@ -189,7 +214,14 @@ extension Executor {
 
         if let ticket = arrival {
             do {
-                if let id = try ticket.unique(additions.map(\.id), tick: Clock.now),
+                // An AX enumeration can straddle the lease deadline. A late
+                // read expires this ticket without ending the whole session.
+                let enumerated = Clock.now
+                guard enumerated < ticket.origin.expires else {
+                    retireLaunch()
+                    return Feedback(tx, "No matching window")
+                }
+                if let id = try ticket.unique(additions.map(\.id), tick: enumerated),
                    let item = additions.first(where: { $0.id == id }) {
                     // The process has already been matched to our launch
                     // completion and the window was absent before dispatch.
@@ -199,6 +231,10 @@ extension Executor {
                     guard let confirmed = try? item.read(ServerCut(single: item.number)),
                           confirmed.matches(item.initial) else { return nil }
                     let matched = Clock.now
+                    guard matched < ticket.origin.expires else {
+                        retireLaunch()
+                        return Feedback(tx, "No matching window")
+                    }
                     let (hint, attention) = try ticket.origin.resolve(on: tx.desk, tick: Clock.now, intent: intent,
                                                                       activation: activation)
                     let origin = ticket.origin.home, active = foreground
@@ -206,7 +242,7 @@ extension Executor {
                     let seen = pendingCandidates[item.number]
                     launches.awaiting = .placement
                     let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx, launched: order.resident)
-                    defer { arrival = nil }
+                    retireLaunch()
                     guard let placement = adopted else {
                         return Feedback(tx, "Reserved for stream")
                     }
@@ -215,8 +251,6 @@ extension Executor {
                                      plan: placement.planNS, verified: Clock.now)
                     }
                     launches.placed += 1
-                    launches.awaiting = nil
-                    launchProbe.clear()
                     let exposed = tx.desk.exposed(id)
                     if exposed && item.ownsFocus() {
                         // The app activated itself. Record the observation
@@ -230,7 +264,7 @@ extension Executor {
                 }
             } catch WMFailure.ambiguous {
                 for item in additions where item.id.process == ticket.process { known.insert(item.number) }
-                arrival = nil
+                retireLaunch()
                 return Feedback(tx, "Launch ambiguous")
             }
         }

@@ -33,6 +33,10 @@ package struct Departures {
     package private(set) var pending = Set<ManagedWindow>()
     package init() {}
 
+    // Time spent protecting a stream supplies no additional evidence.
+    // Keep suspects fenced until a fresh pair of cuts decides their fate.
+    package mutating func pause() { tracks.removeAll() }
+
     // Only a continuous disagreement on the SAME visible lifetime can
     // exhaust its deadline. A hidden window keeps its home and handle.
     package mutating func inspect(_ evidence: [ManagedWindow: Evidence], now: UInt64) throws -> Decision {

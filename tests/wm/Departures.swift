@@ -9,6 +9,26 @@ func checkDepartures() throws {
     let a = r.a, b = r.b
     var loss = Departures()
     let origin: UInt64 = 55 * ms
+    var paused = Departures()
+    _ = try paused.inspect([a: .settling], now: 0)
+    paused.pause()
+    check(paused.pending == [a])
+    check(try paused.inspect([a: .absent], now: 3600 * ms) == .wait(until: 3610 * ms))
+    check(try paused.inspect([a: .absent], now: 3610 * ms) == .retire([a], since: 3600 * ms))
+    let gate = OwnerInbox()
+    check(gate.offer(.workspace(10), at: 0, pointer: nil, focus: FocusStamp(nil, activation: 1)))
+    let request = gate.take()!
+    gate.waitForObservation(request, now: ms)
+    for tick: UInt64 in 2...84 {
+        check(gate.awaitingNavigation(request.sequence))
+        check(gate.observed(sequence: request.sequence, slot: nil, activation: 1, now: tick * ms,
+                            ready: false) == .suppress)
+        check(gate.take() == nil)
+    }
+    check(gate.counts.deferred == 1)
+    check(gate.observed(sequence: request.sequence, slot: nil, activation: 1, now: 1200 * ms,
+                        ready: true) == .suppress)
+    check(gate.take() == nil && !gate.waiting && gate.counts.withheld == 1)
     // AX first or CG first can both leave one source reporting the
     // old handle. Disagreement alone is never removal authority.
     check(try loss.inspect([a: .settling], now: origin) == .wait(until: 67 * ms))

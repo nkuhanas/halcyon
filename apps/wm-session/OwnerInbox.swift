@@ -27,11 +27,19 @@ package struct Sample: Sendable {
         guard case .launch = command, home == desk.selected, sequence == latest,
               fresh(at: now), !streamReserved else { return false }
         if focus.permits(command, focused: focused, activation: activation) { return true }
-        guard localLaunch, let previous = focus.selected, desk.home(previous) == nil,
-              desk.selection == nil else { return false }
-        if localReceiver && focused == nil { return true }
-        guard let focused else { return activation == focus.activation }
-        return desk.home(focused) != nil && !desk.exposed(focused) && activation == focus.activation
+        guard localLaunch else { return false }
+        // The empty receiver can finish activating between the key and
+        // dispatch. It is local to this WM, never another application.
+        if desk.selection == nil && localReceiver && focused == nil { return true }
+        guard activation == focus.activation else { return false }
+        if let focused, desk.home(focused) == Slot.id(desk.selected), desk.exposed(focused) {
+            // The exact foreground lifetime is already on the addressed
+            // slot. A delayed focus notice need not veto a local launch.
+            return true
+        }
+        guard desk.selection == nil, focus.selected.map({ desk.home($0) == nil }) ?? true else { return false }
+        guard let focused else { return true }
+        return desk.home(focused) != nil && !desk.exposed(focused)
     }
 
     package var destination: Int? {
@@ -82,6 +90,10 @@ package final class OwnerInbox: Sendable {
     package var launchInput: LaunchInput? { state.withLock { $0.launches.received == 0 ? nil : $0.launches } }
     package var ready: Bool { state.withLock { $0.pending != nil && !$0.waiting } }
     package var waiting: Bool { state.withLock { $0.waiting } }
+
+    package func awaitingNavigation(_ sequence: UInt64) -> Bool {
+        state.withLock { $0.waiting && $0.pending?.sequence == sequence && $0.pending?.destination != nil }
+    }
 
     package func current(_ sequence: UInt64) -> Bool {
         sequence >= destination.load(ordering: .acquiring)
@@ -153,20 +165,27 @@ package final class OwnerInbox: Sendable {
     // the current page: publish its newly empty tree and let the local
     // receiver protect it only while the original attention is still valid.
     package func observed(sequence: UInt64, slot: Int?, activation: UInt64,
-                          now: UInt64, ready: Bool) -> Publication {
+                          now: UInt64, ready: Bool, launchReady: Bool = true) -> Publication {
         state.withLock { state in
             guard current(sequence) else { return .suppress }
             guard state.waiting, let pending = state.pending else { return .normal }
             guard pending.sequence == sequence else { return .suppress }
-            if ready { state.waiting = false }
-            guard pending.localLaunch else { return .suppress }
+            if pending.destination != nil {
+                if now >= pending.at + 1_200 * Clock.ms {
+                    state.counts.withheld += 1
+                    state.pending = nil
+                    state.waiting = false
+                } else if ready { state.waiting = false }
+                return .suppress
+            }
+            if ready && launchReady { state.waiting = false }
             guard pending.fresh(at: now) else {
                 state.launches.expired += 1
                 state.pending = nil
                 state.waiting = false
                 return .railOnly
             }
-            guard ready, pending.home == slot,
+            guard ready, launchReady, pending.home == slot,
                   pending.focus.activation == activation else { return .railOnly }
             return .normal
         }

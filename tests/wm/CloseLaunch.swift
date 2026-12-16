@@ -15,6 +15,7 @@ func checkCloseLaunch() throws {
     check(Presence.classify(conflict: false, visible: true, ownerEnded: true, invalid: false, matched: false) == .settling)
     check(Presence.classify(conflict: false, visible: true, ownerEnded: false, invalid: false, matched: true) == nil)
     try checkWaitingLaunch()
+    try checkOverlappingLaunch()
     let rig = try Rig()
     var staggered = Departures()
     _ = try staggered.inspect([rig.a: .settling], now: 0)
@@ -151,4 +152,53 @@ private func checkWaitingLaunch() throws {
     let old = Data(#"{"requested":2,"started":1,"placed":1}"#.utf8)
     check(try JSONDecoder().decode(LaunchCounts.self, from: old).input == nil)
     print("PASS · delayed launch publication, activation changes, exact expiry, duplicate input and old receipts")
+}
+
+private func checkOverlappingLaunch() throws {
+    let ms: UInt64 = 1_000_000
+    var r = try Rig(fold: true)
+    try r.finish(.acquire)
+    let inbox = OwnerInbox()
+    let stamp = FocusStamp(r.a, activation: 1)
+    check(inbox.offer(.workspace(10), at: 0, pointer: nil, focus: stamp))
+    let nav = inbox.take()!
+    check(inbox.offer(.launch(.yazi), at: 10 * ms, pointer: nil, focus: stamp, home: nav.destination))
+    try r.key(.workspace(10))
+    inbox.finish(nav, verified: true)
+    let first = inbox.take()!
+    func permits(_ command: Sample, _ local: Bool, _ focused: ManagedWindow?, _ activation: UInt64,
+                 _ at: UInt64, stream: Bool = false) -> Bool {
+        command.mayLaunch(in: r.desk, focused: focused, activation: activation, localReceiver: local,
+                          latest: inbox.intent, now: at * ms, streamReserved: stream)
+    }
+    check(permits(first, true, nil, 2, 88) && !permits(first, false, nil, 2, 88))
+
+    // The receiver activates a turn late, or a previous launch has not yet
+    // published its first window. Hold only one command at its original age.
+    let empty = FocusStamp(nil, activation: 2)
+    check(inbox.offer(.launch(.ghostty), at: 100 * ms, pointer: nil, focus: empty, home: 10))
+    let next = inbox.take()!
+    check(permits(next, true, nil, 3, 101))
+    check(!permits(next, false, nil, 3, 101) && !permits(next, true, nil, 2, 101, stream: true))
+    inbox.waitForObservation(next, now: 105 * ms)
+    for tick: UInt64 in 110..<410 {
+        check(inbox.observed(sequence: next.sequence, slot: 10, activation: 2, now: tick * ms, ready: true,
+                             launchReady: false) == .railOnly)
+        check(inbox.take() == nil)
+    }
+    check(inbox.launchInput?.deferred == 1 && !inbox.awaitingNavigation(next.sequence))
+    let other = r.window(50)
+    r.frames[other] = Rect(200, 100, 400, 440)
+    try r.finish(.arrived(other, 10, Placement(), floating: false))
+    check(inbox.observed(sequence: next.sequence, slot: 10, activation: 2, now: 412 * ms,
+                         ready: true, launchReady: true) == .normal)
+    check(inbox.take()?.sequence == next.sequence && inbox.take() == nil)
+    check(permits(next, false, other, 2, 415))
+    check(!permits(next, false, other, 3, 415))
+    check(!permits(next, false, other, 2, 800))
+    check(inbox.offer(.workspace(3), at: 450 * ms, pointer: nil, focus: empty))
+    check(!permits(next, false, other, 2, 451))
+    try r.key(.workspace(3))
+    check(!permits(next, true, nil, 2, 499))
+    print("PASS · in-flight selection, empty receiver activation, 300 pending-launch cuts, scoped dispatch and expiry")
 }

@@ -280,6 +280,9 @@ extension WindowSession {
             }
             if let launches = record?.latest?.launches, let input = launches.input {
                 print("App launches · \(input.received) received · \(launches.requested) sent · \(launches.placed) placed")
+                if let count = launches.withheld, let reason = launches.lastWithheld {
+                    print("Withheld launches · \(count) · most recent \(reason.rawValue)")
+                }
                 if input.busy + input.deferred + input.displaced + input.expired > 0 {
                     print("Launch queue · \(input.busy) busy · \(input.deferred) waits · "
                           + "\(input.displaced) displaced · \(input.expired) expired while waiting")

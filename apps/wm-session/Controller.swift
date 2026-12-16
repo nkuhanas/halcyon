@@ -28,7 +28,7 @@ final class Controller {
     private var observedStream = false
     private var closing = false
     private var requests: OwnerInbox { fences.inbox }
-    private var navigating = false
+    private var navigatingTo: Int?
     private lazy var controls = Controls(topology) { [weak self] in self?.finish(nil, endedBy: .button) }
     private var rail: RailServer?
     private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
@@ -246,8 +246,14 @@ final class Controller {
         guard order.kind == .desktop, active else { finish(.cancelled); return }
         guard let role = foreground(), role.allows(command) else { return }
         let focus = FocusStamp(controls.state?.selection, activation: fences.generation.load(ordering: .acquiring))
-        guard requests.offer(command, at: Clock.now, pointer: topology.pointer(), focus: focus,
-                             home: controls.state?.selected) else {
+        // A quick terminal chord can follow an in-flight selection before
+        // its page reaches the bar. Only the matching committed home can
+        // receive that launch. No other command inherits this hint.
+        let home: Int? = switch command {
+        case .launch(.ghostty), .launch(.yazi): navigatingTo ?? controls.state?.selected
+        default: controls.state?.selected
+        }
+        guard requests.offer(command, at: Clock.now, pointer: topology.pointer(), focus: focus, home: home) else {
             NSSound.beep()
             return
         }
@@ -258,7 +264,7 @@ final class Controller {
     private func pump() {
         guard !closing, active, !rest.suspended, started == nil, let sample = requests.take() else { return }
         started = Clock.now
-        navigating = sample.destination != nil
+        navigatingTo = sample.destination
         Task {
             do {
                 let reply = try await executor.command(sample)
@@ -270,7 +276,7 @@ final class Controller {
                 } else { requests.finish(sample, verified: false) }
                 fail(error)
             }
-            navigating = false
+            navigatingTo = nil
             started = nil
             pump()
             armWake()
@@ -334,7 +340,7 @@ final class Controller {
             return
         }
         guard let role = foreground() else { return }
-        if role == .local && order.kind == .desktop && landing.presented && !navigating && !requests.waiting {
+        if role == .local && order.kind == .desktop && landing.presented && navigatingTo == nil && !requests.waiting {
             switch landing.check(at: now, fences: fences) {
             case .none, .awaitLaunch: break
             case .reconcile: schedule.request(Clock.now)
@@ -385,11 +391,11 @@ final class Controller {
         let sequence = fences.inbox.intent
         Task {
             do {
-                let (update, followup, ready) = try await executor.observe(sequence: sequence, pointer: point)
+                let (update, followup, ready, launchReady) = try await executor.observe(sequence: sequence, pointer: point)
                 if let followup { schedule.request(followup) }
                 let route = requests.observed(sequence: sequence, slot: update?.rail.selected,
                                               activation: fences.generation.load(ordering: .acquiring),
-                                              now: Clock.now, ready: ready)
+                                              now: Clock.now, ready: ready, launchReady: launchReady)
                 accept(update, sequence: sequence, publication: route)
             } catch { fail(error) }
             started = nil
