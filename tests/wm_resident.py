@@ -6,12 +6,13 @@ from pathlib import Path
 import re
 
 from bar_performance import MEMORY, MIB, PEAK, RATES, check, require
-from wm_performance import series, switches
+from wm_performance import BYTES as SESSION_BYTES, RATES as SESSION_RATES, series, switches
 
 
 ROOT = Path(__file__).resolve().parents[1] / "docs/performance/wm/resident"
 COST_FILES = ("initial.jsonl",)
-RECORDS = ("sources.json", "return.json", "switches.json")
+RECORDS = ("sources.json", "return.json", "switches.json", "timeout.json", "unsettled.json",
+           "settlement-switches.json")
 
 
 def costs(path):
@@ -42,6 +43,37 @@ def costs(path):
                   f"{sample[RATES[1]]:.3f}% reaped · {sample[MEMORY[0]]['p50']/MIB:.2f} MiB median physical")
 
 
+def checked_session(name, cause, outcomes, recovery):
+    row = json.loads((ROOT / name).read_text())
+    require(row["endedBy"] == "failure" and row["failure"] == cause, "missing interrupted session")
+    nav = row["navigation"]
+    require(tuple(nav[x] for x in ("received", "verified", "superseded", "withheld")) == outcomes,
+            "wrong observed navigation counts")
+    require(nav["received"] == sum(nav[k] for k in ("verified", "superseded", "withheld", "coalesced")),
+            "unsettled navigation accounting")
+    require(row["input"]["count"] == nav["verified"], "unexpected mixed actions in these sessions")
+    cleanup = row["cleanup"]
+    require((cleanup["verified"], cleanup["targets"]) == recovery, "changed recovery coverage")
+    require((cleanup["verified"] < cleanup["targets"]) == ("firstIssue" in cleanup), "missing recovery failure")
+    for group in ("input", "hover", "tiling"):
+        for field, item in row.get(group, {}).items():
+            if field.endswith("NS"):
+                series(item, ("median", "p95", "max"))
+    samples = row["lastCosts"]
+    require([x["name"] for x in samples] == ["guard-and-writer", "suspended-incumbent", "compatibility-streams"],
+            "unexpected resident sample")
+    require(len({x["elapsedMS"] for x in samples}) == 1, "unaligned session intervals")
+    for item in samples:
+        require(item["samples"] > 1 and item["elapsedMS"] > 0 and item["processes"] > 0, "empty cost interval")
+        for metric in SESSION_RATES:
+            require(math.isfinite(item[metric]) and item[metric] >= 0, "invalid rate")
+        for metric in SESSION_BYTES:
+            series(item[metric], ("median", "p95", "max"))
+    print(f"RECORDED · {cause} · {nav['verified']}/{nav['received']} verified selections · "
+          f"{cleanup['verified']}/{cleanup['targets']} verified returns")
+    return row
+
+
 def main():
     entries = set(RECORDS + COST_FILES)
     sums = (ROOT / "SHA256SUMS").read_text().splitlines()
@@ -49,12 +81,19 @@ def main():
     expected = {f"{sha256((ROOT/name).read_bytes()).hexdigest()}  {name}" for name in entries}
     require(len(sums) == len(entries) and set(sums) == expected, "resident result checksum")
     sources = json.loads((ROOT / "sources.json").read_text())
-    for key in ("first", "updated", "dotfiles", "sampler"):
+    for key in ("first", "updated", "dotfiles", "sampler", "settlement", "singleBankBar"):
         require(re.fullmatch(r"[a-f0-9]{40}", sources[key]), "missing source")
-    for key in ("firstHashes", "updatedHashes"):
+    for key in ("firstHashes", "updatedHashes", "settlementHashes"):
         require(set(sources[key]) == {"source", "installed"} and
                 all(re.fullmatch(r"[a-f0-9]{64}", v) for v in sources[key].values()), "unidentified build")
     require(re.fullmatch(r"[a-f0-9]{64}", sources["loginBar"]), "missing bar build")
+    require(re.fullmatch(r"[a-f0-9]{64}", sources["singleBankBarHash"]), "missing folded bar build")
+    timeout = checked_session("timeout.json", "writeTimeout", (5, 2, 2, 1), (8, 8))
+    require(timeout["interrupted"] and timeout["launches"]["requested"] == 0, "timeout classification")
+    pending = checked_session("unsettled.json", "unsettledWindow", (66, 51, 3, 12), (8, 10))
+    require(pending["cleanup"]["firstIssue"] == "identity" and pending["navigation"]["deferred"] == 84
+            and pending["recovery"]["restored"] == 11 and pending["recovery"]["lastIssue"] == "sizeMismatch",
+            "lost withdrawal or geometry evidence")
     for name in COST_FILES:
         costs(ROOT / name)
     failed = json.loads((ROOT / "return.json").read_text())
@@ -73,9 +112,10 @@ def main():
     misses = []
     for key in ("first", "updated"):
         misses.extend(switches(benchmarks[key], key))
+    misses.extend(switches(json.loads((ROOT / "settlement-switches.json").read_text()), "settlement"))
     for miss in misses:
         print("NUMERICAL MISS ·", miss)
-    print("PASS · resident archive integrity only, includes the interrupted session and verified recovery")
+    print("PASS · resident archive integrity only, including incomplete returns and interrupted sessions")
 
 
 if __name__ == "__main__":

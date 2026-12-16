@@ -1,0 +1,192 @@
+{
+  "cleanup": {
+    "elapsedMS": 646,
+    "firstIssue": "identity",
+    "settledLate": 5,
+    "targets": 10,
+    "verified": 8
+  },
+  "displayCount": 1,
+  "endedBy": "failure",
+  "failure": "unsettledWindow",
+  "frames": 76,
+  "hover": {
+    "alreadyFocused": 14,
+    "entryToFocusNS": {
+      "max": 90138708,
+      "median": 48300875,
+      "p95": 90138708
+    },
+    "omitted": 0,
+    "unconfirmed": 0,
+    "verified": 6,
+    "withheld": 0
+  },
+  "input": {
+    "count": 51,
+    "omitted": 0,
+    "queueNS": {
+      "max": 13728291,
+      "median": 156583,
+      "p95": 7665875
+    },
+    "submittedNS": {
+      "max": 43489875,
+      "median": 7885041,
+      "p95": 28121167
+    },
+    "verifiedNS": {
+      "max": 301534000,
+      "median": 46933500,
+      "p95": 115455958
+    },
+    "withWrites": 51
+  },
+  "interrupted": false,
+  "lastCosts": [
+    {
+      "cpuPercent": 2.8033369593137185,
+      "elapsedMS": 15195,
+      "idleWakeupsPerSecond": 0.5264860011855642,
+      "interruptsPerSecond": 116.74827076289887,
+      "name": "guard-and-writer",
+      "physicalBytes": {
+        "max": 18302152,
+        "median": 18171080,
+        "p95": 18302152
+      },
+      "processes": 2,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 58277888,
+        "median": 57966592,
+        "p95": 58277888
+      },
+      "samples": 15
+    },
+    {
+      "cpuPercent": 0.3178132194645221,
+      "elapsedMS": 15195,
+      "idleWakeupsPerSecond": 0,
+      "interruptsPerSecond": 2.04013642105049,
+      "name": "suspended-incumbent",
+      "physicalBytes": {
+        "max": 31245200,
+        "median": 31196048,
+        "p95": 31245200
+      },
+      "processes": 1,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 31047680,
+        "median": 30097408,
+        "p95": 31047680
+      },
+      "samples": 15
+    },
+    {
+      "cpuPercent": 0,
+      "elapsedMS": 15195,
+      "idleWakeupsPerSecond": 0,
+      "interruptsPerSecond": 0,
+      "name": "compatibility-streams",
+      "physicalBytes": {
+        "max": 5440400,
+        "median": 5440400,
+        "p95": 5440400
+      },
+      "processes": 2,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 18546688,
+        "median": 18546688,
+        "p95": 18546688
+      },
+      "samples": 15
+    }
+  ],
+  "launches": {
+    "placed": 2,
+    "requested": 2,
+    "started": 2
+  },
+  "matchedWindows": 12,
+  "navigation": {
+    "coalesced": 0,
+    "deferred": 84,
+    "received": 66,
+    "superseded": 3,
+    "verified": 51,
+    "withheld": 12
+  },
+  "recovery": {
+    "constrainedArrivals": 0,
+    "lastIssue": "sizeMismatch",
+    "restored": 11,
+    "resumed": 0
+  },
+  "stream": true,
+  "tiling": {
+    "candidateToMatchNS": {
+      "max": 105852083,
+      "median": 105852083,
+      "p95": 105852083
+    },
+    "candidateToSubmitNS": {
+      "max": 115628750,
+      "median": 115628750,
+      "p95": 115628750
+    },
+    "candidateToVerifiedNS": {
+      "max": 150319500,
+      "median": 150319500,
+      "p95": 150319500
+    },
+    "launchToCallbackNS": {
+      "max": 120476500,
+      "median": 120476500,
+      "p95": 120476500
+    },
+    "launchToCandidateNS": {
+      "max": 346365833,
+      "median": 346365833,
+      "p95": 346365833
+    },
+    "matchToSubmitNS": {
+      "max": 9776667,
+      "median": 9776667,
+      "p95": 9776667
+    },
+    "missingToReflowNS": {
+      "max": 49364625,
+      "median": 49364625,
+      "p95": 49364625
+    },
+    "omitted": 0,
+    "planNS": {
+      "max": 278916,
+      "median": 278916,
+      "p95": 278916
+    },
+    "receiptToLaunchNS": {
+      "max": 7648209,
+      "median": 7648209,
+      "p95": 7648209
+    },
+    "receiptToVerifiedNS": {
+      "max": 504333542,
+      "median": 504333542,
+      "p95": 504333542
+    },
+    "removals": 1,
+    "retiredWindows": 4,
+    "splits": 1,
+    "submitToVerifiedNS": {
+      "max": 34690750,
+      "median": 34690750,
+      "p95": 34690750
+    }
+  },
+  "visibleSplits": 1,
+  "writes": 208
+}

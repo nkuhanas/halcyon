@@ -14,6 +14,13 @@
   "loginBar": "22f23b18ecead7c1f1cacd275ff97556de182a527ce1e8c6b4c5d0542e5f20a9",
   "machine": "Apple M5, 16 GiB, macOS 26.6.2",
   "sampler": "756a58997db2c715e1ec59d6197f3eb2b67e7f5d",
+  "settlement": "7426ca78991afc208fa9ba9178e148e8c54d1798",
+  "settlementHashes": {
+    "installed": "f4ef439dc8bc675cc91f0b66112e71f05eaa496c9c8ea6d20f9c89939e342524",
+    "source": "912314cc1549020fae0807ea09596af1103b967fd561229e0a8251d952def03c"
+  },
+  "singleBankBar": "2448bfec4a75f0a9f4ef5e52d4719ad7b5fbd5a0",
+  "singleBankBarHash": "f153d326b371df19ef802596c75f0ab63b800a1fd2b1df8295c09ca20cb0bf64",
   "updated": "c06fd5c3d70e4c052e2711950184ee5d86c20ed6",
   "updatedHashes": {
     "installed": "7ec6269e5f7e65f0bc4db6b700aaca87545052a8c2492da4b24df0c9f3031c5b",

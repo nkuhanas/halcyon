@@ -55,6 +55,24 @@ The updated ordinary planner p95 is under 500 µs. The longer synthetic transact
 
 On the Mac the older launch agent returned ownership to AeroSpace before the replacement. With one display, the passive rehearsal and its separately launched controller agreed on ten matched windows. The new installed executable matched its seal and contained neither old button label. Its independent login preflight initially reported missing Accessibility even though Terminal could rehearse. An ad-hoc signature changes with the build. Recheck in the actual login job. The installer keeps the backup manager selected during a denied upgrade. No test here logs the owner out, injects shortcuts or exercises an unapproved desktop handoff.
 
+## Two one-display returns
+
+The [timeout](timeout.json) and [unsettled window](unsettled.json) receipts preserve two unsuccessful sessions. Each session had one built-in panel and 56 receivers. The tables use the last resident sample for the native WM and guard. Last intervals span a fraction of a session. They cannot substitute for the earlier synchronized whole-desktop measurements.
+
+| Installed source | Matched windows | Selection requests | Superseded | Verified | Withheld | Verified returns | Return time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `c06fd5c` | 8 | 5 | 2 | 2 | 1 | 8 of 8 | 340 ms |
+| `7426ca7` | 12 | 66 | 3 | 51 | 12 | 8 of 10 | 646 ms |
+
+| Source | WM + guard sample | CPU, % of one core | Median physical MiB | Package-idle wakeups/s | Verified switch median / p95 / max ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `c06fd5c` | 14.303 s | 1.164 | 14.02 | 6.01 | 59.954 / 75.847 / 75.847 |
+| `7426ca7` | 15.195 s | 2.803 | 17.33 | 0.53 | 46.934 / 115.456 / 301.534 |
+
+The first stopped at `writeTimeout`. The second continued after eleven size-mismatch reversals, then stopped at `unsettledWindow`. The last return could not confirm two original identities. The incumbent was independently observed enabled. The second run recorded 84 deferrals, which can repeat for the same input. They are not 84 user requests. Two launches reached placement and one split verified 150.320 ms after first sight. The user reported a missed Caps+Return after closing Yazi. Process telemetry neither identifies the apps nor establishes whether a later physical chord reached a handler. The whole-desktop sampler discarded the interval when process ownership changed.
+
+[Settlement switch loops](settlement-switches.json) use the same fixture schedule on `7426ca7`. Planner / verified synthetic p95 in µs was 44.708 / 70.542 for 200 ordinary switches, 99.292 / 150.042 for 5,000 ordinary switches and 111.416 / 188.334 for 5,000 at 96 windows. The longer ordinary run was slower than `c06fd5c`. All three completed. A synthetic comparison cannot attribute an application timeout to planner performance.
+
 ## Reproduction
 
 ```sh

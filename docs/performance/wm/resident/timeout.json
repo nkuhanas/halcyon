@@ -1,0 +1,119 @@
+{
+  "cleanup": {
+    "elapsedMS": 340,
+    "settledLate": 7,
+    "targets": 8,
+    "verified": 8
+  },
+  "displayCount": 1,
+  "endedBy": "failure",
+  "failure": "writeTimeout",
+  "frames": 3,
+  "hover": {
+    "alreadyFocused": 2,
+    "omitted": 0,
+    "unconfirmed": 0,
+    "verified": 0,
+    "withheld": 0
+  },
+  "input": {
+    "count": 2,
+    "omitted": 0,
+    "queueNS": {
+      "max": 56433791,
+      "median": 304209,
+      "p95": 56433791
+    },
+    "submittedNS": {
+      "max": 61256833,
+      "median": 8790834,
+      "p95": 61256833
+    },
+    "verifiedNS": {
+      "max": 75846750,
+      "median": 59995375,
+      "p95": 75846750
+    },
+    "withWrites": 2
+  },
+  "interrupted": true,
+  "lastCosts": [
+    {
+      "cpuPercent": 1.163554908251505,
+      "elapsedMS": 14303,
+      "idleWakeupsPerSecond": 6.012341063958852,
+      "interruptsPerSecond": 43.06514064417038,
+      "name": "guard-and-writer",
+      "physicalBytes": {
+        "max": 53675184,
+        "median": 14697648,
+        "p95": 53675184
+      },
+      "processes": 2,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 96354304,
+        "median": 52150272,
+        "p95": 96354304
+      },
+      "samples": 14
+    },
+    {
+      "cpuPercent": 0.7678181046331007,
+      "elapsedMS": 14303,
+      "idleWakeupsPerSecond": 1.6778649783758826,
+      "interruptsPerSecond": 7.270748239628825,
+      "name": "suspended-incumbent",
+      "physicalBytes": {
+        "max": 77169552,
+        "median": 32768912,
+        "p95": 77169552
+      },
+      "processes": 1,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 45957120,
+        "median": 45514752,
+        "p95": 45957120
+      },
+      "samples": 14
+    },
+    {
+      "cpuPercent": 0.0013058801306570125,
+      "elapsedMS": 14303,
+      "idleWakeupsPerSecond": 0,
+      "interruptsPerSecond": 0.13982209741587465,
+      "name": "compatibility-streams",
+      "physicalBytes": {
+        "max": 5522320,
+        "median": 5325712,
+        "p95": 5522320
+      },
+      "processes": 2,
+      "reapedCPUPercent": 0,
+      "residentBytes": {
+        "max": 22495232,
+        "median": 20742144,
+        "p95": 22495232
+      },
+      "samples": 14
+    }
+  ],
+  "launches": {
+    "placed": 0,
+    "requested": 0,
+    "started": 0
+  },
+  "matchedWindows": 8,
+  "navigation": {
+    "coalesced": 0,
+    "deferred": 0,
+    "received": 5,
+    "superseded": 2,
+    "verified": 2,
+    "withheld": 1
+  },
+  "stream": false,
+  "visibleSplits": 0,
+  "writes": 14
+}
