@@ -20,7 +20,8 @@ final class Controller {
     private var notices: Task<Void, Never>?
     private var nextBar: UInt64 = 0
     private var lastPointer: PointerSample?
-    private var followAfter: UInt64?
+    private var hover = HoverState()
+    private var motionMonitor: Any?
     private var timer: Timer?
     private var active = false
     private var observedStream = false
@@ -70,6 +71,22 @@ final class Controller {
             try Wire.report(.active(shortcuts: count))
             active = true
             if order.kind == .desktop {
+                // A movement hint brings forward a hit test. No key events,
+                // interception or stored paths. The heartbeat also detects
+                // movement over our own windows and missing notifications.
+                motionMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
+                    .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                    .leftMouseUp, .rightMouseUp, .otherMouseUp
+                ]) { [weak self] event in
+                    MainActor.assumeIsolated {
+                        guard let self, self.active, !self.closing, !self.controls.stream else { return }
+                        if event.type == .mouseMoved {
+                            guard !self.hover.needsSample else { return }
+                            self.hover.moved(at: Clock.now)
+                            self.armWake()
+                        } else { self.resetHover() }
+                    }
+                }
                 notices = Task { [weak self, events = fences.invalidations.stream] in
                     for await _ in events { self?.changed() }
                 }
@@ -113,8 +130,7 @@ final class Controller {
         if controls.stream != (role == .stream) {
             controls.stream = role == .stream
             controls.update(controls.state, remaining: remaining)
-            followAfter = nil
-            lastPointer = topology.pointer()
+            resetHover()
             schedule.request(Clock.now)
         }
         return role
@@ -124,8 +140,7 @@ final class Controller {
         guard !closing, let role = foreground() else { return }
         // Invalidate old pointer samples and launch attention in both
         // directions. The stream takes precedence over an empty-slot panel.
-        followAfter = nil
-        lastPointer = topology.pointer()
+        resetHover()
         if role == .stream { landing.hide() }
         _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
         changed()
@@ -140,7 +155,8 @@ final class Controller {
     // heartbeat. An in-progress scan or owner request rearms on completion.
     private func armWake() {
         guard !closing, active, started == nil, requests.isEmpty,
-              let deadline = schedule.expedited, deadline != scheduledAt else { return }
+              let deadline = [schedule.expedited, hover.deadline].compactMap({ $0 }).min(),
+              deadline != scheduledAt else { return }
         wake?.invalidate()
         scheduledAt = deadline
         let now = Clock.now
@@ -176,7 +192,7 @@ final class Controller {
         let seq = fences.intent.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
         let focus = FocusStamp(controls.state?.selection, activation: fences.generation.load(ordering: .acquiring))
         requests.append(Sample(command: command, sequence: seq, at: Clock.now, pointer: topology.pointer(), focus: focus))
-        followAfter = nil
+        resetHover()
         pump()
     }
 
@@ -210,6 +226,28 @@ final class Controller {
         }
     }
 
+    private func resetHover() {
+        hover.reset()
+        lastPointer = topology.pointer()
+        fences.pointer.wrappingAdd(1, ordering: .acquiringAndReleasing)
+    }
+
+    private func follow(_ entry: Hover) {
+        started = Clock.now
+        let sequence = fences.intent.load(ordering: .acquiring)
+        let pointer = fences.pointer.load(ordering: .acquiring)
+        Task {
+            do {
+                let (reply, after) = try await executor.follow(entry, sequence: sequence, pointer: pointer)
+                if let after { hover.postpone(entry, until: after) }
+                accept(reply, sequence: sequence)
+            } catch { fail(error) }
+            started = nil
+            pump()
+            armWake()
+        }
+    }
+
     private func tick() {
         guard active, !closing else { return }
         let now = Clock.now
@@ -231,12 +269,20 @@ final class Controller {
         }
         guard order.kind == .desktop else { return }
         let point = topology.pointer()
-        if point?.x != lastPointer?.x || point?.y != lastPointer?.y || point?.display != lastPointer?.display {
-            lastPointer = point
-            followAfter = role == .local && NSEvent.pressedMouseButtons == 0 ? now + 100 * Clock.ms : nil
+        let moved = point?.x != lastPointer?.x || point?.y != lastPointer?.y || point?.display != lastPointer?.display
+        lastPointer = point
+        if role != .local || NSEvent.pressedMouseButtons != 0 {
+            hover.reset()
+        } else if moved || hover.needsSample {
+            hover.visit(controls.state?.hoverMap[Hover.hit()], at: now)
+            armWake()
         }
-        let follow = followAfter.map { $0 <= now } == true && NSEvent.pressedMouseButtons == 0
-        guard started == nil, requests.isEmpty, follow || schedule.ready(now) || now >= nextBar else { return }
+        guard started == nil, requests.isEmpty else { return }
+        if let due = hover.deadline, due <= now, let entry = hover.take(at: now, hit: Hover.hit()) {
+            follow(entry)
+            return
+        }
+        guard schedule.ready(now) || now >= nextBar else { return }
         let refreshBar = now >= nextBar
         if refreshBar { nextBar = now + 2 * Clock.second }
         schedule.begin(now)
@@ -244,11 +290,10 @@ final class Controller {
         wake = nil
         scheduledAt = nil
         started = now
-        if follow { followAfter = nil }
         let sequence = fences.intent.load(ordering: .acquiring)
         Task {
             do {
-                let (update, followup) = try await executor.observe(sequence: sequence, pointer: point, follow: follow)
+                let (update, followup) = try await executor.observe(sequence: sequence, pointer: point)
                 if let followup { schedule.request(followup) }
                 accept(update, sequence: sequence)
                 if refreshBar && !closing {
@@ -292,6 +337,8 @@ final class Controller {
         fences.invalidations.continuation.finish()
         notices?.cancel()
         notices = nil
+        if let motionMonitor { NSEvent.removeMonitor(motionMonitor) }
+        motionMonitor = nil
         keys.uninstall()
         controls.hide()
         landing.hide()

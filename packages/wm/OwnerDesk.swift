@@ -161,7 +161,12 @@ package struct OwnerDesk: Sendable {
             guard let from = input.frames[p.window], let panel = screens.first(where: { $0.panel.id == p.display }),
                   let pixels = p.frame else { throw WMFailure.incomplete }
             let desired: Rect
-            if !p.visible {
+            if case .noticed = change {
+                // Observing focus does not authorize a geometry repair.
+                // Still require a complete, independently stable census.
+                guard p.visible || Screen.parked(from, on: screens) else { throw WMFailure.drift }
+                desired = from
+            } else if !p.visible {
                 if Screen.parked(from, on: screens) { desired = from }
                 else { desired = try panel.park(from, avoiding: screens) }
             } else if p.floating, next.layout.trees[p.home]?.mask == nil,

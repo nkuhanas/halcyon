@@ -10,6 +10,7 @@ final class Fences: Sendable {
     let revoked = Atomic<Bool>(false)
     let intent = Atomic<UInt64>(0)
     let generation = Atomic<UInt64>(0)
+    let pointer = Atomic<UInt64>(0)
 
     func cancel(hard: Bool) {
         if hard { revoked.store(true, ordering: .releasing) }

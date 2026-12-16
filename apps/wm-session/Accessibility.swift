@@ -193,17 +193,22 @@ final class NativeWindow {
 
     // Called only by an explicit owner gesture in the desktop trial. Raising
     // is never part of placement verification or the automated exercise.
-    func raise(check: () throws -> Void) throws {
+    func validateRaise() throws {
         _ = try read(ServerCut(single: number))
-        guard Self.ordinary(element), let app = NSRunningApplication(processIdentifier: life.pid),
-              !app.isTerminated, life.current else { throw WMFailure.identityChanged }
-        try check()
-        guard AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success else {
+        guard Self.ordinary(element), application?.isTerminated == false, life.current else {
+            throw WMFailure.identityChanged
+        }
+    }
+
+    func raise() throws {
+        guard life.current, AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success else {
             throw WMFailure.noReadback
         }
-        if !app.isActive {
-            try check()
-            guard life.current, app.activate(options: []) else { throw WMFailure.focusChanged }
-        }
+    }
+
+    var active: Bool { application?.isActive == true }
+
+    func activate() throws {
+        guard life.current, application?.activate(options: []) == true else { throw WMFailure.focusChanged }
     }
 }

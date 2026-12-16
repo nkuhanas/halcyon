@@ -133,7 +133,7 @@ extension Executor {
         guard ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: workspace) else { return false }
         if item.ownsFocus() { return true }
         do {
-            try item.raise {
+            func authorize() throws {
                 try frames.grant.check(item)
                 guard self.intent == sequence,
                       ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: workspace),
@@ -141,13 +141,24 @@ extension Executor {
                     throw WMFailure.focusChanged
                 }
             }
-            let end = Clock.now + 160 * Clock.ms
-            while Clock.now < end, intent == sequence {
-                try frames.grant.check(item)
-                if item.ownsFocus() { return true }
-                usleep(8_000)
+            try item.validateRaise()
+            try authorize()
+            try item.raise()
+            if !item.active {
+                try authorize()
+                try item.activate()
             }
+            return try verifyFocus(item, in: frames, sequence: sequence)
         } catch is WMFailure { return false }
+    }
+
+    func verifyFocus(_ item: NativeWindow, in frames: NativeFrames, sequence: UInt64) throws -> Bool {
+        let end = Clock.now + 160 * Clock.ms
+        while Clock.now < end, intent == sequence {
+            try frames.grant.check(item)
+            if item.ownsFocus() { return true }
+            usleep(8_000)
+        }
         return false
     }
 

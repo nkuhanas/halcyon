@@ -154,6 +154,7 @@ struct Exercise: Encodable {
     var launches: LaunchCounts?
     var endedBy: EndReason?
     var tiling: TilingCosts?
+    var hover: HoverCosts.Summary?
     var sameMembership, sameVisibility, sameSelectedSlot: Bool?
 
     mutating func record(_ receipt: WriterReceipt) {
@@ -168,6 +169,7 @@ struct Exercise: Encodable {
         launches = receipt.launches
         endedBy = receipt.endedBy
         tiling = receipt.tiling
+        hover = receipt.hover
     }
 
     func showSummary() {
@@ -181,6 +183,13 @@ struct Exercise: Encodable {
         }
         if let reflow = tiling?.missingToReflowNS {
             print(String(format: "Reflow median · %.2f ms from first missing window", Double(reflow.median) / 1e6))
+        }
+        if let hover {
+            var line = "Hover · \(hover.verified + hover.omitted) focused · \(hover.unconfirmed) unconfirmed · \(hover.withheld) withheld"
+            if let sample = hover.entryToFocusNS {
+                line += String(format: " · %.2f ms median from entry", Double(sample.median) / 1e6)
+            }
+            print(line)
         }
         if let cleanup, cleanup.targets > 0 {
             let reason = cleanup.firstIssue.map { " · \($0.rawValue)" } ?? ""

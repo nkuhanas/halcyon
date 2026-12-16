@@ -8,6 +8,7 @@ struct RailState: Equatable, Sendable {
     let visible: [Int]
     let selected: Int
     let selection: ManagedWindow?
+    let hoverMap: HoverMap
     let occupied: Set<Int>
     var status: String
     let revision: UInt64
@@ -16,6 +17,7 @@ struct RailState: Equatable, Sendable {
         self.status = status
         selected = desk.selected
         selection = desk.selection
+        hoverMap = HoverMap(desk)
         visible = desk.visible
         occupied = Set(desk.layout.trees.compactMap { id, tree in
             tree.members.isEmpty ? nil : Slot.number(id)
@@ -61,6 +63,7 @@ actor Executor {
     var recheckAt: UInt64?
     var focusShieldUntil: UInt64 = 0
     var timings = OwnerTimings()
+    var hoverCosts = HoverCosts()
     var tiling = TilingTimings()
     var launches = LaunchCounts()
 
@@ -218,7 +221,8 @@ actor Executor {
         let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
                                     stream: observedStream, interrupted: interrupted, cleanup: cleanup,
                                     failure: failure ?? (unconfirmedClose ? .unconfirmedClose : nil),
-                                    launches: launches, endedBy: endedBy, tiling: tiling.report)
+                                    launches: launches, endedBy: endedBy, tiling: tiling.report,
+                                    hover: order.kind == .desktop ? hoverCosts.summary : nil)
         try? Wire.report(.finished(receipt))
     }
 }

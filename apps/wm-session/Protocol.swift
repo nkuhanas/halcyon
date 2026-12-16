@@ -45,11 +45,12 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let launches: LaunchCounts
     package let endedBy: EndReason
     package let tiling: TilingCosts?
+    package let hover: HoverCosts.Summary?
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
                  interrupted: Bool = false, cleanup: ReturnReport = ReturnReport(), failure: TrialError? = nil,
                  launches: LaunchCounts = LaunchCounts(), endedBy: EndReason = .timer,
-                 tiling: TilingCosts? = nil) {
+                 tiling: TilingCosts? = nil, hover: HoverCosts.Summary? = nil) {
         self.writes = writes
         self.frames = frames
         self.visibleSplits = visibleSplits
@@ -61,6 +62,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.launches = launches
         self.endedBy = endedBy
         self.tiling = tiling
+        self.hover = hover
     }
 
     package var issue: TrialError? {

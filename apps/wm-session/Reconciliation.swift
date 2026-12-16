@@ -9,9 +9,9 @@ extension Executor {
         return BarAnchor.locate(topology, try ServerCut())
     }
 
-    func observe(sequence: UInt64, pointer: PointerSample?, follow: Bool) throws -> (Feedback?, UInt64?) {
+    func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?) {
         recheckAt = nil
-        let update = try reconcile(sequence: sequence, pointer: pointer, follow: follow)
+        let update = try reconcile(sequence: sequence, pointer: pointer)
         guard ForegroundGuard.current == .local else { return (update, nil) }
         let now = Clock.now
         if arrival != nil { requestCut(launchProbe.next(after: now)) }
@@ -32,7 +32,7 @@ extension Executor {
     // A single census, shared across applications. A disappearance must
     // survive two cuts. A missing or reused lifetime never authorizes a
     // write to a replacement instance.
-    private func reconcile(sequence: UInt64, pointer: PointerSample?, follow: Bool) throws -> Feedback? {
+    private func reconcile(sequence: UInt64, pointer: PointerSample?) throws -> Feedback? {
         let (frames, tx) = try primary()
         // Karabiner owns the keyboard side. While a stream is frontmost,
         // leave discovery, hover and pending launch attention idle. A local
@@ -77,17 +77,7 @@ extension Executor {
                 return Feedback(tx, "Workspace \(tx.desk.selected)")
             }
         }
-        guard follow, let pointer, let panel = topology.screens.first(where: { $0.panel.id == pointer.display }),
-              Clock.now >= pointer.at, Clock.now - pointer.at < 350 * Clock.ms,
-              foreground != getpid(), front(frames)?.isStream != true else { return nil }
-        let point = Rect(pointer.x / panel.panel.scale, pointer.y / panel.panel.scale, 1, 1)
-        guard let row = server.order.first(where: { $0.layer >= 0 && $0.frame.intersection(point) > 0 }),
-              let item = frames.windows.values.first(where: { $0.number == row.alias }),
-              !item.isStream, tx.desk.exposed(item.id), !item.ownsFocus(),
-              try focus(item, in: frames, sequence: sequence, before: foreground)
-        else { return nil }
-        try tx.apply(.noticed(item.id))
-        return Feedback(tx, "Workspace \(tx.desk.selected)")
+        return nil
     }
 
     private func discover(_ server: ServerCut, _ frames: NativeFrames, _ tx: Transactions,
