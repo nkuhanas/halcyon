@@ -62,19 +62,22 @@ package struct Presentation {
 
     // An active five-meter trial would lose its only visible timer. Retire it
     // before hiding anything and leave original callbacks ready for handback.
-    package func prepare() throws {
+    // Keep the callback lock until the visibility switch is read back. A
+    // concurrent trial must see either a visible bar or a refusal to enroll.
+    package func withOriginalMeters(_ body: () throws -> Void) throws {
         guard try read().original else { throw BarError.mismatch }
         let storage = try TrialStorage(profile, waiting: true)
         defer { withExtendedLifetime(storage) {} }
         let handoff = Handoff(profile: profile, client: client, now: { SketchyBar.now })
         let items = try handoff.read()
-        if items.allSatisfy({ profile.matches($0) }) { return }
+        if items.allSatisfy({ profile.matches($0) }) { return try body() }
         guard let trial = storage.read()?.trial, items.allSatisfy({ profile.matches($0, trial: trial) }) else {
             throw BarError.mismatch
         }
         storage.disarm(trial)
         try handoff.restore(only: trial)
         storage.forget(trial)
+        try body()
     }
 
     // Caller holds the unique presentation lease and has made its recovery

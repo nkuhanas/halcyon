@@ -5,7 +5,7 @@ import Foundation
 
 package protocol Predecessor {
     func preflight() throws
-    func prepare() throws
+    func withOriginalMeters(_ body: () throws -> Void) throws
     func begin(_ claim: () throws -> Void) throws
     func retained() throws -> Bool
     func restore() throws
@@ -113,9 +113,11 @@ package final class Supervisor {
                 case (_, .failed): throw SessionError.notReady
                 case (.preparing, .ready):
                     guard (1...64).contains(event.health.panels) else { throw SessionError.notReady }
-                    try previous.prepare()
-                    guard try !files.stopping(lease.id), !lease.expired(BarChild.now) else { return }
-                    try previous.begin { try self.publish(.switching) }
+                    try previous.withOriginalMeters {
+                        guard try !files.stopping(lease.id), !lease.expired(BarChild.now) else { return }
+                        try previous.begin { try self.publish(.switching) }
+                    }
+                    guard lease.phase == .switching else { return }
                     try Channel.send(Data([Instruction.present.rawValue]), to: channel)
                 case (.switching, .painted), (.active, .painted):
                     guard event.health.panels > 0, event.health.draws > 0,

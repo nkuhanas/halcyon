@@ -130,7 +130,9 @@ enum Meters {
         let labels = pulse.sample(event: "forced")
         let storage = try TrialStorage(profile, waiting: true)
         defer { withExtendedLifetime(storage) {} }
-        guard try handoff.read().allSatisfy({ profile.matches($0) }) else { throw BarError.mismatch }
+        // A hidden bar can't drive a when-shown trial's restoration timer.
+        guard try Presentation(client: SketchyBar(), profile: profile).read().original,
+              try handoff.read().allSatisfy({ profile.matches($0) }) else { throw BarError.mismatch }
         if let old = storage.read() { storage.forget(old.trial) }
         try storage.stage(trial)
         do {

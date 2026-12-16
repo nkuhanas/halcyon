@@ -77,8 +77,11 @@ package enum Usage {
                 proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
             }
         }
-        guard rc == 0 else { return (0, 0, 0, 0) }
-        return ((info.ri_user_time + info.ri_system_time) / 1_000, info.ri_phys_footprint,
+        var scale = mach_timebase_info_data_t()
+        guard rc == 0, mach_timebase_info(&scale) == KERN_SUCCESS, scale.denom != 0 else { return (0, 0, 0, 0) }
+        let ticks = info.ri_user_time + info.ri_system_time
+        let micros = Double(ticks) * Double(scale.numer) / Double(scale.denom) / 1_000
+        return (UInt64(micros), info.ri_phys_footprint,
                 info.ri_resident_size, info.ri_pkg_idle_wkups)
     }
 }

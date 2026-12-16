@@ -65,7 +65,10 @@ private final class Harness: Predecessor {
     var restoreAttempts = 0
     var failures = 0
     func preflight() throws { try fake.view().preflight() }
-    func prepare() throws { try ownerStop?() }
+    func withOriginalMeters(_ body: () throws -> Void) throws {
+        try ownerStop?()
+        try body()
+    }
     func begin(_ claim: () throws -> Void) throws { try fake.view().begin(claim) }
     func retained() throws -> Bool { try fake.view().retained() }
     func restore() throws {
