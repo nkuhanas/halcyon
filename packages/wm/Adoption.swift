@@ -61,7 +61,8 @@ extension OwnerDesk {
         for resident in residents.filter(\.floating).sorted(by: { $0.window.alias < $1.window.alias }) {
             let id = Slot.id(resident.slot)
             try advance(.toggleFloat(resident.window, id), tick: 0)
-            floatFrames[resident.window] = resident.frame
+            guard let panel = layout.panel(for: id) else { throw WMFailure.display }
+            floatFrames[resident.window] = try floatingFrame(resident.frame, for: resident.window, on: panel)
         }
     }
 

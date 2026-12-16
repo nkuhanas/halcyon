@@ -40,6 +40,8 @@ func checkUtilityPanel() throws {
     check(tx.desk.home(window) == home && !tx.desk.exposed(window))
     check(Screen.parked(sink.frames[window]!, on: screens))
     check(tx.desk.floatFrames[window] == fitted)
+    check(sink.frames[window]!.intersection(screens[1].bounds) == 66)
+    check(sink.frames[window]!.intersection(laptop.bounds) == 0)
     for _ in 0..<5 {
         _ = try tx.navigate(3, current: { true })
         check(sink.frames[window] == fitted && tx.desk.exposed(window))
@@ -88,6 +90,21 @@ func checkUtilityPanel() throws {
     _ = try recovered.navigate(3, current: { true })
     check(sink.submitted == count + 1 && sink.frames[window] == fitted && recovered.desk.exposed(window))
     print("PASS · profiled floats translate across scales, late rejoin never saves the corner as a visible frame")
+    // An older checkpoint may contain the intermediate one-column
+    // position as the preferred visible frame, even high on a screen.
+    for strip in [corner, corner.offset(x: corner.x, y: laptop.work.y - 2)] {
+        let resident = Resident(window, slot: 3, frame: strip, floating: true)
+        let old = try OwnerDesk(session: window.id.session, screens: screens, visible: [1, 12],
+                                selected: 12, adopting: [resident], focused: nil)
+        let port = Simulation()
+        port.frames[window] = corner
+        let fresh = Transactions(old, port)
+        try fresh.rejoin()
+        check(port.submitted == 0 && fresh.desk.floatFrames[window] == fitted)
+        _ = try fresh.navigate(3, current: { true })
+        check(port.frames[window] == fitted && port.submitted == 1)
+    }
+    print("PASS · one-column interrupted park never becomes a visible float or moves before a new selection")
     try checkSizeLimit()
 }
 

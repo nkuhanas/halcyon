@@ -145,7 +145,7 @@ package struct OwnerDesk: Sendable {
                   let frame = beforeRedirection[place.window] ?? input.frames[place.window],
                   !Screen.parked(frame, on: screens),
                   let panel = screens.first(where: { $0.panel.id == place.display }),
-                  frame.intersection(panel.work) > 0 else { return }
+                  panel.presents(frame) else { return }
             // A failed or superseded move may have parked the window
             // or left it on another display. Neither is a fresh drag.
             next.floatFrames[place.window] = frame
@@ -192,11 +192,20 @@ package struct OwnerDesk: Sendable {
                 guard p.visible != Screen.parked(from, on: screens) else { throw WMFailure.drift }
                 desired = from
             } else if !p.visible {
-                if Screen.parked(from, on: screens) { desired = from }
-                else { desired = try panel.park(from, avoiding: screens) }
+                if Screen.parked(from, on: screens) {
+                    desired = from
+                } else if p.floating, !panel.presents(from),
+                          let source = screens.first(where: { $0.presents(from) }),
+                          let corner = try? source.park(from, avoiding: screens) {
+                    // Crossing to a smaller display can resize a utility
+                    // even on a position-only request. Park at the source
+                    // and transfer the frame only when the home is shown.
+                    desired = corner
+                } else {
+                    desired = try panel.park(from, avoiding: screens)
+                }
             } else if p.floating, next.layout.trees[p.home]?.mask == nil,
                       let free = next.floatFrames[p.window] {
-                guard !Screen.parked(free, on: screens) else { throw WMFailure.drift }
                 desired = try next.floatingFrame(free, for: p.window, on: panel.panel)
                 next.floatFrames[p.window] = desired
             } else {
@@ -214,17 +223,16 @@ package struct OwnerDesk: Sendable {
 
     // A profiled float can first appear on the wrong monitor. Keep the
     // native size instead of using the tiling placeholder as its frame.
-    private func floatingFrame(_ frame: Rect, for window: ManagedWindow, on destination: Panel,
-                               from source: Panel? = nil) throws -> Rect {
+    func floatingFrame(_ frame: Rect, for window: ManagedWindow, on destination: Panel,
+                       from source: Panel? = nil) throws -> Rect {
         guard let target = screens.first(where: { $0.panel.id == destination.id }) else {
             throw WMFailure.display
         }
-        if source == nil && frame.intersection(target.work) > 0 { return frame }
+        if (source == nil || source?.id == destination.id) && target.presents(frame) { return frame }
         let from = source ?? screens.max(by: {
             frame.intersection($0.bounds) < frame.intersection($1.bounds)
         })?.panel
         guard let from else { throw WMFailure.display }
-        if from.id == destination.id, frame.intersection(target.work) > 0 { return frame }
         let pixels = PixelRect(frame.x * from.scale, frame.y * from.scale,
                                frame.width * from.scale, frame.height * from.scale)
         return target.points(try pixels.translated(from: from, to: destination, minimum: window.minimum))

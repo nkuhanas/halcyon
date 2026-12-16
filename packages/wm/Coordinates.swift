@@ -53,6 +53,14 @@ package struct Screen: Equatable, Sendable {
         return Rect(x, y, point(r.x + r.width) - x, point(r.y + r.height) - y)
     }
 
+    // An interrupted park can leave one column at the corner but
+    // a different vertical offset. That is neither a verified park
+    // nor a frame we should offer as a visible position.
+    func presents(_ r: Rect) -> Bool {
+        min(work.right, r.right) - max(work.x, r.x) > 1 &&
+            min(work.bottom, r.bottom) - max(work.y, r.y) > 1
+    }
+
     // Some imported windows retain the previous manager's one- or
     // two-point excess height. Only the outer edge can absorb it. Never
     // consume another tile, the top rail, or an adjacent display.
