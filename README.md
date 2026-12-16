@@ -23,14 +23,13 @@ Halcyon draws both bars and starts at login on the owner's Mac. **Click the cloc
 [![Poimandres Storm on the built-in display, example values](docs/phases/IndependentBar/built-in.png)](docs/phases/IndependentBar/README.md)
 
 ```sh
-tools/bar-login.sh status   # registration, release and rollback check
+tools/bar-login.sh status   # registration and release check
 tools/bar.sh status         # displays, banks, theme and health
 tools/bar.sh stop           # stop until next login
 tools/bar.sh start          # resume the installed bar
-tools/bar-login.sh rollback # explicitly restore the saved prior login bar
 ```
 
-[Use the controls and recover](docs/phases/IndependentBar/README.md) · [Performance by release](docs/performance/README.md) · [Decisions](docs/deltas/README.md). Run `tools/verify-bar.sh` for offline checks. Only `tools/bar-login.sh enable` installs or upgrades the login bar.
+[Use the bar controls](docs/phases/IndependentBar/README.md) · [Performance by release](docs/performance/README.md) · [Decisions](docs/deltas/README.md). Run `tools/verify-bar.sh` for offline checks. Only `tools/bar-login.sh enable` installs or upgrades the login bar.
 
 ## Try the native shadow desktop
 

@@ -1,9 +1,4 @@
-"""Per-user bar cutover. No daemon, listener, installation or elevation on import.
-
-The signed Swift binary runs directly under launchd. This one-shot tool keeps
-the prior login file byte for byte. Its recovery copy needs no checkout,
-package manager, compiler or working Halcyon renderer.
-"""
+"""Install and upgrade the native login bar. No side effects on import."""
 import contextlib
 import fcntl
 import hashlib
@@ -21,7 +16,6 @@ import time
 
 NATIVE = "io.halcyon.bar"
 PREVIOUS = "homebrew.mxcl.sketchybar"
-LEGACY_BIN = "/opt/homebrew/opt/sketchybar/bin/sketchybar"
 CTL = "/bin/launchctl"
 
 
@@ -103,10 +97,6 @@ class Mac:
     def load(self, path):
         run(CTL, "bootstrap", self.domain, str(path), timeout=20)
 
-    def legacy_available(self):
-        config = Path.home() / ".config" / "sketchybar" / "sketchybarrc"
-        return os.access(LEGACY_BIN, os.X_OK) and os.access(config, os.X_OK)
-
     def verify(self, binary):
         run("/usr/bin/codesign", "--verify", "--strict", str(binary))
 
@@ -136,26 +126,13 @@ class Mac:
         wait_for(ready, 29, "Could not verify the panels, navigation or awake policy")
         require(not self.loaded(PREVIOUS) and not self.running("sketchybar"), "Another bar is running")
 
-    def confirm_previous(self):
-        def visible():
-            result = run(LEGACY_BIN, "--query", "bar", codes=(0, 1))
-            try:
-                row = json.loads(result.stdout)
-            except ValueError:
-                return False
-            return row.get("hidden") == "off" and row.get("height") == 34 and "workspace.controller" in row.get("items", [])
-        wait_for(visible, 15, "Could not verify the previous bar")
-
-    def stop(self, label, binary):
-        if label == NATIVE and binary and self.running("halcyon-bar"):
-            # Ask the matching owner first. Even an unresponsive renderer
-            # must not make recovery depend on a functioning user interface.
+    def stop(self, binary):
+        if binary and self.running("halcyon-bar"):
             with contextlib.suppress(Failure):
                 run(str(binary), "stop", timeout=13)
-        if self.loaded(label):
-            self.unload(label)
-        name = "halcyon-bar" if label == NATIVE else "sketchybar"
-        wait_for(lambda: not self.running(name), 10, "A previous bar is still running")
+        if self.loaded(NATIVE):
+            self.unload(NATIVE)
+        wait_for(lambda: not self.running("halcyon-bar"), 10, "The previous Halcyon release is still running")
 
 
 class Install:
@@ -166,8 +143,6 @@ class Install:
         self.root = library / "Application Support" / "Halcyon" / "Bar"
         self.native = self.agents / (NATIVE + ".plist")
         self.previous = self.agents / (PREVIOUS + ".plist")
-        self.backup = self.root / "prior-login.plist"
-        self.checksum = self.root / "prior.sha256"
 
     @contextlib.contextmanager
     def exclusive(self):
@@ -213,52 +188,34 @@ class Install:
         if not os.path.lexists(binary):
             put(binary, data, 0o700)
         self.verify_binary(binary)
-        if Path(__file__).resolve() != self.root / "recover.py":
-            put(self.root / "recover.py", Path(__file__).read_bytes())
         self.mac.preflight(binary)
         return binary
 
-    def legacy(self, path):
-        data = checked(path).read_bytes()
-        job = plistlib.loads(data)
-        require(job.get("Label") == PREVIOUS and job.get("ProgramArguments") == [LEGACY_BIN]
-                and job.get("RunAtLoad") is True and job.get("KeepAlive") is True
-                and "Program" not in job, "Unexpected Homebrew bar service")
-        if path == self.backup:
-            require(digest(data) == checked(self.checksum).read_text(), "Rollback file changed")
-        require(self.mac.legacy_available(), "Rollback executable or config is missing")
-        return data
-
-    def restore(self, path, data):
-        # Never overwrite an unrelated LaunchAgent, including during rollback.
-        if os.path.lexists(path):
-            require(checked(path).read_bytes() == data, "Conflicting login item")
+    def restore(self, data):
+        # A failed native upgrade can reinstate only its own known release.
+        if os.path.lexists(self.native):
+            require(checked(self.native).read_bytes() == data, "Conflicting login item")
         else:
-            put(path, data, 0o644 if path == self.previous else 0o600)
-        label = PREVIOUS if path == self.previous else NATIVE
-        if not self.mac.loaded(label):
-            self.mac.load(path)
-        if label == PREVIOUS:
-            self.mac.confirm_previous()
-        else:
-            self.mac.confirm(self.installed())
+            put(self.native, data)
+        self.verify_binary(self.installed())
+        if not self.mac.loaded(NATIVE):
+            self.mac.load(self.native)
+        self.mac.confirm(self.installed())
 
     def remove_native(self, binary):
         trusted = None
         with contextlib.suppress(Failure, OSError):
             self.verify_binary(binary)
             trusted = binary
-        self.mac.stop(NATIVE, trusted)
+        self.mac.stop(trusted)
         require(self.installed() == binary, "Login item changed during handoff")
         self.native.unlink()
 
     def enable(self, binary):
         has_native = os.path.lexists(self.native)
-        has_previous = os.path.lexists(self.previous)
-        require(not (has_native and has_previous), "Two login items are present")
+        require(not os.path.lexists(self.previous) and not self.mac.loaded(PREVIOUS)
+                and not self.mac.running("sketchybar"), "A different bar is configured or running")
         require(has_native or not self.mac.loaded(NATIVE), "Unmanaged native login item")
-        require(has_previous or not self.mac.loaded(PREVIOUS), "Unmanaged predecessor")
-        require(has_previous or not self.mac.running("sketchybar"), "Unmanaged bar process")
         prior = old = None
         if has_native:
             old = self.installed()
@@ -266,27 +223,14 @@ class Install:
             if old == binary and self.mac.loaded(NATIVE) and self.mac.running("halcyon-bar"):
                 self.mac.confirm(binary)
                 return
-            prior = (self.native, checked(self.native).read_bytes())
+            prior = checked(self.native).read_bytes()
         else:
             require(not self.mac.running("halcyon-bar"), "Stop the earlier trial with its original binary first")
-            if has_previous:
-                data = self.legacy(self.previous)
-                if os.path.lexists(self.backup):
-                    require(self.legacy(self.backup) == data, "The previous login file changed since backup")
-                else:
-                    put(self.checksum, digest(data).encode())
-                    put(self.backup, data)
-                    self.legacy(self.backup)
-                prior = (self.previous, data)
         self.verify_binary(binary)
         installed = False
         try:
             if old:
                 self.remove_native(old)
-            elif has_previous:
-                self.mac.stop(PREVIOUS, None)
-                require(self.legacy(self.previous) == prior[1], "Previous login file changed")
-                self.previous.unlink()
             require(not os.path.lexists(self.native), "Conflicting login item")
             put(self.native, self.plist(binary))
             installed = True
@@ -296,29 +240,8 @@ class Install:
             if installed:
                 self.remove_native(binary)
             if prior:
-                self.restore(*prior)
+                self.restore(prior)
                 print("Recovered the previous login item and verified it.", file=sys.stderr)
-            raise
-
-    def rollback(self):
-        # Never touch the live bar if the saved fallback is unusable.
-        data = self.legacy(self.backup)
-        if os.path.lexists(self.previous):
-            require(checked(self.previous).read_bytes() == data, "Conflicting previous service")
-        if not os.path.lexists(self.native):
-            require(not self.mac.loaded(NATIVE) and not self.mac.running("halcyon-bar"), "Unmanaged native instance")
-            self.restore(self.previous, data)
-            return
-        binary = self.installed()
-        old = checked(self.native).read_bytes()
-        self.remove_native(binary)
-        try:
-            self.restore(self.previous, data)
-        except BaseException:
-            if os.path.lexists(self.previous) and checked(self.previous).read_bytes() == data:
-                self.mac.stop(PREVIOUS, None)
-                self.previous.unlink()
-            self.restore(self.native, old)
             raise
 
 
@@ -327,10 +250,6 @@ def main(args):
     target = Install(Path.home(), Mac())
     if args == ["status"]:
         print("Login item · " + ("Halcyon" if target.mac.loaded(NATIVE) else "not registered"))
-        print("Previous bar · " + ("running" if target.mac.running("sketchybar") else "stopped"))
-        if target.backup.exists():
-            target.legacy(target.backup)
-            print("Rollback file · verified")
         if target.native.exists():
             binary = target.installed()
             target.verify_binary(binary)
@@ -350,17 +269,14 @@ def main(args):
             args = ["control", "status"]
         os.execv(str(binary), [str(binary), *args[1:]])
     with target.exclusive():
-        if args == ["rollback"]:
-            target.rollback()
-            print("Restored and verified the prior login service.")
-        elif len(args) == 2 and args[0] in ("prepare", "enable"):
+        if len(args) == 2 and args[0] in ("prepare", "enable"):
             binary = target.stage(Path(args[1]).resolve(strict=True))
             print("Ready · " + binary.parent.name[:12], flush=True)
             if args[0] == "enable":
                 target.enable(binary)
                 print("Halcyon is drawing the bar and registered for this login and future logins.")
         else:
-            raise Failure("Expected prepare, enable, status or rollback")
+            raise Failure("Expected prepare, enable or status")
 
 
 if __name__ == "__main__":

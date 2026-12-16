@@ -30,26 +30,19 @@ The examples on this page use invented data rendered offscreen. The [Swift palet
 | Sun or moon | Existing sleep setting and owner toggle. Only an explicit toggle can request system authorization. The clock panel reports the separately verified display assertion. |
 | Clock | Check readings, choose a theme or **Stop until next login**. The close button dismisses the panel. |
 
-## Operate and recover
+## Operate the login bar
 
 Run from the Halcyon checkout as the logged-in owner. The qualified setup uses Apple Silicon, macOS 26, Swift 6.3.3, SDK 26.5, the existing AeroSpace watcher and the [matching dotfiles hooks](https://github.com/nkuhanas/arch-hyprland-dotfiles/commit/0eefb987ea13afcd8bc42a54ccf4b42e6569e362). The dotfiles installer leaves activation to Halcyon.
 
 | Command | Effect |
 | --- | --- |
-| `tools/bar-login.sh status` | Verify registration, signed executable, release hash and saved rollback when present |
+| `tools/bar-login.sh status` | Verify registration, signed executable, and release hash |
 | `tools/bar.sh status --json` | Check panels, readings, timing, theme and maintenance counters |
 | `tools/bar.sh stop` or `tools/bar.sh start` | Stop for this login or resume the installed release |
-| `tools/bar-login.sh prepare` | Build and stage a private versioned release, save a recovery tool and check current evidence and controls without switching |
-| `tools/bar-login.sh enable` | Explicitly install or upgrade the login bar. Check the new panels and try to restore the prior registration on failure. |
-| `tools/bar-login.sh rollback` | Explicitly return to the saved SketchyBar service after checking the saved file, executable and config |
+| `tools/bar-login.sh prepare` | Build and stage a private versioned release and check current evidence and controls without switching |
+| `tools/bar-login.sh enable` | Explicitly install or upgrade the login bar. Check the new panels and try to restore the prior native registration on failure. |
 
-The [handoff tool](../../../tools/bar_login.py) saves the original login plist and digest in private storage. Keep the old Homebrew binary, config link and plugins during the rollback period. If the checkout or renderer is unavailable the installed copy can restore the prior service directly.
-
-```sh
-/usr/bin/python3 -IB "$HOME/Library/Application Support/Halcyon/Bar/recover.py" rollback
-```
-
-Rollback checks that the former 34-point bar is visible and its workspace controller is present. Its own timer can refresh workspaces. Rollback does not rewrite dotfiles or restore removed event triggers. The [companion patch](https://github.com/nkuhanas/arch-hyprland-dotfiles/commit/0eefb987ea13afcd8bc42a54ccf4b42e6569e362) records the precise hook changes separately. A missing backup or changed predecessor blocks the switch. Check the error before replacing any conflicting files.
+The [installer](../../../tools/bar_login.py) manages only Halcyon releases. An unsuccessful update can reinstate the previous native release. The owner retired the SketchyBar recovery command, saved login item, digest and standalone recovery script on 2026-12-15 Pacific. A conflicting bar blocks installation.
 
 ## What replaced the hidden bar
 

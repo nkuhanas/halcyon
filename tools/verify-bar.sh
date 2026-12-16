@@ -74,4 +74,4 @@ for symbol in '_OBJC_CLASS_$_NSPanel' _CGWindowListCopyWindowInfo _socketpair \
 done
 python3 -B tests/verify_bar.py
 git diff --check
-echo 'PASS · native bar, rollback and process fixtures, sanitizer runs and render parity. No live switch.'
+echo 'PASS · native bar, native upgrades and process fixtures, sanitizer runs and render parity. No live switch.'

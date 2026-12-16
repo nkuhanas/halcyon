@@ -7,8 +7,8 @@ if [[ $# == 1 ]]; then
         enable|prepare)
             tools/build.sh release halcyon-bar
             exec /usr/bin/python3 -IB tools/bar_login.py "$1" "$PWD/.build/release/halcyon-bar" ;;
-        rollback|status) exec /usr/bin/python3 -IB tools/bar_login.py "$1" ;;
+        status) exec /usr/bin/python3 -IB tools/bar_login.py "$1" ;;
     esac
 fi
-echo 'Usage: tools/bar-login.sh prepare | enable | status | rollback' >&2
+echo 'Usage: tools/bar-login.sh prepare | enable | status' >&2
 exit 64
