@@ -11,6 +11,18 @@ func checkSettlement() throws {
     let plan = try rig.propose(.owner(OwnerIntent(.workspace(2))))
     guard let request = plan.writes.first(where: { $0.visible }),
           let parking = plan.writes.first(where: { !$0.visible }) else { fatalError() }
+    let work = rig.screens[0].work
+    let imported = Rect(work.x, work.y, work.width, work.height + 2)
+    let parked = try rig.screens[0].park(imported, avoiding: rig.screens)
+    check(Screen.clippedAtEdge(imported, target: work, on: rig.screens))
+    check(FrameSettlement.steps(from: parked, to: work, stream: false, revealingOn: rig.screens) == [.position])
+    check(!Screen.clippedAtEdge(imported.offset(x: work.x, y: work.y - 2), target: work, on: rig.screens))
+    check(!Screen.clippedAtEdge(Rect(work.x, work.y, work.width, work.height + 3), target: work, on: rig.screens))
+    let half = Rect(work.x, work.y, work.width, 401)
+    check(!Screen.clippedAtEdge(Rect(work.x, work.y, work.width, 403), target: half, on: rig.screens))
+    let secondary = rig.screens[1].work
+    let spill = Rect(secondary.x, secondary.y, secondary.width + 2, secondary.height)
+    check(!Screen.clippedAtEdge(spill, target: secondary, on: rig.screens))
     let correct = request.desired
     let clamped = Rect(correct.x, correct.y, correct.width + 20, correct.height)
     check(FrameSettlement.mismatch(request, actual: clamped, stream: false) == .sizeMismatch)

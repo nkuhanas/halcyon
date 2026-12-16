@@ -49,9 +49,18 @@ package enum FrameSettlement {
 
     package enum Step: Sendable { case size, position }
 
-    package static func steps(from: Rect, to: Rect, stream: Bool) -> [Step] {
+    package static func steps(from: Rect, to: Rect, stream: Bool,
+                              revealingOn screens: [Screen] = []) -> [Step] {
         var result = [Step]()
-        let resize = needsResize(from, to, stream: stream)
+        let moved = from.offset(x: to.x, y: to.y)
+        let resize = needsResize(from, to, stream: stream) && !Screen.clippedAtEdge(moved, target: to, on: screens)
+        // Avoid asking a parked app to clamp its size to an offscreen
+        // location. Preserve shrink-first ordering for cross-display moves.
+        if resize && Screen.parked(from, on: screens), let panel = screens.first(where: {
+            $0.work.intersection(to) == to.width * to.height
+        }), moved.intersection(panel.work) == moved.width * moved.height {
+            return [.position, .size]
+        }
         if resize && (to.width < from.width || to.height < from.height) { result.append(.size) }
         if from.x != to.x || from.y != to.y || resize { result.append(.position) }
         if resize && (to.width > from.width || to.height > from.height) { result.append(.size) }

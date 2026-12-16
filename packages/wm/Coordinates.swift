@@ -53,6 +53,21 @@ package struct Screen: Equatable, Sendable {
         return Rect(x, y, point(r.x + r.width) - x, point(r.y + r.height) - y)
     }
 
+    // Some imported windows retain the previous manager's one- or
+    // two-point excess height. Only the outer edge can absorb it. Never
+    // consume another tile, the top rail, or an adjacent display.
+    package static func clippedAtEdge(_ frame: Rect, target: Rect, on screens: [Screen]) -> Bool {
+        guard frame.valid, target.valid, frame.x == target.x, frame.y == target.y,
+              (0...2).contains(frame.width - target.width),
+              (0...2).contains(frame.height - target.height),
+              let screen = screens.first(where: { target.intersection($0.work) == target.width * target.height }),
+              min(frame.right, screen.bounds.right) == target.right,
+              min(frame.bottom, screen.bounds.bottom) == target.bottom,
+              screens.allSatisfy({ $0.panel.id == screen.panel.id || $0.bounds.intersection(frame) == 0 })
+        else { return false }
+        return true
+    }
+
     // Request one corner point. AppKit may pin up to a title bar's height
     // at the edge (28–48 points measured). Reject a second column or any
     // exposure on another display, including displays at negative origins.

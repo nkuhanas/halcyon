@@ -38,7 +38,7 @@ package struct PlacementRequest: Equatable, Sendable {
     package let visible: Bool
     package func verified(_ frame: Rect, screens: [Screen]) -> Bool {
         guard frame.valid else { return false }
-        if visible { return desired.matches(frame) }
+        if visible { return desired.matches(frame) || Screen.clippedAtEdge(frame, target: desired, on: screens) }
         return abs(frame.x - desired.x) <= 1 && abs(frame.y - desired.y) <= 63
             && abs(frame.width - desired.width) <= 1 && abs(frame.height - desired.height) <= 1
             && Screen.parked(frame, on: screens)
