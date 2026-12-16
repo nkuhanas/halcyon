@@ -1,104 +1,24 @@
 """Install and upgrade the native login bar. No side effects on import."""
 import contextlib
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
 import plistlib
 import re
-import stat
-import subprocess
 import sys
 import tempfile
-import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from personal_release import (BAR, Failure, MacHost, checked, digest, private_dir, put,
+                              require, run, shared_pin, signing_certificate, wait_for)
 
-NATIVE = "io.halcyon.bar"
+NATIVE = BAR
 PREVIOUS = "homebrew.mxcl.sketchybar"
-CTL = "/bin/launchctl"
 
 
-class Failure(Exception):
-    pass
-
-
-def require(value, message):
-    if not value:
-        raise Failure(message)
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def checked(path, *, directory=False, limit=1024 * 1024):
-    st = path.lstat()
-    valid = (stat.S_ISDIR(st.st_mode) if directory else
-             stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and 0 < st.st_size <= limit)
-    require(valid and st.st_uid == os.getuid() and not st.st_mode & 0o022, "Unsafe file: " + path.name)
-    return path
-
-
-def private_dir(path):
-    path.mkdir(mode=0o700, exist_ok=True)
-    checked(path, directory=True)
-    require(not path.stat().st_mode & 0o077, "Expected private storage: " + path.name)
-
-
-def put(path, data, mode=0o600):
-    if os.path.lexists(path):
-        checked(path)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".bar-")
-    try:
-        with os.fdopen(fd, "wb") as out:
-            os.fchmod(fd, mode)
-            out.write(data)
-            out.flush()
-            os.fsync(fd)
-        os.replace(tmp, path)
-    finally:
-        Path(tmp).unlink(missing_ok=True)
-
-
-def run(*args, codes=(0,), timeout=6):
-    try:
-        result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as err:
-        raise Failure("Could not finish " + Path(args[0]).name) from err
-    require(result.returncode in codes, f"{Path(args[0]).name} {args[1]} failed ({result.returncode})")
-    return result
-
-
-def wait_for(condition, seconds, message):
-    deadline = time.monotonic() + seconds
-    while True:
-        if condition():
-            return
-        if time.monotonic() >= deadline:
-            raise Failure(message)
-        time.sleep(0.25)
-
-
-class Mac:
-    def __init__(self):
-        self.domain = f"gui/{os.getuid()}"
-
-    def loaded(self, label):
-        return run(CTL, "print", f"{self.domain}/{label}", codes=(0, 113)).returncode == 0
-
-    def running(self, name):
-        return run("/usr/bin/pgrep", "-x", "-U", str(os.getuid()), name, codes=(0, 1)).returncode == 0
-
-    def unload(self, label):
-        run(CTL, "bootout", f"{self.domain}/{label}", timeout=20)
-        wait_for(lambda: not self.loaded(label), 8, "Login item did not unload")
-
-    def load(self, path):
-        run(CTL, "bootstrap", self.domain, str(path), timeout=20)
-
-    def verify(self, binary):
-        run("/usr/bin/codesign", "--verify", "--strict", str(binary))
+class Mac(MacHost):
+    identifier = BAR
 
     def preflight(self, binary):
         # No second rail reader while the active renderer still owns the connection.
@@ -118,9 +38,6 @@ class Mac:
                 (connected or not writer) and view["banks"] == view["freshCounts"] == expected and
                 not view["ownsFocus"] and not view["sleeping"] and
                 view.get("displayGuard") in ("held", "normal") and view.get("draws", 0) > 0)
-
-    def report(self, binary):
-        return json.loads(run(str(binary), "status", "--json").stdout)
 
     def confirm(self, binary):
         def ready():
@@ -175,23 +92,71 @@ class Install:
                 and job == plistlib.loads(self.plist(binary)), "Unexpected login configuration")
         return binary
 
-    def verify_binary(self, binary):
+    def verify_binary(self, binary, *, migrating=False, pending_pin=None):
         for path in [self.root.parent, self.root, self.root / "releases", binary.parent]:
             checked(path, directory=True)
         raw = checked(binary, limit=64 << 20).read_bytes()
         require(digest(raw) == binary.parent.name, "Installed executable failed its hash check")
         self.mac.verify(binary)
+        receipt = binary.parent / "release.json"
+        pin = shared_pin(self.root.parent) or pending_pin
+        if os.path.lexists(receipt):
+            record = json.loads(checked(receipt).read_bytes())
+            require(pin and isinstance(record, dict) and record.get("signer") == pin and
+                    record.get("installed") == binary.parent.name and record.get("identifier") == BAR and
+                    re.fullmatch("[0-9a-f]{64}", record.get("source", "")), "Invalid signed bar release")
+            self.mac.check_signer(binary, pin)
+            return record
+        # A verified old release may only be retired during explicit enrollment.
+        require(not pin or migrating, "Bar enrollment incomplete. Run tools/apps.sh update bar.")
+        return None
 
-    def stage(self, source):
+    def stage(self, source, *, pending_pin=None):
         data = checked(source, limit=64 << 20).read_bytes()
+        self.mac.verify(source)
+        pin = shared_pin(self.root.parent) or pending_pin
+        original = digest(data)
+        if os.path.lexists(self.native):
+            current = self.installed()
+            record = self.verify_binary(current, migrating=True)
+            if record and record["source"] == original:
+                self.mac.preflight(current)
+                return current
+        if pin:
+            # Sign a private copy. Never mutate SwiftPM's build output or a
+            # running image. Address releases by their installed bytes.
+            certificate = signing_certificate(self.mac, pin)
+            with tempfile.TemporaryDirectory(dir=self.root) as folder:
+                staged = Path(folder) / "halcyon-bar"
+                put(staged, data, 0o700)
+                self.mac.sign(staged, certificate)
+                self.mac.check_signer(staged, pin)
+                data = checked(staged, limit=64 << 20).read_bytes()
         release = self.root / "releases" / digest(data)
         private_dir(release)
         binary = release / "halcyon-bar"
         if not os.path.lexists(binary):
             put(binary, data, 0o700)
-        self.verify_binary(binary)
+        if pin:
+            receipt = {"identifier": BAR, "source": original, "installed": digest(data), "signer": pin}
+            # This also handles interruption after writing the executable.
+            require(digest(checked(binary, limit=64 << 20).read_bytes()) == receipt["installed"],
+                    "Conflicting bar release")
+            put(release / "release.json", json.dumps(receipt, sort_keys=True).encode())
+        self.verify_binary(binary, pending_pin=pending_pin)
         self.mac.preflight(binary)
         return binary
+
+    def repair(self):
+        binary = self.installed()
+        self.verify_binary(binary)
+        require(not self.mac.running("sketchybar"), "Previous bar is running")
+        if not self.mac.loaded(NATIVE):
+            require(not self.mac.running("halcyon-bar"), "Unmanaged native bar")
+            self.mac.load(self.native)
+        elif not self.mac.running("halcyon-bar"):
+            self.mac.start(NATIVE)
+        self.mac.confirm(binary)
 
     def enable(self, binary):
         has_native = os.path.lexists(self.native)
@@ -201,7 +166,7 @@ class Install:
         old = None
         if has_native:
             old = self.installed()
-            self.verify_binary(old)
+            self.verify_binary(old, migrating=old != binary)
             if old == binary and self.mac.loaded(NATIVE) and self.mac.running("halcyon-bar"):
                 self.mac.confirm(binary)
                 return
@@ -235,12 +200,8 @@ def main(args):
         binary = target.installed()
         target.verify_binary(binary)
         if args[1:] == ["start"]:
-            require(not target.mac.running("sketchybar"), "Previous bar is running")
-            if not target.mac.loaded(NATIVE):
-                target.mac.load(target.native)
-            elif not target.mac.running("halcyon-bar"):
-                run(CTL, "kickstart", f"{target.mac.domain}/{NATIVE}")
-            target.mac.confirm(binary)
+            with target.exclusive():
+                target.repair()
             args = ["control", "status"]
         os.execv(str(binary), [str(binary), *args[1:]])
     with target.exclusive():

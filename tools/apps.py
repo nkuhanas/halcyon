@@ -1,0 +1,160 @@
+"""Maintenance of the owner's enrolled apps. No agent or IPC entry point."""
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bar_login as bar
+import wm_login as wm
+from personal_release import (BAR, WM, PRODUCTS, Failure, enroll_signer,
+                              require, shared_pin, signing_certificate)
+
+ROOT = Path(__file__).resolve().parents[1]
+USAGE = "tools/apps.sh status | signing-check | enroll | {update|repair} {bar|wm|all}"
+
+
+def build(name):
+    product = "halcyon-" + name
+    result = subprocess.run([ROOT / "tools/build.sh", "release", product], cwd=ROOT,
+                            stdin=subprocess.DEVNULL)
+    require(result.returncode == 0, "Build failed. No running app was changed.")
+    return ROOT / ".build/release" / product
+
+
+class Apps:
+    def __init__(self, home):
+        self.wm = wm.Install(home, wm.Host())
+        self.bar = bar.Install(home, bar.Mac())
+        self.root = self.bar.root.parent
+
+    def status(self):
+        pin = shared_pin(self.root)
+        print("Local signer · " + ("pinned" if pin else "not enrolled"))
+        failures = []
+        for name in ("bar", "wm"):
+            try:
+                if name == "wm":
+                    target = self.wm
+                    record = target.verify()
+                    require(target.current() == "native", "Missing WM login registration")
+                    snapshot = target.host.status(target.binary)
+                    login = snapshot.get("login") or {}
+                    healthy = (target.host.loaded(WM) and snapshot.get("active") and
+                               snapshot.get("incumbent") == "absent" and login.get("shortcuts") == 56)
+                    details = f"{login.get('shortcuts', 0)} shortcuts"
+                else:
+                    target = self.bar
+                    file = target.installed()
+                    record = target.verify_binary(file) or {"installed": file.parent.name}
+                    snapshot = target.mac.report(file)
+                    view = snapshot.get("view") or {}
+                    healthy = (target.mac.loaded(BAR) and target.mac.ready(snapshot, target.mac.running("halcyon-wm")))
+                    details = f"panels {view.get('confirmed', 0)} · fresh banks {view.get('freshCounts', 0)}"
+                signature = "signed" if record.get("signer") else "ad hoc"
+                state = "active" if healthy else "needs attention"
+                print(f"{name} · {state} · {signature} · {record['installed'][:12]} · {details}")
+                if not healthy:
+                    failures.append(name)
+            except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
+                print(f"{name} · verification failed · {error}")
+                failures.append(name)
+        require(not failures, "Check " + " and ".join(failures) + " before updating")
+
+    def signing_check(self, expected):
+        # Copy both verified installations. Never sign a user-supplied path.
+        public = signing_certificate(self.wm.host, expected)
+        self.wm.verify()
+        installed = self.bar.installed()
+        self.bar.verify_binary(installed, migrating=True)
+        with tempfile.TemporaryDirectory() as folder:
+            for host, source in [(self.wm.host, self.wm.app), (self.bar.mac, installed)]:
+                copy = Path(folder) / source.name
+                if source.is_dir():
+                    shutil.copytree(source, copy, symlinks=True)
+                else:
+                    shutil.copyfile(source, copy)
+                    copy.chmod(0o700)
+                start = time.monotonic_ns()
+                host.sign(copy, public)
+                elapsed = (time.monotonic_ns() - start) / 1e6
+                host.verify(copy)
+                host.check_signer(copy, expected)
+                print(f"{host.identifier} · temporary signature verified · {elapsed:.1f} ms")
+
+    def enroll(self):
+        # Opt in from the existing signed WM exactly once. Verify the identity
+        # and its ability to sign both targets before selecting any new image.
+        with self.wm.lock(), self.bar.exclusive():
+            record = self.wm.verify()
+            pin = record.get("signer")
+            require(pin and self.wm.current() == "native", "An installed signed WM is required")
+            binary = self.bar.installed()
+            old = self.bar.verify_binary(binary, migrating=True)
+            if old and shared_pin(self.root) == pin:
+                print("Both apps are already enrolled")
+                return
+            self.signing_check(pin)
+            # Check the signed copy before changing signers or stopping a process.
+            staged = self.bar.stage(binary, pending_pin=pin)
+            enroll_signer(self.root, self.wm.host, pin)
+            self.bar.enable(staged)
+            print("Local signing enrolled · WM kept running · signed bar verified")
+
+    def maintain(self, operation, scope):
+        selected = ("bar", "wm") if scope == "all" else (scope,)
+        require(shared_pin(self.root), "First enroll the existing signed WM with tools/apps.sh enroll")
+        # Build every selected target before interrupting either. Upgrade one
+        # at a time so a verified bar is available for the WM health check.
+        sources = {name: build(name) for name in selected} if operation == "update" else {}
+        for name in selected:
+            if name == "bar":
+                with self.bar.exclusive():
+                    if name in sources:
+                        self.bar.installed()  # no implicit login registration
+                        self.bar.enable(self.bar.stage(sources[name]))
+                    else:
+                        self.bar.repair()
+                    binary = self.bar.installed()
+                    release = self.bar.verify_binary(binary)
+            else:
+                with self.wm.lock():
+                    self.wm.verify()
+                    require(self.wm.current() == "native", "The WM is not registered")
+                    require(self.wm.host.status(self.wm.binary)["incumbent"] == "absent",
+                            "Another WM is present. No handoff during maintenance.")
+                    self.wm.bar()
+                    if name in sources:
+                        self.wm.prepare(sources[name], update=True)
+                    self.wm.enable(relaunch=True)
+                    release = self.wm.verify()
+            print(f"{name} · active · verified {release['installed'][:12]}")
+
+
+def main(args):
+    require(os.getuid() != 0, "Run as the logged-in owner")
+    apps = Apps(Path.home())
+    if args == ["status"]:
+        apps.status()
+    elif args == ["signing-check"]:
+        pin = shared_pin(apps.root)
+        require(pin, "No shared signing pin")
+        apps.signing_check(pin)
+    elif args == ["enroll"]:
+        apps.enroll()
+    elif len(args) == 2 and args[0] in ("repair", "update") and args[1] in (*PRODUCTS, "all"):
+        apps.maintain(*args)
+    else:
+        sys.exit("Usage: " + USAGE)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        main(sys.argv[1:])
+    except (Failure, OSError, ValueError, KeyError, TypeError, IndexError, plistlib.InvalidFileException) as error:
+        sys.exit("Halcyon · " + str(error))

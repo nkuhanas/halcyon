@@ -4,11 +4,13 @@ import io
 from pathlib import Path
 import plistlib
 import sys
+import json
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from bar_login import Failure, Install, Mac, NATIVE, PREVIOUS
+from personal_release import digest, enroll_signer, shared_pin
 
 
 class Host:
@@ -34,6 +36,19 @@ class Host:
 
     def preflight(self, binary):
         self.fail_once("preflight")
+
+    def certificate(self):
+        return b"rotated" if self.reject == "wrong-key" else b"local certificate"
+
+    def sign(self, binary, certificate):
+        self.fail_once("sign")
+        self.history.append(("sign", NATIVE))
+        binary.write_bytes(binary.read_bytes() + b" signed-as-bar")
+
+    def check_signer(self, binary, pin):
+        if pin != digest(b"local certificate") or not binary.read_bytes().endswith(b" signed-as-bar"):
+            raise Failure("wrong signer or application")
+        self.fail_once("check")
 
     def load(self, path):
         assert not self.owner, "overlapping bars"
@@ -95,6 +110,41 @@ class Login(unittest.TestCase):
         with self.assertRaises(Failure):
             self.cut.stage(self.source)
         self.assertEqual(self.host.history, [])
+
+    def test_pin_and_no_downgrade(self):
+        self.cut.enable(self.binary)
+        root = self.cut.root.parent
+        pin = digest(self.host.certificate())
+        before = self.binary.read_bytes()
+        for fault in ("sign", "check", "preflight", "wrong-key"):
+            self.host.reject = fault
+            with self.assertRaises(Failure):
+                self.cut.stage(self.binary, pending_pin=pin)
+            self.assertIsNone(shared_pin(root))
+            self.native()
+        self.host.reject = None
+        signed = self.cut.stage(self.binary, pending_pin=pin)
+        self.assertEqual(self.binary.read_bytes(), before)
+        enroll_signer(root, self.host, pin)
+        self.cut.enable(signed)
+        self.assertEqual(self.cut.installed(), signed)
+        # Same source, no new signing, no restart. Repair is idempotent too.
+        prior = self.host.history[:]
+        self.cut.enable(self.cut.stage(self.source))
+        self.cut.repair()
+        self.assertEqual(self.host.history, prior)
+        receipt = signed.parent / "release.json"
+        record = json.loads(receipt.read_bytes())
+        self.assertEqual(record["source"], digest(before))
+        for key in ("signer", "installed", "identifier", "source"):
+            receipt.write_text(json.dumps({**record, key: "wrong"}))
+            with self.assertRaises(Failure):
+                self.cut.verify_binary(signed)
+        receipt.write_text(json.dumps(record))
+        (root / "local-signing.json").unlink()
+        with self.assertRaises(Failure):
+            self.cut.stage(self.source)
+        self.assertEqual(self.host.history, prior)
 
     def test_verified_pages_or_explicit_absence(self):
         view = dict(panels=1, confirmed=1, banks=0, freshCounts=0, nativeWM=False, ownsFocus=False,

@@ -1,7 +1,5 @@
 """Explicit per-user native WM installation. Importing this module never runs a command."""
-import base64
 import contextlib
-import hashlib
 import fcntl
 import json
 import os
@@ -12,15 +10,14 @@ import sys
 import tempfile
 import time
 
-# Use the same strict user-file, atomic publication and launchd checks as the bar.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bar_login import Failure, Mac, checked, digest, private_dir, put, require, run, wait_for, CTL
+from personal_release import (CTL, WM, Failure, MacHost, checked, digest, private_dir, put,
+                              require, run, shared_pin, signing_certificate, wait_for)
 
-LABEL = "io.halcyon.wm"
+LABEL = WM
 CHECK = LABEL + ".preflight"
 MAX_BINARY = 32 * 1024 * 1024
 BINARY = "Contents/MacOS/halcyon-wm"
-LOCAL = "Halcyon WM Local Development"
 
 
 def info():
@@ -43,46 +40,8 @@ def job(binary, *, probe=False):
     })
 
 
-class Host(Mac):
-    @property
-    def login_keychain(self):
-        return str(Path.home() / "Library/Keychains/login.keychain-db")
-
-    def certificate(self):
-        # Look up only the public certificate on explicit opt-in or upgrade.
-        # A name can identify a candidate, never a replacement signer.
-        data = run("/usr/bin/security", "find-certificate", "-a", "-p", "-c", LOCAL,
-                   self.login_keychain).stdout
-        match = re.fullmatch(rb"\s*-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\r\n]+)"
-                             rb"-----END CERTIFICATE-----\s*", data)
-        require(match, "Expected one local Halcyon WM code-signing certificate")
-        return base64.b64decode(b"".join(match[1].split()), validate=True)
-
-    def sign(self, path, certificate):
-        # codesign uses the SHA-1 fingerprint as a Keychain selector. The
-        # installer pins the full certificate by SHA-256 before and after.
-        signer = ["--keychain", self.login_keychain, "--sign", hashlib.sha1(certificate).hexdigest()] \
-            if certificate else ["--sign", "-"]
-        if certificate:
-            print("Signing Halcyon WM · if macOS asks, review the codesign request for " + LOCAL
-                  + " in Keychain. Waiting up to five minutes.", file=sys.stderr, flush=True)
-        try:
-            run("/usr/bin/codesign", "--force", *signer, "--timestamp=none",
-                "--identifier", LABEL, str(path), timeout=300 if certificate else 15)
-        except Failure as error:
-            raise Failure("Signing did not complete. The installed app is unchanged.") from error
-
-    def check_signer(self, path, pin):
-        with tempfile.TemporaryDirectory() as folder:
-            prefix = str(Path(folder) / "cert")
-            run("/usr/bin/codesign", "-d", "--extract-certificates=" + prefix, str(path))
-            certificate = checked(Path(prefix + "0")).read_bytes()
-        require(digest(certificate) == pin, "Unexpected installed certificate")
-        fingerprint = hashlib.sha1(certificate).hexdigest()
-        expected = f'identifier "{LABEL}" and certificate leaf = H"{fingerprint}"'
-        run("/usr/bin/codesign", "--verify", "--strict", "-R=" + expected, str(path))
-        actual = run("/usr/bin/codesign", "-d", "-r-", str(path)).stdout.decode().strip()
-        require(actual == "designated => " + expected, "Unexpected local WM code requirement")
+class Host(MacHost):
+    identifier = WM
 
     def probe(self, path):
         require(not self.loaded(CHECK), "A login check is already running")
@@ -108,7 +67,7 @@ class Host(Mac):
                 self.unload(CHECK)
 
     def status(self, binary):
-        return json.loads(run(str(binary), "status", "--json").stdout)
+        return self.report(binary)
 
     def stage(self, binary):
         self.verify(binary)
@@ -129,8 +88,7 @@ class Host(Mac):
                 not view["ownsFocus"] and not view["sleeping"])
 
     def start(self):
-        # Without -k this is idempotent against an already running job.
-        run(CTL, "kickstart", f"{self.domain}/{LABEL}", timeout=12)
+        super().start(LABEL)
 
 
 class Install:
@@ -170,6 +128,8 @@ class Install:
         require(digest(checked(self.binary, limit=MAX_BINARY).read_bytes()) == record["installed"],
                 "Installed WM differs from the sealed release")
         self.host.verify(self.app)
+        shared = shared_pin(self.root.parent)
+        require(shared is None or record.get("signer") == shared, "WM does not match the suite signing pin")
         if "signer" in record:
             self.host.check_signer(self.app, record["signer"])
         return record
@@ -183,6 +143,10 @@ class Install:
                 and digest(checked(file, limit=MAX_BINARY).read_bytes()) == file.parent.name,
                 "Login bar is not a verified release")
         self.host.verify(file)
+        if pin := shared_pin(self.root.parent):
+            # The common certificate alone cannot stand in for the other app.
+            from bar_login import Mac as BarHost
+            BarHost().check_signer(file, pin)
         return file
 
     def current(self):
@@ -217,11 +181,10 @@ class Install:
                         "The current native writer still owns the desktop. Use tools/wm.sh update")
         else:
             require(not os.path.lexists(self.manifest), "Missing installed app")
-        certificate = None
-        if prior or local_signing:
-            certificate = self.host.certificate()
-            require(certificate and (not prior or digest(certificate) == prior),
-                    "Local signing certificate changed. Leaving the installed WM untouched.")
+        pin = prior or shared_pin(self.root.parent)
+        certificate = signing_certificate(self.host, pin) if pin else (
+            self.host.certificate() if local_signing else None)
+        require(not local_signing or certificate, "Missing local signing certificate")
         with tempfile.TemporaryDirectory(dir=self.app.parent, prefix=".halcyon-") as folder:
             folder = Path(folder)
             staged = folder / self.app.name

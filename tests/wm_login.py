@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import wm_login as wm
+import personal_release as release
 
 
 class Fixtures:
@@ -241,11 +242,11 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(t.binary.read_bytes(), b"next version")
 
     def test_failed_signing_never_downgrades(self):
-        with patch.object(wm, "run", side_effect=wm.Failure("denied")) as command, \
+        with patch.object(release, "run", side_effect=wm.Failure("denied")) as command, \
                 patch.object(sys, "stderr", new_callable=StringIO) as warning:
             with self.assertRaisesRegex(wm.Failure, "installed app is unchanged"):
                 wm.Host().sign(self.source, b"local")
-            self.assertIn(wm.LOCAL, warning.getvalue())
+            self.assertNotIn(release.LOCAL, warning.getvalue())
             self.assertEqual(command.call_count, 1)
             self.assertIn("--keychain", command.call_args.args)
             self.assertNotIn("-", command.call_args.args)
@@ -253,7 +254,7 @@ class LoginTests(unittest.TestCase):
 
     def test_ambiguous_certificate(self):
         certificate = b"-----BEGIN CERTIFICATE-----\nQQ==\n-----END CERTIFICATE-----\n"
-        with patch.object(wm, "run") as command:
+        with patch.object(release, "run") as command:
             command.return_value.stdout = certificate
             self.assertEqual(wm.Host().certificate(), b"A")
             command.return_value.stdout = 2 * certificate

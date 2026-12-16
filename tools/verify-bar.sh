@@ -19,6 +19,8 @@ tools/profile-bar.sh >/dev/null 2>&1 || status=$?
 test "$status" = 64
 python3 -B tests/bar_performance.py
 /usr/bin/python3 -IB tests/bar_login.py
+/bin/bash -n tools/apps.sh
+/usr/bin/python3 -IB tests/personal_release.py
 for mode in debug release; do
     tools/build.sh "$mode" halcyon-bar
     tools/build.sh "$mode" halcyon-bar-check
