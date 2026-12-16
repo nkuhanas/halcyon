@@ -102,12 +102,29 @@ The [floating fixtures](../../../../tests/wm/Floating.swift) check 12 orders, pr
 
 Both 30-window planning runs met the 500 µs p95 target. The ordinary synthetic transaction regressed in this pair. The larger p95 improved slightly. These loops replace desktop effects and do not measure a real split or float repair. Do not infer a general speedup.
 
+### Native float placement and order
+
+A direct resize followed by a send from workspace 1 to 2 lost its manual size in `9aceb4a`. The same fixture passes with `91d9ac1`. It covers folded and separate banks, a parked destination, an already visible workspace on a second panel, a negative origin and a return from 1× to 2×. The last manual frame survives on the same panel. A cross-display send uses the planner's size and offset conversion.
+
+[Order replay](order-float.json) · clean detached release `9ba8c44`. Two tiles and a rotating front float. Each of 20 warmup and 2,000 measured pairs per row contains a correctly ordered stack and a stack with one tile above all floats. The second requires one order request per float, followed by a fresh synthetic cut in each case. Total across rows was 24,000 submitted and verified order requests, zero unconfirmed. Every pair retained the same selected tile and geometry.
+
+| Floats | Ordered p50 / p95 / p99 / max µs | Repaired p50 / p95 / p99 / max µs | CPU µs per pair | End physical MiB |
+| ---: | --- | --- | ---: | ---: |
+| 1 | 5.000 / 7.000 / 10.667 / 96.875 | 11.792 / 17.250 / 26.417 / 125.250 | 19.327 | 2.17 |
+| 3 | 3.583 / 5.084 / 5.208 / 11.542 | 17.708 / 25.167 / 25.459 / 28.000 | 23.023 | 2.50 |
+| 8 | 4.166 / 4.333 / 4.417 / 24.291 | 49.667 / 51.167 / 55.458 / 74.833 | 54.719 | 2.78 |
+
+Measured time includes projection, membership checks, order decisions, simulated changes and verification. Task counters cover the entire test process. The fixture advances logical time by 12 ms per confirmation without sleeping. The native path waits for independent observations and can be interrupted by user activity. These µs values exclude WindowServer, AX, the live observer and visual delivery. Larger stacks require more round trips. Real app behavior, interruption and visible convergence remain owner checks.
+
+The same [workspace replay](order-switches.json) returned planner / synthetic transaction p95 of 42.083 / 67.458 µs for 200 ordinary switches, 42.167 / 67.750 µs for 5,000 and 100.166 / 172.917 µs for 5,000 at 96 windows. The spread relative to the preceding pair cautions against attributing changes in unrelated paths to float order.
+
 ## Reproduction
 
 ```sh
 tools/verify-wm.sh
 python3 -B tests/wm_resident.py
 python3 -B tests/bench/wm.py
+python3 -B tests/bench/wm.py --floating
 # Only from an already active, owner-approved installed session
 tools/profile-desktop.sh --live > "$TMPDIR/halcyon-desktop-cost.jsonl"
 ```

@@ -15,7 +15,8 @@ from wm_performance import BYTES as SESSION_BYTES, RATES as SESSION_RATES, posit
 ROOT = Path(__file__).resolve().parents[1] / "docs/performance/wm/resident"
 COST_FILES = ("initial.jsonl",)
 RECORDS = ("sources.json", "return.json", "switches.json", "timeout.json", "unsettled.json",
-           "settlement-switches.json", "signed-failure.json", "fit-switches.json")
+           "settlement-switches.json", "signed-failure.json", "fit-switches.json", "order-float.json",
+           "order-switches.json")
 
 
 def costs(path):
@@ -101,7 +102,7 @@ def main():
     require(len(sums) == len(entries) and set(sums) == expected, "resident result checksum")
     sources = json.loads((ROOT / "sources.json").read_text())
     for key in ("first", "updated", "dotfiles", "sampler", "settlement", "singleBankBar",
-                "sourceBar", "signed", "fit", "samplerV2"):
+                "sourceBar", "signed", "fit", "samplerV2", "floatTransfer", "floatBench"):
         require(re.fullmatch(r"[a-f0-9]{40}", sources[key]), "missing source")
     for key in ("firstHashes", "updatedHashes", "settlementHashes", "signedInitialHashes", "signedHashes"):
         require(set(sources[key]) == {"source", "installed"} and
@@ -150,6 +151,8 @@ def main():
     require(set(replay) == {"signed", "fit"}, "missing fitted launch comparison")
     for key in ("signed", "fit"):
         misses.extend(switches(replay[key], key))
+    misses.extend(switches(json.loads((ROOT / "order-switches.json").read_text()), "float transfer"))
+    floating(json.loads((ROOT / "order-float.json").read_text()), "archived")
     if args.measure:
         command = [sys.executable, "-B", Path(__file__).parent / "bench/wm.py", "--floating"]
         floating(json.loads(subprocess.check_output(command, stdin=subprocess.DEVNULL, timeout=30)), "repeat")

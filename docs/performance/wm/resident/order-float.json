@@ -1,0 +1,74 @@
+[
+  {
+    "cpuNS": 38653416,
+    "floats": 1,
+    "footprintBytes": 2277736,
+    "orderedNS": {
+      "max": 96875,
+      "p50": 5000,
+      "p95": 7000,
+      "p99": 10667
+    },
+    "pairs": 2000,
+    "repairNS": {
+      "max": 125250,
+      "p50": 11792,
+      "p95": 17250,
+      "p99": 26417
+    },
+    "residentBytes": 10010624,
+    "submitted": 2000,
+    "tiles": 2,
+    "unconfirmed": 0,
+    "verified": 2000,
+    "warmup": 20
+  },
+  {
+    "cpuNS": 46045250,
+    "floats": 3,
+    "footprintBytes": 2621800,
+    "orderedNS": {
+      "max": 11542,
+      "p50": 3583,
+      "p95": 5084,
+      "p99": 5208
+    },
+    "pairs": 2000,
+    "repairNS": {
+      "max": 28000,
+      "p50": 17708,
+      "p95": 25167,
+      "p99": 25459
+    },
+    "residentBytes": 10354688,
+    "submitted": 6000,
+    "tiles": 2,
+    "unconfirmed": 0,
+    "verified": 6000,
+    "warmup": 20
+  },
+  {
+    "cpuNS": 109438417,
+    "floats": 8,
+    "footprintBytes": 2916712,
+    "orderedNS": {
+      "max": 24291,
+      "p50": 4166,
+      "p95": 4333,
+      "p99": 4417
+    },
+    "pairs": 2000,
+    "repairNS": {
+      "max": 74833,
+      "p50": 49667,
+      "p95": 51167,
+      "p99": 55458
+    },
+    "residentBytes": 10649600,
+    "submitted": 16000,
+    "tiles": 2,
+    "unconfirmed": 0,
+    "verified": 16000,
+    "warmup": 20
+  }
+]

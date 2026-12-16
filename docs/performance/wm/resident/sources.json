@@ -2,6 +2,7 @@
   "build": "Apple Swift 6.3.3, Swift 6, complete strict concurrency, SDK 26.5, SwiftPM release",
   "commands": {
     "cohort": "tools/profile-desktop.sh --live",
+    "floating": "python3 -B tests/bench/wm.py --floating",
     "return": "tools/wm.sh status --json (selected aggregate fields from login.latest)",
     "switches": "python3 -B tests/bench/wm.py"
   },
@@ -12,6 +13,8 @@
     "source": "f5b53ddcce85e2c71fff364ecbe67e76907b34834ed68b2237b0d5ab92f30146"
   },
   "fit": "acc105078aeea385936dbfa2a10b98456dca7d4f",
+  "floatBench": "9ba8c4408e64d98e6177aacdd918b64a70c28216",
+  "floatTransfer": "91d9ac1a07e3af9ccc96f6aa890282c1acea2187",
   "loginBar": "22f23b18ecead7c1f1cacd275ff97556de182a527ce1e8c6b4c5d0542e5f20a9",
   "machine": "Apple M5, 16 GiB, macOS 26.6.2",
   "sampler": "756a58997db2c715e1ec59d6197f3eb2b67e7f5d",
