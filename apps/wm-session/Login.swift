@@ -285,6 +285,7 @@ extension WindowSession {
             if let counters = record?.latest?.recovery, counters.lastIssue != nil || counters.resumed > 0 {
                 print("Recovery · \(counters.resumed) continued · \(counters.restored) kept previous workspace · "
                       + "\(counters.constrainedArrivals) constrained launches floated")
+                if let fitted = counters.fittedSplits { print("Adjusted splits · \(fitted)") }
                 if let issue = counters.lastIssue { print("Last frame issue · \(issue.rawValue)") }
             }
         }

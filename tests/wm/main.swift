@@ -26,6 +26,7 @@ do {
     try checkSettlement()
     try checkTimeoutRecovery()
     try checkConstrainedArrival()
+    try checkSiblingFit()
     try checkCadence()
     try checkHover()
     try checkDepartures()

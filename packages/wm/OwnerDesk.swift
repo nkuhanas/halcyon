@@ -16,7 +16,7 @@ package enum DesktopEdit: Sendable {
     case acquire
     case owner(OwnerIntent)
     case noticed(ManagedWindow)
-    case arrived(ManagedWindow, Int, Placement, floating: Bool)
+    case arrived(ManagedWindow, Int, Placement, floating: Bool, share: Fraction? = nil)
     // Publish one final layout when several hosts exit between two cuts.
     case departed(Set<ManagedWindow>)
     package static func gone(_ window: ManagedWindow) -> Self { .departed([window]) }
@@ -118,7 +118,7 @@ package struct OwnerDesk: Sendable {
         }
         var expected = members
         switch change {
-        case .arrived(let w, _, _, _):
+        case .arrived(let w, _, _, _, _):
             guard expected.insert(w).inserted else { throw WMFailure.identityChanged }
         case .departed(let lost):
             guard !lost.isEmpty, lost.isSubset(of: expected) else { throw WMFailure.identityChanged }
@@ -146,9 +146,15 @@ package struct OwnerDesk: Sendable {
                 try next.advance(.remove(w, id), tick: input.tick)
                 next.floatFrames[w] = nil
             }
-        case .arrived(let w, let n, let hint, let floating):
+        case .arrived(let w, let n, let hint, let floating, let share):
             let slot = Slot.id(n)
             try next.advance(.insert(w, slot, hint), tick: input.tick)
+            // A verified resize belongs to this new branch alone. The
+            // intermediate 50/50 plan never becomes a committed state.
+            if let share {
+                guard !floating, hint.required, hint.anchor != nil else { throw WMFailure.refused }
+                try next.advance(.resize(w, slot, share), tick: input.tick)
+            }
             if floating {
                 try next.advance(.toggleFloat(w, slot), tick: input.tick)
                 next.floatFrames[w] = input.frames[w]

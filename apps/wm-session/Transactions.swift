@@ -35,6 +35,7 @@ package final class Transactions {
         package fileprivate(set) var resumed = 0
         package fileprivate(set) var restored = 0
         package fileprivate(set) var constrainedArrivals = 0
+        package fileprivate(set) var fittedSplits: Int?
         package fileprivate(set) var lastIssue: TrialError?
         package init() {}
     }
@@ -76,9 +77,11 @@ package final class Transactions {
             return try perform(join, observeOnly: false, history: &history, current: { true }, beforeDispatch: {})
         } catch let issue as TrialError where uncertain && Self.canSettle(issue) {
             recovery.lastIssue = issue
-            guard let base = history.start, let requested = history.sent[id], requested.visible,
+            guard let base = history.start,
                   let panel = desk.screens.first(where: { desk.layout.visible[$0.panel.id] == Slot.id(slot) }),
                   desk.layout.trees[Slot.id(slot)]?.mask == nil else { throw issue }
+            let initial = try desk.prepare(join, given: base)
+            guard let requested = initial.placements.first(where: { $0.window == id }), requested.visible else { throw issue }
             let observed = try stableCut(base, current: { true })
             let tile = try desk.prepare(join, given: observed, beforeRedirection: history.original)
             if tile.writes.isEmpty {
@@ -88,10 +91,24 @@ package final class Transactions {
                 return result
             }
 
+            if issue == .sizeMismatch || issue == .frameMismatch,
+               let correction = SiblingFit.resolve(in: desk, slot: slot, panel: panel, arrival: requested,
+                                                    before: base, after: observed, sent: history.sent) {
+                let edit = correction.edit
+                let adjusted = try desk.prepare(edit, given: observed, beforeRedirection: history.original)
+                guard correction.permits(adjusted, screens: desk.screens),
+                      !adjusted.writes.contains(where: history.repeating) else { throw issue }
+                let result = try perform(edit, observeOnly: false, history: &history, current: { true },
+                                         beforeDispatch: {}, stable: observed)
+                if correction.floating { recovery.constrainedArrivals += 1 }
+                else { recovery.fittedSplits = (recovery.fittedSplits ?? 0) + 1 }
+                return result
+            }
+
             // A minimum-size window may be larger than the proposed tile.
             // Accept it as a float only after a reported size mismatch, on
             // its intended screen, with every other effect accounted for.
-            guard issue == .sizeMismatch || issue == .frameMismatch,
+            guard issue == .sizeMismatch || issue == .frameMismatch, history.sent[id] == requested,
                   let actual = observed.frames[id], actual.valid,
                   actual.width > requested.desired.width + 1 || actual.height > requested.desired.height + 1,
                   panel.work.intersection(actual) == actual.width * actual.height else { throw issue }
@@ -233,7 +250,7 @@ package final class Transactions {
         try port.authorized()
         try check()
         var required = desk.members
-        if case .arrived(let w, _, _, _) = change { required.insert(w) }
+        if case .arrived(let w, _, _, _, _) = change { required.insert(w) }
         if case .departed(let lost) = change { required.subtract(lost) }
         let before = try stable ?? port.read(required, confirming: [:], checking: check)
         if history.start == nil { history.start = before }
@@ -274,7 +291,7 @@ package final class Transactions {
         try port.authorized()
         try check()
         try desk.commit(proposal, observed: after)
-        if case .arrived(let new, let slot, _, false) = change,
+        if case .arrived(let new, let slot, _, false, _) = change,
            desk.exposed(new), let tree = desk.layout.trees[Slot.id(slot)],
            tree.mask == nil, tree.leaves.count >= 2, tree.bounds[new.id] != nil {
             visibleSplits += 1
