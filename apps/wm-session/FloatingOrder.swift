@@ -86,7 +86,7 @@ extension Executor {
     // Leave the system, modal panels, streams and other workspaces alone.
     // NSWindow level is not a property we own on third-party windows.
     func maintainFloatOrder(_ frames: NativeFrames, _ tx: Transactions, sequence: UInt64) throws {
-        guard order.resident, !tx.uncertain, departures.pending.isEmpty, closingWindow == nil,
+        guard order.resident, !tx.uncertain, departures.pending.isEmpty, !closes.affects(tx.desk.selected),
               launching == nil, arrival == nil, let page = FloatingPage(tx.desk),
               let focused = frames.windows[page.focus], !focused.isStream else {
             floatOrder.interrupt()

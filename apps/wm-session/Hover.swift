@@ -121,7 +121,7 @@ extension Executor {
     func follow(_ hover: Hover, sequence: UInt64, pointer: UInt64) async throws -> (Feedback?, UInt64?) {
         let (frames, tx) = try primary()
         guard let item = frames.windows[hover.window], tx.desk.exposed(item.id),
-              departures.pending.isEmpty, !unconfirmedClose, closingWindow != item.id,
+              departures.pending.isEmpty, !closes.contains(item.id),
               ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: false),
               hover.fresh(at: Clock.now), sequence == intent else {
             hoverCosts.hold()

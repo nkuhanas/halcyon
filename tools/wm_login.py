@@ -18,7 +18,6 @@ from bar_login import Failure, Mac, checked, digest, private_dir, put, require, 
 
 LABEL = "io.halcyon.wm"
 CHECK = LABEL + ".preflight"
-VENDOR = "/Applications/AeroSpace.app"
 MAX_BINARY = 32 * 1024 * 1024
 BINARY = "Contents/MacOS/halcyon-wm"
 LOCAL = "Halcyon WM Local Development"
@@ -34,10 +33,9 @@ def info():
     })
 
 
-def job(binary, *, probe=False, backup=False):
-    require(not (probe and backup), "Invalid job")
-    args = ["/usr/bin/open", "-gj", VENDOR] if backup else [str(binary), "login-check" if probe else "login"]
-    # One launch per login, no respawn after a stop or an automatic recovery.
+def job(binary, *, probe=False):
+    args = [str(binary), "login-check" if probe else "login"]
+    # One launch per login. A crash waits for explicit owner relaunch.
     return plistlib.dumps({
         "Label": CHECK if probe else LABEL, "LimitLoadToSessionType": "Aqua",
         "ProcessType": "Interactive", "ProgramArguments": args, "RunAtLoad": True,
@@ -118,20 +116,21 @@ class Host(Mac):
 
     def active(self, binary, bar):
         row = self.status(binary)
-        if not row.get("active") or row["incumbent"] != "disabled":
+        if not row.get("active") or row["incumbent"] != "absent":
             return False
         login = row["login"]
         report = self.report(bar)
         view = report.get("view") or {}
         count = view.get("panels", 0)
-        return (login["shortcuts"] == 56 and login["screens"] == count and login["imported"] > 0
+        return (login["shortcuts"] == 56 and login["screens"] == count and (login["independent"] or login["imported"] > 0)
                 and report.get("mode") == "login" and report.get("state") == "active"
                 and report["checkedSecondsAgo"] <= 12 and view.get("nativeWM") is True
                 and count == view["confirmed"] == view["freshCounts"] == view["banks"] and
                 not view["ownsFocus"] and not view["sleeping"])
 
-    def restore(self, binary):
-        run(str(binary), "restore", timeout=24)
+    def start(self):
+        # Without -k this is idempotent against an already running job.
+        run(CTL, "kickstart", f"{self.domain}/{LABEL}", timeout=12)
 
 
 class Install:
@@ -191,13 +190,15 @@ class Install:
             require(not self.host.loaded(LABEL), "An unmanaged WM job is loaded")
             return None
         data = checked(self.agent).read_bytes()
-        for mode in ["native", "backup"]:
-            if data == job(self.binary, backup=mode == "backup"):
-                return mode
+        if data == job(self.binary):
+            return "native"
         raise Failure("Refusing to replace a different login item")
 
-    def prepare(self, source, *, local_signing=False):
+    def prepare(self, source, *, local_signing=False, update=False):
         current = self.current()
+        if update:
+            require(current == "native" and "signer" in self.verify(),
+                    "In-place updates require an installed, certificate-signed Halcyon WM")
         self.host.verify(source)
         data = checked(source, limit=MAX_BINARY).read_bytes()
         fresh = digest(data)
@@ -207,8 +208,13 @@ class Install:
             prior = existing.get("signer")
             if existing["source"] == fresh and (prior or not local_signing):
                 return
-            require(current != "native" and self.host.status(self.binary)["state"] == "clean",
-                    "Return WM ownership before changing a running or configured release")
+            state = self.host.status(self.binary)
+            if update:
+                require(state["incumbent"] == "absent", "Another WM is present")
+            else:
+                require(not state.get("active") and not state.get("held") and
+                        state["state"] in ("clean", "dormant", "armed", "preparing"),
+                        "The current native writer still owns the desktop. Use tools/wm.sh update")
         else:
             require(not os.path.lexists(self.manifest), "Missing installed app")
         certificate = None
@@ -231,6 +237,17 @@ class Install:
             previous = checked(self.manifest).read_bytes() if self.manifest.exists() else None
             old = folder / "prior.app"
             if previous:
+                if current == "native" and self.host.loaded(LABEL):
+                    # A stopped job still caches the old executable. Do not
+                    # boot it out until the replacement signature verifies.
+                    status = self.host.status(self.binary)
+                    if update:
+                        require(status["incumbent"] == "absent", "Another WM became active")
+                    else:
+                        require(not status.get("held") and not status.get("active"), "WM became active")
+                    self.host.unload(LABEL)
+                    wait_for(lambda: not self.host.status(self.binary).get("held"), 10,
+                             "The retiring native session still holds its writer lock")
                 os.rename(self.app, old)
             try:
                 os.rename(staged, self.app)
@@ -248,48 +265,41 @@ class Install:
 
     def probe(self):
         self.verify()
-        require(self.host.status(self.binary)["state"] == "clean", "Handoff already in progress")
+        state = self.host.status(self.binary)
+        require(not state.get("held") and not state.get("active"), "Handoff already in progress")
         with tempfile.TemporaryDirectory(dir=self.root, prefix="preflight-") as folder:
             path = Path(folder) / "check.plist"
             put(path, job(self.binary, probe=True))
             self.host.probe(path)
 
-    def enable(self):
+    def enable(self, *, relaunch=False):
         self.verify()
         old = self.current()
+        if relaunch:
+            require(old == "native", "Halcyon WM is not installed as the login manager")
         bar = self.bar()
-        if old == "native" and self.host.loaded(LABEL) and self.host.active(self.binary, bar):
-            return
-        self.probe()
-        self.host.stage(self.binary)
-        config = checked(self.conf.resolve()).read_text().splitlines()
-        require([x for x in config if x.startswith("start-at-login")] == ["start-at-login = false"],
-                "Disable incumbent autostart in the managed dotfiles before enabling the login WM")
-        if self.host.loaded(LABEL):
-            self.host.unload(LABEL)
-        try:
-            put(self.agent, job(self.binary))
-            self.host.load(self.agent)
-            wait_for(lambda: self.host.active(self.binary, bar), 24, "WM or native bar did not confirm the handoff")
-        except BaseException:
-            # Leaving a working writer takes priority over housekeeping.
-            self.rollback()
-            raise
-
-    def rollback(self):
-        self.verify()
-        old = self.current()
-        require(old is not None, "No managed WM login item")
+        loaded = self.host.loaded(LABEL)
         state = self.host.status(self.binary)
-        if old == "native" and state["state"] != "clean":
-            self.host.restore(self.binary)
-        if old == "native" and self.host.loaded(LABEL):
-            self.host.unload(LABEL)
-        put(self.agent, job(self.binary, backup=True))
-        if not self.host.loaded(LABEL):
-            self.host.load(self.agent)
-        wait_for(lambda: self.host.status(self.binary)["incumbent"] == "enabled", 15,
-                 "Verify the manual AeroSpace launch before continuing")
+        if state.get("held") or state.get("active"):
+            require(old == "native" and loaded, "Another WM session is in progress")
+        else:
+            self.probe()
+            if state["incumbent"] == "enabled":
+                self.host.stage(self.binary)
+            if self.conf.exists():
+                lines = checked(self.conf.resolve()).read_text().splitlines()
+                require([x for x in lines if x.startswith("start-at-login")] == ["start-at-login = false"],
+                        "Disable incumbent autostart in the managed dotfiles before enabling the login WM")
+            if old is None:
+                put(self.agent, job(self.binary))
+            if loaded:
+                self.host.start()
+            else:
+                self.host.load(self.agent)
+        # Rail verification is an independent health check. Never unload a
+        # working writer or install a different WM if confirmation is late.
+        wait_for(lambda: self.host.active(self.binary, bar), 24,
+                 "No confirmation yet. Native login remains selected. Check tools/wm.sh status")
 
 
 def main(args):
@@ -298,15 +308,16 @@ def main(args):
         if len(args) >= 2 and args[0] == "prepare" and args[2:] in ([], ["--local-signing"]):
             target.prepare(Path(args[1]), local_signing=len(args) == 3)
             print("Prepared · ~/Applications/Halcyon WM.app")
+        elif len(args) == 2 and args[0] == "update":
+            target.prepare(Path(args[1]), update=True)
+            target.enable(relaunch=True)
+            print("Halcyon WM updated · native bar connected")
         elif args == ["login-check"]:
             target.probe()
             print("PASS · independent Accessibility and cold desktop check. No takeover.")
-        elif args == ["enable"]:
-            target.enable()
+        elif args in (["enable"], ["relaunch"]):
+            target.enable(relaunch=args == ["relaunch"])
             print("Halcyon WM active · native bar connected · default at login")
-        elif args == ["rollback"]:
-            target.rollback()
-            print("AeroSpace enabled · restored as the login manager")
         elif args == ["login-status"]:
             print("Login selection · " + (target.current() or "unmanaged"))
             if target.manifest.exists():

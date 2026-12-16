@@ -29,7 +29,8 @@ final class Controller {
     private var closing = false
     private var requests: OwnerInbox { fences.inbox }
     private var navigatingTo: Int?
-    private lazy var controls = Controls(topology) { [weak self] in self?.finish(nil, endedBy: .button) }
+    private var railState: RailState?
+    private var streaming = false
     private var rail: RailServer?
     private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
     private let landing = Landing()
@@ -45,12 +46,6 @@ final class Controller {
         executor = Executor(order, parent, topology, fences)
     }
 
-    private var remaining: Int {
-        guard !order.resident else { return 0 }
-        let now = Clock.now
-        return now < end ? Int((end - now + Clock.second - 1) / Clock.second) : 0
-    }
-
     func run() async {
         do {
             try await executor.prepare()
@@ -64,8 +59,7 @@ final class Controller {
             if let state, order.kind == .desktop {
                 try attachRail(state)
             }
-            if !order.resident { controls.show(remaining: remaining) }
-            controls.update(state, remaining: remaining)
+            railState = state
             if order.kind == .desktop, !order.independent, ForegroundGuard.current == .local,
                let state, !state.occupied.contains(state.selected) {
                 landing.show(state.selected, on: topology)
@@ -82,14 +76,14 @@ final class Controller {
                     .leftMouseUp, .rightMouseUp, .otherMouseUp
                 ]) { [weak self] event in
                     MainActor.assumeIsolated {
-                        guard let self, self.active, !self.closing, !self.rest.suspended, !self.controls.stream else { return }
+                        guard let self, self.active, !self.closing, !self.rest.suspended, !self.streaming else { return }
                         if event.type == .mouseMoved {
                             guard !self.hover.needsSample else { return }
                             self.hover.moved(at: Clock.now)
                             self.armWake()
                         } else {
                             self.resetHover()
-                            if self.controls.state?.hasFloatLayer == true && NSEvent.pressedMouseButtons == 0 {
+                            if self.railState?.hasFloatLayer == true && NSEvent.pressedMouseButtons == 0 {
                                 self.changed()
                             }
                         }
@@ -104,16 +98,7 @@ final class Controller {
                 MainActor.assumeIsolated { self?.tick() }
             }
             if let timer { RunLoop.main.add(timer, forMode: .common) }
-            if order.kind == .proof {
-                for step in ProofStep.allCases {
-                    guard !closing else { return }
-                    let result = try await executor.step(step)
-                    controls.update(result, remaining: remaining)
-                    try await Task.sleep(for: .milliseconds(175))
-                }
-                finish(nil, endedBy: .proof)
-            }
-        } catch { fail(error) }
+        } catch { await fail(error) }
     }
 
     private func attachRail(_ state: RailState) throws {
@@ -150,9 +135,8 @@ final class Controller {
         if order.resident && role == .locked { suspendSession(); return nil }
         if let issue = role.refusal(during: order.kind) { finish(issue, hard: true); return nil }
         if role == .stream { observedStream = true }
-        if controls.stream != (role == .stream) {
-            controls.stream = role == .stream
-            controls.update(controls.state, remaining: remaining)
+        if streaming != (role == .stream) {
+            streaming = role == .stream
             resetHover()
             schedule.request(Clock.now)
         }
@@ -218,7 +202,7 @@ final class Controller {
     }
 
     private func resumeIfSafe(_ now: UInt64) {
-        guard rest.ready(now), started == nil, let state = controls.state,
+        guard rest.ready(now), started == nil, let state = railState,
               CGDisplayIsAsleep(CGMainDisplayID()) == 0,
               ForegroundGuard.current != .locked,
               let info = CGSessionCopyCurrentDictionary() as? [String: Any],
@@ -245,13 +229,13 @@ final class Controller {
         guard !closing else { return }
         guard order.kind == .desktop, active else { finish(.cancelled); return }
         guard let role = foreground(), role.allows(command) else { return }
-        let focus = FocusStamp(controls.state?.selection, activation: fences.generation.load(ordering: .acquiring))
+        let focus = FocusStamp(railState?.selection, activation: fences.generation.load(ordering: .acquiring))
         // A quick terminal chord can follow an in-flight selection before
         // its page reaches the bar. Only the matching committed home can
         // receive that launch. No other command inherits this hint.
         let home: Int? = switch command {
-        case .launch(.ghostty), .launch(.yazi): navigatingTo ?? controls.state?.selected
-        default: controls.state?.selected
+        case .launch(.ghostty), .launch(.yazi): navigatingTo ?? railState?.selected
+        default: railState?.selected
         }
         guard requests.offer(command, at: Clock.now, pointer: topology.pointer(), focus: focus, home: home) else {
             NSSound.beep()
@@ -274,7 +258,7 @@ final class Controller {
                 if error is WindowTransition {
                     requests.waitForObservation(sample, now: Clock.now)
                 } else { requests.finish(sample, verified: false) }
-                fail(error)
+                await fail(error)
             }
             navigatingTo = nil
             started = nil
@@ -286,7 +270,7 @@ final class Controller {
     private func accept(_ reply: Feedback?, sequence: UInt64, source: Sample? = nil,
                         publication: OwnerInbox.Publication = .normal) {
         guard publication != .suppress, !closing, !rest.suspended, requests.current(sequence), let reply else { return }
-        controls.update(reply.rail, remaining: remaining)
+        railState = reply.rail
         rail?.update(reply.rail)
         if reply.rail.hasFloatLayer { schedule.request(Clock.now + 10 * Clock.ms) }
         guard sequence == fences.inbox.intent || reply.navigationVerified else { return }
@@ -319,7 +303,7 @@ final class Controller {
                 let (reply, after) = try await executor.follow(entry, sequence: sequence, pointer: pointer)
                 if let after { hover.postpone(entry, until: after) }
                 accept(reply, sequence: sequence)
-            } catch { fail(error) }
+            } catch { await fail(error) }
             started = nil
             pump()
             armWake()
@@ -344,8 +328,11 @@ final class Controller {
             switch landing.check(at: now, fences: fences) {
             case .none, .awaitLaunch: break
             case .reconcile: schedule.request(Clock.now)
-            case .expire: finish(.landingLost); return
-            case .launchExpired: finish(.landingLaunchExpired); return
+            case .expire, .launchExpired:
+                // A sheet, slow launch or external activation can own input.
+                // Relinquish this receiver without taking attention back.
+                landing.hide()
+                schedule.request(now)
             }
         }
         if now >= heartbeat + 300 * Clock.ms {
@@ -361,7 +348,6 @@ final class Controller {
                     }
                 }
             }
-            controls.update(controls.state, remaining: remaining)
         }
         guard order.kind == .desktop else { return }
         let point = topology.pointer()
@@ -370,7 +356,7 @@ final class Controller {
         if role != .local || NSEvent.pressedMouseButtons != 0 {
             hover.reset()
         } else if moved {
-            hover.visit(controls.state?.hoverMap[Hover.hit()], at: now)
+            hover.visit(railState?.hoverMap[Hover.hit()], at: now)
             armWake()
         } else if hover.needsSample {
             // Window creation or a workspace switch can post a synthetic
@@ -397,26 +383,32 @@ final class Controller {
                                               activation: fences.generation.load(ordering: .acquiring),
                                               now: Clock.now, ready: ready, launchReady: launchReady)
                 accept(update, sequence: sequence, publication: route)
-            } catch { fail(error) }
+            } catch { await fail(error) }
             started = nil
             pump()
             armWake()
         }
     }
 
-    private func fail(_ error: Error) {
-        if error is WindowTransition, active, order.kind == .desktop {
+    private func fail(_ error: Error) async {
+        guard !closing, !rest.suspended else { return }
+        if error is WindowTransition, active {
             schedule.request(Clock.now + 10 * Clock.ms)
             return
         }
-        if let error = error as? TrialError {
-            if error == .cancelled && active {
-                finish(nil, endedBy: Clock.now >= end ? .timer : .interrupted)
-            } else { finish(error) }
+        let issue: TrialError
+        switch error {
+        case let reason as TrialError: issue = reason
+        case let failure as WMFailure: issue = TrialError.failure(failure)
+        case is PlanError: issue = .refused
+        default: issue = .controller
         }
-        else if let failure = error as? WMFailure {
-            finish(TrialError.failure(failure))
-        } else { finish(.controller) }
+        if active, order.resident, await executor.contain(issue) {
+            // Consume this intent. Only the next passive census is scheduled.
+            schedule.request(Clock.now + 150 * Clock.ms)
+        } else if issue == .cancelled && active {
+            finish(nil, endedBy: .interrupted)
+        } else { finish(issue) }
     }
 
     private func finish(_ issue: TrialError?, hard: Bool = false, endedBy: EndReason = .failure) {
@@ -436,7 +428,6 @@ final class Controller {
         keys.uninstall()
         rail?.stop()
         rail = nil
-        controls.hide()
         landing.hide()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)

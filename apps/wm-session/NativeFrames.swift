@@ -23,57 +23,32 @@ final class Fences: Sendable {
 final class Grant {
     let interlock: Interlock
     let peer: Lifetime
-    let vendor: Incumbent?
-    let monitor: TrialChild?
     let displays: DisplayCut
     let until: UInt64
     let fences: Fences
-    let fixture: Lifetime?
     let kind: TrialKind
 
-    init(_ order: Commission, peer: Lifetime, interlock: Interlock, vendor: Incumbent?,
+    init(_ order: Commission, peer: Lifetime, interlock: Interlock,
          displays: DisplayCut, until: UInt64, fences: Fences) throws {
         self.interlock = interlock
         self.peer = peer
-        self.vendor = vendor
         self.displays = displays
         self.until = until
         self.fences = fences
         kind = order.kind
-        if kind == .proof {
-            guard let pid = order.fixture, let own = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
-                throw TrialError.fixture
-            }
-            let child = try Lifetime(pid)
-            guard try child.executable() == own.deletingLastPathComponent()
-                .appendingPathComponent("halcyon-wm-stage").path else { throw TrialError.fixture }
-            fixture = child
-        } else {
-            guard order.fixture == nil else { throw TrialError.fixture }
-            fixture = nil
-        }
-        guard order.independent == (vendor == nil), order.valid else { throw TrialError.lease }
-        monitor = try vendor?.monitor(.disabled)
+        guard order.resident, order.valid else { throw TrialError.lease }
         try check()
     }
 
-    var cleanupDeadline: UInt64 { until + 750 * Clock.ms }
-
-    func check(_ target: NativeWindow? = nil, cleaning: Bool = false) throws {
+    func check(_ target: NativeWindow? = nil) throws {
+        if let target, !target.life.current { throw WMFailure.identityChanged }
         guard !fences.revoked.load(ordering: .acquiring),
               !fences.suspended.load(ordering: .acquiring) else { throw TrialError.lost }
-        if let vendor, let monitor {
-            guard vendor.lifetime.current, monitor.quiet else { throw TrialError.lost }
-        } else { try IndependentStart.exclusive() }
-        if cleaning {
-            guard Clock.now < cleanupDeadline else { throw TrialError.lost }
-        } else {
-            guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
-                  !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
-        }
+        try IndependentStart.exclusive()
+        guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
+              !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
         if let issue = ForegroundGuard.current.refusal(during: kind) { throw issue }
-        if let target, let fixture, target.life != fixture { throw TrialError.fixture }
-        try interlock.ensure(.armed, cleaning: cleaning)
+        try interlock.ensure(.armed)
         try displays.validate()
     }
 }
@@ -85,7 +60,6 @@ final class NativeFrames: FramePort {
     private var signals: [Lifetime: WindowSignals] = [:]
     private var subscribed = Set<ManagedWindow>()
     private var suspect = Set<ManagedWindow>()
-    private var order: [ManagedWindow] = []
     private var sequence: UInt64 = 0
 
     init(_ grant: Grant) { self.grant = grant }
@@ -126,7 +100,6 @@ final class NativeFrames: FramePort {
         }
         subscribed.remove(id)
         suspect.remove(id)
-        order.removeAll { $0 == id }
     }
 
     func losses(_ cut: ServerCut, pending: Set<ManagedWindow>) -> [ManagedWindow: Departures.Evidence] {
@@ -203,23 +176,9 @@ final class NativeFrames: FramePort {
                     if !sent {
                         try beforeFirstWrite()
                         sent = true
-                        if !order.contains(request.window) { order.append(request.window) }
                     }
                 }
             }, observe: { try target.read(ServerCut(single: target.number)) })
-        }
-    }
-
-    // Reverse only writes made here, using the original lifetime and the
-    // post-release, on-screen frame. The incumbent restores its own tree.
-    // A partial/unobservable restore never prevents the hand-back.
-    func compensate() -> ReturnReport {
-        signals.removeAll()
-        guard grant.kind == .desktop else { return ReturnReport() }
-        let targets = order.reversed().compactMap { windows[$0] }.filter { $0.lastSent != nil }
-        let limit = min(grant.cleanupDeadline, Clock.now + 750 * Clock.ms)
-        return ReturnReport.restore(targets, until: limit, now: { Clock.now }, pause: { usleep(4_000) }) {
-            try grant.check($0, cleaning: true)
         }
     }
 }

@@ -1,11 +1,12 @@
 import AppKit
 import Carbon
+import BarChild
 import DesktopCore
 import Foundation
 import OwnerDesktop
 
 package enum WindowSession {
-    private static let usage = "halcyon-wm status | check | rehearse | baseline SECONDS | prove | trial SECONDS [--stats] | restore"
+    private static let usage = "halcyon-wm status | check | rehearse | baseline SECONDS"
 
     @MainActor package static func run(_ args: [String]) -> Int32 {
         signal(SIGPIPE, SIG_IGN)
@@ -35,24 +36,17 @@ package enum WindowSession {
                 try status(json: args.count == 2)
                 return 0
             }
-            if args == ["restore"] { try restore(); return 0 }
+            if args.isEmpty, LoginWM.installed {
+                _ = try BarChild.capture("/bin/launchctl", ["kickstart", "gui/\(getuid())/io.halcyon.wm"],
+                                         timeout: 5 * Clock.second, limit: 4096)
+                return 0
+            }
             if args == ["check"] || args == ["rehearse"] {
                 try check(peer: args == ["rehearse"])
                 return 0
             }
-            let stats = args.count == 3 && args[0] == "trial" && args[2] == "--stats"
-            if args.count == 2 || stats, let seconds = Int(args[1]), (5...300).contains(seconds) {
-                if args[0] == "baseline" {
-                    try baseline(seconds)
-                    return 0
-                }
-                if args[0] == "trial" {
-                    try perform(.desktop, seconds: seconds, stats: stats)
-                    return 0
-                }
-            }
-            if args == ["prove"] {
-                try perform(.proof, seconds: 9, stats: true)
+            if args.count == 2, args[0] == "baseline", let seconds = Int(args[1]), (5...300).contains(seconds) {
+                try baseline(seconds)
                 return 0
             }
             print(usage)
@@ -67,11 +61,10 @@ package enum WindowSession {
             case TrialError.unsafeSession: reason = "Use an unlocked local desktop with secure entry off and keys released."
             case TrialError.access: reason = "Accessibility unavailable in this launch context. No permission was requested."
             case TrialError.remoteInput: reason = "Start the handoff from a local app. You can return to Moonlight once Halcyon is active."
-            case TrialError.sharedStream: reason = "Moonlight needs a workspace of its own for this trial."
-            case TrialError.busy: reason = "Another handoff owns the trial lock."
-            case TrialError.unrecovered, TrialError.restoreFailed:
-                reason = "Recovery is pending. Run tools/wm.sh restore."
-            case TrialError.disabled: reason = "AeroSpace must be in main mode before a trial."
+            case TrialError.sharedStream: reason = "Moonlight needs a workspace of its own during import."
+            case TrialError.busy: reason = "A window manager session already owns this desktop."
+            case TrialError.writerCrash: reason = "Writer crashed. Open Halcyon WM or run tools/wm.sh relaunch."
+            case TrialError.disabled: reason = "AeroSpace must be in main mode before a one-time import."
             case TrialError.reusedWindow: reason = "A window identity was reused. The replacement was left alone."
             case TrialError.unconfirmedClose: reason = "The app did not confirm a close. The request was not repeated."
             case TrialError.unsettledWindow: reason = "WindowServer and Accessibility did not agree on a closing window."
@@ -84,7 +77,6 @@ package enum WindowSession {
             case TrialError.shortcut: reason = "Could not reserve every shortcut. Check tools/wm.sh status."
             case TrialError.lost: reason = "Lost contact with the original session. Check tools/wm.sh status."
             case TrialError.interruptedLayout: reason = "An interrupted layout could not be verified. No command was replayed."
-            case TrialError.incompleteReturn: reason = "Some frames could not be confirmed before handing control back."
             case TrialError.landingLost: reason = "The empty workspace lost keyboard focus without a matching launch."
             case TrialError.landingLaunchExpired: reason = "The new process took focus but placement was still unconfirmed after 1.2 s."
             case TrialError.writeTimeout: reason = "An app did not confirm its frame after an AX timeout."
@@ -130,7 +122,7 @@ package enum WindowSession {
             try eligible()
             let lock = try Interlock()
             let token = try lock.prepare(pid: inc.lifetime.pid, birth: inc.lifetime.birth)
-            defer { try? lock.recover(pid: inc.lifetime.pid, birth: inc.lifetime.birth) { throw TrialError.lease } }
+            defer { try? lock.release() }
             let child = try worker()
             defer { child.stop(graceMS: 400) }
             let request = Commission(.desktop, token, seconds: 5, fixture: nil)
@@ -145,28 +137,6 @@ package enum WindowSession {
                   child.stop(graceMS: 400) != -1, try inc.mode() == .enabled else { throw TrialError.lost }
             print("PASS · separate controller agreed, cancelled and reaped before release")
         }
-    }
-
-    private static func restore() throws {
-        let lock = try Interlock()
-        if try lock.state() != .clean {
-            try lock.requestStop()
-            let deadline = Clock.now + 12 * Clock.second
-            repeat {
-                if try lock.state() == .clean { break }
-                do {
-                    if try lock.independent() {
-                        try lock.recover(pid: 0, birth: 0) { try IndependentStart().resume() }
-                    } else {
-                        let inc = try Incumbent()
-                        try lock.recover(pid: inc.lifetime.pid, birth: inc.lifetime.birth) { try inc.resume() }
-                    }
-                    break
-                } catch TrialError.busy { usleep(50_000) }
-            } while Clock.now < deadline
-        }
-        guard try lock.state() == .clean, try Incumbent().mode() == .enabled else { throw TrialError.restoreFailed }
-        print("AeroSpace enabled · no native writer")
     }
 
     private static func baseline(_ seconds: Int) throws {
@@ -193,88 +163,5 @@ package enum WindowSession {
             throw TrialError.unsafeSession
         }
         if let issue = ForegroundGuard(front.bundleIdentifier).refusal() { throw issue }
-    }
-
-    @MainActor private static func perform(_ kind: TrialKind, seconds: Int, stats: Bool) throws {
-        try eligible()
-        let owner = try Incumbent()
-        guard try owner.mode() == .enabled else { throw TrialError.disabled }
-        let topology = try DisplayCut(session: SessionID(UUID().uuidString))
-        let baseline = try Inventory(displays: topology)
-        let migration = Migration(owner)
-        let locks = try Interlock()
-        let signals = Interrupts()
-        let child = try worker()
-        let stage: TrialChild?
-        if kind == .proof {
-            guard let own = Bundle.main.executableURL?.resolvingSymlinksInPath() else { throw TrialError.fixture }
-            stage = try TrialChild(own.deletingLastPathComponent().appendingPathComponent("halcyon-wm-stage").path,
-                                   ["--disposable"])
-        } else { stage = nil }
-        let guardian = Guardian(locks, migration, child, fixture: stage)
-        var result = Exercise(kind: kind)
-        var counters: [Sampler] = []
-        print("Watching for \(seconds)s maximum · Restore AeroSpace on screen or tools/wm.sh restore")
-        fflush(nil)
-        // No terminal output on the critical path. A stopped reader must
-        // not be able to delay automatic restoration.
-        let running: Result<Void, Error> = Result {
-            try guardian.run(kind, seconds: seconds, stop: { signals.cancelled.load(ordering: .acquiring) },
-                             beforePause: {
-                try eligible()
-                try topology.validate()
-                let final = try baseline.compare(ServerCut())
-                guard final.homes, final.front, final.frames == baseline.residents.count else {
-                    throw TrialError.inventory
-                }
-            }) { event in
-                switch event {
-                case .ready(let screens, let joined):
-                    result.screens = screens
-                    result.joined = joined
-                case .active(let shortcuts):
-                    result.shortcuts = shortcuts
-                    let streams = [migration.streamPID, Sampler.stream(of: child.pid)].compactMap { $0 }
-                    counters = [
-                        Sampler("guard-and-writer", [getpid(), child.pid]),
-                        Sampler("compatibility-streams", streams),
-                        Sampler("suspended-incumbent", [owner.lifetime.pid]),
-                        stage.flatMap { Sampler("disposable-app", [$0.pid]) },
-                    ].compactMap { $0 }
-                case .verified(let name, let count, let us):
-                    result.steps.append(.init(name: name, writes: count, microseconds: us))
-                case .finished(let receipt): result.record(receipt)
-                case .beat, .sample, .failed: break
-                }
-                for meter in counters { meter.read() }
-            }
-        }
-        result.costs = counters.compactMap { $0.report() }
-        result.restored = guardian.restored
-        if guardian.restored {
-            result.offMS = (guardian.returnedNS - guardian.offNS) / Clock.ms
-            result.resumeMS = (guardian.returnedNS - guardian.resumingNS) / Clock.ms
-            print("AeroSpace enabled · native writer reaped · \(result.offMS) ms handoff including return")
-            fflush(nil)
-            let deadline = Clock.now + (kind == .proof ? 22 : 1) * Clock.second
-            repeat {
-                if let observed = try? baseline.compare(ServerCut()) {
-                    result.sameHomes = observed.homes
-                    result.sameMembership = observed.membership
-                    result.sameVisibility = observed.visibility
-                    result.sameSelectedSlot = observed.selected
-                    result.sameFront = observed.front
-                    result.freshTable = observed.fresh
-                    result.matchedFrames = observed.frames
-                    if observed.fresh || kind == .desktop { break }
-                }
-                usleep(250_000)
-                _ = RunLoop.current.run(mode: .default, before: Date())
-            } while Clock.now < deadline
-        }
-        if stats { try publish(result) } else { result.showSummary() }
-        try running.get()
-        guard result.passed, try owner.mode() == .enabled else { throw TrialError.unverified }
-        print("PASS · \(result.committed) layouts · \(result.changes) frame changes · \(result.shortcuts) shortcuts")
     }
 }

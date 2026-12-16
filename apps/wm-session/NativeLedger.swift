@@ -1,0 +1,188 @@
+import BarSession
+import Darwin
+import DesktopCore
+import Foundation
+import OwnerDesktop
+import Security
+import Synchronization
+import WindowPlanner
+
+// A login-local hint, never a command journal. No titles, input, executable
+// paths, activation requests, AX objects or former write grants are persisted.
+package struct NativeLedger: Codable, Sendable, Equatable {
+    private struct Box: Codable, Equatable, Sendable {
+        let x, y, width, height: Int
+        init(_ frame: Rect) {
+            x = frame.x
+            y = frame.y
+            width = frame.width
+            height = frame.height
+        }
+        var frame: Rect { Rect(x, y, width, height) }
+    }
+
+    private struct Home: Codable, Equatable, Sendable {
+        let pid: pid_t
+        let birth: UInt64
+        let alias: UInt32
+        let slot: Int
+        let floating: Bool
+        let preferred: Box
+        let observed: Box
+    }
+
+    private let version: Int
+    private let login: UInt32
+    private let visible: [Int]
+    private let selected: Int
+    private let homes: [Home]
+    package var count: Int { homes.count }
+
+    package init(_ desk: OwnerDesk, frames: [ManagedWindow: Rect], login: UInt32) throws {
+        version = 1
+        self.login = login
+        selected = desk.selected
+        visible = desk.visible
+        var rows: [Home] = []
+        try desk.layout.forEachPlacement { place, _ in
+            let w = place.window
+            guard let n = Slot.number(place.home), let observed = frames[w],
+                  let pid = pid_t(exactly: w.process), let alias = UInt32(exactly: w.alias)
+            else { throw WMFailure.incomplete }
+            let preferred: Rect
+            if place.floating {
+                preferred = desk.floatFrames[w] ?? observed
+            } else if let pixels = desk.layout.trees[place.home]?.bounds[w.id],
+                      let screen = desk.screens.first(where: { $0.panel.id == place.display }) {
+                preferred = screen.points(pixels)
+            } else {
+                preferred = observed
+            }
+            rows.append(Home(pid: pid, birth: w.birth, alias: alias, slot: n, floating: place.floating,
+                             preferred: Box(preferred), observed: Box(observed)))
+        }
+        homes = rows.sorted { $0.alias < $1.alias }
+        guard valid(for: login) else { throw WMFailure.incomplete }
+    }
+
+    private func valid(for expected: UInt32) -> Bool {
+        version == 1 && login == expected && (1...2).contains(visible.count) && visible.contains(selected)
+            && visible.allSatisfy { (1...20).contains($0) } && Set(visible.map { $0 <= 10 }).count == visible.count
+            && homes.count <= OwnerDesk.limit && Set(homes.map(\.alias)).count == homes.count
+            && homes.allSatisfy { (1...20).contains($0.slot) && $0.pid > 1 && $0.birth > 0 && $0.alias > 0
+                && $0.observed.frame.valid && $0.preferred.frame.valid }
+    }
+
+    package func page(displays: Int) -> (visible: [Int], selected: Int) {
+        if displays == 1 { return ([selected], selected) }
+        return ([visible.first { $0 <= 10 } ?? 1, visible.first { $0 > 10 } ?? 11], selected)
+    }
+
+    package func resident(_ id: ManagedWindow, frame: Rect, screens: [Screen]) -> Resident? {
+        guard let home = homes.first(where: { UInt64($0.alias) == id.alias }),
+              UInt64(home.pid) == id.process, home.birth == id.birth, frame.valid,
+              // A previous write may have crossed a crash. An exact parked
+              // lifetime is still identifiable. Never rematch by title.
+              home.observed.frame.matches(frame) || Screen.parked(frame, on: screens)
+              || Screen.parked(home.observed.frame, on: screens) else { return nil }
+        return Resident(id, slot: home.slot, frame: home.preferred.frame, floating: home.floating)
+    }
+
+    func matching(_ topology: DisplayCut, generation: inout UInt64) throws -> [(NativeWindow, Resident)] {
+        let server = try ServerCut()
+        let deadline = Clock.now + 850 * Clock.ms
+        var found: [(NativeWindow, Resident)] = []
+        for (pid, group) in Dictionary(grouping: homes, by: \.pid).sorted(by: { $0.key < $1.key }) {
+            guard Clock.now < deadline else { break }
+            guard let life = try? Lifetime(pid), group.contains(where: { $0.birth == life.birth }),
+                  let handles = try? NativeWindow.windows(life) else { continue }
+            for home in group where home.birth == life.birth {
+                guard Clock.now < deadline, let row = server.rows[home.alias], row.pid == life.pid else { continue }
+                generation += 1
+                guard let handle = try? NativeWindow(row, server, topology.session, generation: generation,
+                                                     life: life, handles: handles),
+                      let entry = resident(handle.id, frame: row.frame, screens: topology.screens) else { continue }
+                found.append((handle, entry))
+            }
+        }
+        return found
+    }
+
+    private static let limit = 128 * 1024
+    package static func read(_ url: URL, login: UInt32) -> Self? {
+        let fd = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var s = stat()
+        guard fstat(fd, &s) == 0, s.st_uid == getuid(), s.st_nlink == 1, s.st_mode & S_IFMT == S_IFREG,
+              s.st_mode & 0o7777 == 0o600, (1..<limit).contains(Int(s.st_size)) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: Int(s.st_size))
+        guard Darwin.read(fd, &bytes, bytes.count) == bytes.count,
+              let value = try? JSONDecoder().decode(Self.self, from: Data(bytes)), value.valid(for: login)
+        else { return nil }
+        return value
+    }
+
+    package func save(_ url: URL) throws {
+        let data = try JSONEncoder().encode(self)
+        guard data.count < Self.limit else { throw TrialError.capacity }
+        let path = url.deletingLastPathComponent().appendingPathComponent(".wm-" + UUID().uuidString).path
+        let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw TrialError.lease }
+        defer { close(fd); unlink(path) }
+        guard data.withUnsafeBytes({ Darwin.write(fd, $0.baseAddress!, data.count) }) == data.count,
+              rename(path, url.path) == 0 else { throw TrialError.lease }
+    }
+}
+
+// The AX lane publishes by value. One replaceable slot, one disk writer.
+// Flush only on an orderly exit while the writer lock is still held.
+final class Checkpoints: Sendable {
+    let login: UInt32
+    let url: URL
+    private let queue = DispatchQueue(label: "halcyon.wm.checkpoint", qos: .utility)
+    private struct Slot {
+        var latest: (OwnerDesk, FrameSample)?
+        var scheduled = false
+        var failed = false
+    }
+    private let state = Mutex(Slot())
+
+    init() throws {
+        var session: SecuritySessionId = 0
+        var flags = SessionAttributeBits()
+        guard SessionGetInfo(callerSecuritySession, &session, &flags) == errSecSuccess,
+              flags.contains(.sessionHasGraphicAccess), !flags.contains(.sessionIsRemote)
+        else { throw TrialError.unsafeSession }
+        login = session
+        url = try URL(fileURLWithPath: RailEndpoint.path()).deletingLastPathComponent()
+            .appendingPathComponent("halcyon-wm-v1.homes")
+    }
+
+    var failed: Bool { state.withLock { $0.failed } }
+
+    func submit(_ desk: OwnerDesk, _ observed: FrameSample) {
+        let start = state.withLock { slot in
+            slot.latest = (desk, observed)
+            if slot.scheduled { return false }
+            slot.scheduled = true
+            return true
+        }
+        if start { queue.async { self.drain() } }
+    }
+
+    private func drain() {
+        while let (desk, observed) = state.withLock({ slot in
+            defer { slot.latest = nil }
+            if slot.latest == nil { slot.scheduled = false }
+            return slot.latest
+        }) {
+            do {
+                try NativeLedger(desk, frames: observed.frames, login: login).save(url)
+                state.withLock { $0.failed = false }
+            } catch { state.withLock { $0.failed = true } }
+        }
+    }
+
+    func flush() { queue.sync {} }
+}

@@ -28,4 +28,4 @@ for mode in address thread; do
     "$directory/debug/halcyon-wm-check"
 done
 git diff --check
-echo "PASS · WM transaction, failure and restoration gates. No handoff attempted."
+echo "PASS · WM transaction, failure containment and native relaunch gates. No handoff attempted."

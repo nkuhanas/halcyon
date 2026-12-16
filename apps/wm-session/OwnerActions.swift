@@ -58,14 +58,14 @@ extension Executor {
         guard ForegroundGuard.current.allows(sample.command) else {
             return withheld(sample, .stream, tx, "Moonlight")
         }
-        guard departures.pending.isEmpty, !unconfirmedClose else {
+        guard departures.pending.isEmpty else {
             if workspace || sample.localLaunch { throw WindowTransition() }
             return withheld(sample, .closing, tx, "Window closing")
         }
         // Absolute navigation does not operate on the previously focused
         // window. Its delayed application activation cannot veto a later key.
         if sample.localLaunch {
-            if closingWindow != nil || launching != nil || arrival != nil { throw WindowTransition() }
+            if closes.affects(tx.desk.selected) || launching != nil || arrival != nil { throw WindowTransition() }
             if case .launch(let destination) = sample.command { return try launch(destination, sample, frames, tx) }
         }
         let selected = workspace ? nil : front(frames)
@@ -76,8 +76,9 @@ extension Executor {
         switch sample.command {
         case .close:
             guard let target = selected, tx.desk.exposed(target.id) else { return Feedback(tx, "No focused window") }
-            guard closingWindow != target.id else { return Feedback(tx, "Close pending") }
-            var dispatched = false
+            guard !closes.contains(target.id) else { return Feedback(tx, "Close pending") }
+            guard let slot = tx.desk.home(target.id).flatMap(Slot.number) else { return Feedback(tx, "No home") }
+            var dispatched = false, reply = true
             do {
                 try target.requestClose {
                     try frames.grant.check(target)
@@ -94,12 +95,11 @@ extension Executor {
                 guard dispatched else { throw WindowTransition() }
                 // Some apps exit before AX replies. Require independent
                 // retirement evidence and never press the button a second time.
-                unconfirmedClose = true
+                reply = false
             }
-            closingWindow = target.id
-            closeProbe.restart(at: Clock.now)
+            closes.sent(target.id, in: slot, reply: reply, now: Clock.now)
             fences.invalidations.continuation.yield(())
-            return Feedback(tx, unconfirmedClose ? "Checking close" : "Close requested")
+            return Feedback(tx, reply ? "Close requested" : "Checking close")
         case .launch(let destination):
             return try launch(destination, sample, frames, tx)
         case .workspace: break

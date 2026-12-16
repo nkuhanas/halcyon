@@ -9,40 +9,36 @@ package protocol Pausable: AnyObject {
     func confirm() throws
     func pause() throws
     func checkRelease() throws
-    func resume() throws
 }
 
 final class Migration: Pausable {
     let incumbent: Incumbent
-    var pid: pid_t { incumbent.lifetime.pid }
-    var birth: UInt64 { incumbent.lifetime.birth }
+    let initialMode: Mode
+    var pid: pid_t { initialMode == .enabled ? incumbent.lifetime.pid : 0 }
+    var birth: UInt64 { initialMode == .enabled ? incumbent.lifetime.birth : 0 }
     private var subscription: TrialChild?
-    var streamPID: pid_t? { subscription?.pid }
-
-    init(_ incumbent: Incumbent) { self.incumbent = incumbent }
-
-    func confirm() throws {
-        subscription = try incumbent.monitor(.enabled)
+    init(_ incumbent: Incumbent, mode: Mode) {
+        self.incumbent = incumbent
+        initialMode = mode
     }
+
+    func confirm() throws { subscription = try incumbent.monitor(initialMode) }
 
     func pause() throws {
         guard let subscription, subscription.quiet else { throw TrialError.lost }
-        try incumbent.pause()
-        guard try Mode.read(subscription.line(until: Clock.now + 1_000 * Clock.ms)) == .disabled else {
-            throw TrialError.pauseFailed
+        if initialMode == .enabled {
+            try incumbent.pause()
+            guard try Mode.read(subscription.line(until: Clock.now + 1_000 * Clock.ms)) == .disabled else {
+                throw TrialError.pauseFailed
+            }
         }
-        try checkRelease()
+        guard subscription.quiet, incumbent.lifetime.current else { throw TrialError.lost }
+        subscription.stop()
+        self.subscription = nil
+        try incumbent.retire()
     }
 
-    func checkRelease() throws {
-        guard subscription?.quiet == true, incumbent.lifetime.current else { throw TrialError.lost }
-    }
-
-    func resume() throws {
-        subscription?.stop()
-        subscription = nil
-        try incumbent.resume()
-    }
+    func checkRelease() throws { try IndependentStart.exclusive() }
 }
 
 final class Interrupts {
@@ -72,10 +68,7 @@ package final class Guardian {
     private let worker: TrialChild
     private let fixture: TrialChild?
     private let heartbeatMS: UInt64
-    package private(set) var restored = false
-    package private(set) var offNS: UInt64 = 0
-    package private(set) var resumingNS: UInt64 = 0
-    package private(set) var returnedNS: UInt64 = 0
+    private var hasReport = false
 
     package init(_ lock: Interlock, _ owner: any Pausable, _ worker: TrialChild, fixture: TrialChild? = nil,
                  heartbeatMS: UInt64 = 1_500) {
@@ -88,7 +81,8 @@ package final class Guardian {
 
     private func receive(_ deadline: UInt64) throws -> Progress {
         let event = try JSONDecoder().decode(Progress.self, from: worker.line(until: deadline))
-        if case .failed(let reason) = event { throw reason }
+        if case .failed(let reason) = event { hasReport = true; throw reason }
+        if case .finished = event { hasReport = true }
         return event
     }
 
@@ -180,7 +174,7 @@ package final class Guardian {
             try beforePause()
             guard !stop(), worker.quiet else { throw TrialError.cancelled }
             try interlock.arm()
-            offNS = Clock.now
+            let offNS = Clock.now
             let end = resident ? Commission.running : offNS + UInt64(seconds) * Clock.second
             try incumbent.pause()
             try interlock.ensure(.armed)
@@ -194,21 +188,30 @@ package final class Guardian {
             try worker.send(Wire.encode(Direction.begin(until: end)))
             try watch(grant, end: end, stop: stop, report: report)
         }
-        // No exception can bypass this path. The writer is reaped before
-        // on, even on timeouts, malformed reports, app crashes and EPIPE.
+        // A controlled, failed transaction has a report. A disappearing
+        // process has none. Never turn a crash into an implicit restart.
+        let alreadyExited = worker.pollExit() != nil
         if case .failure = result {
             try? interlock.requestStop()
             try? worker.send(Wire.encode(Direction.stop))
         }
         let code = worker.stop(graceMS: 600)
         let stage = fixture?.stop(graceMS: 400)
-        resumingNS = Clock.now
-        try interlock.recover(pid: incumbent.pid, birth: incumbent.birth) {
-            try incumbent.resume()
-            returnedNS = Clock.now
-            restored = true
+        try interlock.release()
+        if !hasReport, !worker.killedForCleanup, !stop() {
+            // The last callback can take us past the heartbeat deadline
+            // even though the child already exited. Use waitpid evidence.
+            if code & 0x7f != 0 || (code != 0 && (alreadyExited || isBrokenChannel(result))) {
+                throw TrialError.writerCrash
+            }
+            if code == 0, alreadyExited || isBrokenChannel(result) { throw TrialError.channel }
         }
         try result.get()
         guard code == 0, stage == nil || stage == 0 else { throw TrialError.controller }
+    }
+
+    private func isBrokenChannel(_ result: Result<Void, Error>) -> Bool {
+        if case .failure(TrialError.channel) = result { return true }
+        return false
     }
 }

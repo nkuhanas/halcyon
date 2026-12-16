@@ -2,10 +2,11 @@ import Darwin
 import Foundation
 
 // These lock files live in the system-selected private temp directory.
-// Keep their inodes stable. Empty means clean. The only recovery data is a
-// random session, a phase marker and the incumbent's process lifetime.
+// Keep the inodes stable across launches. P allows passive preflight, p is
+// native preparation, A fences a writer, N reserves the native desktop
+// between sessions. Both file locks must be free to replace a dead writer.
 package final class Interlock {
-    package enum State: Equatable { case clean, preparing, armed }
+    package enum State: Equatable { case clean, preparing, armed, dormant }
     private let control: Int32
     private let writer: Int32
     private let cancel: Int32
@@ -52,24 +53,30 @@ package final class Interlock {
         var bytes = [UInt8](repeating: 0, count: 128)
         let n = pread(control, &bytes, bytes.count, 0)
         if n == 0 { return (.clean, nil, false) }
-        guard n > 2, n < bytes.count, bytes[0] == 80 || bytes[0] == 65, bytes[1] == 46 || bytes[1] == 81,
+        if n > 0, bytes[0] == 78 { return (.dormant, nil, false) }
+        guard n > 2, n < bytes.count, [80, 112, 65].contains(bytes[0]), bytes[1] == 46 || bytes[1] == 81,
               let id = String(bytes: bytes[2..<n], encoding: .ascii) else { throw TrialError.lease }
         var request = [UInt8](repeating: 0, count: 128)
         let length = pread(cancel, &request, request.count, 0)
         guard length >= 0 else { throw TrialError.lease }
-        return (bytes[0] == 80 ? .preparing : .armed, id, length >= id.utf8.count
+        return (bytes[0] == 65 ? .armed : .preparing, id, length >= id.utf8.count
             && request.prefix(id.utf8.count).elementsEqual(id.utf8))
     }
 
     package func state() throws -> State { try record().0 }
-    func independent() throws -> Bool { try record().1?.hasSuffix("/0/0") == true }
-
-    func recoverIdle(_ restore: () throws -> Void) throws {
-        try lockControl()
-        try lockWriter()
-        guard try state() == .clean else { throw TrialError.busy }
-        try restore()
+    // A journal can outlive either process. Never infer liveness from it.
+    package func held() throws -> Bool {
+        guard !ownsControl, !ownsWriter else { return true }
+        for fd in [control, writer] {
+            if flock(fd, LOCK_SH | LOCK_NB) != 0 {
+                guard errno == EWOULDBLOCK else { throw TrialError.lease }
+                return true
+            }
+            guard flock(fd, LOCK_UN) == 0 else { throw TrialError.lease }
+        }
+        return false
     }
+
     private func mark(_ value: UInt8, _ offset: off_t) throws {
         var byte = value
         guard pwrite(control, &byte, 1, offset) == 1 else { throw TrialError.lease }
@@ -97,15 +104,17 @@ package final class Interlock {
 
     package func prepare(pid: pid_t, birth: UInt64) throws -> String {
         try lockControl()
-        guard try state() == .clean else { throw TrialError.unrecovered }
-        // Check the second lock even when the previous guardian is gone.
         try lockWriter()
+        let previous = try state()
+        guard pid == 0 ? birth == 0 : (previous == .clean || previous == .preparing)
+        else { throw TrialError.busy }
         guard flock(writer, LOCK_UN) == 0 else { throw TrialError.lease }
         ownsWriter = false
         guard ftruncate(cancel, 0) == 0 else { throw TrialError.lease }
         let id = "\(UUID().uuidString)/\(pid)/\(birth)"
-        let data = Data(("P." + id).utf8)
-        guard data.withUnsafeBytes({ pwrite(control, $0.baseAddress!, data.count, 0) }) == data.count
+        let data = Data(((pid == 0 ? "p." : "P.") + id).utf8)
+        guard data.withUnsafeBytes({ pwrite(control, $0.baseAddress!, data.count, 0) }) == data.count,
+              ftruncate(control, off_t(data.count)) == 0
         else { throw TrialError.lease }
         token = id
         return id
@@ -130,19 +139,20 @@ package final class Interlock {
         if stop && !cleaning { throw TrialError.cancelled }
     }
 
-    // Never return the incumbent to service while a native writer could
-    // still issue a request. Normal recovery runs only after waitpid.
-    package func recover(pid: pid_t, birth: UInt64, resume: () throws -> Void) throws {
-        try lockControl()
+    // No window writes or vendor commands during shutdown. Only the current
+    // guardian can retire this token, and only after the writer has gone.
+    package func release() throws {
+        guard ownsControl, let token else { throw TrialError.lease }
         try lockWriter()
         let (state, id, _) = try record()
-        if state == .clean { return }
-        if state == .armed {
-            guard let id, id.hasSuffix("/\(pid)/\(birth)") else { throw TrialError.lost }
-            try resume()
+        guard id == token else { throw TrialError.lease }
+        if state == .armed || token.hasSuffix("/0/0") {
+            try mark(78, 0)
+            guard ftruncate(control, 1) == 0 else { throw TrialError.lease }
+        } else {
+            guard ftruncate(control, 0) == 0 else { throw TrialError.lease }
         }
-        guard ftruncate(control, 0) == 0 else { throw TrialError.lease }
         _ = ftruncate(cancel, 0)
-        token = nil
+        self.token = nil
     }
 }

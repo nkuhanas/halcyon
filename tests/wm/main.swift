@@ -36,7 +36,7 @@ do {
     try checkHover()
     try checkDepartures()
     try checkCloseLaunch()
-    try checkRestoration()
+    try checkContinuity()
     try checkRecovery()
     try checkAbandoned()
 } catch {

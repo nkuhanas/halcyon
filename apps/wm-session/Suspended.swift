@@ -95,7 +95,6 @@ extension Executor {
                   sequence == intent else { continue }
             try frames.authorized()
             generation += 1
-            fresh.snapshot = prior.snapshot
             frames.suspended[alias] = nil
             do {
                 try frames.admit(fresh)

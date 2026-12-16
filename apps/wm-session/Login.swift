@@ -5,6 +5,7 @@ import Darwin
 import DesktopCore
 import Foundation
 import OwnerDesktop
+import WindowPlanner
 
 extension DisplayCut {
     func newDesktop() throws -> OwnerDesk {
@@ -29,24 +30,10 @@ final class IndependentStart: Pausable {
     func confirm() throws { try Self.exclusive() }
     func pause() throws { try Self.exclusive() }
     func checkRelease() throws { try Self.exclusive() }
-
-    // Only called with both locks after release of the platform handles.
-    // A normal return from a warm handoff uses Migration.resume instead.
-    func resume() throws {
-        if Self.absent {
-            try Incumbent.openBackup()
-        }
-        let deadline = Clock.now + 8 * Clock.second
-        repeat {
-            if let owner = try? Incumbent(), (try? owner.mode()) == .enabled { return }
-            usleep(150_000)
-        } while Clock.now < deadline
-        throw TrialError.restoreFailed
-    }
 }
 
 struct SessionHealth: Codable {
-    enum Phase: String, Codable { case checking, ready, starting, active, returned, stopped, failed }
+    enum Phase: String, Codable { case checking, starting, active, waiting, stopped, failed }
     var phase: Phase
     var checked = Clock.now
     var independent = false
@@ -56,6 +43,9 @@ struct SessionHealth: Codable {
     var costs: [Cost] = []
     var latest: WriterReceipt?
     var problem: TrialError?
+    var rebinds: Int?
+    var lastInterruption: TrialError?
+    var startupWithheld: Bool?
 
     // No disk history, identities, titles, coordinates or keystrokes. An
     // interrupted write leaves the previous record, whose age stays visible.
@@ -107,10 +97,15 @@ enum LoginWM {
 
     static func startupFile() throws -> PinnedFile {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let root = home.appendingPathComponent(".config/aerospace/aerospace.toml")
-            .resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
+        let root = home.appendingPathComponent("code/dotfiles/arch-hyprland-dotfiles/macos")
+            .resolvingSymlinksInPath()
         return try PinnedFile(root.appendingPathComponent("scripts/desktop-startup.sh").path,
                               sha: "190c024d9524bd639fa2670e8967f0e095aeb58b1b991eec611e4710c07fdc4e")
+    }
+
+    private static func needsStartup() throws -> Bool {
+        let cache = try Checkpoints()
+        return NativeLedger.read(cache.url, login: cache.login) == nil
     }
 
     @MainActor static func preflight() throws {
@@ -119,7 +114,6 @@ enum LoginWM {
         // manager requests. This tests the app's own Accessibility grant.
         guard NativeWindow.trusted else { throw TrialError.access }
         try WindowSession.eligible()
-        _ = try startupFile()
         let topology = try DisplayCut(session: SessionID(UUID().uuidString))
         _ = try topology.newDesktop()
     }
@@ -129,122 +123,143 @@ enum LoginWM {
         var record = SessionHealth(phase: .checking)
         record.save()
         let interrupts = Interrupts()
-        do {
-            let stop = { interrupts.cancelled.load(ordering: .acquiring) }
-            let readyBy = Clock.now + 60 * Clock.second
-            while !stop() && Clock.now < readyBy {
-                if NativeWindow.trusted && (try? WindowSession.eligible()) != nil { break }
-                usleep(500_000)
+        let stop = { interrupts.cancelled.load(ordering: .acquiring) }
+        var lifecycle = ResidentLifecycle()
+        var started = false
+        while !stop() {
+            do {
+                try session(&record, started: &started, stop: stop)
+                if !stop() { throw TrialError.controller }
+            } catch {
+                if stop() { break }
+                let issue = error as? TrialError ?? .controller
+                record.problem = issue
+                record.lastInterruption = issue
+                record.shortcuts = 0
+                guard let wait = lifecycle.next(issue, wasActive: record.phase == .active) else {
+                    record.phase = .failed
+                    record.save()
+                    throw issue
+                }
+                record.rebinds = lifecycle.rebinds
+                record.phase = .waiting
+                record.save()
+                // Never queue a user command here. Every attempt uses new
+                // locks, peer, epoch, observations and permission checks.
+                let until = Clock.now + wait
+                while !stop(), Clock.now < until { usleep(50_000) }
             }
-            guard !stop() else { throw TrialError.cancelled }
-            try preflight()
-            let topology = try DisplayCut(session: SessionID(UUID().uuidString))
-            let locks = try Interlock()
-            guard try locks.state() == .clean else { throw TrialError.unrecovered }
-            let migration: Migration?
-            let seed: Inventory?
-            let authority: any Pausable
-            if IndependentStart.absent {
-                try IndependentStart.exclusive()
-                migration = nil
-                seed = nil
-                authority = IndependentStart()
-                record.independent = true
-            } else {
-                let inc = try Incumbent()
-                guard try inc.mode() == .enabled else { throw TrialError.disabled }
-                seed = try Inventory(displays: topology)
-                let move = Migration(inc)
-                migration = move
-                authority = move
+        }
+        record.phase = .stopped
+        record.problem = nil
+        record.shortcuts = 0
+        record.save()
+    }
+
+    @MainActor private static func session(_ record: inout SessionHealth, started: inout Bool,
+                                           stop: () -> Bool) throws {
+        try preflight()
+        let topology = try DisplayCut(session: SessionID(UUID().uuidString))
+        let locks = try Interlock()
+        let seed: Inventory?
+        let authority: any Pausable
+        if IndependentStart.absent {
+            seed = nil
+            authority = IndependentStart()
+        } else {
+            // Only the initial migration may retire a running incumbent.
+            // Never fight a different WM started after the native cut.
+            guard !started else { throw TrialError.lost }
+            let inc = try Incumbent()
+            let mode = try inc.mode()
+            seed = mode == .enabled ? try Inventory(displays: topology) : nil
+            authority = Migration(inc, mode: mode)
+        }
+        record.independent = seed == nil
+        let coldStart = seed == nil && !started && authority is IndependentStart && (try? needsStartup()) == true
+        let writer = try WindowSession.worker()
+        let guardian = Guardian(locks, authority, writer)
+        record.phase = .starting
+        record.save()
+        var counters: [Sampler] = []
+        var lastSample: UInt64 = 0
+        var lastReport: UInt64 = 0
+        func meters() -> [Sampler] {
+            [Sampler("guard-and-writer", [getpid(), writer.pid])].compactMap { $0 }
+        }
+        try guardian.run(.desktop, seconds: 0, resident: true, stop: stop, beforePause: {
+            try WindowSession.eligible()
+            try topology.validate()
+            if let seed {
+                let server = try ServerCut()
+                let after = try seed.compare(server)
+                guard after.homes, after.front, after.frames == seed.residents.count else {
+                    throw TrialError.inventory
+                }
+                // Seed even if the first native layout is interrupted or
+                // constrained. The future writer must re-match every row.
+                let cache = try Checkpoints()
+                let desk = try seed.proposed(server)
+                var observed: [ManagedWindow: Rect] = [:]
+                for item in seed.residents.values { observed[item.id] = try item.read(server) }
+                try NativeLedger(desk, frames: observed, login: cache.login).save(cache.url)
             }
-            let writer = try WindowSession.worker()
-            let guardian = Guardian(locks, authority, writer)
-            record.phase = .starting
-            record.save()
-            var counters: [Sampler] = []
-            var lastSample: UInt64 = 0
-            var lastReport: UInt64 = 0
-            func meters() -> [Sampler] {
-                let streams = [migration?.streamPID, Sampler.stream(of: writer.pid)].compactMap { $0 }
-                return [
-                    Sampler("guard-and-writer", [getpid(), writer.pid]),
-                    migration.flatMap { Sampler("suspended-incumbent", [$0.pid]) },
-                    streams.isEmpty ? nil : Sampler("compatibility-streams", streams),
-                ].compactMap { $0 }
-            }
-            try guardian.run(.desktop, seconds: 0, resident: true, stop: stop, beforePause: {
-                try WindowSession.eligible()
-                try topology.validate()
-                if let seed {
-                    let after = try seed.compare(ServerCut())
-                    guard after.homes, after.front, after.frames == seed.residents.count else {
-                        throw TrialError.inventory
+        }, report: { event in
+            let now = Clock.now
+            switch event {
+            case .ready(let screens, let count):
+                record.screens = screens
+                record.imported = count
+            case .active(let count):
+                record.phase = .active
+                record.shortcuts = count
+                record.problem = nil
+                record.latest = nil
+                record.costs = []
+                started = true
+                if coldStart {
+                    record.startupWithheld = (try? startupFile()) == nil
+                    // One cold login only. Keep the Tailscale startup
+                    // wait off the watchdog and reap the exact child.
+                    DispatchQueue.global(qos: .utility).async {
+                        guard let file = try? startupFile(),
+                              let child = try? BarChild.launch(file.path, ["halcyon"]) else { return }
+                        var code: Int32 = 0
+                        while waitpid(child, &code, 0) < 0 && errno == EINTR {}
                     }
-                } else { try IndependentStart.exclusive() }
-            }, report: { event in
-                let now = Clock.now
-                switch event {
-                case .ready(let screens, let count):
-                    record.screens = screens
-                    record.imported = count
-                case .active(let count):
-                    record.phase = .active
-                    record.shortcuts = count
-                    if record.independent {
-                        // One cold login only. Keep the Tailscale startup
-                        // wait off the watchdog and reap the exact child.
-                        DispatchQueue.global(qos: .utility).async {
-                            guard let file = try? startupFile(),
-                                  let child = try? BarChild.launch(file.path, ["halcyon"]) else { return }
-                            var code: Int32 = 0
-                            while waitpid(child, &code, 0) < 0 && errno == EINTR {}
-                        }
-                    }
-                    counters = meters()
+                }
+                counters = meters()
+                counters.forEach { $0.read() }
+                lastSample = now
+                lastReport = now
+                record.save()
+            case .beat:
+                if now >= lastSample + Clock.second {
                     counters.forEach { $0.read() }
                     lastSample = now
-                    lastReport = now
-                    record.save()
-                case .beat:
-                    if now >= lastSample + Clock.second {
-                        counters.forEach { $0.read() }
-                        lastSample = now
-                    }
-                    if now >= lastReport + 15 * Clock.second {
-                        record.costs = counters.compactMap { $0.report() }
-                        record.save()
-                        counters = meters()
-                        counters.forEach { $0.read() }
-                        lastReport = now
-                    }
-                case .sample(let sample): record.latest = sample
-                case .finished(let receipt):
-                    record.latest = receipt
-                    record.save()
-                default: break
                 }
-            })
-            record.phase = guardian.restored ? .returned : .stopped
-            record.save()
-        } catch {
-            record.phase = .failed
-            record.problem = error as? TrialError ?? .controller
-            record.save()
-            // Never begin a second handoff or relaunch over a live writer.
-            // Once armed, the guardian alone is responsible for recovery.
-            if !interrupts.cancelled.load(ordering: .acquiring), IndependentStart.absent,
-               let lock = try? Interlock(), (try? lock.state()) == .clean {
-                try? lock.recoverIdle { try IndependentStart().resume() }
+                if now >= lastReport + 15 * Clock.second {
+                    record.costs = counters.compactMap { $0.report() }
+                    record.save()
+                    counters = meters()
+                    counters.forEach { $0.read() }
+                    lastReport = now
+                }
+            case .sample(let sample): record.latest = sample
+            case .finished(let receipt):
+                record.latest = receipt
+                record.save()
+            default: break
             }
-            throw error
-        }
+        })
     }
 }
+
 extension WindowSession {
     private struct LiveStatus: Encodable {
         let incumbent: String
         let state: String
+        let held: Bool
         let secondsAgo: Double?
         let active: Bool
         let login: SessionHealth?
@@ -254,14 +269,15 @@ extension WindowSession {
         let lock = try Interlock()
         let incumbent = IndependentStart.absent ? "absent" : String(describing: try Incumbent().mode())
         let state = try lock.state()
+        let held = try lock.held()
         let record = SessionHealth.read()
         let now = Clock.now
         let age = record.flatMap { $0.checked <= now ? Double(now - $0.checked) / 1e9 : nil }
-        let active = record?.phase == .active && state == .armed && record?.shortcuts == 56 &&
-            (age ?? .infinity) < 35 && (incumbent == "disabled" || incumbent == "absent")
+        let active = held && record?.phase == .active && state == .armed && record?.shortcuts == 56 &&
+            (age ?? .infinity) < 35 && incumbent == "absent"
         if json {
             let value = LiveStatus(incumbent: incumbent, state: String(describing: state),
-                                   secondsAgo: age, active: active, login: record)
+                                   held: held, secondsAgo: age, active: active, login: record)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             print(String(decoding: try encoder.encode(value), as: UTF8.self))
@@ -275,6 +291,20 @@ extension WindowSession {
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))
                 }
             } else if let problem = record?.problem { print("Last login attempt · " + problem.rawValue) }
+            if record?.startupWithheld == true { print("Background startup hook unavailable") }
+            if let n = record?.rebinds, let issue = record?.lastInterruption {
+                print("Native rechecks · \(n) · most recent \(issue.rawValue)")
+            }
+            if let c = record?.latest?.closes {
+                print("Closes · \(c.sent) requested · \(c.removed) gone · \(c.hidden) hidden · \(c.pending) pending · \(c.unresolved) unconfirmed · \(c.noReply) without reply")
+            }
+            if let f = record?.latest?.refusals, let issue = f.last {
+                print("Requests held · \(f.count) · most recent \(issue.rawValue)")
+            }
+            if let n = record?.latest?.unmatched, n > 0 {
+                print("Reopen · \(n) unmatched or retired windows left alone")
+            }
+            if record?.latest?.checkpointFailed == true { print("Workspace checkpoint unavailable") }
             if let z = record?.latest?.floating {
                 print("Floating order · \(z.verified)/\(z.submitted) raises verified · \(z.unconfirmed) unconfirmed")
             }

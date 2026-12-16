@@ -21,8 +21,8 @@ assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
     "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
-    "WindowSession": {"OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession", "HalcyonAppearance"},
-    "WindowManager": {"WindowSession"}, "TrialWindows": {"HalcyonAppearance"},
+    "WindowSession": {"OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
+    "WindowManager": {"WindowSession"},
     "WindowManagerChecks": {"OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
@@ -101,7 +101,7 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
         if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["OwnerDesktop", "WindowSession", "WindowManager", "TrialWindows", "_RegisterEventHotKey",
+for name in ["OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
              "_AXUIElementSetAttributeValue", "WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
              "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "HalcyonAppearance", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",

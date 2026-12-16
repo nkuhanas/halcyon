@@ -7,27 +7,23 @@ extension Executor {
     func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?, Bool, Bool) {
         recheckAt = nil
         let update = try reconcile(sequence: sequence, pointer: pointer)
+        requestCut(closes.next(after: Clock.now))
         guard ForegroundGuard.current == .local else {
             floatOrder.interrupt()
             // A stream may defer a pending removal. Never release the
             // same blocked navigation on an unexamined cut.
-            let ready = departures.pending.isEmpty && !unconfirmedClose
+            let ready = departures.pending.isEmpty
             return (update, recheckAt, ready, true)
         }
         let now = Clock.now
         if arrival != nil { requestCut(launchProbe.next(after: now)) }
-        if closingWindow != nil {
-            if let next = closeProbe.next(after: now) { requestCut(next) }
-            else if unconfirmedClose { throw TrialError.unconfirmedClose }
-            else { closingWindow = nil }
-        }
         if order.resident, let port, let transactions {
             try maintainFloatOrder(port, transactions, sequence: sequence)
         }
         // Leave the split path clear for its next observation.
         if recheckAt == nil { port?.registerSignals() }
-        let ready = departures.pending.isEmpty && closingWindow == nil && !unconfirmedClose
-        return (update, recheckAt, ready, launching == nil && arrival == nil)
+        let closePending = transactions.map { closes.affects($0.desk.selected) } ?? false
+        return (update, recheckAt, departures.pending.isEmpty, !closePending && launching == nil && arrival == nil)
     }
 
     func requestCut(_ at: UInt64?) {
@@ -114,11 +110,7 @@ extension Executor {
         }
         for id in all { frames.retire(id) }
         for entry in hold { frames.suspended[entry.handle.number] = entry }
-        if let closingWindow, all.contains(closingWindow) {
-            self.closingWindow = nil
-            unconfirmedClose = false
-            closeProbe.clear()
-        }
+        for id in all { closes.departed(id, hidden: pausing.contains(id)) }
         departures = Departures()
         let removedFront = all.contains { Int32($0.process) == foreground || $0 == oldSelection }
         return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront)
@@ -309,6 +301,9 @@ extension Executor {
             guard !tx.uncertain else { throw TrialError.interruptedLayout }
             frames.retire(item.id)
             throw WindowTransition()
+        } catch {
+            if !tx.uncertain && tx.desk.home(item.id) == nil { frames.retire(item.id) }
+            throw error
         }
         known.insert(item.number)
         pendingCandidates[item.number] = nil

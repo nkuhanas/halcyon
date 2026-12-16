@@ -30,11 +30,11 @@ manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
 graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
 assert dependencies("WindowManager") == {
     "WindowManager", "WindowSession", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
-    "BarSession", "WorkspaceReports", "HalcyonAppearance",
+    "BarSession", "WorkspaceReports",
 }
-for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "TrialWindows", "PlannerFixtures"):
+for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "PlannerFixtures"):
     assert not dependencies(name).intersection({"WindowSession", "OwnerDesktop", "WindowManager"})
-for name in ("halcyon-wm", "halcyon-wm-check", "halcyon-wm-stage"):
+for name in ("halcyon-wm", "halcyon-wm-check"):
     run("codesign", "--verify", "--strict", folder / name)
 binary = folder / "halcyon-wm"
 landing = (root / "apps/wm-session/Landing.swift").read_text()
@@ -50,16 +50,17 @@ for symbol in ("_CGEventPost", "_CGWarpMouseCursorPosition", "_AXIsProcessTruste
                "_CGWindowListCreateImage", "_CGDisplayCreateImage", "_CGConfigureDisplay",
                "_task_for_pid", "_proc_terminate", "_NSAppleScript", "_CGEventTapCreate"):
     assert symbol not in symbols, symbol
-for name in ("halcyon-wm-stage", "halcyon", "halcyon-bar"):
+for name in ("halcyon", "halcyon-bar"):
     symbols = run("xcrun", "nm", "-u", folder / name)
     assert all(s not in symbols for s in ("_RegisterEventHotKey", "_AXUIElementSetAttributeValue",
                                           "_AXUIElementPerformAction"))
 run(binary, "help")
-for args in [[], ["login"], ["login-check"], ["trial"], ["trial", "0"], ["trial", "301"], ["trial", "10", "more"], ["prove", "5"],
+for args in [[], ["trial", "5"], ["trial", "5", "--stats"], ["prove"], ["restore"], ["rollback"], ["login"], ["login-check"], ["trial"], ["trial", "0"], ["trial", "301"], ["trial", "10", "more"], ["prove", "5"],
              ["enable", "off"], ["run", "arbitrary"], ["baseline", "5", "--stats"], ["trial", "0", "--stats"],
              ["trial", "5", "--stats", "--more"], ["restore", "--stats"], ["trial", "-1"], ["--help"]]:
     run(binary, *args, expected=64)
-run(folder / "halcyon-wm-stage", expected=64)
+for args in [["trial", "5"], ["prove"], ["restore"], ["rollback"]]:
+    run(root / "tools/wm.sh", *args, expected=64)
 
 reference = (root / "docs/discovery/evidence/reference.md").read_text().partition("## First-match risks")[0]
 expected = {}
@@ -80,7 +81,7 @@ for path in pure.glob("*.swift"):
 for path in (root / "apps/wm-session").glob("*.swift"):
     source = path.read_text()
     assert not re.search(r"list-\w|runLight|@unchecked|@preconcurrency|AXIsProcessTrustedWithOptions|"
-                         r"CGEvent|CGWarp|NSAppleScript|NSPasteboard|IOHID|\.terminate\(|\bProcess\(", source), path
+                         r"CGEvent|CGWarp|NSAppleScript|NSPasteboard|IOHID|forceTerminate|\bProcess\(", source), path
     assert not re.search(r"AF_INET|PF_INET|URLSession|NWListener|CFSocket|\bsocket\(", source), path
     if path.name == "RailServer.swift":
         assert source.count("Darwin.bind(") == source.count("Darwin.listen(") == 1
@@ -93,10 +94,20 @@ for path in (root / "apps/wm-session").glob("*.swift"):
     if path.name != "Accessibility.swift":
         assert not re.search(r"AXUIElement(SetAttributeValue|PerformAction)\(", source), path
     if path.name != "Incumbent.swift":
-        assert "BarChild.capture" not in source
+        assert ".terminate(" not in source
+        if path.name == "Entry.swift":
+            assert source.count("BarChild.capture(") == 1
+            assert 'BarChild.capture("/bin/launchctl", ["kickstart", "gui/\\(getuid())/io.halcyon.wm"]' in source
+        else:
+            assert "BarChild.capture" not in source
+    assert "openBackup" not in source and "Restore AeroSpace" not in source
+    assert '["enable", "on"]' not in source and '"/usr/bin/open"' not in source
 incumbent = (root / "apps/wm-session/Incumbent.swift").read_text()
 assert re.findall(r'client\.path, (\[.*?\])', incumbent) == [
     '["subscribe", "mode-changed"]', '["subscribe", "mode-changed"]',
-    '["enable", "--fail-if-noop", "off"]', '["enable", "on"]',
+    '["enable", "--fail-if-noop", "off"]',
 ]
+assert incumbent.count("app.terminate()") == 1 and "guard try mode() == .disabled" in incumbent
+assert "app.bundleIdentifier ==" in incumbent and "lifetime.current" in incumbent
+assert '["enable", "on"]' not in binary.read_text(errors="ignore")
 print("PASS · isolated binaries, fixed handoff vocabulary, 83 reference emissions → 56 receivers, no input injection")

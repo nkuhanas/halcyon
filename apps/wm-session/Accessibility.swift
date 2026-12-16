@@ -14,8 +14,6 @@ final class NativeWindow {
     let initial: Rect
     private let application: NSRunningApplication?
     let bundle: String?
-    var snapshot: Rect
-    var lastSent: Rect?
     var isStream: Bool { ForegroundGuard(bundle) == .stream }
 
     static var trusted: Bool { AXIsProcessTrusted() }
@@ -85,7 +83,6 @@ final class NativeWindow {
         self.life = life
         element = handle
         initial = frame
-        snapshot = frame
         number = row.alias
         application = NSRunningApplication(processIdentifier: row.pid)
         bundle = application?.bundleIdentifier
@@ -171,18 +168,9 @@ final class NativeWindow {
         }
         guard let value, life.current else { throw WMFailure.identityChanged }
         try check()
-        lastSent = to
         let reply = AXUIElementSetAttributeValue(element, key as CFString, value)
         if reply == .cannotComplete { throw PlatformReply.timedOut }
         guard reply == .success else { throw TrialError.writeRefused }
-    }
-
-    // ReturnReport owns its own shared deadline and independent readback.
-    func setFrame(from: Rect, to: Rect, check: () throws -> Void) throws {
-        let current = try validateFrame(from)
-        for step in FrameSettlement.steps(from: current, to: to, stream: isStream) {
-            try write(step, to: to, check: check)
-        }
     }
 
     func requestClose(check: () throws -> Void) throws {

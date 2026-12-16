@@ -63,7 +63,7 @@ package struct OwnerDesk: Sendable {
     package static let limit = 96
     package internal(set) var layout: LayoutState
     package let screens: [Screen]
-    var floatFrames: [ManagedWindow: Rect] = [:]
+    package internal(set) var floatFrames: [ManagedWindow: Rect] = [:]
     package private(set) var lastSequence: UInt64 = 0
     private var lastTick: UInt64 = 0
 
@@ -108,6 +108,18 @@ package struct OwnerDesk: Sendable {
         let plan = try LayoutPlanner.plan(prior: layout, observation: observation, intent: intent,
                                           policy: layout.policy).get()
         layout = try plan.applying(to: layout, observation: observation, policy: layout.policy)
+    }
+
+    // Recreate logical homes from a local hint only after two equal,
+    // complete live reads. This publishes an observation, never a placement
+    // or an attention effect. The next owner intent plans from fresh frames.
+    package mutating func rejoin(_ first: FrameSample, _ second: FrameSample) throws {
+        guard lastSequence == 0, first.sequence > 0, second.sequence > first.sequence,
+              second.tick >= first.tick, first.frames == second.frames,
+              first.frames.values.allSatisfy(\.valid), Set(first.frames.keys) == members
+        else { throw WMFailure.noReadback }
+        lastSequence = second.sequence
+        lastTick = second.tick
     }
 
     package func prepare(_ change: DesktopEdit, given input: FrameSample,

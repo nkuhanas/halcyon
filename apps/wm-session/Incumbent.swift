@@ -6,9 +6,9 @@ import Foundation
 import OwnerDesktop
 
 package enum TrialError: String, Error, Sendable, Codable {
-    case process, channel, timeout, incompatible, busy, unrecovered, lease, cancelled, disabled, pauseFailed
-    case unsafeSession, remoteInput, sharedStream, lost, restoreFailed, inventory, access, shortcut, topology, fixture
-    case unverified, interruptedLayout, incompleteReturn, missingVisibility, controller, unsupported
+    case process, channel, timeout, incompatible, busy, writerCrash, lease, cancelled, disabled, pauseFailed
+    case unsafeSession, remoteInput, sharedStream, lost, inventory, access, shortcut, topology, fixture
+    case unverified, interruptedLayout, missingVisibility, controller, unsupported
     case writeTimeout, writeRefused, frameMismatch, streamMismatch, sizeMismatch, originMismatch, parkMismatch
     case reusedWindow, unsettledWindow, unconfirmedClose
     case landingLost, landingLaunchExpired, readback, changedFrame, focusChanged, noTarget, capacity, parking, refused
@@ -30,8 +30,7 @@ package enum TrialError: String, Error, Sendable, Codable {
     }
 }
 
-// The incumbent retains its in-memory workspace trees. The only commands
-// that can change it are explicit off and idempotent on. Never toggle.
+// Passive confirmation before and after the one-way handoff.
 package enum Mode: Equatable, Sendable {
     case enabled, disabled
 
@@ -84,12 +83,6 @@ struct Incumbent {
                        sha: "79bc3a90b71fd0a32d05e7a142fc3b905175980617a20f3aad8d56acfc9c5088")
     }
 
-    static func openBackup() throws {
-        try serverFile().check()
-        _ = try BarChild.capture("/usr/bin/open", ["-gj", "/Applications/AeroSpace.app"],
-                                 timeout: 3 * Clock.second, limit: 1024)
-    }
-
     init() throws {
         client = try PinnedFile("/opt/homebrew/Caskroom/aerospace/0.22.1-Beta/AeroSpace-v0.22.1-Beta/bin/aerospace",
                                sha: "6e3ca3e32f42156e5a47aa18356e77f4023075fa69fe5cc51e6e4b68f2853406")
@@ -129,18 +122,17 @@ struct Incumbent {
                                  timeout: 2 * Clock.second, limit: 1024)
     }
 
-    func resume() throws {
-        // If the pause timed out it may still have taken effect. Queue
-        // an explicit on even if the first read would still show main.
-        for attempt in 0..<3 {
-            if attempt != 0 { usleep(120_000) }
-            try validate()
-            if let _ = try? BarChild.capture(client.path, ["enable", "on"],
-                                             timeout: 2 * Clock.second, limit: 1024),
-               (try? mode()) == .enabled {
-                return
-            }
-        }
-        throw TrialError.restoreFailed
+    // Quit only the pinned, matching, independently confirmed inactive WM.
+    // There is no path to start it, enable it, or force-kill it.
+    func retire() throws {
+        try validate()
+        guard try mode() == .disabled,
+              let app = NSRunningApplication(processIdentifier: lifetime.pid),
+              app.bundleIdentifier == "bobko.aerospace", lifetime.current,
+              app.terminate() else { throw TrialError.pauseFailed }
+        let deadline = Clock.now + 3 * Clock.second
+        while lifetime.current && Clock.now < deadline { usleep(20_000) }
+        guard !lifetime.current else { throw TrialError.pauseFailed }
+        try IndependentStart.exclusive()
     }
 }

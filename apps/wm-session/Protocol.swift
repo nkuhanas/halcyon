@@ -69,7 +69,6 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let writes, frames, visibleSplits: Int
     package let input: OwnerCosts?
     package let stream, interrupted: Bool
-    package let cleanup: ReturnReport
     package let failure: TrialError?
     package let launches: LaunchCounts
     package let endedBy: EndReason
@@ -77,20 +76,25 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let hover: HoverCosts.Summary?
     package let navigation: OwnerInbox.Counts?
     package let recovery: Transactions.Recovery?
+    package let closes: CloseWatch.Counts?
+    package let unmatched: Int?
+    package let checkpointFailed: Bool?
+    package let refusals: Refusals?
     package let floating: FloatingOrder.Counts?
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
-                 interrupted: Bool = false, cleanup: ReturnReport = ReturnReport(), failure: TrialError? = nil,
+                 interrupted: Bool = false, failure: TrialError? = nil,
                  launches: LaunchCounts = LaunchCounts(), endedBy: EndReason = .timer,
                  tiling: TilingCosts? = nil, hover: HoverCosts.Summary? = nil, navigation: OwnerInbox.Counts? = nil,
-                 recovery: Transactions.Recovery? = nil, floating: FloatingOrder.Counts? = nil) {
+                 recovery: Transactions.Recovery? = nil, floating: FloatingOrder.Counts? = nil,
+                 closes: CloseWatch.Counts? = nil, refusals: Refusals? = nil,
+                 unmatched: Int? = nil, checkpointFailed: Bool? = nil) {
         self.writes = writes
         self.frames = frames
         self.visibleSplits = visibleSplits
         self.input = input
         self.stream = stream
         self.interrupted = interrupted
-        self.cleanup = cleanup
         self.failure = failure
         self.launches = launches
         self.endedBy = endedBy
@@ -99,12 +103,15 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.navigation = navigation
         self.recovery = recovery
         self.floating = floating
+        self.closes = closes
+        self.refusals = refusals
+        self.unmatched = unmatched
+        self.checkpointFailed = checkpointFailed
     }
 
     package var issue: TrialError? {
         if let failure { return failure }
         if interrupted { return .interruptedLayout }
-        if !cleanup.complete { return .incompleteReturn }
         guard writes >= 0, frames > 0, (0...frames).contains(visibleSplits) else { return .unverified }
         return nil
     }

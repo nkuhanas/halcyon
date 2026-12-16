@@ -101,13 +101,15 @@ package final class TrialChild {
         return status
     }
 
+    private(set) var killedForCleanup = false
+
     @discardableResult
     package func stop(graceMS: UInt64 = 0) -> Int32 {
         if !closed { close(fd); closed = true }
         let end = Clock.now + graceMS * Clock.ms
         while pollExit() == nil && Clock.now < end { usleep(2_000) }
         if let status { return status }
-        _ = kill(pid, SIGKILL)
+        killedForCleanup = kill(pid, SIGKILL) == 0
         var code: Int32 = 0
         while waitpid(pid, &code, 0) < 0 && errno == EINTR {}
         status = code

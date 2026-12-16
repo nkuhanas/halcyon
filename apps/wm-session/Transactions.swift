@@ -31,6 +31,20 @@ package final class Transactions {
         self.port = port
     }
 
+    var checkpoint: ((OwnerDesk, FrameSample) -> Void)?
+
+    package func rejoin() throws {
+        guard !uncertain, commits == 0 else { throw TrialError.unverified }
+        let members = desk.members
+        try port.authorized()
+        let first = try port.read(members, confirming: [:], checking: port.authorized)
+        let after = try port.read(members, confirming: [:], checking: port.authorized)
+        try port.authorized()
+        try desk.rejoin(first, after)
+        commits += 1
+        checkpoint?(desk, after)
+    }
+
     package struct Recovery: Codable, Equatable, Sendable {
         package fileprivate(set) var resumed = 0
         package fileprivate(set) var restored = 0
@@ -303,6 +317,7 @@ package final class Transactions {
         }
         commits += 1
         uncertain = false
+        checkpoint?(desk, after)
         return Outcome(changed: work.count, attention: proposal.attention, planNS: planned - start,
                        dispatchNS: sent - planned, readbackNS: Clock.now - sent, firstSubmission: firstSubmission)
     }

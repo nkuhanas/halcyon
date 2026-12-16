@@ -14,6 +14,7 @@ import wm_login as wm
 class Fixtures:
     def __init__(self):
         self.registered = False
+        self.crashed = False
         self.owner = "enabled"
         self.history = []
         self.fail = None
@@ -52,7 +53,15 @@ class Fixtures:
             raise wm.Failure("denied")
 
     def status(self, binary):
-        return {"state": "clean" if self.owner == "enabled" else "armed", "incumbent": self.owner}
+        live = self.registered and self.owner == "absent" and not self.crashed
+        state = "armed" if live or self.crashed else "clean" if self.owner == "enabled" else "dormant"
+        return {"state": state, "active": live, "held": live, "incumbent": self.owner}
+
+    def start(self):
+        assert self.registered
+        self.crashed = False
+        self.owner = "absent"
+        self.history.append("relaunch")
 
     def loaded(self, label):
         assert label == wm.LABEL
@@ -62,31 +71,23 @@ class Fixtures:
         assert not self.registered
         record = plistlib.loads(file.read_bytes())
         assert record["RunAtLoad"] and record["LimitLoadToSessionType"] == "Aqua" and "KeepAlive" not in record
-        if record["ProgramArguments"] == ["/usr/bin/open", "-gj", wm.VENDOR]:
-            assert self.owner == "enabled"
-            self.history.append("compatibility")
-        else:
-            assert record["ProgramArguments"][1:] == ["login"] and self.owner == "enabled"
-            self.history.append("login")
-            if self.fail == "bootstrap":
-                raise wm.Failure("job failed")
-            self.owner = "disabled"
+        assert record["ProgramArguments"][1:] == ["login"]
+        self.history.append("login")
+        if self.fail == "bootstrap":
+            raise wm.Failure("job failed")
+        self.owner = "absent"
+        self.crashed = False
         self.registered = True
 
     def unload(self, label):
-        assert self.registered and label == wm.LABEL and self.owner == "enabled"
+        assert self.registered and label == wm.LABEL and self.owner == "absent"
         self.history.append("unload")
         self.registered = False
 
     def active(self, binary, bar):
         if self.fail == "rail":
             raise wm.Failure("no authenticated rail")
-        return self.owner == "disabled"
-
-    def restore(self, binary):
-        assert self.owner == "disabled"
-        self.history.append("return")
-        self.owner = "enabled"
+        return self.registered and self.owner == "absent" and not self.crashed
 
 
 class LoginTests(unittest.TestCase):
@@ -123,7 +124,7 @@ class LoginTests(unittest.TestCase):
             command.assert_called_once_with(wm.CTL, "print", host.domain + "/" + wm.CHECK)
         host.unload.assert_called_once_with(wm.CHECK)
 
-    def test_switch_and_return(self):
+    def test_one_way_switch_and_manual_reopen(self):
         t = self.target
         self.assertFalse(t.agent.exists())
         t.enable()
@@ -131,11 +132,37 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(self.host.history, ["check", "rehearse", "login"])
         t.enable()
         self.assertEqual(self.host.history, ["check", "rehearse", "login"])
-        t.rollback()
-        self.assertEqual(t.current(), "backup")
-        self.assertEqual(self.host.history[-3:], ["return", "unload", "compatibility"])
-        t.enable()
-        self.assertEqual(self.host.owner, "disabled")
+        self.assertEqual(self.host.owner, "absent")
+        t.enable(relaunch=True)
+        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        self.host.crashed = True
+        t.enable(relaunch=True)
+        self.assertEqual(self.host.history[-2:], ["check", "relaunch"])
+        self.assertEqual(self.host.owner, "absent")
+        self.assertNotIn("unload", self.host.history)
+        self.assertFalse(hasattr(t, "rollback"))
+
+    def test_cold_login(self):
+        self.host.owner = "absent"
+        self.target.conf.unlink()
+        self.target.enable()
+        self.assertEqual(self.target.current(), "native")
+        self.assertEqual(self.host.history, ["check", "login"])
+
+    def test_reopen_after_patch(self):
+        self.target.prepare(self.source, local_signing=True)
+        self.target.enable()
+        self.host.crashed = True
+        self.source.write_bytes(b"patch")
+        self.host.fail = "signature"
+        with self.assertRaises(wm.Failure):
+            self.target.prepare(self.source)
+        self.assertTrue(self.host.registered)
+        self.host.fail = None
+        self.target.prepare(self.source)
+        self.target.enable(relaunch=True)
+        self.assertEqual(self.host.history[-3:], ["unload", "check", "login"])
+        self.assertEqual(self.target.binary.read_bytes(), b"patch")
 
     def test_ineligible(self):
         for cause in ["permission", "stage"]:
@@ -154,15 +181,37 @@ class LoginTests(unittest.TestCase):
         self.host.fail = "bootstrap"
         with self.assertRaises(wm.Failure):
             self.target.enable()
-        self.assertEqual(self.target.current(), "backup")
+        self.assertEqual(self.target.current(), "native")
         self.assertEqual(self.host.owner, "enabled")
 
     def test_rail_fault(self):
         self.host.fail = "rail"
         with self.assertRaises(wm.Failure):
             self.target.enable()
-        self.assertEqual(self.target.current(), "backup")
-        self.assertEqual(self.host.history[-3:], ["return", "unload", "compatibility"])
+        self.assertEqual(self.target.current(), "native")
+        self.assertTrue(self.host.registered)
+        self.assertEqual(self.host.owner, "absent")
+        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        self.host.fail = None
+        self.target.enable(relaunch=True)
+        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+
+    def test_native_to_native_update(self):
+        t = self.target
+        t.prepare(self.source, local_signing=True)
+        t.enable()
+        self.source.write_bytes(b"second")
+        self.host.fail = "wrong-key"
+        with self.assertRaises(wm.Failure):
+            t.prepare(self.source, update=True)
+        self.assertNotIn("unload", self.host.history)
+        self.host.fail = None
+        t.prepare(self.source, update=True)
+        t.enable(relaunch=True)
+        self.assertEqual(self.host.history[-4:], ["local", "unload", "check", "login"])
+        self.assertEqual(self.host.history.count("rehearse"), 1)
+        self.assertEqual(t.binary.read_bytes(), b"second")
+        self.assertEqual(t.current(), "native")
 
     def test_pinned_upgrades(self):
         t = self.target
