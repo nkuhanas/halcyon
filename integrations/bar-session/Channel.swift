@@ -70,7 +70,8 @@ package enum Channel {
 }
 
 package enum Usage {
-    package static func sample() -> (cpu: UInt64, footprint: UInt64, rss: UInt64, idleWakeups: UInt64) {
+    package static func sample() -> (cpu: UInt64, footprint: UInt64, rss: UInt64, idleWakeups: UInt64,
+                                     interrupts: UInt64, childCPU: UInt64) {
         var info = rusage_info_v4()
         let rc = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
@@ -78,10 +79,12 @@ package enum Usage {
             }
         }
         var scale = mach_timebase_info_data_t()
-        guard rc == 0, mach_timebase_info(&scale) == KERN_SUCCESS, scale.denom != 0 else { return (0, 0, 0, 0) }
-        let ticks = info.ri_user_time + info.ri_system_time
-        let micros = Double(ticks) * Double(scale.numer) / Double(scale.denom) / 1_000
-        return (UInt64(micros), info.ri_phys_footprint,
-                info.ri_resident_size, info.ri_pkg_idle_wkups)
+        guard rc == 0, mach_timebase_info(&scale) == KERN_SUCCESS, scale.denom != 0 else { return (0, 0, 0, 0, 0, 0) }
+        func micros(_ ticks: UInt64) -> UInt64 {
+            UInt64(Double(ticks) * Double(scale.numer) / Double(scale.denom) / 1_000)
+        }
+        return (micros(info.ri_user_time + info.ri_system_time), info.ri_phys_footprint,
+                info.ri_resident_size, info.ri_pkg_idle_wkups, info.ri_interrupt_wkups,
+                micros(info.ri_child_user_time + info.ri_child_system_time))
     }
 }

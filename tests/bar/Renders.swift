@@ -38,6 +38,9 @@ extension Checks {
         let p = CGPoint(x: slot.frame.midX, y: 17)
         let press = Gesture(in: a, at: p, generation: 4)
         try expect(press?.release(in: a, at: p, generation: 4) == .workspace(4), "local release")
+        try expect(press?.stillValid(in: a, generation: 4) == true &&
+                   press?.stillValid(in: b, generation: 4) == false &&
+                   press?.stillValid(in: a, generation: 5) == false, "stale press remained armed")
         try expect(press?.release(in: b, at: p, generation: 4) == nil, "redirected release after bank change")
         try expect(press?.release(in: a, at: p, generation: 5) == nil, "old generation after reconnect or stop")
         try expect(press?.release(in: a, at: .zero, generation: 4) == nil, "dragged release")

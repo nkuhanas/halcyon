@@ -1,0 +1,314 @@
+import AppKit
+import BarChild
+import BarHardware
+import BarSession
+import BarTrial
+import NativeBar
+
+@MainActor
+final class Panels: NSObject, NSApplicationDelegate {
+    let session: UUID
+    let painter = Painter()
+    let feed = Feed()
+    var surfaces: [Surface] = []
+    var details: RailPanel?
+    var actions = Actions()
+    var phase: Phase = .warming
+    var epoch: UInt64 = 1
+    private var input: DispatchSourceRead?
+    private var timer: DispatchSourceTimer?
+    private var pending = false
+    private var changing = false
+    private var lastValues: [Module: Value]?
+    private var lastBanks: [Bank] = []
+    private var lastSend: UInt64 = 0
+    var drawTime = Timing()
+    private var commitTime = Timing()
+    private var first: UInt64 = 0
+    private var activeSince: UInt64?
+    private var lastVerified = 0
+    private var wakePending = false
+
+    enum Phase { case warming, ready, active, retiring }
+
+    init(session: UUID) { self.session = session }
+
+    static func run(id: UUID) throws {
+        let app = NSApplication.shared
+        guard app.setActivationPolicy(.accessory) else { throw SessionError.notReady }
+        let delegate = Panels(session: id)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        first = BarChild.now
+        feed.owner = self
+        actions.owner = self
+        observeDesktop()
+        rebuild(initial: true)
+        feed.observe()
+        let source = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)
+        source.setEventHandler { [weak self] in self?.receive() }
+        input = source
+        source.resume()
+        let updates = DispatchSource.makeTimerSource(queue: .main)
+        updates.schedule(deadline: .now() + 2, repeating: .seconds(2), leeway: .milliseconds(90))
+        updates.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.feed.pulse()
+            self.heartbeat()
+        }
+        timer = updates
+        updates.resume()
+    }
+
+    private func observeDesktop() {
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(screensChanged),
+                           name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        center.addObserver(self, selector: #selector(clockChanged), name: .NSSystemTimeZoneDidChange, object: nil)
+        center.addObserver(self, selector: #selector(clockChanged), name: .NSSystemClockDidChange, object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        for event in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
+                      NSWorkspace.willSleepNotification] {
+            workspace.addObserver(self, selector: #selector(suspend), name: event, object: nil)
+        }
+        for event in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification,
+                      NSWorkspace.didWakeNotification] {
+            workspace.addObserver(self, selector: #selector(wake), name: event, object: nil)
+        }
+    }
+
+    private func geometry() -> [(NSScreen, DisplayFrame)]? {
+        let screens = NSScreen.screens
+        guard (1...64).contains(screens.count) else { return nil }
+        var result: [(NSScreen, DisplayFrame)] = []
+        var seen = Set<UInt32>()
+        var ids = [CGDirectDisplayID](repeating: 0, count: 65)
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(65, &ids, &count) == .success, count == screens.count else { return nil }
+        for (index, screen) in screens.enumerated() {
+            let bounds = screen.frame
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
+                  id != 0, seen.insert(id).inserted, CGDisplayIsInMirrorSet(id) == 0,
+                  index > 0 || CGDisplayIsMain(id) != 0 else { return nil }
+            var cutout: Cutout?
+            if screen.safeAreaInsets.top > 0 {
+                guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return nil }
+                cutout = Cutout(left: left.maxX - bounds.minX - 8, right: right.minX - bounds.minX + 8)
+            }
+            result.append((screen, DisplayFrame(id: id, bounds: bounds, scale: screen.backingScaleFactor, notch: cutout)))
+        }
+        guard seen == Set(ids.prefix(Int(count))) else { return nil }
+        return result
+    }
+
+    @objc private func clockChanged() { feed.resetClock() }
+
+    @objc private func suspend() {
+        guard !feed.paused else { return }
+        feed.pause()
+        fence()
+    }
+
+    @objc private func wake() {
+        wakePending = true
+        screensChanged()
+    }
+
+    private func fence() {
+        epoch &+= 1
+        actions.invalidate()
+        details?.orderOut(nil)
+        details = nil
+        for surface in surfaces { surface.panel.ignoresMouseEvents = true }
+    }
+
+    @objc private func screensChanged() {
+        guard !changing, phase != .retiring else { return }
+        changing = true
+        fence()
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(220)) { [weak self] in
+            guard let self else { return }
+            self.changing = false
+            if self.feed.paused && !self.wakePending { return }
+            self.wakePending = false
+            self.rebuild(initial: false)
+        }
+    }
+
+    private func rebuild(initial: Bool) {
+        guard let displays = geometry() else { fail() }
+        let old = surfaces
+        surfaces = displays.map { _, display in
+            Surface(display: display, painter: painter, owner: self)
+        }
+        old.forEach { $0.retire() }
+        lastValues = nil
+        lastBanks = []
+        lastVerified = 0
+        let ids = displays.map { $0.1.id }
+        if initial { feed.reset(ids, initial: true) }
+        else { feed.resume(ids) }
+        if phase == .active { paint(); show() }
+    }
+
+    func updated() {
+        guard !changing, !feed.paused, phase != .retiring, !pending else { return }
+        pending = true
+        // Group results from one timer turn, bounded below one 120 Hz frame.
+        // Mouse events and the stop path bypass the telemetry batch.
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(7)) { [weak self] in
+            guard let self else { return }
+            self.pending = false
+            if self.feed.paused || self.changing || self.phase == .retiring { return }
+            if self.phase == .warming {
+                guard self.feed.complete else {
+                    if BarChild.now - self.first > 5_000_000_000 { self.fail() }
+                    return
+                }
+                self.paint()
+                guard self.lastBanks.contains(where: \.canNavigate) else { self.fail() }
+                self.phase = .ready
+                self.report(.ready)
+            } else { self.paint() }
+        }
+    }
+
+    private func paint() {
+        let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let now = BarChild.now
+        let values = feed.values(now)
+        let banks = surfaces.map { feed.bank($0.display.id, now) }
+        guard values != lastValues || banks != lastBanks else { return }
+        lastValues = values
+        lastBanks = banks
+        for (surface, bank) in zip(surfaces, banks) {
+            guard let layout = painter.layout(surface.display, values: values, bank: bank) else { fail() }
+            surface.view.update(layout, epoch: epoch)
+        }
+        commitTime.record(ns: clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start)
+    }
+
+    private func receive() {
+        var byte: UInt8 = 0
+        let n = Darwin.recv(STDIN_FILENO, &byte, 1, MSG_DONTWAIT)
+        if n < 0 && (errno == EINTR || errno == EAGAIN) { return }
+        if n != 1 { retire(recover: true) }
+        switch Instruction(rawValue: byte) {
+        case .present where phase == .ready:
+            guard !changing, !feed.paused else { fail() }
+            phase = .active
+            show()
+        case .quit: retire(recover: false)
+        default: fail()
+        }
+    }
+
+    private func show() {
+        lastVerified = 0
+        activeSince = BarChild.now
+        surfaces.forEach { $0.present() }
+        confirm(epoch)
+    }
+
+    private func confirm(_ generation: UInt64) {
+        guard phase == .active, epoch == generation, !changing, !feed.paused, let activeSince,
+              let top = surfaces.first?.display.bounds.maxY else { return }
+        let seen = surfaces.filter { $0.confirmed(primaryTop: top) }.count
+        if seen == surfaces.count && seen > 0 && NSApp.keyWindow == nil && NSApp.mainWindow == nil {
+            lastVerified = seen
+            surfaces.forEach { $0.panel.ignoresMouseEvents = false }
+            report(.painted)
+        } else if BarChild.now - activeSince < 1_400_000_000 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(65)) { [weak self] in
+                self?.confirm(generation)
+            }
+        } else { fail() }
+    }
+
+    private func report(_ kind: Signal.Kind) {
+        var health = Health()
+        health.panels = surfaces.count
+        health.confirmed = lastVerified
+        health.banks = lastBanks.filter(\.canNavigate).count
+        health.freshCounts = lastBanks.filter(\.occupancyFresh).count
+        let values = lastValues ?? [:]
+        health.unavailable = Module.allCases.filter { values[$0]?.available != true }.map(\.rawValue)
+        health.updates = feed.updates
+        health.ownsFocus = NSApp.isActive || NSApp.mainWindow != nil || NSApp.keyWindow != nil
+        health.draws = drawTime.count
+        health.p95DrawUS = drawTime.p95US
+        health.worstDrawUS = drawTime.worstUS
+        health.commits = commitTime.count
+        health.p95CommitUS = commitTime.p95US
+        health.worstCommitUS = commitTime.worstUS
+        health.controlFailures = actions.failures
+        health.sleeping = feed.paused || changing
+        let usage = Usage.sample()
+        health.processCPUUS = usage.cpu
+        health.footprintBytes = usage.footprint
+        health.rssBytes = usage.rss
+        health.idleWakeups = usage.idleWakeups
+        health.interruptWakeups = usage.interrupts
+        health.childCPUUS = usage.childCPU
+        do { try Channel.report(Signal(kind, health)) }
+        catch { retire(recover: true) }
+        lastSend = BarChild.now
+    }
+
+    private func heartbeat() {
+        guard phase == .active, lastVerified > 0, BarChild.now - lastSend > 900_000_000 else { return }
+        if !changing && !feed.paused && surfaces.contains(where: { !$0.panel.isVisible || $0.panel.frame != $0.display.rail }) {
+            fail()
+        }
+        report(.painted)
+    }
+
+    func dispatch(_ target: Destination, kind: GestureKind, from view: RailView, epoch: UInt64) {
+        guard phase == .active, self.epoch == epoch, !feed.paused, !changing,
+              let source = surfaces.first(where: { $0.view === view }), !source.panel.ignoresMouseEvents else { return }
+        if target == .about {
+            toggleDetails(source)
+            return
+        }
+        details?.orderOut(nil)
+        details = nil
+        if case .workspace(let number) = target {
+            let bank = feed.bank(source.display.id, BarChild.now)
+            guard bank.canNavigate && bank.slots.contains(where: { $0.number == number }) else { return }
+        }
+        actions.perform(target, kind: kind)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if phase != .retiring { try? Channel.report(Signal(.leave)) }
+    }
+
+    private func fail() -> Never {
+        try? Channel.report(Signal(.failed))
+        retire(recover: true)
+    }
+
+    @objc func requestStop() {
+        fence()
+        try? Channel.report(Signal(.leave))
+        retire(recover: true)
+    }
+
+    private func retire(recover: Bool) -> Never {
+        phase = .retiring
+        fence()
+        timer?.cancel()
+        input?.cancel()
+        surfaces.forEach { $0.retire() }
+        feed.stop()
+        // A normal stop is owned by the supervisor. On loss of that process
+        // the same recovery record lets this side restore the original bar.
+        if recover {
+            try? Supervisor.recover(session, files: SessionFiles.local(), previous: Bar.bridge())
+        }
+        exit(0)
+    }
+}

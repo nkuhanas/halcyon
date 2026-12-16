@@ -22,6 +22,7 @@ targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["
 assert targets == {
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
+    "StatusBar": {"BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
     "BarSession": {"BarTrial", "BarChild"},
     "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
     "NativeBar": {"SystemMeters", "WorkspaceReports"},
@@ -97,7 +98,7 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "BarHardware", "BarChild", "NativeBar", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
+             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "BarHardware", "BarChild", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
              "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",

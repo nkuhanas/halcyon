@@ -51,6 +51,8 @@ package final class Supervisor {
         let usage = Usage.sample()
         lease.supervisorCPUUS = usage.cpu
         lease.supervisorBytes = usage.footprint
+        lease.supervisorChildCPUUS = usage.childCPU
+        lease.supervisorInterruptWakeups = usage.interrupts
         try files.publish(lease)
     }
 

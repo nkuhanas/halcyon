@@ -22,6 +22,11 @@ package struct Health: Codable, Equatable, Sendable {
     package var banks = 0
     package var freshCounts = 0
     package var unavailable: [String] = []
+    package var ownsFocus = false
+    package var commits: UInt64 = 0
+    package var worstCommitUS: UInt64 = 0
+    package var p95CommitUS: UInt64?
+    package var p95DrawUS: UInt64?
     package var draws: UInt64 = 0
     package var worstDrawUS: UInt64 = 0
     package var updates: UInt64 = 0
@@ -29,6 +34,8 @@ package struct Health: Codable, Equatable, Sendable {
     package var footprintBytes: UInt64 = 0
     package var rssBytes: UInt64 = 0
     package var idleWakeups: UInt64 = 0
+    package var interruptWakeups: UInt64 = 0
+    package var childCPUUS: UInt64 = 0
     package var controlFailures: Int = 0
     package var sleeping = false
 
@@ -45,6 +52,8 @@ package struct Lease: Codable, Equatable, Sendable {
     package var health: Health?
     package var supervisorCPUUS: UInt64 = 0
     package var supervisorBytes: UInt64 = 0
+    package var supervisorChildCPUUS: UInt64 = 0
+    package var supervisorInterruptWakeups: UInt64 = 0
 
     package init(id: UUID, minutes: Int, now: UInt64) {
         self.id = id

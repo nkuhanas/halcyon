@@ -174,6 +174,11 @@ package struct Gesture: Sendable {
         self.destination = destination
     }
 
+    package func stillValid(in layout: Layout, generation: UInt64) -> Bool {
+        self.generation == generation && display == layout.surface &&
+            layout.pills.contains { $0.hit == rect && $0.target == destination }
+    }
+
     package func release(in layout: Layout, at point: CGPoint, generation: UInt64) -> Destination? {
         guard self.generation == generation, display == layout.surface,
               let pill = layout.hit(point), pill.hit == rect, pill.target == destination else { return nil }

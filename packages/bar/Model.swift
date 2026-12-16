@@ -26,7 +26,8 @@ package enum Module: String, CaseIterable, Sendable, Codable {
         let seconds: UInt64 = switch self {
         case .cpu, .memory: 7
         case .gpu: 10
-        case .volume, .network, .disk, .sleep: 16
+        case .volume, .disk, .sleep: 16
+        case .network: 40
         case .battery: 65
         case .vpn: 32
         case .clock: 70

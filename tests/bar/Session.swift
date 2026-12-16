@@ -106,6 +106,13 @@ extension Checks {
     }
 
     static func presentation() throws {
+        var timing = Timing()
+        timing.record(ns: 1_000_001)
+        try expect(timing.worstUS == 1_001 && timing.p95US == nil, "timing precision or premature percentile")
+        for i in 1...128 { timing.record(ns: UInt64(i * 1_000)) }
+        try expect(timing.count == 129 && timing.p95US == 122 && timing.worstUS == 1_001, "timing window")
+        for _ in 1...128 { timing.record(ns: 1) }
+        try expect(timing.p95US == 1 && timing.worstUS == 1_001, "timing window eviction")
         let bar = FakeBar()
         let bridge = try bar.view()
         var claims = 0
