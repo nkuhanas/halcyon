@@ -85,7 +85,8 @@ final class Controller {
                      NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             center.addObserver(self, selector: #selector(stop), name: name, object: nil)
         }
-        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification,
+        center.addObserver(self, selector: #selector(activated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        for name in [NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
             center.addObserver(self, selector: #selector(changed), name: name, object: nil)
         }
@@ -93,6 +94,10 @@ final class Controller {
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
+    @objc private func activated() {
+        _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
+        changed()
+    }
     @objc private func changed() { nextObservation = 0 }
     @objc private func stop() { finish(.topology, hard: true) }
     @objc private func topologyChanged() {
@@ -110,7 +115,8 @@ final class Controller {
             return
         }
         let seq = fences.intent.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
-        requests.append(Sample(command: command, sequence: seq, at: Clock.now, pointer: topology.pointer()))
+        let focus = FocusStamp(controls.state?.selection, activation: fences.generation.load(ordering: .acquiring))
+        requests.append(Sample(command: command, sequence: seq, at: Clock.now, pointer: topology.pointer(), focus: focus))
         followAfter = nil
         pump()
     }

@@ -57,3 +57,21 @@ package enum Slot {
         return n
     }
 }
+
+// Capture the displayed lifetime when the command enters the queue. A later
+// focused window, even in the same app, cannot inherit a close or move.
+package struct FocusStamp: Sendable {
+    package let selected: ManagedWindow?
+    package let activation: UInt64
+    package init(_ selected: ManagedWindow?, activation: UInt64) {
+        self.selected = selected
+        self.activation = activation
+    }
+    package func permits(_ command: Command, focused: ManagedWindow?, activation: UInt64) -> Bool {
+        switch command {
+        case .workspace: return true
+        case .launch: return activation == self.activation && focused == selected
+        default: return activation == self.activation && selected != nil && selected == focused
+        }
+    }
+}

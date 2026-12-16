@@ -3,6 +3,8 @@ import DesktopCore
 import OwnerDesktop
 import WindowPlanner
 
+private struct Superseded: Error {}
+
 struct Feedback: Sendable {
     let rail: RailState
     let land: Int?
@@ -13,6 +15,7 @@ struct Feedback: Sendable {
 }
 
 extension Executor {
+    var activation: UInt64 { fences.generation.load(ordering: .acquiring) }
     var intent: UInt64 { fences.intent.load(ordering: .acquiring) }
     var foreground: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
@@ -36,13 +39,17 @@ extension Executor {
         }
         let current = foreground
         let selected = front(frames)
+        guard sample.focus.permits(sample.command, focused: selected?.id, activation: activation) else {
+            return Feedback(tx, "Focus changed")
+        }
         switch sample.command {
         case .close:
             guard let target = selected, tx.desk.exposed(target.id) else { return Feedback(tx, "No focused window") }
             do {
                 try target.requestClose {
                     try frames.grant.check(target)
-                    guard self.intent == sample.sequence, self.foreground == current else {
+                    guard self.intent == sample.sequence, self.foreground == current,
+                          self.activation == sample.focus.activation, target.ownsFocus() else {
                         throw WMFailure.focusChanged
                     }
                 }
@@ -60,8 +67,23 @@ extension Executor {
         let request = OwnerIntent(sample.command, target: selected?.id, pointer: sample.pointer)
         let outcome: Outcome
         do {
-            outcome = try tx.apply(.owner(request))
-        } catch PlanError.refused(let issue) {
+            outcome = try tx.apply(.owner(request)) {
+                if case .workspace = sample.command {
+                    guard current == foreground, activation == sample.focus.activation else {
+                        throw WMFailure.focusChanged
+                    }
+                } else {
+                    guard selected?.ownsFocus() == true, activation == sample.focus.activation else {
+                        throw WMFailure.focusChanged
+                    }
+                }
+                guard intent == sample.sequence, Clock.now < sample.at + 700 * Clock.ms else {
+                    throw Superseded()
+                }
+            }
+        } catch WMFailure.focusChanged { return Feedback(tx, "Focus changed") }
+        catch is Superseded { return Feedback(tx, "Request superseded") }
+        catch PlanError.refused(let issue) {
             return Feedback(tx, issue == .boundary ? "At edge" : "Layout held")
         }
         focusShieldUntil = Clock.now + 300 * Clock.ms
@@ -105,6 +127,7 @@ extension Executor {
         guard launching == nil && arrival == nil else { return Feedback(tx, "Launch pending") }
         guard let spec = try? LaunchSpec(destination) else { return Feedback(tx, "Launcher unavailable") }
         let origin = LaunchOrigin(tx.desk, sequence: sample.sequence, pointer: sample.pointer,
+                                  activation: sample.focus.activation,
                                   expires: Clock.now + 6 * Clock.second)
         let snapshot = try ServerCut()
         let previous = Set(snapshot.rows.keys.map(UInt64.init))
@@ -115,7 +138,10 @@ extension Executor {
         configuration.promptsUserIfNeeded = false
         let url = URL(fileURLWithPath: spec.path)
         try frames.grant.check()
-        guard intent == sample.sequence else { return Feedback(tx, "Launch superseded") }
+        guard intent == sample.sequence,
+              sample.focus.permits(sample.command, focused: front(frames)?.id, activation: activation)
+        else { return Feedback(tx, "Launch superseded") }
+        try frames.grant.check()
         launching = origin
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] app, _ in
             let life: Lifetime?

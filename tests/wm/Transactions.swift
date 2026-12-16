@@ -71,6 +71,23 @@ func checkTransactions() throws {
         check(tx.desk.members == [first, second] && !tx.uncertain && tx.desk.selected == 1)
         check(tx.desk.exposed(first) && tx.desk.exposed(second))
     }
+    let (pending, sink, x, y) = try exercise()
+    try pending.apply(ProofStep.tile.edit(x, y))
+    try pending.apply(ProofStep.split.edit(x, y))
+    let layout = pending.desk.layout
+    let written = sink.submitted, sequence = sink.sequence
+    let move = ProofStep.swap.edit(x, y)
+    var checked = false
+    refuses {
+        try pending.apply(move) {
+            checked = true
+            check(sink.sequence > sequence && sink.submitted == written)
+            throw WMFailure.focusChanged
+        }
+    }
+    check(checked && !pending.uncertain && pending.desk.layout == layout && sink.submitted == written)
+    try pending.apply(move)
+    check(sink.submitted == written + 2)
     let (fail, bad, a, b) = try exercise()
     bad.clamp = 64
     try fail.apply(ProofStep.tile.edit(a, b))

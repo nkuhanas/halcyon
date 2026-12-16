@@ -7,6 +7,7 @@ import WindowPlanner
 struct RailState: Equatable, Sendable {
     let visible: [Int]
     let selected: Int
+    let selection: ManagedWindow?
     let occupied: Set<Int>
     let status: String
     let revision: UInt64
@@ -14,6 +15,7 @@ struct RailState: Equatable, Sendable {
     init(_ desk: OwnerDesk, _ status: String) {
         self.status = status
         selected = desk.selected
+        selection = desk.selection
         visible = desk.visible
         occupied = Set(desk.layout.trees.compactMap { id, tree in
             tree.members.isEmpty ? nil : Slot.number(id)
@@ -27,6 +29,7 @@ struct Sample: Sendable {
     let sequence: UInt64
     let at: UInt64
     let pointer: PointerSample?
+    let focus: FocusStamp
 }
 
 // AX can block. The Cocoa event loop never performs a read or a write.

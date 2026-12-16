@@ -101,11 +101,12 @@ extension Executor {
             do {
                 if let id = try ticket.unique(additions.map(\.id), tick: Clock.now),
                    let item = additions.first(where: { $0.id == id }) {
-                    let (hint, attention) = try ticket.origin.resolve(on: tx.desk, tick: Clock.now, intent: intent)
+                    let (hint, attention) = try ticket.origin.resolve(on: tx.desk, tick: Clock.now, intent: intent,
+                                                                      activation: activation)
                     let origin = ticket.origin.home, active = foreground
                     arrival = nil
                     try adopt(item, in: origin, nextTo: hint, frames, tx)
-                    if attention && tx.desk.exposed(id),
+                    if attention && tx.desk.exposed(id), activation == ticket.origin.activation,
                        try focus(item, in: frames, sequence: sequence, before: active) {
                         try tx.apply(.noticed(id))
                     }
