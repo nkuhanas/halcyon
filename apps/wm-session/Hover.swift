@@ -162,7 +162,7 @@ extension Executor {
             }
         }
         guard tx.desk.selection != item.id else { return (nil, nil) }
-        try tx.apply(.noticed(item.id))
+        guard try tx.notice(item.id, current: { sequence == intent }) else { return (nil, nil) }
         return (Feedback(tx, "Workspace \(tx.desk.selected)"), nil)
     }
 }

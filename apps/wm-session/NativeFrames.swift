@@ -9,7 +9,7 @@ final class Fences: Sendable {
     let cancelled = Atomic<Bool>(false)
     let revoked = Atomic<Bool>(false)
     let suspended = Atomic<Bool>(false)
-    let intent = Atomic<UInt64>(0)
+    let inbox = OwnerInbox()
     let generation = Atomic<UInt64>(0)
     let pointer = Atomic<UInt64>(0)
     let landingLaunch = Mutex<LandingLaunch?>(nil)
@@ -86,7 +86,6 @@ final class NativeFrames: FramePort {
     private var suspect = Set<ManagedWindow>()
     private var order: [ManagedWindow] = []
     private var sequence: UInt64 = 0
-    private var submitted: [ManagedWindow: PlacementRequest] = [:]
 
     init(_ grant: Grant) { self.grant = grant }
 
@@ -125,7 +124,6 @@ final class NativeFrames: FramePort {
         }
         subscribed.remove(id)
         suspect.remove(id)
-        submitted[id] = nil
         order.removeAll { $0 == id }
     }
 
@@ -139,19 +137,22 @@ final class NativeFrames: FramePort {
         return changes
     }
 
-    func read(_ expected: Set<ManagedWindow>) throws -> FrameSample {
+    func read(_ expected: Set<ManagedWindow>, confirming submitted: [ManagedWindow: PlacementRequest],
+              checking: () throws -> Void) throws -> FrameSample {
         var mismatch: TrialError?
         do {
             return try FrameSettlement.read(submitted: !submitted.isEmpty, now: { Clock.now },
-                                            wait: { usleep($0) }, check: authorized) {
+                                            wait: { usleep($0) }, check: { try self.authorized(); try checking() }) {
                 mismatch = nil
                 let server = try ServerCut()
                 var frames: [ManagedWindow: Rect] = [:]
                 for id in expected {
+                    try checking()
                     guard let item = windows[id] else { throw WMFailure.missingWindow }
                     let frame: Rect
                     do { frame = try item.read(server) }
                     catch let error as WMFailure {
+                        try checking()
                         // A different window can disappear between the
                         // census and an implicit focus update. Hand the
                         // loss back to reconciliation only before writes.
@@ -163,6 +164,7 @@ final class NativeFrames: FramePort {
                         }
                         throw error
                     }
+                    try checking()
                     if let request = submitted[id], !request.verified(frame, screens: grant.displays.screens) {
                         mismatch = item.isStream ? .streamMismatch : .frameMismatch
                         throw WMFailure.noReadback
@@ -178,22 +180,24 @@ final class NativeFrames: FramePort {
         }
     }
 
-    func submit(_ request: PlacementRequest) throws {
-        guard let target = windows[request.window], submitted[request.window] == nil else {
+    func submit(_ request: PlacementRequest, beforeFirstWrite: () throws -> Void) throws {
+        guard let target = windows[request.window] else {
             throw WMFailure.identityChanged
         }
         try grant.check(target)
-        submitted[request.window] = request
-        if !order.contains(request.window) { order.append(request.window) }
+        var sent = false
         _ = try FrameSettlement.submit(request, screens: grant.displays.screens,
                                        now: { Clock.now }, wait: { usleep($0) },
                                        check: { try grant.check(target) }, once: {
-            try target.setFrame(from: request.expected, to: request.desired) { try grant.check(target) }
+            try target.setFrame(from: request.expected, to: request.desired) {
+                try grant.check(target)
+                if !sent {
+                    try beforeFirstWrite()
+                    sent = true
+                    if !order.contains(request.window) { order.append(request.window) }
+                }
+            }
         }, observe: { try target.read(ServerCut(single: target.number)) })
-    }
-
-    func verified(_ result: FrameSample) {
-        submitted.removeAll(keepingCapacity: true)
     }
 
     // Reverse only writes made here, using the original lifetime and the

@@ -27,7 +27,8 @@ final class Controller {
     private var active = false
     private var observedStream = false
     private var closing = false
-    private var requests: [Sample] = []
+    private var requests: OwnerInbox { fences.inbox }
+    private var navigating = false
     private lazy var controls = Controls(topology) { [weak self] in self?.finish(nil, endedBy: .button) }
     private var rail: RailServer?
     private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
@@ -171,8 +172,8 @@ final class Controller {
     // One coalescing one-shot for urgent work. Never speed up the idle
     // heartbeat. An in-progress scan or owner request rearms on completion.
     private func armWake() {
-        guard !closing, active, !rest.suspended, started == nil, requests.isEmpty,
-              let deadline = [schedule.expedited, hover.deadline].compactMap({ $0 }).min(),
+        guard !closing, active, !rest.suspended, started == nil, !requests.ready,
+              let deadline = [schedule.expedited, requests.waiting ? nil : hover.deadline].compactMap({ $0 }).min(),
               deadline != scheduledAt else { return }
         wake?.invalidate()
         scheduledAt = deadline
@@ -195,10 +196,9 @@ final class Controller {
         guard !closing else { return }
         rest.sleep()
         fences.suspended.store(true, ordering: .releasing)
-        _ = fences.intent.wrappingAdd(1, ordering: .acquiringAndReleasing)
+        requests.clear()
         _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
         resetHover()
-        requests.removeAll()
         wake?.invalidate()
         wake = nil
         scheduledAt = nil
@@ -239,27 +239,31 @@ final class Controller {
         guard !closing else { return }
         guard order.kind == .desktop, active else { finish(.cancelled); return }
         guard let role = foreground(), role.allows(command) else { return }
-        // A newer workspace supersedes an undispatched workspace request.
-        // Never queue a window action behind another unresolved target.
-        if case .workspace = command, case .workspace = requests.last?.command { requests.removeLast() }
-        if !requests.isEmpty {
+        let focus = FocusStamp(controls.state?.selection, activation: fences.generation.load(ordering: .acquiring))
+        guard requests.offer(command, at: Clock.now, pointer: topology.pointer(), focus: focus) else {
             NSSound.beep()
             return
         }
-        let seq = fences.intent.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
-        let focus = FocusStamp(controls.state?.selection, activation: fences.generation.load(ordering: .acquiring))
-        requests.append(Sample(command: command, sequence: seq, at: Clock.now, pointer: topology.pointer(), focus: focus))
         resetHover()
         pump()
     }
 
     private func pump() {
-        guard !closing, active, started == nil, !requests.isEmpty else { return }
+        guard !closing, active, !rest.suspended, started == nil, let sample = requests.take() else { return }
         started = Clock.now
-        let sample = requests.removeFirst()
+        navigating = sample.destination != nil
         Task {
-            do { try accept(await executor.command(sample), sequence: sample.sequence, source: sample) }
-            catch { fail(error) }
+            do {
+                let reply = try await executor.command(sample)
+                requests.finish(sample, verified: reply.navigationVerified)
+                accept(reply, sequence: sample.sequence, source: sample)
+            } catch {
+                if error is WindowTransition {
+                    requests.waitForObservation(sample, now: Clock.now)
+                } else { requests.finish(sample, verified: false) }
+                fail(error)
+            }
+            navigating = false
             started = nil
             pump()
             armWake()
@@ -267,10 +271,10 @@ final class Controller {
     }
 
     private func accept(_ reply: Feedback?, sequence: UInt64, source: Sample? = nil) {
-        guard !closing, let reply else { return }
+        guard !closing, !rest.suspended, requests.current(sequence), let reply else { return }
         controls.update(reply.rail, remaining: remaining)
         rail?.update(reply.rail)
-        guard sequence == fences.intent.load(ordering: .acquiring) else { return }
+        guard sequence == fences.inbox.intent || reply.navigationVerified else { return }
         if let n = reply.land {
             // A late response cannot pull attention away from a stream.
             guard let role = foreground() else { return }
@@ -292,7 +296,7 @@ final class Controller {
 
     private func follow(_ entry: Hover) {
         started = Clock.now
-        let sequence = fences.intent.load(ordering: .acquiring)
+        let sequence = fences.inbox.intent
         let pointer = fences.pointer.load(ordering: .acquiring)
         Task {
             do {
@@ -320,7 +324,7 @@ final class Controller {
             return
         }
         guard let role = foreground() else { return }
-        if role == .local && order.kind == .desktop && landing.presented {
+        if role == .local && order.kind == .desktop && landing.presented && !navigating && !requests.waiting {
             switch landing.check(at: now, fences: fences) {
             case .none, .awaitLaunch: break
             case .reconcile: schedule.request(Clock.now)
@@ -357,8 +361,8 @@ final class Controller {
             // move at the old position on the other display.
             hover.stationary(at: now)
         }
-        guard started == nil, requests.isEmpty else { return }
-        if let due = hover.deadline, due <= now, let entry = hover.take(at: now, hit: Hover.hit()) {
+        guard started == nil, !requests.ready else { return }
+        if !requests.waiting, let due = hover.deadline, due <= now, let entry = hover.take(at: now, hit: Hover.hit()) {
             follow(entry)
             return
         }
@@ -368,12 +372,13 @@ final class Controller {
         wake = nil
         scheduledAt = nil
         started = now
-        let sequence = fences.intent.load(ordering: .acquiring)
+        let sequence = fences.inbox.intent
         Task {
             do {
                 let (update, followup) = try await executor.observe(sequence: sequence, pointer: point)
                 if let followup { schedule.request(followup) }
-                accept(update, sequence: sequence)
+                if !requests.waiting { accept(update, sequence: sequence) }
+                requests.observed()
             } catch { fail(error) }
             started = nil
             pump()
@@ -400,6 +405,7 @@ final class Controller {
         guard !closing else { return }
         closing = true
         fences.cancel(hard: hard)
+        requests.clear()
         timer?.invalidate()
         timer = nil
         wake?.invalidate()

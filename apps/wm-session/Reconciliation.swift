@@ -69,7 +69,7 @@ extension Executor {
             }
             if item.isStream { return nil }
             if tx.desk.selection != item.id {
-                try tx.apply(.noticed(item.id))
+                guard try tx.notice(item.id, current: { sequence == intent }) else { return nil }
                 return Feedback(tx, "Workspace \(tx.desk.selected)")
             }
         }
@@ -198,10 +198,10 @@ extension Executor {
                     if exposed && item.ownsFocus() {
                         // The app activated itself. Record the observation
                         // without issuing a second foreground request.
-                        if tx.desk.selection != id { try tx.apply(.noticed(id)) }
+                        if tx.desk.selection != id { _ = try tx.notice(id, current: { sequence == intent }) }
                     } else if attention && exposed, activation == ticket.origin.activation,
                               try focus(item, in: frames, sequence: sequence, before: active) {
-                        try tx.apply(.noticed(id))
+                        _ = try tx.notice(id, current: { sequence == intent })
                     }
                     return Feedback(tx, "Placed on \(origin)", land: !exposed && item.ownsFocus())
                 }
@@ -222,7 +222,9 @@ extension Executor {
         guard try adopt(item, in: destination, nextTo: hint, frames, tx) != nil else {
             return Feedback(tx, "Reserved for stream")
         }
-        if tx.desk.exposed(item.id), item.ownsFocus() { try tx.apply(.noticed(item.id)) }
+        if tx.desk.exposed(item.id), item.ownsFocus() {
+            _ = try tx.notice(item.id, current: { sequence == intent })
+        }
         return Feedback(tx, "Placed on \(destination)", land: !tx.desk.exposed(item.id) && item.ownsFocus())
     }
 

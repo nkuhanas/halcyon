@@ -26,14 +26,6 @@ struct RailState: Equatable, Sendable {
     }
 }
 
-struct Sample: Sendable {
-    let command: Command
-    let sequence: UInt64
-    let at: UInt64
-    let pointer: PointerSample?
-    let focus: FocusStamp
-}
-
 // AX can block. The Cocoa event loop never performs a read or a write.
 // The one serial execution lane owns both the ledger and all element refs.
 actor Executor {
@@ -221,7 +213,7 @@ actor Executor {
         guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
                              input: timings.report, launches: launches, tiling: tiling.report,
-                             hover: hoverCosts.summary)
+                             hover: hoverCosts.summary, navigation: fences.inbox.counts)
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
@@ -254,7 +246,8 @@ actor Executor {
                                     stream: observedStream, interrupted: interrupted, cleanup: cleanup,
                                     failure: failure ?? (unconfirmedClose ? .unconfirmedClose : nil),
                                     launches: launches, endedBy: endedBy, tiling: tiling.report,
-                                    hover: order.kind == .desktop ? hoverCosts.summary : nil)
+                                    hover: order.kind == .desktop ? hoverCosts.summary : nil,
+                                    navigation: order.kind == .desktop ? fences.inbox.counts : nil)
         try? Wire.report(.finished(receipt))
     }
 }

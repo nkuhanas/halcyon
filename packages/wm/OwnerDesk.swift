@@ -110,7 +110,8 @@ package struct OwnerDesk: Sendable {
         layout = try plan.applying(to: layout, observation: observation, policy: layout.policy)
     }
 
-    package func prepare(_ change: DesktopEdit, given input: FrameSample) throws -> PendingLayout {
+    package func prepare(_ change: DesktopEdit, given input: FrameSample,
+                         beforeRedirection: [ManagedWindow: Rect] = [:]) throws -> PendingLayout {
         guard input.sequence > lastSequence, input.tick >= lastTick,
               input.frames.count <= Self.limit, input.frames.values.allSatisfy(\.valid) else {
             throw WMFailure.stale
@@ -130,7 +131,9 @@ package struct OwnerDesk: Sendable {
         // recent visible frame, never its parked or maximized location.
         layout.forEachPlacement { place, _ in
             if place.visible && place.floating && layout.trees[place.home]?.mask == nil {
-                next.floatFrames[place.window] = input.frames[place.window]
+                // A superseded navigation can have parked a floating window
+                // without ever becoming the committed logical workspace.
+                next.floatFrames[place.window] = beforeRedirection[place.window] ?? input.frames[place.window]
             }
         }
         var attention: ManagedWindow?

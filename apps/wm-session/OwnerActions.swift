@@ -8,7 +8,9 @@ private struct Superseded: Error {}
 struct Feedback: Sendable {
     let rail: RailState
     let land: Int?
-    init(_ tx: Transactions, _ status: String, land: Bool = false) {
+    let navigationVerified: Bool
+    init(_ tx: Transactions, _ status: String, land: Bool = false, navigationVerified: Bool = false) {
+        self.navigationVerified = navigationVerified
         rail = RailState(tx.desk, status)
         self.land = land ? tx.desk.selected : nil
     }
@@ -16,7 +18,7 @@ struct Feedback: Sendable {
 
 extension Executor {
     var activation: UInt64 { fences.generation.load(ordering: .acquiring) }
-    var intent: UInt64 { fences.intent.load(ordering: .acquiring) }
+    var intent: UInt64 { fences.inbox.intent }
     var foreground: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
     func front(_ frames: NativeFrames) -> NativeWindow? {
@@ -38,19 +40,24 @@ extension Executor {
     func command(_ sample: Sample) throws -> Feedback {
         let started = Clock.now
         let (frames, tx) = try primary()
-        guard sample.sequence == intent, Clock.now < sample.at + 700 * Clock.ms else {
+        let workspace = sample.destination != nil
+        guard workspace ? fences.inbox.current(sample.sequence)
+                        : sample.sequence == intent && Clock.now < sample.at + 700 * Clock.ms else {
             return Feedback(tx, "Request superseded")
         }
-        guard departures.pending.isEmpty, !unconfirmedClose else { return Feedback(tx, "Window closing") }
+        guard departures.pending.isEmpty, !unconfirmedClose else {
+            if workspace { throw WindowTransition() }
+            return Feedback(tx, "Window closing")
+        }
         let current = foreground
         guard ForegroundGuard.current.allows(sample.command) else { return Feedback(tx, "Moonlight") }
-        let selected = front(frames)
+        // Absolute navigation does not operate on the previously focused
+        // window. Its delayed application activation cannot veto a later key.
+        let selected = workspace ? nil : front(frames)
         guard sample.focus.permits(sample.command, focused: selected?.id, activation: activation) else {
             return Feedback(tx, "Focus changed")
         }
-        let workspace: Bool
-        if case .workspace = sample.command { workspace = true } else { workspace = false }
-        if !workspace && selected?.isStream == true { return Feedback(tx, "Moonlight") }
+        if selected?.isStream == true { return Feedback(tx, "Moonlight") }
         switch sample.command {
         case .close:
             guard let target = selected, tx.desk.exposed(target.id) else { return Feedback(tx, "No focused window") }
@@ -93,19 +100,20 @@ extension Executor {
         let request = OwnerIntent(sample.command, target: selected?.id, pointer: sample.pointer)
         let outcome: Outcome
         do {
-            outcome = try tx.apply(.owner(request)) {
-                guard ForegroundGuard.current.allows(sample.command) else { throw WMFailure.focusChanged }
-                if workspace {
-                    guard current == foreground, activation == sample.focus.activation else {
+            if let slot = sample.destination {
+                guard let result = try tx.navigate(slot, current: { fences.inbox.current(sample.sequence) }, beforeDispatch: {
+                    guard ForegroundGuard.current.allows(sample.command) else { throw WMFailure.focusChanged }
+                }) else { return Feedback(tx, "Request superseded") }
+                outcome = result
+            } else {
+                outcome = try tx.apply(.owner(request)) {
+                    guard ForegroundGuard.current.allows(sample.command),
+                          selected?.ownsFocus() == true, activation == sample.focus.activation else {
                         throw WMFailure.focusChanged
                     }
-                } else {
-                    guard selected?.ownsFocus() == true, activation == sample.focus.activation else {
-                        throw WMFailure.focusChanged
+                    guard intent == sample.sequence, Clock.now < sample.at + 700 * Clock.ms else {
+                        throw Superseded()
                     }
-                }
-                guard intent == sample.sequence, Clock.now < sample.at + 700 * Clock.ms else {
-                    throw Superseded()
                 }
             }
         } catch WMFailure.focusChanged { return Feedback(tx, "Focus changed") }
@@ -115,30 +123,37 @@ extension Executor {
         }
         timings.record(received: sample.at, started: started, firstSubmission: outcome.firstSubmission, committed: Clock.now)
         focusShieldUntil = Clock.now + 300 * Clock.ms
+        func result(_ status: String, land: Bool = false) -> Feedback {
+            Feedback(tx, status, land: land, navigationVerified: workspace)
+        }
+        guard fences.inbox.current(sample.sequence) else { return result("Request superseded") }
         if let id = outcome.attention, let destination = frames.windows[id] {
-            if try focus(destination, in: frames, sequence: sample.sequence, before: current, workspace: workspace) {
-                return Feedback(tx, "Workspace \(tx.desk.selected)")
+            if try focus(destination, in: frames, sequence: sample.sequence,
+                         before: workspace ? foreground : current, workspace: workspace) {
+                return result("Workspace \(tx.desk.selected)")
             }
-            if let selected, selected.ownsFocus(), !tx.desk.exposed(selected.id) {
-                return Feedback(tx, "Focus withheld", land: true)
+            guard fences.inbox.current(sample.sequence) else { return result("Request superseded") }
+            if let previous = selected ?? front(frames), !tx.desk.exposed(previous.id), previous.ownsFocus() {
+                return result("Focus withheld", land: true)
             }
-            return Feedback(tx, "Focus unchanged")
+            return result("Focus unchanged")
         }
         // An empty logical workspace must not leave input going to a
         // parked application. Use Halcyon's transparent key receiver.
-        return Feedback(tx, "Workspace \(tx.desk.selected)", land: intent == sample.sequence)
+        return result("Workspace \(tx.desk.selected)", land: workspace || intent == sample.sequence)
     }
 
     func focus(_ item: NativeWindow, in frames: NativeFrames, sequence: UInt64, before: pid_t?,
                workspace: Bool = false) throws -> Bool {
         try frames.grant.check(item)
-        guard order.kind == .desktop, sequence == intent else { return false }
+        guard order.kind == .desktop, sequence == intent, fences.inbox.current(sequence) else { return false }
         guard ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: workspace) else { return false }
         if item.ownsFocus() { return true }
+        guard intent == sequence else { return false }
         do {
             func authorize() throws {
                 try frames.grant.check(item)
-                guard self.intent == sequence,
+                guard self.intent == sequence, self.fences.inbox.current(sequence),
                       ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: workspace),
                       self.foreground == before || self.foreground == item.life.pid else {
                     throw WMFailure.focusChanged
@@ -160,6 +175,7 @@ extension Executor {
         while Clock.now < end, intent == sequence {
             try frames.grant.check(item)
             if item.ownsFocus() { return true }
+            guard sequence == intent else { return false }
             usleep(8_000)
         }
         return false

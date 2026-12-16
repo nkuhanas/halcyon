@@ -86,7 +86,7 @@ extension LandingState {
            let launch = fences.landingLaunch.withLock({ $0 }),
            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
            let life = try? Lifetime(pid) {
-            matched = launch.matches(slot: slot, intent: fences.intent.load(ordering: .acquiring),
+            matched = launch.matches(slot: slot, intent: fences.inbox.intent,
                                      pid: UInt64(pid), born: life.birth, at: now)
         }
         return state.check(receiving: receiving, at: now, matchedLaunch: matched)

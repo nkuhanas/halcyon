@@ -61,5 +61,15 @@ func checkSettlement() throws {
         }
     }
     check(t == 0)
+    var interrupted = false
+    refuses {
+        try FrameSettlement.read(submitted: true, now: { t }, wait: pause, check: {
+            if interrupted { throw TrialError.cancelled }
+        }) {
+            interrupted = true
+            throw WMFailure.noReadback
+        }
+    }
+    check(interrupted && t == 0) // new selection while sampling, no retry sleep
     print("PASS · delayed park and return, timed-out write with independent confirmation, mismatch, revocation, no replay")
 }

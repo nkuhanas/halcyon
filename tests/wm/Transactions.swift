@@ -9,7 +9,9 @@ final class Simulation: FramePort {
     var sequence: UInt64 = 1
     var frames: [ManagedWindow: Rect] = [:]
     var submitted = 0
-    var commit = 0
+    var onRead: ((Bool) -> Void)?
+    var beforeSend: (() -> Void)?
+    var onSubmit: ((PlacementRequest) -> Void)?
     var fault: Fault?
     var trip = 0
     var blocked = false
@@ -19,16 +21,23 @@ final class Simulation: FramePort {
         if blocked { throw TrialError.lost }
     }
 
-    func read(_ expected: Set<ManagedWindow>) throws -> FrameSample {
+    func read(_ expected: Set<ManagedWindow>, confirming: [ManagedWindow: PlacementRequest],
+              checking: () throws -> Void) throws -> FrameSample {
         try authorized()
+        try checking()
+        onRead?(!confirming.isEmpty)
+        try checking()
         if submitted < trip || fault != .late { sequence += 1 }
         if submitted >= trip && fault == .timeout { throw TrialError.timeout }
         return FrameSample(sequence: sequence, tick: sequence, frames: frames.filter { expected.contains($0.key) })
     }
 
-    func submit(_ request: PlacementRequest) throws {
+    func submit(_ request: PlacementRequest, beforeFirstWrite: () throws -> Void) throws {
         try authorized()
+        beforeSend?()
+        try beforeFirstWrite()
         submitted += 1
+        onSubmit?(request)
         if submitted == trip {
             switch fault {
             case .lost: blocked = true
@@ -46,8 +55,6 @@ final class Simulation: FramePort {
         let r = request.desired
         frames[request.window] = request.visible ? r : r.offset(x: r.x, y: r.y - clamp)
     }
-
-    func verified(_ result: FrameSample) { commit += 1 }
 }
 
 func exercise() throws -> (Transactions, Simulation, ManagedWindow, ManagedWindow) {

@@ -27,6 +27,7 @@ package enum FrameSettlement {
                 guard now() < limit else { break }
                 return result
             } catch WMFailure.noReadback {
+                try check()
                 let at = now()
                 guard at < limit, limit - at > UInt64(pause) * 1_000 else { break }
                 wait(pause)
