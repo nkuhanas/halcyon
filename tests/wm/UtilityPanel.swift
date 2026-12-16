@@ -1,4 +1,5 @@
 import DesktopCore
+import Foundation
 import OwnerDesktop
 import WindowPlanner
 import WindowSession
@@ -106,6 +107,7 @@ func checkUtilityPanel() throws {
     }
     print("PASS · one-column interrupted park never becomes a visible float or moves before a new selection")
     try checkSizeLimit()
+    try checkAdmissionHolds()
 }
 
 // A stable maximum size can be smaller than the requested work area.
@@ -134,7 +136,10 @@ private func checkSizeLimit() throws {
                 throw TrialError.sizeMismatch
             }
         }
-        _ = try tx.placeArrival(window, slot: 12, hint: Placement(direction: .right))
+        var holds = AdmissionHolds(guardian: 42, birth: 7)
+        _ = try tx.discovered(window, slot: 12, hint: Placement(direction: .right), floating: false,
+                              holds: &holds)
+        check(holds.count == 0)
         check(tx.desk.exposed(window) && tx.desk.floatFrames[window] == sink.frames[window])
         check(!tx.uncertain && tx.recovery.constrainedArrivals == 1 && tx.visibleSplits == 0)
         check(submissions == 1 && readbacks == 2)
@@ -145,4 +150,114 @@ private func checkSizeLimit() throws {
         check(sink.frames[window] == final && tx.desk.home(window) == Slot.id(12))
     }
     print("PASS · maximum-size arrival on empty and occupied slots, one resize, verified return, no repeat")
+}
+
+private func checkAdmissionHolds() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                           attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appendingPathComponent("checkpoint")
+    for floating in [false, true] {
+        let u = try UtilityDesk()
+        let window = u.window, sink = u.sink, tx = u.tx
+        var holds = AdmissionHolds(guardian: 44, birth: 171)
+        let committed = try NativeLedger(tx.desk, frames: [:], login: 42)
+        try committed.save(file)
+        // A new worker will not have this AX handle or any confirmed
+        // placement for it. Neither a moved window nor an unsafe park
+        // qualifies for automatic correction.
+        sink.onRead = { [unowned sink] checking in
+            if checking {
+                sink.frames[window] = Rect(-500, -1200, 640, 400)
+                throw floating ? TrialError.parkMismatch : TrialError.frameMismatch
+            }
+        }
+        refuses {
+            _ = try tx.discovered(window, slot: floating ? 3 : 12, hint: Placement(), floating: floating,
+                                  holds: &holds)
+        }
+        check(tx.uncertain && tx.desk.members.isEmpty && sink.submitted == 1 && holds.count == 1)
+        refuses { try NativeLedger.preserve(holds, at: file, login: 43) }
+        try NativeLedger.preserve(holds, at: file, login: 42)
+        guard let ledger = NativeLedger.read(file, login: 42) else { throw TrialError.inventory }
+        check(ledger.count == 0 && ledger.admissions(guardian: 44, birth: 171) == holds)
+        let exe = Bundle.main.executableURL!.resolvingSymlinksInPath().path
+        let child = try TrialChild(exe, ["--check-held", file.path])
+        defer { child.stop() }
+        let deadline = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) + 5_000_000_000
+        let raw = try child.line(until: deadline)
+        let report = try JSONDecoder().decode(Progress.self, from: raw)
+        guard case .sample(let summary) = report else { throw TrialError.unverified }
+        check(summary.heldArrivals == 1 && summary.writes == 0 && summary.frames == 1)
+        let text = String(decoding: raw, as: UTF8.self)
+        for field in ["pid", "number", "alias", "guardian", "keys", "birth"] { check(!text.contains(field)) }
+        check(child.stop(graceMS: 800) == 0)
+        check(ledger.admissions(guardian: 45, birth: 171).count == 0)
+        check(ledger.admissions(guardian: 44, birth: 172).count == 0)
+        let banks = [Array(1...10), Array(11...20)]
+        let page = try ledger.page(screens: u.screens, banks: banks)
+        let fresh = try OwnerDesk(session: window.id.session, screens: u.screens, visible: page.visible,
+                                  selected: page.selected, adopting: [], focused: nil, banks: banks,
+                                  rememberedSlots: page.remembered)
+        let replacement = Transactions(fresh, sink)
+        sink.onRead = nil
+        try replacement.rejoin()
+        var restored = ledger.admissions(guardian: 44, birth: 171)
+        let same = ManagedWindow(id: Rig.make(30).id, alias: window.alias, process: window.process, birth: window.birth)
+        for _ in 0..<100 {
+            restored.reconcile { _ in 1024 }
+            refuses {
+                _ = try replacement.discovered(same, slot: 1, hint: Placement(), floating: !floating,
+                                               holds: &restored)
+            }
+        }
+        check(sink.submitted == 1 && !replacement.uncertain && restored.count == 1)
+        let other = Rig.make(25)
+        sink.frames[other] = u.free
+        _ = try replacement.discovered(other, slot: 12, hint: Placement(), floating: true, holds: &restored)
+        _ = try replacement.navigate(14, current: { true })
+        check(sink.submitted == 2 && replacement.desk.selected == 14 && restored.count == 1)
+        var restarted = restored
+        let new = ManagedWindow(id: same.id, alias: same.alias, process: same.process, birth: same.birth + 1)
+        check(restarted.admits(new) && restarted.count == 0)
+        restored.reconcile { _ in nil }
+        check(restored.count == 1 && !restored.admits(same))
+        restored.reconcile { _ in 1024 }
+        restored.reconcile { _ in nil }
+        check(restored.count == 1)
+        restored.reconcile { _ in nil }
+        check(restored.count == 0 && restored.admits(same))
+    }
+
+    // No eviction of a still-live negative entry to make room for a
+    // different app. Saturation must reject *before* the next dispatch.
+    var full = AdmissionHolds(guardian: 44, birth: 171)
+    for n in 1...OwnerDesk.limit + 1 {
+        let u = try UtilityDesk()
+        let window = Rig.make(UInt64(n + 200))
+        u.sink.frames[window] = u.free
+        u.sink.onRead = { if $0 { throw TrialError.unverified } }
+        refuses { _ = try u.tx.discovered(window, slot: 3, hint: Placement(), floating: true, holds: &full) }
+        check(u.sink.submitted == (n <= OwnerDesk.limit ? 1 : 0))
+    }
+    check(full.count == OwnerDesk.limit && !full.admits(Rig.make(201)))
+    full.reconcile { $0 == 201 ? 2048 : 1024 }
+    check(full.count == OwnerDesk.limit - 1 && full.admits(Rig.make(400)))
+    print("PASS · automatic placement held over worker return, 200 blocked repeats, unrelated edits and reuse")
+}
+
+// A fresh process gets only a negative marker from a private test file.
+// A different generation counter in the new process cannot bypass it.
+func checkHeldInChild(_ file: URL) throws {
+    guard let ledger = NativeLedger.read(file, login: 42) else { throw TrialError.inventory }
+    var holds = ledger.admissions(guardian: 44, birth: 171)
+    let independent = try UtilityDesk()
+    let id = independent.window
+    refuses {
+        _ = try independent.tx.discovered(id, slot: 12, hint: Placement(), floating: false, holds: &holds)
+    }
+    check(independent.tx.desk.members.isEmpty && !independent.tx.uncertain)
+    try Wire.report(.sample(WriterReceipt(writes: independent.sink.submitted, frames: independent.tx.commits,
+                                          heldArrivals: holds.count)))
 }

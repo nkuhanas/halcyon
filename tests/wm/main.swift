@@ -6,6 +6,10 @@ import WindowSession
 let args = CommandLine.arguments
 signal(SIGPIPE, SIG_IGN)
 do {
+    if args.count == 3 && args[1] == "--check-held" {
+        try checkHeldInChild(URL(fileURLWithPath: args[2]))
+        exit(0)
+    }
     if args.count == 4 && args[1] == "--peer" {
         try peer(args[2], args[3])
         exit(0)

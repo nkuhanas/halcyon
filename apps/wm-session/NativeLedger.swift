@@ -44,6 +44,18 @@ package struct NativeLedger: Codable, Sendable, Equatable {
     private let selected: Int
     private let homes: [Home]
     package var count: Int { homes.count }
+    private var holds: AdmissionHolds?
+
+    package func admissions(guardian: pid_t, birth: UInt64) -> AdmissionHolds {
+        if let holds, holds.valid, holds.belongs(to: guardian, birth: birth) { return holds }
+        return AdmissionHolds(guardian: guardian, birth: birth)
+    }
+
+    package static func preserve(_ held: AdmissionHolds, at url: URL, login: UInt32) throws {
+        guard held.valid, var ledger = read(url, login: login) else { throw WMFailure.incomplete }
+        ledger.holds = held.count > 0 ? held : nil
+        try ledger.save(url)
+    }
 
     package init(_ desk: OwnerDesk, frames: [ManagedWindow: Rect], login: UInt32) throws {
         version = 1
@@ -212,5 +224,15 @@ final class Checkpoints: Sendable {
         }
     }
 
-    func flush() { queue.sync {} }
+    func flush(holding holds: AdmissionHolds) {
+        queue.sync {
+            // Only a controlled handoff within the same guardian needs
+            // this hint. Preserve only the last committed homes.
+            // Never save a failed layout as observed.
+            guard holds.count > 0 else { return }
+            do {
+                try NativeLedger.preserve(holds, at: url, login: login)
+            } catch { state.withLock { $0.failed = true } }
+        }
+    }
 }

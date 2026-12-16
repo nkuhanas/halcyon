@@ -46,6 +46,7 @@ actor Executor {
     private var unmatched = 0
     var generation: UInt64 = 0
     var known = Set<UInt32>()
+    var admissions: AdmissionHolds
     var departures = Departures()
     var launching: LaunchOrigin?
     var arrival: LaunchMatch? {
@@ -75,6 +76,7 @@ actor Executor {
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
         self.order = order
         self.parent = parent
+        admissions = AdmissionHolds(guardian: parent.pid, birth: parent.birth)
         self.topology = topology
         self.fences = fences
     }
@@ -129,6 +131,7 @@ actor Executor {
         if order.independent {
             let desk: OwnerDesk
             if let ledger = NativeLedger.read(cache.url, login: cache.login) {
+                admissions = ledger.admissions(guardian: parent.pid, birth: parent.birth)
                 let matches = try ledger.matching(topology, generation: &generation)
                 let page = try ledger.page(screens: topology.screens, banks: topology.banks)
                 for (window, _) in matches {
@@ -197,7 +200,8 @@ actor Executor {
                              input: timings.report, launches: launches, tiling: tiling.report,
                              hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery,
                              floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
-                             unmatched: unmatched, checkpointFailed: checkpoints?.failed)
+                             unmatched: unmatched, checkpointFailed: checkpoints?.failed,
+                             heldArrivals: admissions.count > 0 ? admissions.count : nil)
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
@@ -209,7 +213,7 @@ actor Executor {
         let frames = transactions?.commits ?? 0
         let splits = transactions?.visibleSplits ?? 0
         let writes = transactions?.writes ?? 0
-        checkpoints?.flush()
+        checkpoints?.flush(holding: admissions)
         transactions = nil
         port = nil
         grant = nil
@@ -226,7 +230,8 @@ actor Executor {
                                     hover: order.kind == .desktop ? hoverCosts.summary : nil,
                                     navigation: order.kind == .desktop ? fences.inbox.counts : nil, recovery: recovery,
                                     floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
-                             unmatched: unmatched, checkpointFailed: checkpoints?.failed)
+                                    unmatched: unmatched, checkpointFailed: checkpoints?.failed,
+                                    heldArrivals: admissions.count > 0 ? admissions.count : nil)
         try? Wire.report(.finished(receipt))
     }
 }

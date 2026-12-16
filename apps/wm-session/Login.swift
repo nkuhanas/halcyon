@@ -321,6 +321,9 @@ extension WindowSession {
             if let n = record?.latest?.unmatched, n > 0 {
                 print("Reopen · \(n) unmatched or retired windows left alone")
             }
+            if let n = record?.latest?.heldArrivals, n > 0 {
+                print("Automatic placement held · \(n) unconfirmed windows left alone until closed or replaced")
+            }
             if record?.latest?.checkpointFailed == true { print("Workspace checkpoint unavailable") }
             if let z = record?.latest?.floating {
                 print("Floating order · \(z.verified)/\(z.submitted) raises verified · \(z.unconfirmed) unconfirmed")
@@ -337,7 +340,7 @@ extension WindowSession {
             }
             if let counters = record?.latest?.recovery, counters.lastIssue != nil || counters.resumed > 0 {
                 print("Recovery · \(counters.resumed) continued · \(counters.restored) kept previous workspace · "
-                      + "\(counters.constrainedArrivals) constrained launches floated")
+                      + "\(counters.constrainedArrivals) constrained arrivals floated")
                 if let fitted = counters.fittedSplits { print("Adjusted splits · \(fitted)") }
                 if let issue = counters.lastIssue { print("Last frame issue · \(issue.rawValue)") }
             }

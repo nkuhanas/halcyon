@@ -148,11 +148,21 @@ extension Executor {
         return Feedback(tx, "Moonlight")
     }
 
+    private func deferCandidate(_ row: ServerCut.Row, epoch: UInt64) {
+        if deferredCandidates.count < OwnerDesk.limit {
+            deferredCandidates[row.alias] = (row.pid, epoch)
+        } else {
+            known.insert(row.alias)
+        }
+        pendingCandidates[row.alias] = nil
+    }
+
     private func discover(_ server: ServerCut, _ frames: NativeFrames, _ tx: Transactions,
                           _ sequence: UInt64, _ pointer: PointerSample?) throws -> Feedback? {
         // A long-lived session prunes retired CG numbers. A live alias
         // is never rematched by geometry or transferred to a new owner.
         known = known.intersection(server.rows.keys)
+        if admissions.count > 0 { admissions.reconcile { server.rows[$0]?.pid } }
         guard known.count < 65_536 else { throw WMFailure.capacity }
         let active = foreground, epoch = activation
         // The focus can still belong to the first window when its sibling
@@ -185,12 +195,7 @@ extension Executor {
             guard let pending = pendingCandidates[row.alias] else { return false }
             let first = pending.first
             if now - first >= 6 * Clock.second {
-                if deferredCandidates.count < OwnerDesk.limit {
-                    deferredCandidates[row.alias] = (row.pid, epoch)
-                } else {
-                    known.insert(row.alias)
-                }
-                pendingCandidates[row.alias] = nil
+                deferCandidate(row, epoch: epoch)
                 return false
             }
             if let ticket = arrival, UInt64(row.pid) == ticket.process { return true }
@@ -224,6 +229,12 @@ extension Executor {
                 if let item = try? NativeWindow(row, server, topology.session, generation: generation,
                                                 life: life, handles: handles,
                                                 retained: Array(frames.windows.values)) {
+                    guard admissions.admits(item.id) else {
+                        // Suppress this candidate only. Other apps, new
+                        // windows, and owner commands keep their lanes.
+                        deferCandidate(row, epoch: epoch)
+                        continue
+                    }
                     additions.append(item)
                 }
             }
@@ -329,8 +340,8 @@ extension Executor {
             // Focus can discover a regular app with the same size limits
             // as a launched one. Both use the same settlement and never
             // repeat a rejected resize on the incoming window.
-            if order.resident && !floating {
-                outcome = try tx.placeArrival(item.id, slot: slot, hint: hint)
+            if order.resident {
+                outcome = try tx.discovered(item.id, slot: slot, hint: hint, floating: floating, holds: &admissions)
             } else {
                 outcome = try tx.apply(.arrived(item.id, slot, hint, floating: floating))
             }
