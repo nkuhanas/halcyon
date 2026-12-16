@@ -4,12 +4,14 @@ import CaptureMedia
 import CaptureUI
 import DesktopProfile
 import HalcyonAppearance
+import HalcyonUI
 
 @MainActor
 final class CaptureController: NSObject, NSApplicationDelegate {
     enum Phase { case menu, permission, selecting, preparing, starting, recording, stopping, exporting, receipt, done }
     static let dismiss = Notification.Name("io.halcyon.capture.dismissTransientReceipt")
 
+    private let scope = ViewScope()
     let folder: URL
     let initial: CaptureKind?
     let theme: ThemeSelection
@@ -43,6 +45,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
             self?.island.repaint(choice)
             self?.picker?.theme = choice
         }
+        scope.onClose { [theme] in theme.stop() }
         island.action = { [weak self] in self?.click($0) }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
@@ -54,6 +57,13 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         let signals = DistributedNotificationCenter.default()
         signals.addObserver(self, selector: #selector(suspended), name: .init("com.apple.screenIsLocked"), object: nil)
         signals.addObserver(self, selector: #selector(dismissReceipt), name: Self.dismiss, object: nil)
+        scope.onClose { [weak self] in
+            guard let self else { return }
+            self.island.action = nil
+            NSWorkspace.shared.notificationCenter.removeObserver(self)
+            NotificationCenter.default.removeObserver(self)
+            DistributedNotificationCenter.default().removeObserver(self)
+        }
         Activity.record(.info, .ready)
         if let initial { begin(initial) }
         else if CGPreflightScreenCaptureAccess() {
@@ -62,6 +72,8 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         }
         else { permission() }
     }
+
+    func applicationWillTerminate(_ notification: Notification) { scope.close() }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         switch phase {
@@ -326,7 +338,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         phase = .done
         release()
         island.hide()
-        theme.stop()
+        scope.close()
         NSApp.terminate(nil)
     }
 }

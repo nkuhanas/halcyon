@@ -16,7 +16,7 @@ while True:
     if old == linked:
         break
 assert linked == {"DesktopProfile", "StatusBar", "HalcyonEvents", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
-                  "NativeBar", "HalcyonAppearance", "SystemMeters"}, linked
+                  "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"}, linked
 
 legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
 for mode in ["debug", "release"]:
@@ -40,9 +40,12 @@ assert owner.count("Clients.toggleSleep(") == 1 and owner.count("Audio.change(")
 surface = (root / "apps/bar/Surface.swift").read_text()
 assert surface.count("CGWindowListCopyWindowInfo(") == 1
 assert "CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber))" in surface
-assert ".nonactivatingPanel" in surface
+panel = (root / "packages/ui/Surface.swift").read_text()
+assert ".nonactivatingPanel" in panel and "canBecomeMain: Bool { false }" in panel
+assert "canBecomeKey: Bool { role.acceptsKeys }" in panel and "self == .selection || self == .prompt" in panel
+assert "SurfacePanel(frame: display.rail, role: .rail)" in surface
 for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
-              "integrations/sketchybar", "integrations/publication", "packages/appearance", "packages/bar"]:
+              "integrations/sketchybar", "integrations/publication", "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
     for path in (root / group).glob("*.swift"):
         text = path.read_text()
         assert not re.search(r"@unchecked|@preconcurrency|\b(?:NSAppleScript|CGEvent\w*|IOHID\w*|"

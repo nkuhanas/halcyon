@@ -23,6 +23,14 @@ package struct PanelPalette {
         destructive = Self.color(colors.dangerFill)
     }
 
+    package func drawPanel(_ bounds: CGRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
+        surface.setFill()
+        shape.fill()
+        track.setStroke()
+        shape.stroke()
+    }
+
     package func label(_ title: String, _ size: CGFloat, _ weight: NSFont.Weight = .regular,
                       tint: NSColor? = nil, numbers: Bool = false) -> NSTextField {
         let item = NSTextField(labelWithString: title)
@@ -100,5 +108,62 @@ package class PanelButton: NSButton {
         let size = label.size()
         label.draw(at: CGPoint(x: round((bounds.width - size.width) * 0.5),
                                y: round((bounds.height - size.height) * 0.5)))
+    }
+}
+
+extension PanelPalette {
+    package func themeRow(_ option: DesktopTheme) -> PanelButton { ThemeRow(option, palette: self) }
+}
+
+@MainActor
+private final class ThemeRow: PanelButton {
+    private let active: Bool
+    private let palette: PanelPalette
+    private let swatches: [NSColor]
+
+    init(_ theme: DesktopTheme, palette: PanelPalette) {
+        self.palette = palette
+        active = theme == palette.theme
+        let c = theme.colors
+        swatches = [c.blue, c.green, c.yellow, c.red].map { PanelPalette.color($0) }
+        super.init(theme.name, palette)
+        setAccessibilityLabel(theme.name + (active ? ", selected" : ""))
+        setAccessibilityHelp("Apply to all Halcyon apps and remember at login")
+    }
+
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 9, yRadius: 9)
+        let tint = active ? palette.accent : palette.track
+        let alpha: CGFloat = active ? (inside ? 0.2 : 0.12) : (inside ? 0.85 : 0.46)
+        tint.withAlphaComponent(isHighlighted ? 0.3 : alpha).setFill()
+        shape.fill()
+        if active {
+            palette.accent.withAlphaComponent(0.72).setStroke()
+            shape.stroke()
+        }
+        let name = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+            .foregroundColor: active ? palette.accent : palette.text
+        ])
+        name.draw(at: NSPoint(x: 13, y: round((bounds.height - name.size().height) / 2)))
+        for (index, tint) in swatches.enumerated() {
+            tint.setFill()
+            NSBezierPath(ovalIn: NSRect(x: bounds.width - 111 + CGFloat(index) * 17,
+                                        y: bounds.midY - 5.5, width: 11, height: 11)).fill()
+        }
+        if active {
+            let mark = NSBezierPath()
+            mark.move(to: CGPoint(x: bounds.width - 27, y: bounds.midY))
+            mark.line(to: CGPoint(x: bounds.width - 23, y: bounds.midY + 4))
+            mark.line(to: CGPoint(x: bounds.width - 16, y: bounds.midY - 4))
+            mark.lineWidth = 2
+            mark.lineCapStyle = .round
+            mark.lineJoinStyle = .round
+            palette.accent.setStroke()
+            mark.stroke()
+        }
     }
 }

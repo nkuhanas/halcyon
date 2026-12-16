@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonUI
 import BarChild
 import BarHardware
 import BarMemory
@@ -16,7 +17,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     let themes: ThemeSelection
     private let profileRevision: String
     var surfaces: [Surface] = []
-    var details: RailPanel?
+    var details: SurfacePanel?
     var memorySamples: UInt64 = 0
     var actions = Actions()
     var phase: Phase = .warming

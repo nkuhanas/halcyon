@@ -22,9 +22,9 @@ targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["
 assert targets == {
     "HalcyonEvents": set(), "HalcyonActivity": {"HalcyonEvents"}, "ActivityRead": {"HalcyonActivity"},
     "ActivityTool": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"}, "ActivityChecks": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"},
-    "CaptureMedia": set(), "CaptureUI": {"CaptureMedia", "HalcyonAppearance"},
-    "CaptureApp": {"HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonAppearance", "DesktopProfile"},
-    "CaptureChecks": {"CaptureMedia", "CaptureUI", "HalcyonAppearance", "OfflineMetrics"},
+    "CaptureMedia": set(), "CaptureUI": {"CaptureMedia", "HalcyonUI", "HalcyonAppearance"},
+    "CaptureApp": {"HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "DesktopProfile"},
+    "CaptureChecks": {"CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "OfflineMetrics"},
     "DesktopProfile": set(), "ProfileTool": {"DesktopProfile", "OwnerDesktop"},
     "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
     "WindowSession": {"HalcyonActivity", "DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
@@ -32,10 +32,12 @@ assert targets == {
     "WindowManagerChecks": {"DesktopProfile", "OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"DesktopProfile", "NativeBar", "BarChild"},
-    "StatusBar": {"HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"},
-    "BarSession": {"BarChild"}, "BarMemory": {"NativeBar"},
-    "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
-    "HalcyonAppearance": {"HalcyonEvents"}, "NativeBar": {"SystemMeters", "HalcyonAppearance"},
+    "StatusBar": {"HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
+    "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
+    "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
+    "DesktopUIChecks": {"HalcyonUI", "HalcyonAppearance"},
+    "HalcyonUI": {"HalcyonAppearance"},
+    "HalcyonAppearance": {"HalcyonEvents"}, "NativeBar": {"SystemMeters", "HalcyonUI", "HalcyonAppearance"},
     "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
     "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
     "NativeObservation": {"WindowInventory", "DesktopCore", "SystemMeters"},
@@ -107,7 +109,7 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
         if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["HalcyonActivity", "CaptureMedia", "CaptureUI", "CaptureApp", "_CGRequestScreenCaptureAccess", "DesktopProfile", "ProfileTool", "OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
+for name in ["HalcyonUI", "HalcyonEvents", "HalcyonActivity", "CaptureMedia", "CaptureUI", "CaptureApp", "_CGRequestScreenCaptureAccess", "DesktopProfile", "ProfileTool", "OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
              "_AXUIElementSetAttributeValue", "WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
              "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "HalcyonAppearance", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",

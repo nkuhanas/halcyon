@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonUI
 import CaptureMedia
 import CaptureUI
 
@@ -73,32 +74,4 @@ struct RequestedArea {
     let plan: FramePlan
     let window: WindowPick?
     let audio: Bool
-}
-
-/// Panels can accept Esc while the selection is up. A receipt or a recording
-/// timer cannot become key and never activates another application.
-final class CapturePanel: NSPanel {
-    private let keyboard: Bool
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-    override var canBecomeMain: Bool { false }
-    override var canBecomeKey: Bool { keyboard }
-
-    init(_ view: NSView, keyboard: Bool) {
-        self.keyboard = keyboard
-        super.init(contentRect: view.bounds, styleMask: [.borderless, .nonactivatingPanel],
-                   backing: .buffered, defer: false)
-        animationBehavior = .none
-        isRestorable = false
-        isExcludedFromWindowsMenu = true
-        isReleasedWhenClosed = false
-        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
-        isOpaque = false
-        backgroundColor = .clear
-        isMovable = false
-        hidesOnDeactivate = false
-        isFloatingPanel = true
-        acceptsMouseMovedEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        contentView = view
-    }
 }

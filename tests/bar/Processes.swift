@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonUI
 import BarChild
 import BarMemory
 import NativeBar

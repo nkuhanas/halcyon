@@ -1,5 +1,5 @@
 import AppKit
-import NativeBar
+import HalcyonUI
 
 // AppKit may prepare an entire extra page (and its layers) during
 // momentum scrolling. Limit cell preparation to one look-ahead row.

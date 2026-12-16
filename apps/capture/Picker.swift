@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonUI
 import CaptureMedia
 import CaptureUI
 import HalcyonAppearance
@@ -8,7 +9,7 @@ final class Picker {
     let cut: DesktopCut
     let kind: CaptureKind
     var theme: DesktopTheme { didSet { refresh() } }
-    private var panels = [CapturePanel]()
+    private var panels = [SurfacePanel]()
     private var views = [RegionView]()
     private var done: ((RequestedArea?) -> Void)?
     private(set) var target: WindowPick?
@@ -29,7 +30,7 @@ final class Picker {
         for screen in cut.screens {
             let view = RegionView(screen, self)
             views.append(view)
-            let panel = CapturePanel(view, keyboard: true)
+            let panel = SurfacePanel(view, role: .selection)
             panel.hasShadow = false
             panel.setFrame(screen.frame, display: false)
             panel.orderFrontRegardless()

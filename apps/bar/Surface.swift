@@ -1,36 +1,6 @@
 import AppKit
+import HalcyonUI
 import NativeBar
-
-// A local panel never becomes an application window or owns desktop focus.
-// AppKit normally clamps a window below the menu strip, which is precisely
-// where this 34-point surface needs to be placed.
-@MainActor
-final class RailPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-
-    init(frame: CGRect, detail: Bool = false) {
-        super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
-                   backing: .buffered, defer: false)
-        isFloatingPanel = true
-        becomesKeyOnlyIfNeeded = true
-        level = detail ? NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1) : .floating
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
-        hidesOnDeactivate = false
-        isMovable = false
-        isReleasedWhenClosed = false
-        isRestorable = false
-        isExcludedFromWindowsMenu = true
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = detail
-        animationBehavior = .none
-        acceptsMouseMovedEvents = true
-        ignoresMouseEvents = true
-        setFrame(frame, display: false)
-    }
-}
 
 enum GestureKind { case primary, secondary, wheel(Int) }
 
@@ -198,12 +168,12 @@ final class RailView: NSView, NSViewToolTipOwner {
 @MainActor
 final class Surface {
     let display: DisplayFrame
-    let panel: RailPanel
+    let panel: SurfacePanel
     let view: RailView
     init?(display: DisplayFrame, painter: Painter, owner: Panels) {
         guard let view = RailView(display: display, painter: painter) else { return nil }
         self.display = display
-        panel = RailPanel(frame: display.rail)
+        panel = SurfacePanel(frame: display.rail, role: .rail)
         self.view = view
         view.controller = owner
         panel.contentView = view

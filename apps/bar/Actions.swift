@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonUI
 import BarChild
 import BarHardware
 import BarMemory
@@ -91,11 +92,9 @@ extension Panels {
             closeDetails()
             if same { return }
         }
-        let rect = surface.panel.frame
-        let size = BarDetails.size
-        let frame = CGRect(x: rect.maxX - size.width - 12, y: rect.minY - size.height - 7,
-                           width: size.width, height: size.height)
-        let card = RailPanel(frame: frame, detail: true)
+        guard let frame = SurfacePlacement.belowRail(surface.panel.frame, in: surface.display.bounds,
+                                                       size: BarDetails.size) else { return }
+        let card = SurfacePanel(frame: frame, role: .popover)
         details = card
         showSettings(in: card, for: surface)
         card.ignoresMouseEvents = false
@@ -124,7 +123,7 @@ extension Panels {
         }
     }
 
-    private func showSettings(in card: RailPanel, for surface: Surface) {
+    private func showSettings(in card: SurfacePanel, for surface: Surface) {
         let content = BarDetails(
             theme: painter.theme, login: mode == .login, displayID: surface.display.id,
             choose: { [weak self, weak card] next in
@@ -154,7 +153,7 @@ extension Panels {
         }
         guard let anchor = surface.view.scene?.pills.first(where: { $0.target == .memory })?.frame.midX else { return }
         let frame = MemoryCard.frame(rail: surface.panel.frame, screen: surface.display.bounds, anchor: anchor)
-        let popup = RailPanel(frame: frame, detail: true)
+        let popup = SurfacePanel(frame: frame, role: .popover)
         let card = MemoryCard(size: frame.size, palette: PanelPalette(painter.theme), onSample: { [weak self] in
             self?.memorySamples &+= 1
         }) { [weak self, weak popup] in

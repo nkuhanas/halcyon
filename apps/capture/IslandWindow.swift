@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonUI
 import CaptureMedia
 import CaptureUI
 import HalcyonAppearance
@@ -90,7 +91,7 @@ private final class IslandView: NSView, NSDraggingSource {
 @MainActor
 final class IslandWindow {
     private let view = IslandView(frame: .zero)
-    private var panel: CapturePanel?
+    private var panel: SurfacePanel?
     private var keyboard = false
     private var anchor: IslandAnchor?
     var action: ((CardAction) -> Void)? { didSet { view.action = action } }
@@ -115,7 +116,7 @@ final class IslandWindow {
         if panel == nil || wantsKeyboard != keyboard {
             hide()
             keyboard = wantsKeyboard
-            panel = CapturePanel(view, keyboard: keyboard)
+            panel = SurfacePanel(view, role: keyboard ? .prompt : .transient)
             panel?.hasShadow = true
         }
         guard let panel else { return }

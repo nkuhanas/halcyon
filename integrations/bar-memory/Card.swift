@@ -1,6 +1,6 @@
 import AppKit
 import Darwin
-import NativeBar
+import HalcyonUI
 
 @MainActor
 package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelegate {
@@ -338,11 +338,7 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
     }
 
     override public func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
-        palette.surface.setFill()
-        shape.fill()
-        palette.track.setStroke()
-        shape.stroke()
+        palette.drawPanel(bounds)
         palette.track.setFill()
         for y in [87, bounds.height - (confirming ? 128 : 36)] {
             NSRect(x: 16, y: y, width: bounds.width - 32, height: 1).fill()
