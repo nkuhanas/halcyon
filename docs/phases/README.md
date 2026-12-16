@@ -1,6 +1,8 @@
 # Phase register
 
-**Native login WM** · [Controls and recovery](WindowManager/README.md) · [Measurements](../performance/wm/README.md). [D32](../deltas/HAL-DELTA-0011.md) extends the D31 trials to native login with AeroSpace available for recovery. [D33](../deltas/HAL-DELTA-0012.md) covers personal WM signing across updates.
+**Shared suite** · [Local profile](../../profiles/README.md) · [D36 signing and maintenance](../deltas/HAL-DELTA-0015.md) · [D37 reusable apps and appearance](../deltas/HAL-DELTA-0016.md). Use the same runtime and independent fixtures for each profile.
+
+**Native login WM** · [Controls and recovery](WindowManager/README.md) · [Measurements](../performance/wm/cutover/README.md). [D32](../deltas/HAL-DELTA-0011.md) extends the D31 trials to native login and [D35](../deltas/HAL-DELTA-0014.md) retires the predecessor. Resume safe work within Halcyon. The owner relaunches after a crash. [D33](../deltas/HAL-DELTA-0012.md) covers personal WM signing across updates.
 
 **Current bar** · [Independent login bar](IndependentBar/README.md) · [Release measurements](../performance/README.md). D28–D30 cover startup, local RAM controls and selectable themes. D32 retires SketchyBar recovery. The [native bar handoff](Bar/README.md) and [five-meter trial](Meters/README.md) are historical. Their temporary launch and restore instructions apply only to the corresponding revisions.
 

@@ -1,13 +1,13 @@
 # Halcyon at login
 
-**Click the clock to check the window manager or choose a theme.** The panel follows the current source for that display. **Halcyon WM** means a fresh native page, **AeroSpace** means an available compatibility page, and **WM unavailable** means the source is uncertain or the page has expired. Counts can expire independently. Opening the panel adds no new polling.
+**Click the clock to choose a theme or check the WM.** **Halcyon WM** means the rail has a fresh authenticated page. **WM unavailable** means the page is missing or stale. Workspace clicks stay disabled until the writer is confirmed. Opening the clock panel adds no new polling.
 
-Poimandres Storm is the default. Choose Catppuccin Mocha for the previous look. Both 34-point bars change together. A choice from the clock panel becomes your preference for future launches. The offline and shadow windows read it when they open or regain keyboard focus. Terminal, editor, wallpaper and macOS preferences stay as they are.
+Poimandres Storm is the default. Pick Catppuccin Mocha for the previous palette. The change updates both rails, the settings card, the RAM inspector, open decisions and both preview apps. You can also use the **Theme** menu in `tools/preview.sh` or `tools/shadow.sh`. Selection, pending decisions and simulated state survive the change. The WM's empty workspace has no visible surface. Halcyon leaves the terminal, editor, wallpaper and macOS preferences alone.
 
 ![Built-in display with camera clearance and slots 1–10](built-in.png)
 ![External display with slots 11–20](external.png)
 
-The examples on this page use invented data rendered offscreen. The [Swift palette](../../../packages/appearance/DesktopTheme.swift) uses colors from [Poimandres Storm](https://github.com/drcmda/poimandres-theme/blob/main/themes/poimandres-color-theme-storm.json) and [Catppuccin Mocha](https://catppuccin.com/palette/). The bar keeps its translucent background. The panels use opaque surfaces. The only Halcyon appearance preference is `theme` in `io.halcyon.appearance`. An absent or unrecognized choice falls back to Storm.
+The examples on this page use invented data rendered offscreen. The [Swift palette](../../../packages/appearance/DesktopTheme.swift) uses colors from [Poimandres Storm](https://github.com/drcmda/poimandres-theme/blob/main/themes/poimandres-color-theme-storm.json) and [Catppuccin Mocha](https://catppuccin.com/palette/). The bar keeps its translucent background. The panels use opaque surfaces. The [shared selector](../../../packages/appearance/ThemeSelection.swift) stores the active override as `theme.<profile-id>.<base-palette>` in `io.halcyon.appearance`. Switching profiles preserves independent choices. A missing or invalid value uses the [profile](../../../profiles/README.md) base. A notification only asks each app to reread its own preference. No other app can supply a color or action through the notification.
 
 <img src="themes.png" width="354" alt="Clock panel with two palettes, Storm selected, and a separate stop button">
 
@@ -34,7 +34,7 @@ The examples on this page use invented data rendered offscreen. The [Swift palet
 
 ## Operate the login bar
 
-Run from the Halcyon checkout as the logged-in owner. The qualified setup uses Apple Silicon, macOS 26, Swift 6.3.3, SDK 26.5, the shared desktop hooks and, in AeroSpace mode, the [original watcher hooks](https://github.com/nkuhanas/arch-hyprland-dotfiles/commit/0eefb987ea13afcd8bc42a54ccf4b42e6569e362). The dotfiles installer leaves activation to Halcyon.
+Run from the Halcyon checkout as the logged-in owner. The qualified setup uses Apple Silicon, macOS 26, Swift 6.3.3 and SDK 26.5. Enable integrations through the profile. The dotfiles installer leaves activation to Halcyon.
 
 | Command | Effect |
 | --- | --- |
@@ -42,21 +42,29 @@ Run from the Halcyon checkout as the logged-in owner. The qualified setup uses A
 | `tools/bar.sh status --json` | Check panels, readings, timing, theme and maintenance counters |
 | `tools/bar.sh stop` or `tools/bar.sh start` | Stop for this login or resume the installed release |
 | `tools/bar-login.sh prepare` | Build and stage a private versioned release and check current evidence and controls without switching |
-| `tools/bar-login.sh enable` | Explicitly install or upgrade the login bar. Check the new panels and try to restore the prior native registration on failure. |
+| `tools/bar-login.sh enable` | Explicit initial native bar installation |
+| `tools/apps.sh update bar` | Build, stage, sign and verify before changing the selected release |
+| `tools/apps.sh repair bar` | Verify the installed release and start it if absent |
+| `tools/apps.sh profile apply` | Select a validated snapshot for the running suite |
 
-The [installer](../../../tools/bar_login.py) manages only Halcyon releases. An unsuccessful update can reinstate the previous native release. The owner retired the SketchyBar recovery command, saved login item, digest and standalone recovery script on 2026-12-15 Pacific. A conflicting bar blocks installation.
+The [installer](../../../tools/bar_login.py) manages only Halcyon releases. A conflicting bar blocks installation. Late failures leave the selected release available for diagnosis and explicit repair. The owner retired the SketchyBar recovery command, saved login item, digest and standalone recovery script on 2026-12-15 Pacific.
 
 ## What replaced the hidden bar
 
 - **Startup and drawing.** A per-user Aqua LaunchAgent starts the [supervisor](../../../integrations/bar-session/Supervisor.swift). It uses an inherited connection to one [AppKit renderer](../../../apps/bar/Panels.swift). A single session lease prevents duplicate owners. A failed process can restart under launchd. A deliberate stop exits successfully. Neither a normal build nor the observer installs a service.
-- **Native workspaces.** Under [D32](../../deltas/HAL-DELTA-0011.md), [the writer](../../../apps/wm-session/RailServer.swift) publishes verified occupancy, visibility and selection directly to this rail. Its private socket and peer checks bind releases to the current display, session and page. Missing or stale pages disarm clicks. A single display shows only the selected ten-slot bank and swaps it when a chord crosses banks. The bar neither overlays a second row nor calls an AeroSpace helper during native ownership.
-- **AeroSpace compatibility.** The companion filter extends the existing watcher's one response with [numeric metadata and visibility](https://github.com/nikitabobko/AeroSpace/blob/381b3e2b6436024636138a3df11d2922860b1830/Sources/AppBundle/command/format.swift#L137-L180). It returns the original three columns and status to that watcher. There is no extra WM request. A private atomic file carries slot, display ordinal, visibility, focus and optional native identity. An independent focus hint can describe an empty slot. [Projection](../../../integrations/publication/Watcher.swift) cross-checks native window numbers and owner PIDs. Empty-slot destinations use configured policy. When both banks share one display, the last page can survive a missing focus hint without claiming focus. Conflicts and old topology disarm navigation. The bar expires reports after 21 seconds to accommodate the watcher's 15-second reconciliation. Re-reading cannot renew evidence. R1 keeps its own shorter freshness limit and `completeMembership=false`. This publication applies only while AeroSpace is the writer.
+- **Native workspaces.** [The writer](../../../apps/wm-session/RailServer.swift) publishes occupancy, visibility and selection. The private local connection checks both peers. Releases bind to a display, session and current page. On one display the selected bank changes when navigation crosses banks. As of [D35](../../deltas/HAL-DELTA-0014.md) the bar has no AeroSpace client, watcher, focus hint or second workspace source. The R1 passive observer remains a separate product.
 - **Power.** A [shared feed](../../../apps/bar/Feed.swift) coalesces slow reads off the main actor. The login bar [checks](../../../integrations/bar/Awake.swift) the existing sleep policy roughly every five seconds and on relevant events. It verifies both assertion types against the current process lifetime. A bounded label lookup runs at startup, on loss or change, and periodically at one minute. Confirmed policy mismatches can use the existing locked `sleep-mode.sh sync` path, with at least 15 seconds between attempts and separate readback. Unknown jobs and ambiguous assertions remain unconfirmed. Automatic maintenance never changes the sleep setting.
-- **Dependencies.** The [graph check](../../../tests/verify_bar.py) excludes the old SketchyBar adapter, planner, agent executor, capture and global input. The older five-meter trial remains a separate historical target. The bar uses a compatibility-only workspace helper, the local sleep helper, native macOS sensors and an occasional bounded Tailscale status query.
+- **Dependencies.** The [graph check](../../../tests/verify_bar.py) excludes the old SketchyBar adapter, planner, agent executor, capture and global input. The older five-meter trial remains a separate historical target. The login bar uses native macOS sensors and the selected integration adapters. The owner's profile enables the local sleep helper and bounded Tailscale reads.
 
-## Evidence and limits · 2026-12-15
+## Verification
+
+[Cross-process theme checks](../../../tests/bar/Theme.swift) use private fixture preferences and exercise both directions, invalidation without a payload, and separate profiles. The renderer checks preserve selected rows, confirmation targets, a shadow split and active simulated work through a palette round trip. These checks leave real desktop preferences and user apps untouched.
 
 Run `tools/verify-bar.sh` for offline checks. Run `tools/verify-shadow.sh` for replay, presentation, passive CLI separation and the historical suites. To inspect all four new synthetic preview images after building, run `.build/release/halcyon-preview --render-themes .build/themes`. Historical render commands keep the original evidence palette.
+
+## Historical evidence and limits · 2026-12-15
+
+This table predates native WM ownership and profile-scoped appearance. Its original builds and numerical misses remain part of the archive.
 
 | Scope | Result |
 | --- | --- |

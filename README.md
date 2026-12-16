@@ -1,21 +1,37 @@
 # Halcyon
 
-A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
+Halcyon is a native Swift desktop suite and agent control plane for macOS. The reusable software lives here. An owner's [private profile](profiles/README.md) chooses shortcuts, workspace banks, routing, widgets, integrations and appearance. The migration extracts durable behavior from the macOS dotfiles. Personal choices stay local.
+
+## Change your desktop
+
+Edit `profiles/local/profile.json`. This checkout ignores `profiles/local/`. A new checkout includes only [an example](profiles/example.json). Login apps read a checked private snapshot.
+
+```sh
+tools/apps.sh status                  # signed apps, live profile and health
+tools/apps.sh profile check           # validate edits without switching
+tools/apps.sh profile apply           # refresh enrolled apps after an edit
+tools/apps.sh repair all              # reuse installed apps
+tools/apps.sh update all              # build, sign, verify and update installed apps
+```
+
+Click the **clock** or use **Theme** in a simulator or shadow window. Poimandres Storm and Catppuccin Mocha apply across open Halcyon surfaces for that profile. The choice persists across launches. No theme action changes macOS appearance, app contents or wallpaper.
+
+[Shared signing](docs/deltas/HAL-DELTA-0015.md) · [Product and profile](docs/deltas/HAL-DELTA-0016.md) · [Replacement costs](docs/performance/README.md)
 
 ## Use the native window manager
 
-Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer's workspace state. Physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
+Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer’s workspace state. In the original owner profile, physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
 
 ```sh
 cd ~/projects/halcyon
-tools/wm.sh status          # live owner and recovery, independent of the bar
+tools/wm.sh status          # live owner, close counts and held operations
 tools/wm.sh login-status    # selected login manager and installed build
 tools/bar.sh status         # rail and source
 ```
 
-If the writer stops, AeroSpace can take over. `tools/wm.sh restore` returns control for this session. `tools/wm.sh rollback` also changes the next login. Switching owners can briefly expose parked windows. Save work and stop sharing your screen first.
+**After a crash, open Halcyon WM** in your Applications folder or run `tools/wm.sh relaunch`. The bar and login job stay native. A failed close remains unconfirmed until independent evidence arrives. Never start a second WM. Deploy a tested, certificate-signed patch with `tools/apps.sh update wm`.
 
-[Controls, upgrade and recovery](docs/phases/WindowManager/README.md) · [Measurements and limits](docs/performance/wm/resident/README.md) · [Owner decision D32](docs/deltas/HAL-DELTA-0011.md). Run `tools/verify-wm.sh` for headless checks.
+[Controls, upgrade and recovery](docs/phases/WindowManager/README.md) · [Measurements and limits](docs/performance/wm/cutover/README.md) · [Owner decision D35](docs/deltas/HAL-DELTA-0014.md). Run `tools/verify-wm.sh` for headless checks.
 
 ## Use the native bar
 
@@ -30,7 +46,7 @@ tools/bar.sh stop           # stop until next login
 tools/bar.sh start          # resume the installed bar
 ```
 
-[Use the bar controls](docs/phases/IndependentBar/README.md) · [Performance by release](docs/performance/README.md) · [Decisions](docs/deltas/README.md). Run `tools/verify-bar.sh` for offline checks. Only `tools/bar-login.sh enable` installs or upgrades the login bar.
+[Use the bar controls](docs/phases/IndependentBar/README.md) · [Performance by release](docs/performance/README.md) · [Decisions](docs/deltas/README.md). Run `tools/verify-bar.sh` for offline checks. Use `tools/bar-login.sh enable` for initial installation and `tools/apps.sh update bar` for enrolled updates.
 
 ## Try the native shadow desktop
 
@@ -50,11 +66,13 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 [Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. [D32](docs/deltas/HAL-DELTA-0011.md) extends the [D31](docs/deltas/HAL-DELTA-0010.md) trials to native login. AeroSpace is a migration reference and the WM recovery option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. The observer and remote clients have no process controls.
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. [D32](docs/deltas/HAL-DELTA-0011.md) extends the [D31](docs/deltas/HAL-DELTA-0010.md) trials to native login. [D35](docs/deltas/HAL-DELTA-0014.md) retires AeroSpace at cutover. It remains a historical reference and one-time import source. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. The observer and remote clients have no process controls.
 
-P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
+P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The later installed WM decisions govern the current desktop. The R1 observer remains passive.
 
-## Use the observer
+## Use the historical R1 observer
+
+The native bar and WM do not require this separate tool. On a migrated desktop use `tools/apps.sh status` for current health. Legacy publisher data may be absent. Never restart the old manager to populate this observer.
 
 On an Apple Silicon Mac running macOS 26 with Swift 6.3.3 and the macOS 26.5 SDK, build in Terminal. Use the same executable from the current local graphical login. No installation or configuration change is required.
 
@@ -75,7 +93,7 @@ tools/build.sh
 printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon batch --json
 ```
 
-**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. Halcyon inspects the existing rail's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check. A report may be stale, partial or unavailable. After loss of a reported count, `?` means unknown. A standalone read invalidated in flight returns `invalidated` without publishing the torn view. Shared clients can still read aged evidence while `health.retiring` indicates worker cleanup. Check field quality before using a result. No observer command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
+**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. This separate program inspects the original watcher's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check. A report may be stale, partial or unavailable. After loss of a reported count, `?` means unknown. A standalone read invalidated in flight returns `invalidated` without publishing the torn view. Shared clients can still read aged evidence while `health.retiring` indicates worker cleanup. Check field quality before using a result. No observer command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
 
 | Start here | Purpose |
 | --- | --- |
@@ -88,7 +106,7 @@ printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon 
 | [Technology decision](docs/decisions/HAL-ADR-0001.md) · [Measured results](docs/phases/G0.T/performance.md) | Selection, counterargument and comparative data |
 | [Runtime and proposed tree](docs/phases/G0.T/architecture.md) · [Roadmap](docs/phases/G0.T/roadmap.md) | Earlier design and gates, subject to the current review package |
 | [Sovereignty](docs/phases/G0.T/sovereignty.md) · [Graphics](docs/phases/G0.T/graphics.md) · [Remote](docs/phases/G0.T/remote.md) | Mature ownership, concurrent use, trust and feasibility limits |
-| [P0 discovery](docs/discovery/README.md) · [AeroSpace stabilization](docs/runbooks/aerospace.md) | Original behavioral evidence and existing recovery |
+| [P0 discovery](docs/discovery/README.md) · [AeroSpace stabilization](docs/runbooks/aerospace.md) | Original behavioral evidence and historical recovery |
 | [Original specification](SPEC-0.1.0.md) · [P0.0 review bundle](docs/phases/P0.0/02-contract-bundle.md) | Historical draft inputs and original hash inventory |
 | [Phase register](docs/phases/README.md) · [Delta register](docs/deltas/README.md) | Current and superseded scope |
 | [Contracts](contracts/README.md) · [Glossary](docs/ontology/glossary.md) | Original invariants, definitions and examples |

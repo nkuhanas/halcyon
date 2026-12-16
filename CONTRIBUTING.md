@@ -10,7 +10,7 @@ For a change to an accepted contract, document the [delta](docs/deltas/TEMPLATE.
 
 For an in-house replacement or a performance change, update the [replacement ledger](docs/performance/README.md). Preserve the old revision and workload, include CPU for helper processes where available, and report regressions and unavailable evidence alongside wins. Never infer whole-system energy from process counters. Keep raw activity, process identities and diagnostics local.
 
-Run `tools/verify-wm.sh` for the [timed native WM](docs/phases/WindowManager/README.md). It only uses headless fixtures, a simulated incumbent and disposable peers. Check `python3 -B tests/wm_performance.py --require-targets` separately. Never invoke `prove` or `trial` as part of a build or verification. Both take over a real desktop. R1, the login bar and the shadow targets must remain independent from the writer.
+For the [native WM](docs/phases/WindowManager/README.md) and [profile](profiles/README.md), run `tools/verify-wm.sh`. Run `python3 -B tests/wm_performance.py --require-targets` and `python3 -B tests/wm_cutover.py --require-targets` separately. Keep the historical importer isolated. R1, the bar and shadow targets must remain independent from the writer. A clean checkout needs no personal files.
 
 Run `tools/verify-bar.sh` for the login bar, process controls and both palettes. The separate `tools/profile-bar.sh --live` samples an already-running session only. Never enable, roll back or stop an installed bar for a test.
 

@@ -16,5 +16,8 @@
 | [HAL-DELTA-0011 · D32](HAL-DELTA-0011.md) | Starting point `e0dce2d8d213349ca33b22c074a00a0522c8b3aa` | Native WM now and at login with WM recovery, clear empty slots, newest destination wins, retire SketchyBar restore |
 | [HAL-DELTA-0012 · D33](HAL-DELTA-0012.md) | Starting point `7426ca78991afc208fa9ba9178e148e8c54d1798` | Pin a personal login Keychain signing identity and check Accessibility across WM updates |
 | [HAL-DELTA-0013 · D34](HAL-DELTA-0013.md) | Starting point `087a141a8f5f7ba6e430fe25b2a4229ad5074745` | Keep floating windows above tiles on their own workspace with native movement and resizing |
+| [HAL-DELTA-0014 · D35](HAL-DELTA-0014.md) | Starting point `73132e8f29457597327f712ec0f1110864ed4487` | One active implementation after cutover, patch native releases and relaunch Halcyon manually after a crash |
+| [HAL-DELTA-0015 · D36](HAL-DELTA-0015.md) | Starting point `d72399c86ba345ad748f6bbb25941d0f5ae549b1` | One local signing key with separate application identities and verified updates |
+| [HAL-DELTA-0016 · D37](HAL-DELTA-0016.md) | Starting point `4dfb39f9be70c8ecfd2cde2481c4cefe3b4e1240` | Durable suite, private owner profile and common live appearance across apps |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.
