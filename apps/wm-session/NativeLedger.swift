@@ -37,6 +37,10 @@ package struct NativeLedger: Codable, Sendable, Equatable {
     private let bankSlots: [[Int]]?
     private var banks: [[Int]] { bankSlots ?? LayoutPolicy.ownerBanks.map { $0.slots.compactMap(Slot.number) } }
     private let visible: [Int]
+    // Only one bank is visible when folded. Remember both destinations so
+    // a rebind does not quietly reset the other bank to its first number.
+    private let rememberedSlots: [Int]?
+    private let hadBuiltIn: Bool?
     private let selected: Int
     private let homes: [Home]
     package var count: Int { homes.count }
@@ -47,6 +51,12 @@ package struct NativeLedger: Codable, Sendable, Equatable {
         bankSlots = desk.layout.policy.banks.map { $0.slots.compactMap(Slot.number) }
         selected = desk.selected
         visible = desk.visible
+        hadBuiltIn = desk.screens.contains { $0.panel.builtIn }
+        rememberedSlots = try desk.layout.policy.banks.map { bank in
+            guard let slot = desk.layout.remembered[bank.role], let number = Slot.number(slot)
+            else { throw WMFailure.incomplete }
+            return number
+        }
         var rows: [Home] = []
         try desk.layout.forEachPlacement { place, _ in
             let w = place.window
@@ -71,6 +81,10 @@ package struct NativeLedger: Codable, Sendable, Equatable {
 
     private func valid(for expected: UInt32) -> Bool {
         let banks = self.banks, slots = Set(banks.joined())
+        if let choices = rememberedSlots {
+            guard choices.count == 2, zip(banks, choices).allSatisfy({ $0.contains($1) }),
+                  Set(visible).isSubset(of: choices) else { return false }
+        }
         return banks.count == 2 && banks.allSatisfy { (1...10).contains($0.count) }
             && slots.count == banks.joined().count && slots.isSubset(of: 1...20)
             && version == 1 && login == expected && (1...2).contains(visible.count) && visible.contains(selected)
@@ -80,10 +94,16 @@ package struct NativeLedger: Codable, Sendable, Equatable {
                 && $0.observed.frame.valid && $0.preferred.frame.valid }
     }
 
-    package func page(displays: Int, banks: [[Int]]) throws -> (visible: [Int], selected: Int) {
-        guard banks == self.banks else { throw WMFailure.display }
-        if displays == 1 { return ([selected], selected) }
-        return (banks.map { bank in visible.first(where: bank.contains) ?? bank[0] }, selected)
+    package func page(screens: [Screen], banks: [[Int]]) throws
+        -> (visible: [Int], selected: Int, remembered: [Int]) {
+        guard (1...2).contains(screens.count), banks == self.banks else { throw WMFailure.display }
+        let choices = rememberedSlots ?? banks.map { bank in visible.first(where: bank.contains) ?? bank[0] }
+        if screens.count == 2 { return (choices, selected, choices) }
+        // With a laptop and one external display the surviving role is
+        // unambiguous. Never equate a recycled display number with a role.
+        let survivor = visible.count == 2 && hadBuiltIn == true
+            ? choices[screens[0].panel.builtIn ? 0 : 1] : selected
+        return ([survivor], survivor, choices)
     }
 
     package func resident(_ id: ManagedWindow, frame: Rect, screens: [Screen]) -> Resident? {

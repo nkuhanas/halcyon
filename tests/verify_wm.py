@@ -62,6 +62,22 @@ for args in [[], ["trial", "5"], ["trial", "5", "--stats"], ["prove"], ["restore
 for args in [["trial", "5"], ["prove"], ["restore"], ["rollback"]]:
     run(root / "tools/wm.sh", *args, expected=64)
 
+# A blocking guardian cannot own the AppKit screen list. The fresh worker
+# validates it against Quartz before announcing readiness, on arm, and
+# immediately before the authenticated rail becomes available.
+session = root / "apps/wm-session"
+login = (session / "Login.swift").read_text().split("private static func session(", 1)[1]
+independent = login.split("} else {", 1)[0]
+assert "if IndependentStart.absent" in independent
+assert not re.search(r"\b(?:preflight|DisplayCut)\(", independent)
+worker = (session / "Controller.swift").read_text().split("func run() async", 1)[1].split("private func attachRail", 1)[0]
+offset = 0
+for step in ["WindowSession.eligible()", "executor.prepare()", "executor.waitForRelease()",
+             "WindowSession.eligible()", "topology.confirmCurrent()", "keys.install(",
+             "executor.start()", "topology.confirmCurrent()", "try attachRail(", "Wire.report(.active"]:
+    offset = worker.index(step, offset) + len(step)
+print("PASS · fresh controller owns the native screen cut, eligibility, shortcut and rail fences")
+
 reference = (root / "docs/discovery/evidence/reference.md").read_text().partition("## First-match risks")[0]
 expected = {}
 positions = set()

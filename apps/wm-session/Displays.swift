@@ -44,6 +44,10 @@ struct DisplayCut: Equatable, Sendable {
         try validate()
     }
 
+    @MainActor func confirmCurrent() throws {
+        guard try DisplayCut(session: session) == self else { throw TrialError.topology }
+    }
+
     func validate() throws {
         var active = [CGDirectDisplayID](repeating: 0, count: 3)
         var count: UInt32 = 0

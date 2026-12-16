@@ -20,7 +20,8 @@ package struct Resident: Sendable {
 extension OwnerDesk {
     package init(session: SessionID, screens: [Screen], visible: [Int], selected: Int,
                  adopting residents: [Resident], focused: ManagedWindow?,
-                 banks: [[Int]] = LayoutPolicy.ownerBanks.map { $0.slots.compactMap(Slot.number) }) throws {
+                 banks: [[Int]] = LayoutPolicy.ownerBanks.map { $0.slots.compactMap(Slot.number) },
+                 rememberedSlots: [Int]? = nil) throws {
         let slots = Set(banks.joined())
         guard banks.count == 2, banks.allSatisfy({ (1...10).contains($0.count) }),
               slots.count == banks.joined().count, slots.isSubset(of: 1...20) else { throw WMFailure.display }
@@ -31,7 +32,11 @@ extension OwnerDesk {
         guard residents.count <= Self.limit, residents.allSatisfy({ slots.contains($0.slot) && $0.frame.valid }),
               Set(residents.map(\.window.id)).count == residents.count else { throw WMFailure.incomplete }
         var remembered: [Bank.Role: SpaceID] = [:]
-        for n in visible {
+        if let choices = rememberedSlots {
+            guard choices.count == 2, zip(banks, choices).allSatisfy({ $0.contains($1) }),
+                  Set(visible).isSubset(of: choices) else { throw WMFailure.display }
+        }
+        for n in rememberedSlots ?? visible {
             guard remembered.updateValue(Slot.id(n), forKey: banks[0].contains(n) ? .laptop : .external) == nil else {
                 throw WMFailure.display
             }

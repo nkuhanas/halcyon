@@ -58,6 +58,7 @@ func checkContinuity() throws {
     check(closes.counts.pending == 0 && closes.counts.removed == 1)
     print("PASS · no close reply, separate holds, 680 ms expiry, navigation, 1.56 s late removal, no duplicate")
     try checkCheckpoint()
+    try checkDisplayMemory()
 }
 
 private func checkCheckpoint() throws {
@@ -85,9 +86,9 @@ private func checkCheckpoint() throws {
     check(NativeLedger.read(url, login: login) == nil)
     try cache.save(url)
     let banks = [Array(1...10), Array(11...20)]
-    let page = try cache.page(displays: 2, banks: banks)
-    refuses { _ = try cache.page(displays: 1, banks: [[1, 2], [3, 4]]) }
-    check(try cache.page(displays: 1, banks: banks).visible == [2] && page.visible == [2, 11] && page.selected == 2)
+    let page = try cache.page(screens: r.screens, banks: banks)
+    refuses { _ = try cache.page(screens: [r.screens[0]], banks: [[1, 2], [3, 4]]) }
+    check(try cache.page(screens: [r.screens[0]], banks: banks).visible == [2] && page.visible == [2, 11] && page.selected == 2)
     let reused = ManagedWindow(id: r.a.id, alias: r.a.alias, process: r.a.process, birth: r.a.birth + 1)
     check(cache.resident(reused, frame: port.frames[r.a]!, screens: r.screens) == nil)
     var homes: [Resident] = []
@@ -115,4 +116,73 @@ private func checkCheckpoint() throws {
     try fresh.apply(.owner(OwnerIntent(.workspace(1))))
     check(fresh.desk.selected == 1 && peer.submitted > 0)
     print("PASS · native reopen, login/reuse/partial/stale fences, zero replayed frames and fresh work")
+}
+
+private func checkDisplayMemory() throws {
+    var rig = try Rig()
+    let banks = [Array(1...10), Array(11...20)]
+    try rig.finish(.acquire)
+    try rig.key(.workspace(2))
+    try rig.key(.workspace(14))
+    let saved = try NativeLedger(rig.desk, frames: rig.frames, login: 7)
+    let original = try saved.page(screens: rig.screens, banks: banks)
+    check(original.selected == 14 && original.visible == [2, 14])
+    refuses { _ = try saved.page(screens: [], banks: banks) }
+    let laptop = [rig.screens[0]]
+    let survivor = try saved.page(screens: laptop, banks: banks)
+    check(survivor.visible == [2] && survivor.selected == 2 && survivor.remembered == [2, 14])
+    let lidClosed = try saved.page(screens: [rig.screens[1]], banks: banks)
+    check(lidClosed.visible == [14] && lidClosed.selected == 14)
+
+    // Reconstruct on one screen, pick a different page, then return with
+    // the former external number reused for the laptop. No alias grants.
+    var homes: [Resident] = []
+    for (id, frame) in rig.frames {
+        guard let entry = saved.resident(id, frame: frame, screens: laptop) else { fatalError("lost home") }
+        homes.append(entry)
+    }
+    let desk = try OwnerDesk(session: rig.session, screens: laptop, visible: survivor.visible,
+                             selected: survivor.selected, adopting: homes, focused: nil,
+                             banks: banks, rememberedSlots: survivor.remembered)
+    let port = Simulation()
+    port.frames = rig.frames
+    let tx = Transactions(desk, port)
+    try tx.rejoin()
+    check(port.submitted == 0 && tx.desk.members == rig.desk.members)
+    try tx.apply(.owner(OwnerIntent(.workspace(9))))
+    let folded = try NativeLedger(tx.desk, frames: port.frames, login: 7)
+    let session = SessionID("reattached")
+    let revised = try rig.screens.enumerated().map { index, old in
+        try Screen(id: DisplayID(session: session, epoch: 1, generation: UInt64(index + 10)),
+                   number: index == 0 ? 5 : 4, builtIn: old.panel.builtIn, main: old.panel.main,
+                   scale: old.panel.scale, bounds: old.bounds, work: old.work)
+    }
+    let restored = try folded.page(screens: revised, banks: banks)
+    check(restored.visible == [9, 14] && restored.selected == 9)
+    try tx.apply(.owner(OwnerIntent(.workspace(12))))
+    let other = try NativeLedger(tx.desk, frames: port.frames, login: 7)
+    let both = try other.page(screens: revised, banks: banks)
+    check(both.visible == [9, 12] && both.selected == 12)
+    refuses {
+        _ = try OwnerDesk(session: session, screens: revised, visible: both.visible,
+                          selected: both.selected, adopting: homes, focused: nil)
+    }
+    let matched = port.frames.compactMap { id, frame in
+        let fresh = ManagedWindow(id: WindowID(session: session, epoch: 1, generation: id.id.generation + 20),
+                                  alias: id.alias, process: id.process, birth: id.birth)
+        return other.resident(fresh, frame: frame, screens: revised)
+    }
+    let full = try OwnerDesk(session: session, screens: revised, visible: both.visible,
+                             selected: both.selected, adopting: matched, focused: nil,
+                             banks: banks, rememberedSlots: both.remembered)
+    check(full.members.count == rig.desk.members.count && full.selected == 12)
+    for id in full.members {
+        guard let old = rig.desk.members.first(where: { id.alias == $0.alias }) else { fatalError("unexpected identity") }
+        check(full.home(id) == rig.desk.home(old) && !full.members.contains(old))
+    }
+    refuses {
+        _ = try OwnerDesk(session: rig.session, screens: laptop, visible: [2], selected: 2,
+                          adopting: [], focused: nil, banks: banks, rememberedSlots: [1, 14])
+    }
+    print("PASS · preserve surviving bank, closed lid, folded switches, reconnect with reused display numbers and all homes")
 }

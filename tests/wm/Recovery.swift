@@ -3,8 +3,9 @@ import Foundation
 import WindowSession
 
 private final class FakeOwner: Pausable {
-    var pid: pid_t { fault == "independent" ? 0 : getpid() }
-    var birth: UInt64 { fault == "independent" ? 0 : 12 }
+    private var native: Bool { fault == "independent" || fault.hasPrefix("dock-") }
+    var pid: pid_t { native ? 0 : getpid() }
+    var birth: UInt64 { native ? 0 : 12 }
     let actor: TrialChild
     let fault: String
     var outcome = ""
@@ -40,11 +41,20 @@ func peer(_ fault: String, _ path: String) throws {
         _ = write(STDOUT_FILENO, "!\n", 2)
         exit(1)
     }
-    try Wire.report(.ready(screens: 2, joined: grant.independent ? 0 : 8))
+    let docking = fault.hasPrefix("dock-")
+    if docking {
+        check(grant.resident && grant.independent)
+        if fault == "dock-between" {
+            try Wire.report(.failed(.topology))
+            return
+        }
+    }
+    let screens = fault.hasSuffix("-one") ? 1 : 2
+    try Wire.report(.ready(screens: screens, joined: grant.independent ? 0 : 8))
     guard case .begin(let until) = try Wire.next(until: end),
           grant.accepts(until, now: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) else { exit(74) }
     if grant.resident {
-        check(grant.independent == (fault == "independent") && until == Commission.running)
+        check(grant.independent == (fault == "independent" || docking) && until == Commission.running)
     }
     try lock.ensure(.armed)
     if fault == "died" { exit(75) }
@@ -54,6 +64,12 @@ func peer(_ fault: String, _ path: String) throws {
         exit(76)
     }
     try Wire.report(.active(shortcuts: fault == "independent" ? 12 : 56))
+    if docking {
+        try Wire.report(.beat)
+        try Wire.report(.finished(WriterReceipt(writes: 0, frames: 1,
+            failure: fault.contains("-detach-") ? .topology : nil)))
+        return
+    }
     if fault == "noReceipt" { exit(0) }
     if fault == "stall" { while true { usleep(50_000) } }
     if grant.resident {
@@ -150,6 +166,7 @@ func checkRecovery() throws {
         if fault == "stall" { check(failure == .timeout && child.pollExit() == SIGKILL) }
         check(try lock.state() == (paused ? .dormant : .clean))
     }
+    try checkDocking(tmp, exe)
     try checkInterlock(base)
     var rest = SessionRest()
     rest.wake(1)
@@ -215,4 +232,49 @@ func checkAbandoned() throws {
         refuses { _ = try another.prepare(pid: 0, birth: 0) }
     }
     print("PASS · exclusive native reacquisition, stale cancellation fenced, missing guardian and writer")
+}
+
+// One login lock directory across a real sequence of worker processes.
+// A stale/partial display cut gets no activation. A complete one wins
+// independently of the preceding controller's number of monitors.
+private func checkDocking(_ root: URL, _ exe: String) throws {
+    let directory = root.appendingPathComponent("dock")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                            attributes: [.posixPermissions: 0o700])
+    let base = open(directory.path, O_DIRECTORY | O_NOFOLLOW | O_RDONLY)
+    check(base >= 0)
+    defer { close(base) }
+    var policy = ResidentLifecycle()
+    var activeCounts: [Int] = []
+    for fault in ["dock-detach-one", "dock-between", "dock-detach-two", "dock-between", "dock-ok-one"] {
+        let inspector = try Interlock(directory: base)
+        check(try !inspector.held())
+        let child = try TrialChild(exe, ["--peer", fault, directory.path])
+        let owner = FakeOwner(child, fault)
+        var pages = 0, active = false
+        do {
+            let lock = try Interlock(directory: base)
+            let guardProcess = Guardian(lock, owner, child)
+            try guardProcess.run(.desktop, seconds: 0, expectedShortcuts: 56, resident: true, report: { event in
+                switch event {
+                case .ready(let count, 0): pages = count
+                case .active(56):
+                    check(pages > 0 && !active && (try? inspector.held()) == true)
+                    active = true
+                    activeCounts.append(pages)
+                case .finished(let receipt): check(receipt.writes == 0)
+                default: break
+                }
+            })
+            check(fault == "dock-ok-one")
+        } catch let e as TrialError {
+            check(e == .topology && fault != "dock-ok-one")
+            check(policy.next(e, wasActive: active) == (active ? 250 : 500) * 1_000_000)
+        }
+        check(owner.outcome == (fault == "dock-between" ? "C" : "CP"))
+        check(child.pollExit() != nil && (try? inspector.held()) == false)
+        check(try inspector.state() == .dormant)
+    }
+    check(activeCounts == [1, 2, 1] && policy.rebinds == 4)
+    print("PASS · 1 → unsettled → 2 → unsettled → 1, five fresh workers, no stale grants or overlapping writers")
 }

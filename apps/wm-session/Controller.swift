@@ -54,14 +54,20 @@ final class Controller {
 
     func run() async {
         do {
+            if order.resident { try WindowSession.eligible() }
             try await executor.prepare()
             end = try await executor.waitForRelease()
             guard !closing else { return }
             try await executor.check()
+            // Recheck eligibility and the complete AppKit/Quartz cut in
+            // this fresh process. No old screen list crosses the lease.
+            if order.resident { try WindowSession.eligible() }
+            try topology.confirmCurrent()
             let count = try keys.install(until: end)
             observeChanges()
             let state = try await executor.start()
             guard !closing else { return }
+            try topology.confirmCurrent()
             if let state, order.kind == .desktop {
                 try attachRail(state)
             }
@@ -215,7 +221,7 @@ final class Controller {
               info[kCGSessionOnConsoleKey as String] as? Bool == true,
               info["CGSSessionScreenIsLocked"] as? Bool != true else { return }
         do {
-            guard try DisplayCut(session: topology.session) == topology else { throw TrialError.topology }
+            try topology.confirmCurrent()
             try attachRail(state)
             lastPointer = topology.pointer()
             fences.suspended.store(false, ordering: .releasing)
@@ -228,7 +234,7 @@ final class Controller {
         if !rest.suspended { finish(.topology, hard: true) }
     }
     @objc private func topologyChanged() {
-        if !rest.suspended && (try? DisplayCut(session: topology.session)) != topology { stop() }
+        if !rest.suspended && (try? topology.confirmCurrent()) == nil { stop() }
     }
 
     private func input(_ command: Command) {

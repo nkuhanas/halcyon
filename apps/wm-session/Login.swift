@@ -109,12 +109,15 @@ enum LoginWM {
         return NativeLedger.read(cache.url, login: cache.login) == nil
     }
 
-    @MainActor static func preflight() throws {
+    @MainActor private static func checkInstallation() throws {
         guard installed else { throw TrialError.lease }
         guard !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
-        // Separate ephemeral job. No AX calls, key registrations or window
-        // manager requests. This tests the app's own Accessibility grant.
         guard NativeWindow.trusted else { throw TrialError.access }
+    }
+
+    // Separate short-lived login-check job. No key registration or writes.
+    @MainActor static func preflight() throws {
+        try checkInstallation()
         try WindowSession.eligible()
         let topology = try DisplayCut(session: SessionID(UUID().uuidString))
         _ = try topology.newDesktop()
@@ -160,15 +163,17 @@ enum LoginWM {
 
     @MainActor private static func session(_ record: inout SessionHealth, started: inout Bool,
                                            stop: () -> Bool) throws {
-        try preflight()
+        try checkInstallation()
         guard let snapshot = ProfileSnapshot.installed else { throw TrialError.shortcut }
         record.profileRevision = snapshot.revision
         record.expectedShortcuts = Shortcut.installed.count
-        let topology = try DisplayCut(session: SessionID(UUID().uuidString))
         let locks = try Interlock()
         let seed: Inventory?
         let authority: any Pausable
         if IndependentStart.absent {
+            // This process blocks in the watchdog and does not pump AppKit.
+            // After docking its NSScreen cache can describe the *old* desk
+            // indefinitely. Only the new controller may sample AppKit here.
             seed = nil
             authority = IndependentStart()
         } else {
@@ -177,7 +182,9 @@ enum LoginWM {
             guard !started else { throw TrialError.lost }
             let inc = try Incumbent()
             let mode = try inc.mode()
-            seed = mode == .enabled ? try Inventory(displays: topology) : nil
+            try WindowSession.eligible()
+            seed = mode == .enabled
+                ? try Inventory(displays: DisplayCut(session: SessionID(UUID().uuidString))) : nil
             authority = Migration(inc, mode: mode)
         }
         record.independent = seed == nil
@@ -195,9 +202,11 @@ enum LoginWM {
         }
         try guardian.run(.desktop, seconds: 0, expectedShortcuts: Shortcut.installed.count,
                          profileRevision: snapshot.revision, resident: true, stop: stop, beforePause: {
-            try WindowSession.eligible()
-            try topology.validate()
+            // A one-time transfer must also revalidate the imported census
+            // in its original process before relinquishing the old writer.
+            if authority is Migration { try WindowSession.eligible() }
             if let seed {
+                try seed.displays.validate()
                 let server = try ServerCut()
                 let after = try seed.compare(server)
                 guard after.homes, after.front, after.frames == seed.residents.count else {

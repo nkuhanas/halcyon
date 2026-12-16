@@ -34,7 +34,7 @@ func checkProfile() throws {
         try run.key(shortcuts[0].command)
         check(run.desk.selected == 2 && run.desk.visible == (folded ? [2] : [1, 2]))
         let ledger = try NativeLedger(run.desk, frames: run.frames, login: 9)
-        check(try ledger.page(displays: 2, banks: banks).visible == [1, 2])
+        check(try ledger.page(screens: Rig().screens, banks: banks).visible == [1, 2])
         try run.key(.workspace(16))
         check(run.desk.selected == 16 && run.desk.visible == (folded ? [16] : [2, 16]))
         refuses { _ = try run.key(.workspace(18)) }
