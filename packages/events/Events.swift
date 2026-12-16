@@ -71,6 +71,7 @@ package final class EventFeed<Cursor: Sendable, Update: Sendable> {
     private var work: Task<Void, Never>?
     private var generation: UInt64 = 0
     private var retries = 0
+    private var nextRead: ContinuousClock.Instant?
 
     package init(_ signal: EventSignal, resolve: @escaping Resolver) {
         self.signal = signal
@@ -94,12 +95,17 @@ package final class EventFeed<Cursor: Sendable, Update: Sendable> {
         guard receive != nil else { return }
         guard work == nil else { pending = true; return }
         let (active, cursor, resolve) = (generation, cursor, resolve)
-        let wait = retries > 0 ? 75 * retries : (cursor == nil ? 0 : 15)
+        // Start promptly after idle and limit consecutive read starts. The
+        // resolver's own time counts toward the spacing between two reads.
+        let now = ContinuousClock.now
+        let earliest = retries > 0 ? now + .milliseconds(75 * retries) : (nextRead ?? now)
         work = Task { [weak self] in
-            if wait > 0 {
-                do { try await Task.sleep(for: .milliseconds(wait)) } catch { return }
+            if earliest > now {
+                do { try await Task.sleep(until: earliest, tolerance: .milliseconds(1), clock: .continuous) }
+                catch { return }
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self?.generation == active else { return }
+            self?.nextRead = ContinuousClock.now + .milliseconds(15)
             let result = await Task.detached(priority: .utility) { Result { try resolve(cursor) } }.value
             guard let self, !Task.isCancelled, self.generation == active else { return }
             let update: Result<Update, any Error>
@@ -128,6 +134,7 @@ package final class EventFeed<Cursor: Sendable, Update: Sendable> {
         work = nil
         pending = false
         cursor = nil
+        nextRead = nil
         retries = 0
         receive = nil
     }

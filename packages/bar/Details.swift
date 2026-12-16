@@ -30,7 +30,7 @@ package final class BarDetails: NSView {
             addSubview(view)
         }
         let w = bounds.width
-        add(style.label("Halcyon", 18, .semibold), 18, 13, w - 85, 24)
+        add(style.label("Halcyon", 18, .semibold), 18, 13, w - (activity == nil ? 85 : 160), 24)
         if let activity {
             let history = PanelButton("Activity", style)
             history.actionBlock = activity
