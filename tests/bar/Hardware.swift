@@ -27,11 +27,6 @@ extension Checks {
             try expect(Audio.propose(edit, on: 17, current: output(20)) == nil, "wrong device")
         }
         try expect(Audio.propose(.steps(.max), on: 12, current: output(20)) == nil, "unbounded delta")
-        for n in 0...21 {
-            let args = Clients.Request.navigate(n).arguments
-            try expect(args == ((1...20).contains(n) ? ["focus-workspace.sh", String(n)] : nil), "navigation vector")
-        }
-        try expect(Clients.Request.toggleSleep(disabled: true).arguments == ["sleep-mode.sh", "toggle"], "toggle")
-        print("PASS · physical route under VPN, 2-point steps, device change, fixed audio and owner-only command vectors")
+        print("PASS · physical route under VPN, 2-point steps, device change, fixed audio and bounded edits")
     }
 }

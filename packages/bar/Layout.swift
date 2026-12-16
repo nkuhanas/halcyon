@@ -107,7 +107,7 @@ package struct Layout: Equatable, Sendable {
             if bank.slots.isEmpty {
                 append(key: .bank, text: style.shorten ? "WS ?" : "Workspaces unavailable",
                        font: slotFace, ink: colors.subtle, fill: colors.pill, pad: style.padding, height: 22,
-                       target: nil, hint: "Waiting for a complete report for this display")
+                       target: nil, hint: "Waiting for Halcyon WM on this display")
             } else {
                 x = 2
                 for slot in bank.slots {

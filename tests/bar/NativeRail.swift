@@ -1,5 +1,6 @@
 import BarSession
 import Foundation
+import NativeBar
 
 extension Checks {
     static func nativeRail() throws {
@@ -9,6 +10,17 @@ extension Checks {
                                    selected: 5, occupied: [1, 5, 11, 12])
         let start = NativeRail(session: session, revision: 1, sent: now, page: page)
         try expect(start.accepts(after: nil, displays: display, now: now), "dual bank")
+        func project(_ id: UInt32, fresh: Bool) -> Bank {
+            Bank.page(page.slots(id), selected: page.selected, visible: page.visible, occupied: page.occupied,
+                      fresh: fresh)
+        }
+        let left = project(55, fresh: true), right = project(7, fresh: true)
+        try expect(left.slots[4].style == .focused && right.slots[1].style == .visible, "display roles")
+        try expect(left.slots[0].style == .occupied && right.slots[4].style == .empty, "native occupancy")
+        try expect(left.canNavigate && right.canNavigate && project(88, fresh: true) == .unavailable, "unknown display")
+        try expect(project(55, fresh: false) == left.stale && !left.stale.canNavigate, "disconnected")
+        try expect(Bank.page(Array(1...20), selected: 1, visible: [1], occupied: [], fresh: true) == .unavailable,
+                   "never render both banks together")
         try expect(page.slots(7) == Array(11...20) && page.slots(55) == Array(1...10), "external main")
         try expect(!start.accepts(after: nil, displays: [55, 7], now: now), "renumbered")
         try expect(!start.accepts(after: nil, displays: display, now: now - 1), "future")
@@ -22,6 +34,9 @@ extension Checks {
                                        selected: n, occupied: [1, 10, 11, 20])
             let expected = n <= 10 ? Array(1...10) : Array(11...20)
             try expect(fold.valid && fold.slots(55) == expected && fold.slots(7).isEmpty, "folded bank")
+            let rendered = Bank.page(fold.slots(55), selected: n, visible: fold.visible, occupied: fold.occupied, fresh: true)
+            try expect(rendered.slots.map(\.number) == expected && rendered.canNavigate &&
+                       rendered.slots.filter { $0.style == .focused }.map(\.number) == [n], "native folded selection")
             let view = NativeRail(session: session, revision: UInt64(n), sent: now, page: fold)
             for slot in 1...20 {
                 let event = NativeRail.Selection(view, slot: slot, sequence: 1, now: now)

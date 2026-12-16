@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from bar_login import Failure, Install, NATIVE, PREVIOUS
+from bar_login import Failure, Install, Mac, NATIVE, PREVIOUS
 
 
 class Host:
@@ -96,20 +96,42 @@ class Login(unittest.TestCase):
             self.cut.stage(self.source)
         self.assertEqual(self.host.history, [])
 
+    def test_verified_pages_or_explicit_absence(self):
+        view = dict(panels=1, confirmed=1, banks=0, freshCounts=0, nativeWM=False, ownsFocus=False,
+                    sleeping=False, displayGuard="normal", draws=1)
+        row = dict(view=view, mode="login", state="active", checkedSecondsAgo=1)
+        self.assertTrue(Mac.ready(row, writer=False))
+        self.assertFalse(Mac.ready(row, writer=True))
+        view.update(banks=1, freshCounts=1)
+        self.assertFalse(Mac.ready(row, writer=False))
+        view.update(nativeWM=True)
+        self.assertTrue(Mac.ready(row, writer=True))
+        view.update(panels=2, confirmed=2)
+        self.assertFalse(Mac.ready(row, writer=True))
+        view.update(banks=2, freshCounts=2)
+        self.assertTrue(Mac.ready(row, writer=True))
+        view.update(freshCounts=1)
+        self.assertFalse(Mac.ready(row, writer=True))
+
     def test_failed_native_upgrade(self):
         self.cut.enable(self.binary)
-        old = self.cut.native.read_bytes()
-        self.source.write_bytes(b"signed release 2")
-        second = self.cut.stage(self.source)
+        self.assertFalse(hasattr(self.cut, "restore"))
         for point in ["after stop", "bootstrap", "after bootstrap", "presentation"]:
             with self.subTest(point=point):
+                old = self.cut.installed()
+                self.source.write_bytes(b"signed upgrade " + point.encode())
+                second = self.cut.stage(self.source)
                 self.host.reject = point
                 with self.assertRaises(Failure):
                     self.cut.enable(second)
-                self.native()
-                self.assertEqual(self.cut.native.read_bytes(), old)
-        self.cut.enable(second)
-        self.assertEqual(self.cut.installed(), second)
+                # Never launch the old executable. Only failure before
+                # publication leaves its original plist on disk.
+                self.assertEqual(self.cut.installed(), old if point == "after stop" else second)
+                if point in ("after stop", "bootstrap"):
+                    self.assertIsNone(self.host.owner)
+                self.cut.enable(second)
+                self.assertEqual(self.cut.installed(), second)
+                self.assertEqual(self.host.owner, NATIVE)
         self.assertTrue(all(label == NATIVE for _, label in self.host.history))
 
     def test_refuse_changed_plist_and_unsafe_paths(self):

@@ -18,43 +18,16 @@ package enum Clients {
         return ExitState(data)
     }
 
-    // Only a completed local gesture can request one of these two owner
-    // commands. The original workspace helper carries the shared intent token.
-    // Sleep retains the original system authentication and assertion lifecycle.
-    package enum Request: Sendable {
-        case navigate(Int)
-        case toggleSleep(disabled: Bool)
-
-        package var arguments: [String]? {
-            switch self {
-            case .navigate(let n):
-                guard (1...20).contains(n) else { return nil }
-                return ["focus-workspace.sh", String(n)]
-            case .toggleSleep:
-                return ["sleep-mode.sh", "toggle"]
-            }
-        }
-        var timeout: UInt64 {
-            switch self {
-            case .navigate: 5_000_000_000
-            case .toggleSleep: 120_000_000_000
-            }
-        }
-    }
-
-    // Refuse a changed install. Never execute a script string read from the
-    // old bar, a label, a peer or a workspace publication.
+    // Sleep is the only control with a script. Navigation stays on the
+    // authenticated WM stream. Recheck the exact sleep helper at use.
     private static let qualified = [
-        "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
-        "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0",
-        "aerospace-client.sh": "1d09ef82e25139ec03a6ae23fe9417bcd6078325f7c8bf12fd87346a156f9b21",
         "sleep-mode.sh": "d7d8e97974f34ee6971da0b272d854fb338e5d8e6536f2201302f12afe9b1ac9"
     ]
 
     private static func verifiedDirectory() -> URL? {
-        let directory = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/aerospace/aerospace.toml")
-            .resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("scripts")
+        let directory = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("code/dotfiles/arch-hyprland-dotfiles/macos/scripts")
+            .resolvingSymlinksInPath()
         for (name, digest) in qualified {
             let file = directory.appendingPathComponent(name)
             var st = stat()
@@ -81,11 +54,10 @@ package enum Clients {
 
     // A zero exit means only that the existing helper returned. The next
     // independent report controls the badge. No optimistic paint or retry.
-    package static func send(_ request: Request) -> Bool {
-        guard let arguments = request.arguments, let directory = verifiedDirectory() else { return false }
-        if case .toggleSleep(let disabled) = request, Hardware.sleepDisabled() != disabled { return false }
-        let script = directory.appendingPathComponent(arguments[0]).path
-        return (try? BarChild.capture("/bin/bash", ["--noprofile", "--norc", script, arguments[1]],
-                                      timeout: request.timeout, limit: 4096)) != nil
+    package static func toggleSleep(ifDisabled expected: Bool) -> Bool {
+        guard let directory = verifiedDirectory(), Hardware.sleepDisabled() == expected else { return false }
+        let script = directory.appendingPathComponent("sleep-mode.sh").path
+        return (try? BarChild.capture("/bin/bash", ["--noprofile", "--norc", script, "toggle"],
+                                      timeout: 120_000_000_000, limit: 4096)) != nil
     }
 }

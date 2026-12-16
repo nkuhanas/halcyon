@@ -155,7 +155,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         lastBanks = []
         lastVerified = 0
         let ids = displays.map { $0.1.id }
-        if initial { feed.reset(ids, initial: true) }
+        if initial { feed.reset(ids) }
         else { feed.resume(ids) }
         if phase == .active { paint(); show() }
     }
@@ -320,7 +320,9 @@ final class Panels: NSObject, NSApplicationDelegate {
             let now = BarChild.now
             let bank = feed.bank(source.display.id, now)
             guard case .primary = kind, bank.canNavigate,
-                  bank.slots.contains(where: { $0.number == number }), !feed.routed(number, now: now) else { return }
+                  bank.slots.contains(where: { $0.number == number }) else { return }
+            feed.select(number, on: source.display.id, now: now)
+            return
         }
         actions.perform(target, kind: kind)
     }

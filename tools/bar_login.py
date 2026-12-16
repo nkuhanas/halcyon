@@ -101,28 +101,30 @@ class Mac:
         run("/usr/bin/codesign", "--verify", "--strict", str(binary))
 
     def preflight(self, binary):
-        # The watcher's slowest repair interval is 15 seconds. Its existing
-        # requests run on their own schedule. No probe sends a WM command.
-        def ready():
-            result = run(str(binary), "preflight", codes=(0, 1))
-            if b"installed controls" in result.stderr:
-                raise Failure("The matching bar hooks are missing or changed.")
-            return result.returncode == 0
-        wait_for(ready, 24, "No fresh verified workspace reports on the connected displays")
+        # No second rail reader while the active renderer still owns the connection.
+        result = run(str(binary), "preflight", codes=(0, 1))
+        if b"installed controls" in result.stderr:
+            raise Failure("The qualified sleep control is missing or changed.")
+        require(result.returncode == 0, "Could not confirm the local display configuration")
+
+    @staticmethod
+    def ready(row, writer):
+        view = row.get("view") or {}
+        count = view.get("panels", 0)
+        connected = view.get("nativeWM") is True
+        expected = min(count, 2) if connected else 0
+        return (row.get("mode") == "login" and row.get("state") == "active" and
+                row["checkedSecondsAgo"] <= 15 and count > 0 and count == view["confirmed"] and
+                (connected or not writer) and view["banks"] == view["freshCounts"] == expected and
+                not view["ownsFocus"] and not view["sleeping"] and
+                view.get("displayGuard") in ("held", "normal") and view.get("draws", 0) > 0)
 
     def report(self, binary):
         return json.loads(run(str(binary), "status", "--json").stdout)
 
     def confirm(self, binary):
         def ready():
-            row = self.report(binary)
-            view = row.get("view") or {}
-            count = view.get("panels", 0)
-            return (row.get("mode") == "login" and row.get("state") == "active" and
-                    row["checkedSecondsAgo"] <= 15 and count > 0 and count == view["confirmed"] and
-                    view["banks"] == view["freshCounts"] == min(count, 2) and
-                    not view["ownsFocus"] and not view["sleeping"] and
-                    view.get("displayGuard") in ("held", "normal") and view.get("draws", 0) > 0)
+            return self.ready(self.report(binary), self.running("halcyon-wm"))
         wait_for(ready, 29, "Could not verify the panels, navigation or awake policy")
         require(not self.loaded(PREVIOUS) and not self.running("sketchybar"), "Another bar is running")
 
@@ -191,58 +193,31 @@ class Install:
         self.mac.preflight(binary)
         return binary
 
-    def restore(self, data):
-        # A failed native upgrade can reinstate only its own known release.
-        if os.path.lexists(self.native):
-            require(checked(self.native).read_bytes() == data, "Conflicting login item")
-        else:
-            put(self.native, data)
-        self.verify_binary(self.installed())
-        if not self.mac.loaded(NATIVE):
-            self.mac.load(self.native)
-        self.mac.confirm(self.installed())
-
-    def remove_native(self, binary):
-        trusted = None
-        with contextlib.suppress(Failure, OSError):
-            self.verify_binary(binary)
-            trusted = binary
-        self.mac.stop(trusted)
-        require(self.installed() == binary, "Login item changed during handoff")
-        self.native.unlink()
-
     def enable(self, binary):
         has_native = os.path.lexists(self.native)
         require(not os.path.lexists(self.previous) and not self.mac.loaded(PREVIOUS)
                 and not self.mac.running("sketchybar"), "A different bar is configured or running")
         require(has_native or not self.mac.loaded(NATIVE), "Unmanaged native login item")
-        prior = old = None
+        old = None
         if has_native:
             old = self.installed()
             self.verify_binary(old)
             if old == binary and self.mac.loaded(NATIVE) and self.mac.running("halcyon-bar"):
                 self.mac.confirm(binary)
                 return
-            prior = checked(self.native).read_bytes()
         else:
             require(not self.mac.running("halcyon-bar"), "Stop the earlier trial with its original binary first")
         self.verify_binary(binary)
-        installed = False
-        try:
-            if old:
-                self.remove_native(old)
+        if old:
+            self.mac.stop(old)
+            require(self.installed() == old, "Login item changed during upgrade")
+        else:
             require(not os.path.lexists(self.native), "Conflicting login item")
-            put(self.native, self.plist(binary))
-            installed = True
-            self.mac.load(self.native)
-            self.mac.confirm(binary)
-        except BaseException:
-            if installed:
-                self.remove_native(binary)
-            if prior:
-                self.restore(prior)
-                print("Recovered the previous login item and verified it.", file=sys.stderr)
-            raise
+        # Atomically select the verified new release. Late health or load
+        # failures leave it selected for diagnosis and an explicit retry.
+        put(self.native, self.plist(binary))
+        self.mac.load(self.native)
+        self.mac.confirm(binary)
 
 
 def main(args):

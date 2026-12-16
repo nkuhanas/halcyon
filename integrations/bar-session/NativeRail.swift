@@ -79,8 +79,7 @@ package struct NativeRail: Codable, Sendable, Equatable {
     }
 }
 
-/// Only the writer binds, inside the same private directory as the handoff
-/// lock. The bar checks the lock again at release before any legacy routing.
+/// Only the WM binds. The bar authenticates the writer before accepting pages or sending clicks.
 package enum RailEndpoint {
     private static func directory() throws -> String {
         var bytes = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -91,19 +90,6 @@ package enum RailEndpoint {
               s.st_mode & 0o7777 == 0o700 else { throw SessionError.storage }
         let path = String(decoding: bytes.prefix(n - 1).map { UInt8(bitPattern: $0) }, as: UTF8.self)
         return path.hasSuffix("/") ? path : path + "/"
-    }
-
-    package static func reserved() -> Bool {
-        guard let base = try? directory() else { return true }
-        let fd = open(base + "halcyon-wm-v1.guard", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
-        guard fd >= 0 else { return errno != ENOENT }
-        defer { close(fd) }
-        var s = stat(), marker: UInt8 = 0
-        guard fstat(fd, &s) == 0, s.st_uid == getuid(), s.st_mode & S_IFMT == S_IFREG,
-              s.st_nlink == 1, s.st_mode & 0o7777 == 0o600 else { return true }
-        // P is a read-only rehearsal or preflight. A is the handoff fence.
-        let n = pread(fd, &marker, 1, 0)
-        return n != 0 && !(n == 1 && marker == 80)
     }
 
     package static func path() throws -> String { try directory() + "halcyon-rail-v1.sock" }

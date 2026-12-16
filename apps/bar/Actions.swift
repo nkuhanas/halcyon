@@ -14,7 +14,6 @@ final class Actions {
     private let generation = Mutex<UInt64>(0)
     private var adjusting = false
     private var pending: (UInt32, Int)?
-    private var navigating = false
     private var changingSleep = false
     private(set) var failures = 0
 
@@ -36,14 +35,10 @@ final class Actions {
             }
         case let (.volume(device?), .primary): adjust(.toggle, device)
         case let (.volume(device?), .wheel(steps)): adjust(.steps(steps), device)
-        case let (.workspace(number), .primary):
-            guard !navigating else { failures += 1; return }
-            navigating = true
-            ownerRequest(.navigate(number))
         case let (.sleep(disabled), .primary):
             guard !changingSleep else { return }
             changingSleep = true
-            ownerRequest(.toggleSleep(disabled: disabled))
+            toggleSleep(disabled)
         default: break
         }
     }
@@ -73,21 +68,15 @@ final class Actions {
         }
     }
 
-    private func ownerRequest(_ request: Clients.Request) {
+    private func toggleSleep(_ disabled: Bool) {
         let ticket = generation.withLock { $0 }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let accepted = self.generation.withLock { $0 == ticket } && Clients.send(request)
+            let accepted = self.generation.withLock { $0 == ticket } && Clients.toggleSleep(ifDisabled: disabled)
             DispatchQueue.main.async {
                 if !accepted { self.failures += 1 }
-                switch request {
-                case .toggleSleep:
-                    self.changingSleep = false
-                    self.owner?.feed.refresh(.sleep)
-                case .navigate:
-                    self.navigating = false
-                    self.owner?.feed.refresh(.reports)
-                }
+                self.changingSleep = false
+                self.owner?.feed.refresh(.sleep)
             }
         }
     }

@@ -77,7 +77,7 @@ package struct Footprints: Sendable {
     }
 
     private static let protected: Set<String> = [
-        "halcyon-bar", "AeroSpace", "aerospace", "caffeinate", "launchd", "loginwindow", "WindowServer",
+        "halcyon-bar", "halcyon-wm", "caffeinate", "launchd", "loginwindow", "WindowServer",
         "WindowManager", "Dock", "ControlCenter", "SystemUIServer", "Finder", "kernel_task"
     ]
 

@@ -17,7 +17,7 @@ extension Checks {
         try expect(rank.rows.map(\.id.pid) == [10, 8, 9], "footprint order and deterministic tie")
         try expect(rank.rows[0].size == "1.25 GiB" && rank.rows[1].size == "12.0 MiB", "memory units")
         for item in [entry(1, "test", 1), entry(getpid(), "test", 1), entry(getppid(), "test", 1),
-                     entry(200, "AeroSpace", 1), entry(200, "halcyon-bar", 1), entry(200, "caffeinate", 1)] {
+                     entry(200, "halcyon-wm", 1), entry(200, "halcyon-bar", 1), entry(200, "caffeinate", 1)] {
             try expect(!Footprints.permitted(item.id, real: getuid(), saved: getuid(), flags: 0), "protected target")
         }
         let mine = entry(400, "worker", 5)
@@ -132,7 +132,7 @@ extension Checks {
         let sources: [(Bool?, Bank, String, String)] = [
             (true, available, "Halcyon WM", "native"),
             (nil, available, "WM unavailable", "disconnected"),
-            (false, available, "AeroSpace", "backup"),
+            (false, available, "WM unavailable", "absent"),
             (false, available.stale, "WM unavailable", "stale")
         ]
         for (native, bank, expected, name) in sources {
@@ -140,8 +140,8 @@ extension Checks {
             let labels = menu.subviews.compactMap { $0 as? NSTextField }
             let matching = labels.filter { $0.stringValue.hasPrefix(expected + "  ·  2 displays") }
             try expect(matching.count == 1 && matching[0].intrinsicContentSize.width <= matching[0].frame.width,
-                       "manager source live, fallback, stale and fitted")
-            let health = bank.canNavigate && native != nil ? "Workspace counts current" : "Workspace data stale"
+                       "manager source live, absent, stale and fitted")
+            let health = bank.canNavigate && native == true ? "Workspace counts current" : "Workspace data stale"
             try expect(labels.contains { $0.stringValue.hasPrefix(health) }, "source and freshness agree")
             menu.layoutSubtreeIfNeeded()
             menu.cacheDisplay(in: menu.bounds, to: image)

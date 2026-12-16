@@ -3,25 +3,23 @@ import BarChild
 import BarHardware
 import BarSession
 import CoreAudio
-import CoreGraphics
 import Darwin
 import Foundation
 import IOKit.ps
 import NativeBar
 import SystemConfiguration
 import SystemMeters
-import WorkspaceReports
 
 // One shared cache across all panels. Each provider owns at most one in-flight
 // read and one coalesced follow-up. Only the main actor publishes results.
 @MainActor
 final class Feed {
     enum Job: CaseIterable, Sendable {
-        case quick, gpu, disk, audio, network, power, sleep, exit, reports
+        case quick, gpu, disk, audio, network, power, sleep, exit
 
         var interval: UInt64 {
             let seconds: UInt64 = switch self {
-            case .quick, .reports: 2
+            case .quick: 2
             case .gpu: 3
             case .disk, .sleep: 5
             case .audio: 10
@@ -35,32 +33,21 @@ final class Feed {
         var samples: [Module: Value] = [:]
         var ticks: CPUTicks?
         var output: Output?
-        var banks: Banks?
-        var version: Version?
         var awake: Awake?
         var sampled: UInt64 = 0
     }
 
-    private struct Version: Equatable, Sendable {
-        let table, focus: UInt64
-    }
     private var prior: CPUTicks?
-    private var version: Version?
     private(set) var awake = Awake()
     private(set) var workspaceSamples: UInt64 = 0
     private var inputs: [UInt32] = []
-    private var invalidated: UInt64?
     private var due: [Job: UInt64] = [:]
     private var collecting = Set<Job>()
     private var deferred = Set<Job>()
     private var received = Set<Job>()
     private var epoch: UInt64 = 0
     private var metrics = Metrics()
-    private var reports: Banks?
-    private var reported: UInt64 = 0
     private var lastMinute: Int?
-    private var refreshPending = false
-    private var observing: DispatchSourceFileSystemObject?
     private var network: SCDynamicStore?
     private var networkPending = false
     private var power: CFRunLoopSource?
@@ -74,11 +61,7 @@ final class Feed {
     private var native: NativeRail?
     private var release: UInt64 = 0
     private var attached: UInt64 = 0
-    private var reserved = false
-    var nativeActive: Bool { reserved && connection != nil && native?.fresh(BarChild.now) == true }
-
-    // A fenced but stale connection cannot be described as the fallback.
-    var nativeSource: Bool? { reserved ? (nativeActive ? true : nil) : false }
+    var nativeSource: Bool { connection != nil && native?.fresh(BarChild.now) == true }
 
     private func detach() {
         connection?.stop()
@@ -87,31 +70,18 @@ final class Feed {
     }
 
     private func pollWriter(_ now: UInt64) {
-        let held = RailEndpoint.reserved()
-        if held != reserved {
-            reserved = held
-            detach()
-            native = nil
-            reports = nil
-            version = nil
-            invalidated = now
-            due[.reports] = 0
-            owner?.authorityChanged()
-        }
-        guard held else { return }
-        received.insert(.reports)
-        observing?.cancel()
-        observing = nil
-        if connection != nil && now - attached >= 4_000_000_000 && !nativeActive { detach() }
+        // A disconnected rail never acquires another source. Reattach on
+        // the existing meter pulse, independently of app and WM start order.
+        if connection != nil && now - attached >= 4_000_000_000 && !nativeSource { detach() }
         guard connection == nil, owner?.mode == .login, let fd = try? RailEndpoint.connectWriter() else { return }
         attached = now
         release = 0
         native = nil
         connection = RailStream(fd, lost: { [weak self] in self?.detach() }) { [weak self] rail in
-            guard let self, !paused, reserved, rail.accepts(after: native, displays: inputs, now: BarChild.now)
+            guard let self, !paused, rail.accepts(after: native, displays: inputs, now: BarChild.now)
             else { return false }
             let changed = native?.revision != rail.revision
-            let stale = !nativeActive
+            let stale = !nativeSource
             native = rail
             if changed || stale {
                 workspaceSamples &+= 1
@@ -121,42 +91,28 @@ final class Feed {
         }
     }
 
-    /// Return false only when the incumbent actually owns the desktop.
-    func routed(_ slot: Int, now: UInt64) -> Bool {
-        guard reserved else { return RailEndpoint.reserved() }
-        guard let native, native.fresh(now), let connection else { return true }
+    func select(_ slot: Int, on display: UInt32, now: UInt64) {
+        guard let native, native.fresh(now), let connection,
+              native.page.slots(display).contains(slot) else { return }
         release &+= 1
         connection.send(NativeRail.Selection(native, slot: slot, sequence: release, now: now))
-        return true
     }
 
     var complete: Bool { received.count == Job.allCases.count }
     func values(_ now: UInt64) -> [Module: Value] { metrics.read(at: now) }
     func bank(_ id: UInt32, _ now: UInt64) -> Bank {
-        if reserved {
-            guard let native else { return .unavailable }
-            let page = native.page
-            let slots = page.slots(id).map { n -> Bank.Slot in
-                let style: Bank.Style = page.selected == n ? .focused : page.visible.contains(n) ? .visible
-                    : page.occupied.contains(n) ? .occupied : .empty
-                return Bank.Slot(n, style)
-            }
-            let bank = Bank(slots: slots, canNavigate: true, occupancyFresh: true)
-            return native.fresh(now) && connection != nil ? bank : bank.stale
-        }
-        guard let reports, reported <= now else { return .unavailable }
-        return reports.bank(id, elapsed: now - reported)
+        guard let native else { return .unavailable }
+        let page = native.page
+        return Bank.page(page.slots(id), selected: page.selected, visible: page.visible, occupied: page.occupied,
+                         fresh: connection != nil && native.fresh(now))
     }
 
-    func reset(_ displays: [UInt32], initial: Bool) {
+    func reset(_ displays: [UInt32]) {
         epoch &+= 1
         detach()
         native = nil
         inputs = displays
-        invalidated = initial ? nil : BarChild.now
         prior = nil
-        reports = nil
-        version = nil
         received.removeAll()
         due.removeAll()
         lastMinute = nil
@@ -173,11 +129,10 @@ final class Feed {
 
     func resume(_ displays: [UInt32]) {
         paused = false
-        reset(displays, initial: false)
+        reset(displays)
     }
 
     func observe() {
-        watchReports()
         watchNetwork()
         power = IOPSNotificationCreateRunLoopSource({ context in
             guard let context else { return }
@@ -194,7 +149,6 @@ final class Feed {
 
     func stop() {
         pause()
-        observing?.cancel()
         if let network { SCDynamicStoreSetDispatchQueue(network, nil) }
         network = nil
         if let power { CFRunLoopSourceInvalidate(power) }
@@ -227,36 +181,10 @@ final class Feed {
         network = store
     }
 
-    // The publisher replaces files by rename. Watch its directory, never
-    // the old inode. Changes are batched before attempting the checked read.
-    private func watchReports() {
-        guard observing == nil else { return }
-        guard let fd = try? Publication.openDirectory(create: true) else { return }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd,
-                                                                eventMask: [.write, .delete, .rename], queue: .main)
-        source.setCancelHandler { close(fd) }
-        source.setEventHandler { [weak self] in
-            guard let self else { return }
-            if let flags = self.observing?.data, !flags.intersection([.rename, .delete]).isEmpty {
-                self.observing?.cancel()
-                self.observing = nil
-            }
-            guard !self.refreshPending, !self.paused else { return }
-            self.refreshPending = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(40)) { [weak self] in
-                self?.refreshPending = false
-                self?.refresh(.reports)
-            }
-        }
-        observing = source
-        source.resume()
-    }
-
     func pulse() {
         guard !paused else { return }
         let now = BarChild.now
         pollWriter(now)
-        if !reserved && observing == nil { watchReports() }
         let date = Date()
         let minute = Int(date.timeIntervalSince1970 / 60)
         if minute != lastMinute {
@@ -280,15 +208,12 @@ final class Feed {
 
     func refresh(_ job: Job) {
         guard !paused else { return }
-        if job == .reports && reserved { return }
         guard collecting.insert(job).inserted else { deferred.insert(job); return }
         let epoch = epoch
-        let prior = prior, inputs = inputs, barrier = invalidated, version = version
-        let lastPage = job == .reports ? reports : nil
+        let prior = prior
         let maintenance = job == .sleep && owner?.mode == .login && owner?.phase == .active ? awake : nil
-        DispatchQueue.global(qos: job == .reports || job == .audio ? .userInitiated : .utility).async {
-            let result = Self.sample(job, previous: prior, displays: inputs, barrier: barrier,
-                                     known: version, lastPage: lastPage, maintenance: maintenance)
+        DispatchQueue.global(qos: job == .audio ? .userInitiated : .utility).async {
+            let result = Self.sample(job, previous: prior, maintenance: maintenance)
             DispatchQueue.main.async { [weak self] in self?.finish(job, epoch: epoch, result: result) }
         }
     }
@@ -301,27 +226,14 @@ final class Feed {
             updates &+= 1
             if job == .quick { prior = result.ticks }
             if job == .audio { audio.listen(result.output?.device) }
-            // Contradictory or missing evidence immediately withdraws the
-            // targets. A fresh publish is required to arm them again.
             if let maintenance = result.awake { awake = maintenance }
-            if job == .reports && !reserved && (result.version == nil || version != result.version) {
-                version = result.version
-                if result.banks != nil { workspaceSamples &+= 1 }
-                reports = result.banks
-                reported = result.sampled
-            }
             for (key, value) in result.samples { metrics.set(key, value, at: result.sampled) }
             owner?.updated()
         }
         if deferred.remove(job) != nil { refresh(job) }
     }
 
-    nonisolated static func builtIn(_ displays: [UInt32]) -> Int? {
-        displays.firstIndex { CGDisplayIsBuiltin($0) != 0 }.map { $0 + 1 }
-    }
-
-    nonisolated private static func sample(_ job: Job, previous: CPUTicks?, displays: [UInt32],
-                                           barrier: UInt64?, known: Version?, lastPage: Banks?,
+    nonisolated private static func sample(_ job: Job, previous: CPUTicks?,
                                            maintenance: Awake?) -> Batch {
         var result = Batch()
         result.sampled = BarChild.now
@@ -350,22 +262,6 @@ final class Feed {
             if var policy = maintenance {
                 policy.maintain(disabled: disabled, at: result.sampled)
                 result.awake = policy
-            }
-        case .reports:
-            // A missed rename has a bounded fallback. Re-reading an unchanged
-            // file must neither renew it nor enumerate WindowServer again.
-            if let report = try? Watcher(Publication.inputs()) {
-                let key = Version(table: report.tick, focus: report.focusTick)
-                let maxAge = barrier.map { result.sampled > $0 ? result.sampled - $0 : 0 } ?? Watcher.ttl
-                if known == key {
-                    result.version = key
-                } else if report.age < min(maxAge, Watcher.ttl),
-                          let note = try? report.project(screenCount: displays.count, builtIn: builtIn(displays),
-                                                         live: try? Watcher.windowOwners()),
-                          let banks = try? Banks(note, displays: displays, maxAge: maxAge, previous: lastPage) {
-                    result.banks = banks
-                    result.version = key
-                }
             }
         }
         return result

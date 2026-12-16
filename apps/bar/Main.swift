@@ -2,10 +2,8 @@ import AppKit
 import BarChild
 import BarHardware
 import BarSession
-import NativeBar
-import WorkspaceReports
-import Darwin
 import Foundation
+import NativeBar
 
 @main
 enum Bar {
@@ -65,21 +63,15 @@ enum Bar {
         return path
     }
 
-    // Only the installer or an explicit bar session may create this directory.
-    // Never ask the WM for missing data or start the renderer from a read.
+    // Staging cannot claim the running bar's rail. Confirm receipt after launch.
     @MainActor
     private static func preflight() throws {
         guard Clients.installed else { throw SessionError.incompatible }
-        close(try Publication.openDirectory(create: true))
-        let ids = NSScreen.screens.compactMap { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 }
-        guard !ids.isEmpty, ids.count == NSScreen.screens.count,
-              let note = try? Watcher(Publication.inputs()),
-              let sampled = try? note.project(screenCount: ids.count, builtIn: Feed.builtIn(ids),
-                                               live: Watcher.windowOwners()),
-              let state = try? Banks(sampled, displays: ids) else { throw SessionError.notReady }
-        let banks = state.byDisplay.values.filter { $0.canNavigate && $0.occupancyFresh }.count
-        guard banks == min(2, ids.count) else { throw SessionError.notReady }
-        print("Ready · \(ids.count) displays · \(banks) live banks · owner commands verified")
+        let screens = NSScreen.screens
+        let ids = screens.compactMap { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 }
+        guard !ids.isEmpty, ids.count == screens.count, Set(ids).count == ids.count, !ids.contains(0)
+        else { throw SessionError.notReady }
+        print("Ready · \(ids.count) displays · sleep control verified")
     }
 
     private static func start(_ minutes: Int) throws {

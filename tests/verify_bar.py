@@ -16,13 +16,26 @@ while True:
     if old == linked:
         break
 assert linked == {"StatusBar", "BarSession", "BarChild", "BarHardware", "BarMemory",
-                  "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports", "DesktopCore"}, linked
+                  "NativeBar", "HalcyonAppearance", "SystemMeters"}, linked
+
+legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
+for mode in ["debug", "release"]:
+    image = (root / ".build" / mode / "halcyon-bar").read_bytes()
+    assert not legacy.search(image), (mode, legacy.search(image))
+for entry in package["targets"]:
+    if entry["name"] in linked:
+        for source in (root / entry["path"]).glob("*.swift"):
+            assert not legacy.search(source.read_bytes()), source
+clients = (root / "integrations/bar/Clients.swift").read_text()
+assert set(re.findall(r'"([a-z-]+[.]sh)"', clients)) == {"sleep-mode.sh"}
+assert "socket" not in clients and "Publication" not in clients
+assert "NativeRail.Selection(" in (root / "apps/bar/Feed.swift").read_text()
 
 # Review tripwires. Local click actions and native observation stay disjoint.
 owner = (root / "apps/bar/Actions.swift").read_text()
 assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", owner)) == {"open", "openApplication"}
 assert "Sound-Settings.extension" in owner and "Clients.tailscale" in owner
-assert owner.count("Clients.send(") == 1 and owner.count("Audio.change(") == 1
+assert owner.count("Clients.toggleSleep(") == 1 and owner.count("Audio.change(") == 1
 surface = (root / "apps/bar/Surface.swift").read_text()
 assert surface.count("CGWindowListCopyWindowInfo(") == 1
 assert "CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber))" in surface
@@ -39,7 +52,7 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
         if group != "integrations/sketchybar":
             assert "sketchybar" not in text.lower() and "BarTrial" not in text
         if path.name != "Actions.swift":
-            assert not re.search(r"NSWorkspace\.shared\.open|Clients\.send\(|Audio\.change\(", text), path
+            assert not re.search(r"NSWorkspace\.shared\.open|Clients\.toggleSleep\(|Audio\.change\(", text), path
         assert not re.search(r"NWListener|CFSocket|Darwin\.(?:bind|listen)\(", text), path
         if path == root / "integrations/bar-session/NativeRail.swift":
             assert text.count("proc_pidpath_audittoken(") == 1 and "LOCAL_PEERTOKEN" in text
@@ -64,4 +77,4 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
             assert set(re.findall(r"kCGWindow\w+", text)) == {"kCGWindowNumber", "kCGWindowOwnerPID"}
         elif path.name != "Surface.swift":
             assert "CGWindowList" not in text, path
-print("PASS · native bar graph, owner controls, own-panel geometry, passive number/PID validation, no live WM, capture or global input")
+print("PASS · native bar graph, owner controls, own-panel geometry, authenticated native rail only, no vendor reports, capture or global input")
