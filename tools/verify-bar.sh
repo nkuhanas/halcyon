@@ -13,6 +13,11 @@ trap 'rm -r -- "$scratch"' EXIT
 tools/verify-meters.sh
 /bin/bash -n tools/bar.sh
 /bin/bash -n tools/bar-login.sh
+/bin/bash -n tools/profile-bar.sh
+status=0
+tools/profile-bar.sh >/dev/null 2>&1 || status=$?
+test "$status" = 64
+python3 -B tests/bar_performance.py
 /usr/bin/python3 -IB tests/bar_login.py
 for mode in debug release; do
     tools/build.sh "$mode" halcyon-bar
