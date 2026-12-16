@@ -15,7 +15,7 @@ while True:
         linked.update(targets[name])
     if old == linked:
         break
-assert linked == {"DesktopProfile", "StatusBar", "HalcyonEvents", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
+assert linked == {"HalcyonNotifications", "DesktopProfile", "StatusBar", "HalcyonEvents", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
                   "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"}, linked
 
 legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
@@ -44,6 +44,13 @@ panel = (root / "packages/ui/Surface.swift").read_text()
 assert ".nonactivatingPanel" in panel and "canBecomeMain: Bool { false }" in panel
 assert "canBecomeKey: Bool { role.acceptsKeys }" in panel and "self == .selection || self == .prompt" in panel
 assert "SurfacePanel(frame: display.rail, role: .rail)" in surface
+panels = (root / "apps/bar/Panels.swift").read_text()
+assert "case .primary: toggleDetails(source)" in panels and "case .secondary: toggleActivity(source)" in panels
+assert "activity.stop()" in panels.split("private func fence() {")[1].split("}")[0]
+assert "activity.stop()" in panels.split("private func didLock() {")[1].split("}")[0]
+notices = (root / "apps/bar/Notifications.swift").read_text()
+assert notices.count("Inbox(journal: .local)") == 1 and "role: .notice" in notices and "role: .popover" in notices
+assert "NSApp.activate" not in notices and "io.halcyon.capture" in notices
 for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
               "integrations/sketchybar", "integrations/publication", "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
     for path in (root / group).glob("*.swift"):

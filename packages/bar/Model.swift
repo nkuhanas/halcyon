@@ -208,7 +208,7 @@ package struct Value: Equatable, Sendable {
     }
     package static func clock(_ date: Date, zone: TimeZone = .current) -> Self {
         let label = Label.clock(date, zone: zone)
-        return Self(label, "Halcyon · Click for status and controls",
+        return Self(label, "Halcyon · Click for settings · Right-click for activity",
                     short: String(label.text.suffix(8)), target: .about)
     }
     package static func gpu(_ percent: Int?) -> Self {

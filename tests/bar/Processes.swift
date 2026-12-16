@@ -129,6 +129,19 @@ extension Checks {
         menu.cacheDisplay(in: menu.bounds, to: image)
         guard let png = image.representation(using: .png, properties: [:]) else { throw Failure("settings PNG") }
         try png.write(to: directory.appendingPathComponent("themes.png"))
+        var history = 0
+        let current = BarDetails(theme: theme, summary: "Halcyon WM  ·  2 displays  ·  10/10 readings",
+                                 workspace: "Workspace counts current", policy: "Display kept awake",
+                                 login: true, activity: { history += 1 }, choose: { _ in }, stop: {}, close: {})
+        let controls = current.subviews.compactMap { $0 as? NSButton }
+        guard let link = controls.first(where: { $0.title == "Activity" }), let callback = link.action
+        else { throw Failure("activity entry") }
+        try expect(controls.allSatisfy { $0 === link || !$0.frame.intersects(link.frame) }, "activity hit target")
+        try expect(link.sendAction(callback, to: link.target) && history == 1, "owner activity action")
+        current.layoutSubtreeIfNeeded()
+        current.cacheDisplay(in: current.bounds, to: image)
+        guard let updated = image.representation(using: .png, properties: [:]) else { throw Failure("activity menu PNG") }
+        try updated.write(to: directory.appendingPathComponent("activity-menu.png"))
         let available = Bank(slots: [], canNavigate: true, occupancyFresh: true)
         let sources: [(Bool?, Bank, String, String)] = [
             (true, available, "Halcyon WM", "native"),

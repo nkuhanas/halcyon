@@ -3,7 +3,7 @@ import HalcyonUI
 import HalcyonAppearance
 
 /// A clock popover has no access to preferences, the session or the desktop.
-/// The owner wires the three explicit actions. Fixtures use in-memory callbacks.
+/// The owner wires explicit actions. Fixtures use in-memory callbacks.
 @MainActor
 package final class BarDetails: NSView {
     private let palette: PanelPalette
@@ -15,7 +15,7 @@ package final class BarDetails: NSView {
     }
 
     package init(theme: DesktopTheme, summary: String = "", workspace: String = "", policy: String = "", login: Bool,
-                 displayID: UInt32? = nil,
+                 displayID: UInt32? = nil, activity: (() -> Void)? = nil,
                  choose: @escaping (DesktopTheme) -> Void, stop: @escaping () -> Void, close: @escaping () -> Void) {
         let style = PanelPalette(theme)
         palette = style
@@ -31,6 +31,13 @@ package final class BarDetails: NSView {
         }
         let w = bounds.width
         add(style.label("Halcyon", 18, .semibold), 18, 13, w - 85, 24)
+        if let activity {
+            let history = PanelButton("Activity", style)
+            history.actionBlock = activity
+            history.setAccessibilityLabel("Show Halcyon activity")
+            history.toolTip = "Right-click the clock to open activity directly"
+            add(history, w - 131, 15, 78, 25)
+        }
         add(summaryLine, 18, 41, w - 36, 17)
         add(healthLine, 18, 60, w - 36, 17)
         let dismiss = PanelButton("✕", style)

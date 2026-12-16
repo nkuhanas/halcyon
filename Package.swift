@@ -31,7 +31,11 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
-        .executableTarget(name: "DesktopUIChecks", dependencies: ["HalcyonUI", "HalcyonAppearance"], path: "tests/desktop-ui"),
+        .target(name: "HalcyonNotifications", dependencies: ["HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents"],
+                path: "packages/notifications"),
+        .executableTarget(name: "DesktopUIChecks",
+                          dependencies: ["HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications"],
+                          path: "tests/desktop-ui"),
         .target(name: "HalcyonEvents", path: "packages/events"),
         .target(name: "HalcyonActivity", dependencies: ["HalcyonEvents"], path: "packages/activity"),
         .target(name: "ActivityRead", dependencies: ["HalcyonActivity"], path: "tools/activity-read"),
@@ -57,7 +61,7 @@ let package = Package(
             path: "packages/inventory"),
         .executableTarget(
             name: "StatusBar",
-            dependencies: ["HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"],
+            dependencies: ["HalcyonNotifications", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"],
             path: "apps/bar"),
         .target(name: "BarSession", dependencies: ["BarChild"], path: "integrations/bar-session",
             linkerSettings: [.linkedLibrary("bsm")]),

@@ -24,11 +24,29 @@ enum Checks {
     static func main() {
         do {
             umask(0o077)
+            let args = Array(CommandLine.arguments.dropFirst())
+            if args.count == 3, args[0] == "emit", let id = UUID(uuidString: args[2]) {
+                try send(args[1], id)
+                return
+            }
+            let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: temp) }
+            let save: URL?
+            switch args.first {
+            case "render" where args.count == 2:
+                save = URL(fileURLWithPath: args[1], isDirectory: true)
+            case nil: save = nil
+            default: throw Failure("expected no arguments or render DIRECTORY")
+            }
             let app = NSApplication.shared
             try expect(app.activationPolicy() != .regular || app.setActivationPolicy(.accessory), "offscreen policy")
             try binding()
             try lanes()
             try panels()
+            try policy(temp)
+            try delivery(temp)
+            try pictures(temp, save: save)
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
             exit(1)

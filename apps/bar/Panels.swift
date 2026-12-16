@@ -13,6 +13,8 @@ final class Panels: NSObject, NSApplicationDelegate {
     let session: UUID
     let mode: Lease.Mode
     let painter: Painter
+    let activity = BarActivity()
+    private var locked = false
     let feed: Feed
     let themes: ThemeSelection
     private let profileRevision: String
@@ -86,6 +88,9 @@ final class Panels: NSObject, NSApplicationDelegate {
     }
 
     private func observeDesktop() {
+        let lock = DistributedNotificationCenter.default()
+        lock.addObserver(self, selector: #selector(didLock), name: .init("com.apple.screenIsLocked"), object: nil)
+        lock.addObserver(self, selector: #selector(didUnlock), name: .init("com.apple.screenIsUnlocked"), object: nil)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(screensChanged),
                            name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -128,6 +133,17 @@ final class Panels: NSObject, NSApplicationDelegate {
 
     @objc private func clockChanged() { feed.resetClock() }
 
+    @objc private func didLock() {
+        locked = true
+        closeDetails()
+        activity.stop()
+    }
+
+    @objc private func didUnlock() {
+        locked = false
+        if phase == .active && !changing && !feed.paused && lastVerified > 0 { activity.start(self) }
+    }
+
     @objc private func suspend() {
         guard !feed.paused else { return }
         feed.pause()
@@ -144,6 +160,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         epoch &+= 1
         actions.invalidate()
         closeDetails()
+        activity.stop()
         for surface in surfaces { surface.panel.ignoresMouseEvents = true }
     }
 
@@ -215,6 +232,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         guard !changing, !feed.paused, !surfaces.isEmpty else { return }
         paint()
         refreshDetailsTheme()
+        activity.redraw()
     }
 
     private func paint() {
@@ -267,6 +285,7 @@ final class Panels: NSObject, NSApplicationDelegate {
             lastVerified = seen
             surfaces.forEach { $0.panel.ignoresMouseEvents = false }
             report(.painted)
+            if !locked { activity.start(self) }
         } else if BarChild.now - activeSince < 1_400_000_000 {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(65)) { [weak self] in
                 self?.confirm(generation)
@@ -330,7 +349,12 @@ final class Panels: NSObject, NSApplicationDelegate {
             return
         }
         if target == .about {
-            toggleDetails(source)
+            guard !locked else { return }
+            switch kind {
+            case .primary: toggleDetails(source)
+            case .secondary: toggleActivity(source)
+            case .wheel: break
+            }
             return
         }
         closeDetails()

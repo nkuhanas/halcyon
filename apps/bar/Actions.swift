@@ -1,5 +1,6 @@
 import AppKit
 import HalcyonUI
+import HalcyonNotifications
 import BarChild
 import BarHardware
 import BarMemory
@@ -88,12 +89,13 @@ extension Panels {
     // the owner can reach without knowing any command-line syntax.
     func toggleDetails(_ surface: Surface) {
         if let details {
-            let same = !(details.contentView is MemoryCard)
+            let same = details.contentView is BarDetails && details.screen == surface.panel.screen
             closeDetails()
             if same { return }
         }
         guard let frame = SurfacePlacement.belowRail(surface.panel.frame, in: surface.display.bounds,
                                                        size: BarDetails.size) else { return }
+        activity.suppress()
         let card = SurfacePanel(frame: frame, role: .popover)
         details = card
         showSettings(in: card, for: surface)
@@ -115,7 +117,9 @@ extension Panels {
 
     func refreshDetailsTheme() {
         guard let details else { return }
-        if let memory = details.contentView as? MemoryCard {
+        if let card = details.contentView as? ActivityCard {
+            card.apply(painter.theme)
+        } else if let memory = details.contentView as? MemoryCard {
             memory.apply(PanelPalette(painter.theme))
         } else if let settings = details.contentView as? BarDetails,
                   let surface = surfaces.first(where: { $0.display.id == settings.displayID }) {
@@ -126,6 +130,10 @@ extension Panels {
     private func showSettings(in card: SurfacePanel, for surface: Surface) {
         let content = BarDetails(
             theme: painter.theme, login: mode == .login, displayID: surface.display.id,
+            activity: { [weak self, weak card, weak surface] in
+                guard let self, let card, self.details === card, let surface else { return }
+                self.toggleActivity(surface)
+            },
             choose: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, self.painter.theme != next else { return }
                 if !self.themes.choose(next) { NSSound.beep() }
@@ -153,6 +161,7 @@ extension Panels {
         }
         guard let anchor = surface.view.scene?.pills.first(where: { $0.target == .memory })?.frame.midX else { return }
         let frame = MemoryCard.frame(rail: surface.panel.frame, screen: surface.display.bounds, anchor: anchor)
+        activity.suppress()
         let popup = SurfacePanel(frame: frame, role: .popover)
         let card = MemoryCard(size: frame.size, palette: PanelPalette(painter.theme), onSample: { [weak self] in
             self?.memorySamples &+= 1
@@ -171,6 +180,7 @@ extension Panels {
         details = nil
         popup.ignoresMouseEvents = true
         (popup.contentView as? MemoryCard)?.stop()
+        (popup.contentView as? ActivityCard)?.stop()
         popup.orderOut(nil)
         popup.close()
     }
