@@ -22,6 +22,7 @@ do {
     try checkDesk()
     try checkLaunch()
     try checkTransactions()
+    try checkRestoration()
     try checkRecovery()
     try checkAbandoned()
 } catch {

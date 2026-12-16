@@ -22,6 +22,7 @@ package final class Transactions {
     package private(set) var desk: OwnerDesk
     package private(set) var writes = 0
     package private(set) var commits = 0
+    package private(set) var visibleSplits = 0
     package private(set) var uncertain = false
     private let port: any FramePort
 
@@ -62,6 +63,11 @@ package final class Transactions {
         try port.authorized()
         try desk.commit(proposal, observed: after)
         port.verified(after)
+        if case .arrived(let new, let slot, _, false) = change,
+           desk.exposed(new), let tree = desk.layout.trees[Slot.id(slot)],
+           tree.mask == nil, tree.leaves.count >= 2, tree.bounds[new.id] != nil {
+            visibleSplits += 1
+        }
         commits += 1
         uncertain = false
         return Outcome(changed: work.count, attention: proposal.attention, planNS: planned - start,

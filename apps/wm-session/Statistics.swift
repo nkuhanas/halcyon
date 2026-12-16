@@ -147,8 +147,29 @@ struct Exercise: Encodable {
     var costs: [Cost] = []
     var input: OwnerCosts?
     var observedStream: Bool?
+    var cleanup: ReturnReport?
+    var visibleSplits: Int?
+    var interrupted: Bool?
+    var writerIssue: TrialError?
+    var sameMembership, sameVisibility, sameSelectedSlot: Bool?
+
+    mutating func record(_ receipt: WriterReceipt) {
+        if kind == .desktop { observedStream = receipt.stream }
+        input = receipt.input
+        changes = receipt.writes
+        committed = receipt.frames
+        visibleSplits = receipt.visibleSplits
+        cleanup = receipt.cleanup
+        interrupted = receipt.interrupted
+        writerIssue = receipt.issue
+    }
 
     func showSummary() {
+        if let visibleSplits, visibleSplits > 0 { print("\(visibleSplits) visible dwindle splits verified") }
+        if let cleanup, cleanup.targets > 0 {
+            let reason = cleanup.firstIssue.map { " · \($0.rawValue)" } ?? ""
+            print("Before return · \(cleanup.verified)/\(cleanup.targets) frames confirmed · \(cleanup.settledLate) settled late\(reason)")
+        }
         if let input {
             let ms = Double(input.verifiedNS.median) / 1e6
             let delay = Double(input.queueNS.median) / 1e6
@@ -162,7 +183,8 @@ struct Exercise: Encodable {
         }
     }
     var passed: Bool {
-        guard restored && shortcuts == 56 && committed > 0 else { return false }
+        guard restored, shortcuts == 56, committed > 0, writerIssue == nil,
+              cleanup?.complete == true, interrupted == false else { return false }
         return kind == .desktop || (sameFront && sameHomes && freshTable && matchedFrames == joined &&
             steps.map(\.name) == ProofStep.allCases && changes == steps.reduce(0) { $0 + $1.writes })
     }

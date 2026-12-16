@@ -187,8 +187,10 @@ actor Executor {
 
     func close(_ failure: TrialError?, observedStream: Bool) {
         let interrupted = transactions?.uncertain == true
-        let unresolved = port?.compensate() ?? 0
+        let cleanup = port?.compensate() ?? ReturnReport()
+        let acquired = transactions != nil
         let frames = transactions?.commits ?? 0
+        let splits = transactions?.visibleSplits ?? 0
         let writes = transactions?.writes ?? 0
         transactions = nil
         port = nil
@@ -202,10 +204,12 @@ actor Executor {
                 try vendor.resume()
             }
         }
-        if let failure { try? Wire.report(.failed(failure)) }
-        else if interrupted || unresolved != 0 { try? Wire.report(.failed(.unverified)) }
-        else {
-            try? Wire.report(.finished(writes: writes, frames: frames, input: timings.report, stream: observedStream))
+        guard acquired else {
+            try? Wire.report(.failed(failure ?? .cancelled))
+            return
         }
+        let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
+                                    stream: observedStream, interrupted: interrupted, cleanup: cleanup, failure: failure)
+        try? Wire.report(.finished(receipt))
     }
 }

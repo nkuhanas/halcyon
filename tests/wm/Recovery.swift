@@ -58,13 +58,15 @@ func peer(_ fault: String, _ path: String) throws {
     try Wire.report(.active(shortcuts: 56))
     if fault == "noReceipt" { exit(0) }
     if fault == "stall" { while true { usleep(50_000) } }
-    if fault == "stopped" || fault == "expiry" {
+    if fault == "stopped" || fault == "expiry" || fault == "cleanup" {
         guard case .stop = try Wire.next(until: end) else { exit(77) }
     }
     if fault == "partial" {
         try Wire.report(.verified(.tile, changed: 1, microseconds: 12))
     }
-    try Wire.report(.finished(writes: 2, frames: 2))
+    let terminal = WriterReceipt(writes: 2, frames: 2, stream: true, interrupted: fault == "interrupted",
+                                 cleanup: fault == "cleanup" ? failedCleanup() : ReturnReport())
+    try Wire.report(.finished(terminal))
 }
 
 func checkRecovery() throws {
@@ -85,17 +87,23 @@ func checkRecovery() throws {
     // Each row launches a real, unprivileged, headless peer. No incumbent,
     // accessibility APIs or global session files in the qualification graph.
     for fault in ["normal", "stopped", "absent", "preflight", "uncertain", "died", "registration", "changed",
-                  "malformed", "stall", "partial", "failedReturn", "expiry", "simultaneous", "noReceipt"] {
+                  "malformed", "stall", "partial", "failedReturn", "expiry", "simultaneous", "noReceipt",
+                  "interrupted", "cleanup"] {
         let lock = try Interlock(directory: base)
         let child = try TrialChild(exe, ["--peer", fault, tmp.path])
         let owner = FakeOwner(child, fault)
         let guardian = Guardian(lock, owner, child, heartbeatMS: fault == "expiry" ? 1_500 : 85)
         var active = false, succeeded = false
+        var terminal: WriterReceipt?, failure: TrialError?
         do {
             try guardian.run(fault == "partial" ? .proof : .desktop, seconds: fault == "expiry" ? 1 : 2,
-                             stop: { ["stopped", "simultaneous", "noReceipt"].contains(fault) && active }, beforePause: {
+                             stop: { ["stopped", "simultaneous", "noReceipt", "cleanup"].contains(fault) && active }, beforePause: {
                 if fault == "preflight" { throw TrialError.inventory }
             }) { event in
+                if case .finished(let receipt) = event {
+                    check(terminal == nil)
+                    terminal = receipt
+                }
                 if case .active = event {
                     active = true
                     // Controller finishes and exits as the guard requests a stop.
@@ -107,7 +115,11 @@ func checkRecovery() throws {
                 }
             }
             succeeded = true
-        } catch {}
+        } catch { failure = error as? TrialError }
+        if fault == "cleanup" || fault == "interrupted" {
+            check(failure == (fault == "cleanup" ? .incompleteReturn : .interruptedLayout))
+            check(terminal?.stream == true && terminal?.frames == 2 && terminal?.issue == failure)
+        }
         guard succeeded == ["normal", "stopped", "expiry", "simultaneous"].contains(fault) else {
             fatalError("Unexpected handoff outcome for \(fault)")
         }
@@ -121,7 +133,7 @@ func checkRecovery() throws {
         check(try lock.state() == .clean)
     }
     try checkInterlock(base)
-    print("PASS · independent guard, 15 process paths including simultaneous exit, expiry, stalled/dead writer, lost incumbent and failed recovery")
+    print("PASS · independent guard, 17 process paths including simultaneous exit, expiry, stalled/dead writer, lost incumbent and failed recovery")
 }
 
 private func checkInterlock(_ base: Int32) throws {

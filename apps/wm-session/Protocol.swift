@@ -23,6 +23,36 @@ package enum Direction: Codable, Sendable {
     case stop
 }
 
+// Keep verified work even when the last transaction or return fails.
+// The guardian still rejects the receipt on ANY unresolved effect.
+package struct WriterReceipt: Codable, Sendable, Equatable {
+    package let writes, frames, visibleSplits: Int
+    package let input: OwnerCosts?
+    package let stream, interrupted: Bool
+    package let cleanup: ReturnReport
+    package let failure: TrialError?
+
+    package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
+                 interrupted: Bool = false, cleanup: ReturnReport = ReturnReport(), failure: TrialError? = nil) {
+        self.writes = writes
+        self.frames = frames
+        self.visibleSplits = visibleSplits
+        self.input = input
+        self.stream = stream
+        self.interrupted = interrupted
+        self.cleanup = cleanup
+        self.failure = failure
+    }
+
+    package var issue: TrialError? {
+        if let failure { return failure }
+        if interrupted { return .interruptedLayout }
+        if !cleanup.complete { return .incompleteReturn }
+        guard writes >= 0, frames > 0, (0...frames).contains(visibleSplits) else { return .unverified }
+        return nil
+    }
+}
+
 // Fixed enums and aggregate counters are the *only* output of the writer.
 // Never print third-party messages or identifiers from an IPC channel.
 package enum Progress: Codable, Sendable, Equatable {
@@ -30,7 +60,7 @@ package enum Progress: Codable, Sendable, Equatable {
     case active(shortcuts: Int)
     case beat
     case verified(ProofStep, changed: Int, microseconds: UInt64)
-    case finished(writes: Int, frames: Int, input: OwnerCosts? = nil, stream: Bool = false)
+    case finished(WriterReceipt)
     case failed(TrialError)
 }
 

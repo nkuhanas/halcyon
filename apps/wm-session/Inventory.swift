@@ -83,13 +83,21 @@ final class Inventory {
     }
 
     // A return check is a live observation. It grants no native authority.
-    func compare(_ server: ServerCut) throws -> (homes: Bool, frames: Int, front: Bool, fresh: Bool) {
+    struct Comparison {
+        let membership, visibility, selected: Bool
+        let frames: Int
+        let front, fresh: Bool
+        var homes: Bool { membership && visibility && selected }
+    }
+    func compare(_ server: ServerCut) throws -> Comparison {
         let other = try ImportCut(displays, server)
         let matches = residents.values.reduce(0) { count, window in
             let frame = try? window.read(server)
             return count + (frame?.matches(window.initial, tolerance: 2) == true ? 1 : 0)
         }
         let frontSame = front?.current == true && NSWorkspace.shared.frontmostApplication?.processIdentifier == front?.pid
-        return (cut.sameHomes(as: other), matches, frontSame, other.tick > cut.tick)
+        return Comparison(membership: cut.claims == other.claims, visibility: cut.visible == other.visible,
+                          selected: cut.selected == other.selected, frames: matches,
+                          front: frontSame, fresh: other.tick > cut.tick)
     }
 }

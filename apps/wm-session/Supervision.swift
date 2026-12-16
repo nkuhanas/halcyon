@@ -96,6 +96,13 @@ package final class Guardian {
                        report: (Progress) -> Void) throws {
         var next = Clock.now + 3 * Clock.second
         var active = false, steps = 0
+        func finish(_ receipt: WriterReceipt) throws {
+            report(.finished(receipt))
+            if let issue = receipt.issue { throw issue }
+            guard active, grant.kind != .proof || steps == ProofStep.allCases.count else {
+                throw TrialError.unverified
+            }
+        }
         while Clock.now < end && !stop() {
             do { try interlock.ensure(.armed) }
             catch TrialError.cancelled { break }
@@ -117,12 +124,7 @@ package final class Guardian {
                 steps += 1
             case .beat:
                 guard active else { throw TrialError.channel }
-            case .finished:
-                guard active, grant.kind != .proof || steps == ProofStep.allCases.count else {
-                    throw TrialError.unverified
-                }
-                report(event)
-                return
+            case .finished(let receipt): return try finish(receipt)
             default: throw TrialError.channel
             }
             next = Clock.now + heartbeatMS * Clock.ms
@@ -137,7 +139,7 @@ package final class Guardian {
         let grace = Clock.now + Clock.second
         while Clock.now < grace {
             let event = try receive(grace)
-            if case .finished = event { report(event); return }
+            if case .finished(let receipt) = event { return try finish(receipt) }
             guard event == .beat else { throw TrialError.channel }
         }
         throw TrialError.timeout

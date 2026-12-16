@@ -52,12 +52,14 @@ final class Grant {
         try check()
     }
 
+    var cleanupDeadline: UInt64 { until + 750 * Clock.ms }
+
     func check(_ target: NativeWindow? = nil, cleaning: Bool = false) throws {
         guard !fences.revoked.load(ordering: .acquiring), vendor.lifetime.current, monitor.quiet else {
             throw TrialError.lost
         }
         if cleaning {
-            guard Clock.now < until + 750 * Clock.ms else { throw TrialError.lost }
+            guard Clock.now < cleanupDeadline else { throw TrialError.lost }
         } else {
             guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
                   !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
@@ -138,24 +140,12 @@ final class NativeFrames: FramePort {
     // Reverse only writes made here, using the original lifetime and the
     // post-release, on-screen frame. The incumbent restores its own tree.
     // A partial/unobservable restore never prevents the hand-back.
-    func compensate() -> Int {
-        guard grant.kind == .desktop else { return 0 }
-        var unknown = 0
-        for w in order.reversed() {
-            guard let item = windows[w], item.lastSent != nil else { continue }
-            do {
-                try grant.check(item, cleaning: true)
-                let before = try item.read(ServerCut(single: item.number))
-                if !before.matches(item.snapshot) {
-                    try item.setFrame(from: before, to: item.snapshot) {
-                        try grant.check(item, cleaning: true)
-                    }
-                }
-                guard try item.read(ServerCut(single: item.number)).matches(item.snapshot) else {
-                    throw WMFailure.noReadback
-                }
-            } catch { unknown += 1 }
+    func compensate() -> ReturnReport {
+        guard grant.kind == .desktop else { return ReturnReport() }
+        let targets = order.reversed().compactMap { windows[$0] }.filter { $0.lastSent != nil }
+        let limit = min(grant.cleanupDeadline, Clock.now + 750 * Clock.ms)
+        return ReturnReport.restore(targets, until: limit, now: { Clock.now }, pause: { usleep(4_000) }) {
+            try grant.check($0, cleaning: true)
         }
-        return unknown
     }
 }

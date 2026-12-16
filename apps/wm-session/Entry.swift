@@ -63,6 +63,8 @@ package enum WindowSession {
             case TrialError.cancelled: reason = "Cancelled before the handoff finished."
             case TrialError.shortcut: reason = "Could not reserve every shortcut. Check tools/wm.sh status."
             case TrialError.lost: reason = "Lost contact with the original session. Check tools/wm.sh status."
+            case TrialError.interruptedLayout: reason = "An interrupted layout could not be verified. No command was replayed."
+            case TrialError.incompleteReturn: reason = "Some frames could not be confirmed before handing control back."
             case TrialError.unverified: reason = "Could not confirm every effect. Check tools/wm.sh status."
             case let issue as TrialError: reason = issue.rawValue
             case let issue as WMFailure: reason = issue.rawValue
@@ -202,11 +204,7 @@ package enum WindowSession {
                     ].compactMap { $0 }
                 case .verified(let name, let count, let us):
                     result.steps.append(.init(name: name, writes: count, microseconds: us))
-                case .finished(let writes, let frames, let input, let stream):
-                    if kind == .desktop { result.observedStream = stream }
-                    result.input = input
-                    result.changes = writes
-                    result.committed = frames
+                case .finished(let receipt): result.record(receipt)
                 case .beat, .failed: break
                 }
                 for meter in counters { meter.read() }
@@ -223,6 +221,9 @@ package enum WindowSession {
             repeat {
                 if let observed = try? baseline.compare(ServerCut()) {
                     result.sameHomes = observed.homes
+                    result.sameMembership = observed.membership
+                    result.sameVisibility = observed.visibility
+                    result.sameSelectedSlot = observed.selected
                     result.sameFront = observed.front
                     result.freshTable = observed.fresh
                     result.matchedFrames = observed.frames

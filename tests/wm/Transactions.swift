@@ -69,7 +69,7 @@ func checkTransactions() throws {
             let receipt = try tx.apply(step.edit(first, second))
             check(receipt.changed > 0 && receipt.firstSubmission != nil)
         }
-        check(tx.commits == ProofStep.allCases.count && tx.writes == port.submitted)
+        check(tx.commits == ProofStep.allCases.count && tx.writes == port.submitted && tx.visibleSplits == 1)
         check(tx.desk.members == [first, second] && !tx.uncertain && tx.desk.selected == 1)
         check(tx.desk.exposed(first) && tx.desk.exposed(second))
     }
@@ -105,7 +105,7 @@ func checkTransactions() throws {
             port.fault = fault
             let change = ProofStep.split.edit(first, second)
             refuses { try tx.apply(change) }
-            check(tx.uncertain && tx.desk.layout == before && tx.commits == 1)
+            check(tx.uncertain && tx.desk.layout == before && tx.commits == 1 && tx.visibleSplits == 0)
             let written = port.submitted
             refuses { try tx.apply(change) }
             check(written == port.submitted)
@@ -125,8 +125,8 @@ private func checkTimings() throws {
     let data = record.report
     check(data?.count == 2_048 && data?.omitted == 43 && data?.withWrites == 2_047)
     check(data?.queueNS.max == 2 && data?.submittedNS?.median == 1_026 && data?.verifiedNS.max == 2_079)
-    let final = Progress.finished(writes: 67, frames: 2_048, input: data, stream: true)
+    let final = Progress.finished(WriterReceipt(writes: 67, frames: 2_048, input: data, stream: true))
     let wire = try Wire.encode(final)
     let decoded = try JSONDecoder().decode(Progress.self, from: wire)
-    check(wire.count <= 512 && decoded == final)
+    check(wire.count <= 1_024 && decoded == final)
 }
