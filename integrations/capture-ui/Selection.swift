@@ -3,6 +3,15 @@ import HalcyonUI
 import CaptureMedia
 import HalcyonAppearance
 
+/// Pass through Halcyon's own chrome in both the picker and display
+/// filter. Unknown small windows still block the pick instead of allowing
+/// accidental selection of an unrelated window behind them.
+package enum CaptureLayers {
+    package static func omit(_ bundle: String?) -> Bool {
+        bundle == "io.halcyon.wm" || bundle == "io.halcyon.capture"
+    }
+}
+
 /// Input is already local to the origin display and flipped once by NSView.
 package struct Selection {
     package enum Tap: Equatable { case record, cancel, audio }

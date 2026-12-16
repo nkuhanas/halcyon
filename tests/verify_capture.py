@@ -25,7 +25,11 @@ assert "postNotificationName" not in controller and "surfaceChanged.publish()" i
 assert "CGRequestScreenCaptureAccess()" in controller.split("case .allow where phase == .permission:")[1].split("case .settings")[0]
 assert all("CGRequestScreenCaptureAccess" not in p.read_text() for p in Path("apps/capture").glob("*.swift")
            if p.name != "Controller.swift")
-assert "config.captureMicrophone = false" in Path("apps/capture/Source.swift").read_text()
+source = Path("apps/capture/Source.swift").read_text()
+assert "config.captureMicrophone = false" in source
+assert "CaptureLayers.omit($0.bundleIdentifier)" in source
+assert "!CaptureLayers.omit(window.owningApplication?.bundleIdentifier)" in source
+assert "CaptureLayers.omit(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)" in Path("apps/capture/Screens.swift").read_text()
 
 
 def cli(*args, expected=0):

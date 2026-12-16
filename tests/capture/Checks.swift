@@ -52,6 +52,9 @@ struct Checks {
     }
 
     static func geometry() throws {
+        try expect(CaptureLayers.omit("io.halcyon.wm") && CaptureLayers.omit("io.halcyon.capture") &&
+                   !CaptureLayers.omit(nil) && !CaptureLayers.omit("io.halcyon.wm2") &&
+                   !CaptureLayers.omit("io.halcyon.bar"), "only private overlay apps")
         let upper = Surface(id: 8, frame: CGRect(x: -1048, y: 982, width: 2560, height: 1440), scale: 1)
         let main = Surface(id: 1, frame: CGRect(x: 0, y: 0, width: 1512, height: 982), scale: 2)
         let screens = [main, upper]

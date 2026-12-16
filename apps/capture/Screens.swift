@@ -56,6 +56,7 @@ struct WindowPick: Equatable {
                   let raw = row[kCGWindowBounds] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: raw),
                   frame.contains(point), (row[kCGWindowAlpha] as? Double ?? 0) > 0 else { continue }
+            if CaptureLayers.omit(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) { continue }
             guard frame.width >= 16, frame.height >= 16 else { return nil }
             return Self(id: id, pid: pid, frame: frame, point: point)
         }

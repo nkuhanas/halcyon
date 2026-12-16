@@ -1,4 +1,5 @@
 import AppKit
+import CaptureUI
 import CaptureMedia
 import ScreenCaptureKit
 
@@ -30,6 +31,7 @@ struct Source {
             guard kind == .still, target.current,
                   let window = content.windows.first(where: { $0.windowID == target.id }),
                   window.isOnScreen, window.windowLayer == 0, window.owningApplication?.processID == target.pid,
+                  !CaptureLayers.omit(window.owningApplication?.bundleIdentifier),
                   window.frame == target.frame else { throw CaptureIssue.changed }
             let single = SCContentFilter(desktopIndependentWindow: window)
             let scale = CGFloat(single.pointPixelScale)
@@ -42,9 +44,9 @@ struct Source {
             filter = single
             expected = size
         } else {
-            // Exclude both this controller and a previous transient save receipt.
+            // Omit selection UI, previous receipts and focus strips from documentation.
             let exclude = content.applications.filter {
-                $0.processID == getpid() || $0.bundleIdentifier == "io.halcyon.capture"
+                $0.processID == getpid() || CaptureLayers.omit($0.bundleIdentifier)
             }
             let all = exclude.isEmpty
                 ? SCContentFilter(display: display, excludingWindows: [])
