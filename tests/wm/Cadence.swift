@@ -1,3 +1,4 @@
+import ApplicationServices
 import Darwin
 import Foundation
 import WindowSession
@@ -70,6 +71,7 @@ func checkCadence() throws {
     check(current.count == 60_100 && current.max()! <= 120 && zip(current, old).allSatisfy { $0 <= $1 })
     print("PASS · 60,100 synthetic launch schedules · scheduler-only p50/p95/max \(metric(old)) → \(metric(current)) ms")
     try checkTilingTimings()
+    checkWindowReadiness()
 }
 
 private func checkTilingTimings() throws {
@@ -77,22 +79,23 @@ private func checkTilingTimings() throws {
     check(log.report == nil)
     log.requested(received: 10, sent: 15)
     log.started(at: 52)
-    log.split(firstSeen: 44, submitted: 63, plan: 3, verified: 93)
+    log.split(firstSeen: 44, matched: 57, submitted: 63, plan: 3, verified: 93)
     // Dropped callback and duplicate reports cannot create favorable samples.
     log.requested(received: 120, sent: 125)
-    log.split(firstSeen: 140, submitted: 155, plan: 1, verified: 170)
+    log.split(firstSeen: 140, matched: 150, submitted: 155, plan: 1, verified: 170)
     log.removed(missing: 200, verified: 223)
     let data = log.report!
     check(data.splits == 1 && data.omitted == 1 && data.removals == 1)
     check(data.receiptToLaunchNS?.median == 5 && data.launchToCallbackNS?.max == 37)
     check(data.launchToCandidateNS?.median == 29 && data.candidateToSubmitNS?.median == 19)
+    check(data.candidateToMatchNS?.median == 13 && data.matchToSubmitNS?.median == 6)
     check(data.receiptToVerifiedNS?.median == 83 && data.candidateToVerifiedNS?.median == 49)
     check(data.submitToVerifiedNS?.median == 30 && data.missingToReflowNS?.median == 23)
     for i in 1...2100 {
         let t = UInt64(i)
         log.requested(received: t, sent: t+1)
         log.started(at: t+2)
-        log.split(firstSeen: t+3, submitted: t+4, plan: 1, verified: t+5)
+        log.split(firstSeen: t+3, matched: t+3, submitted: t+4, plan: 1, verified: t+5)
         log.removed(missing: t, verified: t+1)
     }
     check(log.report?.splits == 2048 && log.report?.removals == 2048 && log.report?.omitted == 107)
@@ -100,4 +103,52 @@ private func checkTilingTimings() throws {
     let wire = try Wire.encode(terminal)
     let decoded = try JSONDecoder().decode(Progress.self, from: wire)
     check(wire.count < 2048 && decoded == terminal)
+}
+
+private func checkWindowReadiness() {
+    let role = kAXStandardWindowSubrole as NSString
+    let no = NSNumber(value: false), yes = NSNumber(value: true)
+    var missing = AXError.attributeUnsupported, slow = AXError.cannotComplete
+    let absent = AXValueCreate(.axError, &missing)!
+    let timeout = AXValueCreate(.axError, &slow)!
+    check(WindowTraits.ordinary([role, no, no, no]))
+    check(WindowTraits.ordinary([role, no, absent, NSNull()]))
+    for invalid in [[role, no, no], [kAXDialogSubrole as NSString, no, no, no],
+                    [role, yes, no, no], [role, no, no, yes], [role, no, yes, no],
+                    [role, no, timeout, no], [role, no, no, timeout], [role, absent, no, no],
+                    [role, no, "0" as NSString, no]] as [[AnyObject]] {
+        check(!WindowTraits.ordinary(invalid))
+    }
+
+    // Same callback and CG row in each pair. Vary only when AX can
+    // corroborate it. Repeated sightings cannot extend the retry tail.
+    var previous = [Int](), revised = [Int]()
+    for cut in [80, 116, 160, 216, 284, 364, 456] {
+        for lag in 1...100 {
+            for early in [false, true] {
+                var probe = WindowProbe()
+                probe.restart(at: 0)
+                var now = UInt64(cut) * ms
+                var tries = 0
+                while now < UInt64(cut + lag) * ms {
+                    if early { probe.candidate(at: now) }
+                    guard let next = probe.next(after: now) else { fatalError("missing AX check") }
+                    now = max(next, now + 8 * ms)
+                    tries += 1
+                    check(tries <= 13)
+                }
+                let wait = Int(now / ms) - cut - lag
+                if early { revised.append(wait) } else { previous.append(wait) }
+                check(probe.next(after: 680 * ms) == nil)
+                probe.restart(at: 1_000 * ms)
+                check(probe.next(after: 1_216 * ms) == 1_284 * ms)
+            }
+        }
+    }
+    func metric(_ values: [Int]) -> String {
+        let s = values.sorted()
+        return [50, 95, 100].map { String(s[(s.count * $0 - 1) / 100]) }.joined(separator: "/")
+    }
+    check(revised.count == 700 && revised.max()! < previous.max()!)
+    print("PASS · bounded AX batch traits and 700 synthetic late handles · wait-only p50/p95/max \(metric(previous)) → \(metric(revised)) ms")
 }

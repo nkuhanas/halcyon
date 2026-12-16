@@ -44,22 +44,25 @@ final class NativeWindow {
     }
 
     private static func ordinary(_ window: AXUIElement) -> Bool {
-        value(window, kAXSubroleAttribute) as? String == kAXStandardWindowSubrole
-            && value(window, kAXMinimizedAttribute) as? Bool == false
-            && value(window, "AXFullScreen") as? Bool != true
-            && value(window, kAXModalAttribute) as? Bool != true
+        // One trip to the application's main thread. Always repeat at
+        // dispatch. Never cache eligibility across a slow application call.
+        let names = [kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen", kAXModalAttribute] as CFArray
+        var result: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(window, names, [], &result) == .success,
+              let items = result as? [AnyObject] else { return false }
+        return WindowTraits.ordinary(items)
     }
 
     static func windows(_ life: Lifetime) throws -> [(AXUIElement, Rect)] {
         guard trusted else { throw TrialError.access }
         let app = AXUIElementCreateApplication(life.pid)
-        var list: CFArray?, count = 0
+        var list: CFArray?
         let name = kAXWindowsAttribute as CFString
         guard AXUIElementSetMessagingTimeout(app, 0.075) == .success,
-              AXUIElementGetAttributeValueCount(app, name, &count) == .success,
-              count > 0, count <= OwnerDesk.limit,
-              AXUIElementCopyAttributeValues(app, name, 0, count, &list) == .success,
-              let windows = list as? [AXUIElement], count == windows.count, life.current else {
+              // One extra row detects truncation without racing a separate count.
+              AXUIElementCopyAttributeValues(app, name, 0, OwnerDesk.limit + 1, &list) == .success,
+              let windows = list as? [AXUIElement], (1...OwnerDesk.limit).contains(windows.count),
+              life.current else {
             throw TrialError.inventory
         }
         return try windows.map { window in
@@ -210,5 +213,24 @@ final class NativeWindow {
 
     func activate() throws {
         guard life.current, application?.activate(options: []) == true else { throw WMFailure.focusChanged }
+    }
+}
+
+// Batch reads may include an AX error value or null per attribute.
+// Full-screen and modal are optional. A failed message is not a false flag.
+package enum WindowTraits {
+    package static func ordinary(_ items: [AnyObject]) -> Bool {
+        guard items.count == 4, items[0] as? String == kAXStandardWindowSubrole,
+              CFGetTypeID(items[1]) == CFBooleanGetTypeID(), items[1] as? Bool == false else { return false }
+        return inactive(items[2]) && inactive(items[3])
+    }
+
+    private static func inactive(_ value: AnyObject) -> Bool {
+        if CFGetTypeID(value) == CFBooleanGetTypeID() { return value as? Bool == false }
+        if value is NSNull { return true }
+        guard CFGetTypeID(value) == AXValueGetTypeID() else { return false }
+        var error = AXError.success
+        guard AXValueGetValue(value as! AXValue, .axError, &error) else { return false }
+        return error == .attributeUnsupported || error == .noValue
     }
 }

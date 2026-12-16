@@ -30,16 +30,29 @@ package struct ObservationSchedule {
 package struct WindowProbe {
     private static let offsets: [UInt64] = [8, 18, 32, 52, 80, 116, 160, 216, 284, 364, 456, 560, 680]
     private var start: UInt64?
+    // A new WindowServer row can precede its usable AX handle. Once
+    // per launch, bound this second wait independently of process age.
+    private var seen: UInt64?
+    private static let settling: [UInt64] = [8, 18, 30, 46, 66, 94, 132, 184]
     package init() {}
 
-    package mutating func restart(at now: UInt64) { start = now }
-    package mutating func clear() { start = nil }
+    package mutating func restart(at now: UInt64) { start = now; seen = nil }
+    package mutating func clear() { start = nil; seen = nil }
+    package mutating func candidate(at now: UInt64) {
+        if start != nil, seen == nil { seen = now }
+    }
     package func next(after now: UInt64) -> UInt64? {
-        guard let start, now >= start else { return nil }
-        for ms in Self.offsets {
-            let next = start + ms * Clock.ms
-            if next > now { return next }
+        func upcoming(_ origin: UInt64?, _ offsets: [UInt64]) -> UInt64? {
+            guard let origin else { return nil }
+            for ms in offsets {
+                let next = origin + ms * Clock.ms
+                if next > now { return next }
+            }
+            return nil
         }
-        return nil
+        guard let start, now >= start else { return nil }
+        let regular = upcoming(start, Self.offsets)
+        guard let early = upcoming(seen, Self.settling) else { return regular }
+        return min(regular ?? early, early)
     }
 }

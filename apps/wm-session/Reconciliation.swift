@@ -110,6 +110,11 @@ extension Executor {
             return true
         }
         guard !eligible.isEmpty else { return nil }
+        if let ticket = arrival, let first = eligible.first(where: {
+            UInt64($0.pid) == ticket.process && !ticket.previous.contains(UInt64($0.alias))
+        }), let seen = pendingCandidates[first.alias] {
+            launchProbe.candidate(at: seen)
+        }
         var additions: [NativeWindow] = []
         for pid in Set(eligible.map(\.pid)).sorted() {
             guard let application = NSRunningApplication(processIdentifier: pid),
@@ -134,6 +139,7 @@ extension Executor {
                     // handle, even on the no-delay path. No replay on drift.
                     guard let confirmed = try? item.read(ServerCut(single: item.number)),
                           confirmed.matches(item.initial) else { return nil }
+                    let matched = Clock.now
                     let (hint, attention) = try ticket.origin.resolve(on: tx.desk, tick: Clock.now, intent: intent,
                                                                       activation: activation)
                     let origin = ticket.origin.home, active = foreground
@@ -145,7 +151,7 @@ extension Executor {
                         return Feedback(tx, "Reserved for stream")
                     }
                     if tx.visibleSplits > prior, let seen {
-                        tiling.split(firstSeen: seen, submitted: placement.firstSubmission,
+                        tiling.split(firstSeen: seen, matched: matched, submitted: placement.firstSubmission,
                                      plan: placement.planNS, verified: Clock.now)
                     }
                     launches.placed += 1
