@@ -46,13 +46,17 @@ extension Executor {
             return Feedback(tx, "Request superseded")
         }
         guard departures.pending.isEmpty, !unconfirmedClose else {
-            if workspace { throw WindowTransition() }
+            if workspace || sample.localLaunch { throw WindowTransition() }
             return Feedback(tx, "Window closing")
         }
         let current = foreground
         guard ForegroundGuard.current.allows(sample.command) else { return Feedback(tx, "Moonlight") }
         // Absolute navigation does not operate on the previously focused
         // window. Its delayed application activation cannot veto a later key.
+        if sample.localLaunch {
+            if closingWindow != nil { throw WindowTransition() }
+            if case .launch(let destination) = sample.command { return try launch(destination, sample, frames, tx) }
+        }
         let selected = workspace ? nil : front(frames)
         guard sample.focus.permits(sample.command, focused: selected?.id, activation: activation) else {
             return Feedback(tx, "Focus changed")
@@ -194,15 +198,19 @@ extension Executor {
                                   activation: sample.focus.activation, at: Clock.now,
                                   expires: Clock.now + 6 * Clock.second)
         let snapshot = try ServerCut()
+        if sample.localLaunch && !frames.losses(snapshot, pending: departures.pending).isEmpty {
+            throw WindowTransition()
+        }
         let previous = Set(snapshot.rows.keys.map(UInt64.init))
         let configuration = LaunchSpec.configuration(for: destination, arguments: spec.arguments)
         let url = URL(fileURLWithPath: spec.path)
         try frames.grant.check()
-        guard intent == sample.sequence, Clock.now < sample.at + 700 * Clock.ms,
-              ForegroundGuard.current.allows(sample.command),
-              sample.focus.permits(sample.command, focused: front(frames)?.id, activation: activation)
-        else { return Feedback(tx, "Launch superseded") }
+        let focused = front(frames)?.id
         try frames.grant.check()
+        guard ForegroundGuard.current.allows(sample.command),
+              sample.mayLaunch(in: tx.desk, focused: focused, activation: activation,
+                               localReceiver: foreground == getpid(), latest: intent, now: Clock.now)
+        else { return Feedback(tx, "Launch superseded") }
         launching = origin
         launches.requested += 1
         launches.awaiting = .process

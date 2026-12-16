@@ -81,6 +81,7 @@ final class Grant {
 final class NativeFrames: FramePort {
     let grant: Grant
     var windows: [ManagedWindow: NativeWindow] = [:]
+    var suspended: [UInt32: SuspendedWindow] = [:]
     private var signals: [Lifetime: WindowSignals] = [:]
     private var subscribed = Set<ManagedWindow>()
     private var suspect = Set<ManagedWindow>()
@@ -93,7 +94,8 @@ final class NativeFrames: FramePort {
 
     func admit(_ item: NativeWindow) throws {
         try grant.check(item)
-        guard windows.count < OwnerDesk.limit, !windows.keys.contains(where: {
+        guard windows.count + suspended.count < OwnerDesk.limit, suspended[item.number] == nil,
+              !windows.keys.contains(where: {
             $0.id == item.id.id || $0.alias == item.id.alias
         }) else { throw WMFailure.identityChanged }
         windows[item.id] = item

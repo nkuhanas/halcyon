@@ -29,6 +29,7 @@ do {
     try checkCadence()
     try checkHover()
     try checkDepartures()
+    try checkCloseLaunch()
     try checkRestoration()
     try checkRecovery()
     try checkAbandoned()

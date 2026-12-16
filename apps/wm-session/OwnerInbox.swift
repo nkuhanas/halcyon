@@ -8,6 +8,28 @@ package struct Sample: Sendable {
     let at: UInt64
     let pointer: PointerSample?
     let focus: FocusStamp
+    let home: Int?
+
+    var localLaunch: Bool {
+        switch command {
+        case .launch(.ghostty), .launch(.yazi): home != nil
+        default: false
+        }
+    }
+
+    // A user launch addresses a slot. It can survive the observed retirement
+    // of its last window, but can never transfer attention to another app.
+    package func mayLaunch(in desk: OwnerDesk, focused: ManagedWindow?, activation: UInt64,
+                           localReceiver: Bool, latest: UInt64, now: UInt64) -> Bool {
+        guard case .launch = command, home == desk.selected, sequence == latest,
+              now >= at, now - at < 700 * Clock.ms else { return false }
+        if focus.permits(command, focused: focused, activation: activation) { return true }
+        guard localLaunch, let previous = focus.selected, desk.home(previous) == nil,
+              desk.selection == nil else { return false }
+        if localReceiver && focused == nil { return true }
+        guard let focused else { return activation == focus.activation }
+        return desk.home(focused) != nil && !desk.exposed(focused) && activation == focus.activation
+    }
 
     package var destination: Int? {
         if case .workspace(let n) = command { return n }
@@ -49,7 +71,8 @@ package final class OwnerInbox: Sendable {
     }
 
     @discardableResult
-    package func offer(_ command: Command, at now: UInt64, pointer: PointerSample?, focus: FocusStamp) -> Bool {
+    package func offer(_ command: Command, at now: UInt64, pointer: PointerSample?, focus: FocusStamp,
+                       home: Int? = nil) -> Bool {
         state.withLock { state in
             if case .workspace = command {
                 state.counts.received += 1
@@ -57,7 +80,7 @@ package final class OwnerInbox: Sendable {
                 destination.store(intent + 1, ordering: .releasing)
             } else if state.pending != nil { return false }
             let sequence = latest.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
-            state.pending = Sample(command: command, sequence: sequence, at: now, pointer: pointer, focus: focus)
+            state.pending = Sample(command: command, sequence: sequence, at: now, pointer: pointer, focus: focus, home: home)
             state.waiting = false
             return true
         }
@@ -71,11 +94,18 @@ package final class OwnerInbox: Sendable {
         }
     }
 
-    // Only an effect-free, absolute destination may wait for independent
-    // retirement evidence. A newer selection supersedes this slot as usual.
+    // Only pre-dispatch work can wait. Reuse the same pending slot for a
+    // close-adjacent terminal launch. Never replay a submitted operation.
     package func waitForObservation(_ sample: Sample, now: UInt64) {
-        guard sample.destination != nil else { return }
+        guard sample.destination != nil || sample.localLaunch else { return }
         state.withLock { state in
+            if sample.localLaunch {
+                guard sample.sequence == intent, state.pending == nil, now >= sample.at,
+                      now - sample.at < 700 * Clock.ms else { return }
+                state.pending = sample
+                state.waiting = true
+                return
+            }
             guard sample.sequence == intent, state.pending == nil else {
                 state.counts.superseded += 1
                 return
@@ -90,7 +120,10 @@ package final class OwnerInbox: Sendable {
         }
     }
 
-    package func observed() { state.withLock { $0.waiting = false } }
+    package func observed(ready: Bool = true) {
+        guard ready else { return }
+        state.withLock { $0.waiting = false }
+    }
 
     package func finish(_ sample: Sample, verified: Bool) {
         guard sample.destination != nil else { return }

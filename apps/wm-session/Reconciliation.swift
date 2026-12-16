@@ -4,10 +4,10 @@ import OwnerDesktop
 import WindowPlanner
 
 extension Executor {
-    func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?) {
+    func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?, Bool) {
         recheckAt = nil
         let update = try reconcile(sequence: sequence, pointer: pointer)
-        guard ForegroundGuard.current == .local else { return (update, nil) }
+        guard ForegroundGuard.current == .local else { return (update, nil, true) }
         let now = Clock.now
         if arrival != nil { requestCut(launchProbe.next(after: now)) }
         if closingWindow != nil {
@@ -17,10 +17,10 @@ extension Executor {
         }
         // Leave the split path clear for its next observation.
         if recheckAt == nil { port?.registerSignals() }
-        return (update, recheckAt)
+        return (update, recheckAt, departures.pending.isEmpty && closingWindow == nil && !unconfirmedClose)
     }
 
-    private func requestCut(_ at: UInt64?) {
+    func requestCut(_ at: UInt64?) {
         if let at { recheckAt = min(at, recheckAt ?? at) }
     }
 
@@ -42,17 +42,12 @@ extension Executor {
             requestCut(until)
             return nil
         case .retire(let lost, let since):
-            let removal = try tx.apply(.departed(lost))
-            tiling.removed(missing: since, verified: Clock.now, count: lost.count, changed: removal.changed > 0)
-            for id in lost { frames.retire(id) }
-            if let closingWindow, lost.contains(closingWindow) {
-                self.closingWindow = nil
-                unconfirmedClose = false
-                closeProbe.clear()
-            }
-            departures = Departures()
-            let removedFront = lost.contains { Int32($0.process) == foreground }
-            return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront)
+            return try detach(lost, pausing: [], since: since, frames, tx)
+        case .suspend(let hidden, let lost, let since):
+            return try detach(lost, pausing: hidden, since: since, frames, tx)
+        }
+        if !frames.suspended.isEmpty, let feedback = try revisit(server, frames, tx, sequence: sequence) {
+            return feedback
         }
         if let expiry = launching?.expires ?? arrival?.origin.expires, Clock.now >= expiry {
             launching = nil
@@ -76,6 +71,30 @@ extension Executor {
         return nil
     }
 
+    private func detach(_ lost: Set<ManagedWindow>, pausing: Set<ManagedWindow>, since: UInt64,
+                        _ frames: NativeFrames, _ tx: Transactions) throws -> Feedback {
+        let all = lost.union(pausing)
+        let hold = try pausing.map { id -> SuspendedWindow in
+            guard let handle = frames.windows[id] else { throw WMFailure.identityChanged }
+            return SuspendedWindow(home: try SuspendedHome(id, in: tx.desk), handle: handle)
+        }
+        let oldSelection = tx.desk.selection
+        let removal = try tx.apply(.departed(all))
+        if !lost.isEmpty {
+            tiling.removed(missing: since, verified: Clock.now, count: lost.count, changed: removal.changed > 0)
+        }
+        for id in all { frames.retire(id) }
+        for entry in hold { frames.suspended[entry.handle.number] = entry }
+        if let closingWindow, all.contains(closingWindow) {
+            self.closingWindow = nil
+            unconfirmedClose = false
+            closeProbe.clear()
+        }
+        departures = Departures()
+        let removedFront = all.contains { Int32($0.process) == foreground || $0 == oldSelection }
+        return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront)
+    }
+
     private func observeStream(_ frames: NativeFrames, _ tx: Transactions, _ sequence: UInt64) -> Feedback? {
         let slot = tx.desk.selected
         guard tx.desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
@@ -88,7 +107,7 @@ extension Executor {
                 && $0.frame.intersection(panel.work) > 0
         }
         generation += 1
-        guard rows.count == 1, let row = rows.first, !known.contains(row.alias),
+        guard rows.count == 1, let row = rows.first, !known.contains(row.alias), frames.suspended[row.alias] == nil,
               let stream = try? NativeWindow(row, server, topology.session, generation: generation, life: life,
                                              handles: handles),
               stream.isStream, stream.ownsFocus(), sequence == intent else { return nil }
@@ -114,7 +133,7 @@ extension Executor {
         known = known.intersection(server.rows.keys)
         guard known.count < 65_536 else { throw WMFailure.capacity }
         let appeared = server.order.filter { row in
-            row.pid != getpid() && row.layer == 0 && !known.contains(row.alias)
+            row.pid != getpid() && row.layer == 0 && !known.contains(row.alias) && frames.suspended[row.alias] == nil
                 && row.frame.width >= 120 && row.frame.height >= 80
                 && !Screen.parked(row.frame, on: topology.screens)
         }

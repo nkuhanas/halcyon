@@ -131,7 +131,8 @@ final class Controller {
         }
         center.addObserver(self, selector: #selector(activated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         for name in [NSWorkspace.didLaunchApplicationNotification,
-                     NSWorkspace.didTerminateApplicationNotification] {
+                     NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didHideApplicationNotification,
+                     NSWorkspace.didUnhideApplicationNotification] {
             center.addObserver(self, selector: #selector(changed), name: name, object: nil)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(topologyChanged),
@@ -240,7 +241,8 @@ final class Controller {
         guard order.kind == .desktop, active else { finish(.cancelled); return }
         guard let role = foreground(), role.allows(command) else { return }
         let focus = FocusStamp(controls.state?.selection, activation: fences.generation.load(ordering: .acquiring))
-        guard requests.offer(command, at: Clock.now, pointer: topology.pointer(), focus: focus) else {
+        guard requests.offer(command, at: Clock.now, pointer: topology.pointer(), focus: focus,
+                             home: controls.state?.selected) else {
             NSSound.beep()
             return
         }
@@ -375,10 +377,10 @@ final class Controller {
         let sequence = fences.inbox.intent
         Task {
             do {
-                let (update, followup) = try await executor.observe(sequence: sequence, pointer: point)
+                let (update, followup, ready) = try await executor.observe(sequence: sequence, pointer: point)
                 if let followup { schedule.request(followup) }
                 if !requests.waiting { accept(update, sequence: sequence) }
-                requests.observed()
+                requests.observed(ready: ready)
             } catch { fail(error) }
             started = nil
             pump()

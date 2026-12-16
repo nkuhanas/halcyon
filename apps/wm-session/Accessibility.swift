@@ -114,24 +114,20 @@ final class NativeWindow {
     // when no visible row remains. No title or geometry-based rematching.
     func departure(in server: ServerCut, suspect: Bool) -> Departures.Evidence? {
         let row = server.rows[number]
-        if let row, row.pid != life.pid || row.layer != 0 { return .reused }
+        let visible = row?.onScreen == true
         let process = try? Lifetime(life.pid)
-        if let process, process != life { return .reused }
-        if let row {
-            guard row.onScreen, process != nil, application?.isTerminated != true else { return .settling }
-            if suspect {
-                guard let observed = try? read(server), observed.matches(row.frame) else { return .settling }
-            }
-            return nil
+        let conflict = row.map { $0.pid != life.pid || $0.layer != 0 } == true || process.map { $0 != life } == true
+        let ended = application?.isTerminated == true ||
+            (process == nil && NSRunningApplication(processIdentifier: life.pid) == nil)
+        var invalid = false
+        if !visible && !conflict && !ended && process == life {
+            var role: CFTypeRef?
+            invalid = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .invalidUIElement
         }
-        if process == nil {
-            guard application?.isTerminated == true || NSRunningApplication(processIdentifier: life.pid) == nil
-            else { return .settling }
-            return .absent
-        }
-        var role: CFTypeRef?
-        let status = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-        return status == .invalidUIElement ? .absent : .settling
+        let matched = visible && !conflict && !ended && process == life &&
+            (!suspect || (try? read(server)) != nil)
+        return Departures.Evidence.classify(conflict: conflict, visible: visible,
+                                             ownerEnded: ended, invalid: invalid, matched: matched)
     }
 
     func checkHandle(_ handles: [(AXUIElement, Rect)]) throws {
