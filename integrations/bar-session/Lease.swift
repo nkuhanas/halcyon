@@ -44,6 +44,7 @@ package struct Health: Codable, Equatable, Sendable {
     package var workspaceSamples: UInt64?
     package var memorySamples: UInt64?
     package var theme: String?
+    package var nativeWM: Bool?
 
     package init() {}
 }

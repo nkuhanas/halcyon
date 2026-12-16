@@ -160,6 +160,14 @@ final class Panels: NSObject, NSApplicationDelegate {
         if phase == .active { paint(); show() }
     }
 
+    func authorityChanged() {
+        // A held press cannot cross a handoff, reconnect or workspace revision.
+        guard phase == .active, !changing, !feed.paused else { return }
+        epoch &+= 1
+        lastBanks.removeAll()
+        paint()
+    }
+
     func updated() {
         guard !changing, !feed.paused, phase != .retiring, !pending else { return }
         pending = true
@@ -255,6 +263,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         health.unavailable = Module.allCases.filter { values[$0]?.available != true }.map(\.rawValue)
         health.updates = feed.updates
         health.workspaceSamples = feed.workspaceSamples
+        health.nativeWM = feed.nativeActive
         health.memorySamples = memorySamples
         health.theme = painter.theme.name
         if mode == .login {
@@ -304,8 +313,10 @@ final class Panels: NSObject, NSApplicationDelegate {
         }
         closeDetails()
         if case .workspace(let number) = target {
-            let bank = feed.bank(source.display.id, BarChild.now)
-            guard bank.canNavigate && bank.slots.contains(where: { $0.number == number }) else { return }
+            let now = BarChild.now
+            let bank = feed.bank(source.display.id, now)
+            guard case .primary = kind, bank.canNavigate,
+                  bank.slots.contains(where: { $0.number == number }), !feed.routed(number, now: now) else { return }
         }
         actions.perform(target, kind: kind)
     }

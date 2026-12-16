@@ -100,7 +100,6 @@ package enum WindowSession {
         let state = inventory.summary
         let cut = try ServerCut()
         let desk = try inventory.proposed(cut)
-        print("Halcyon rail anchors · \(BarAnchor.locate(displays, cut).count) of \(state.displays)")
         print("Read only · AeroSpace enabled · AX available · \(state.displays) displays")
         print("\(state.joined) matched windows · 20 slots · visible \(state.visible) · selected \(desk.selected)")
         print("Publisher age \(state.ageMS) ms · partial coverage · no hotkeys or writes")

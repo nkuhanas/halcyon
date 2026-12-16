@@ -1,6 +1,7 @@
 import AudioToolbox
 import BarChild
 import BarHardware
+import BarSession
 import CoreAudio
 import CoreGraphics
 import Darwin
@@ -69,15 +70,85 @@ final class Feed {
     private(set) var updates: UInt64 = 0
     private(set) var paused = false
 
+    private var connection: RailStream<NativeRail>?
+    private var native: NativeRail?
+    private var release: UInt64 = 0
+    private var attached: UInt64 = 0
+    private var reserved = false
+    var nativeActive: Bool { reserved && connection != nil && native?.fresh(BarChild.now) == true }
+
+    private func detach() {
+        connection?.stop()
+        connection = nil
+        if native != nil { owner?.authorityChanged() }
+    }
+
+    private func pollWriter(_ now: UInt64) {
+        let held = RailEndpoint.reserved()
+        if held != reserved {
+            reserved = held
+            detach()
+            native = nil
+            reports = nil
+            version = nil
+            invalidated = now
+            due[.reports] = 0
+            owner?.authorityChanged()
+        }
+        guard held else { return }
+        received.insert(.reports)
+        observing?.cancel()
+        observing = nil
+        if connection != nil && now - attached >= 4_000_000_000 && !nativeActive { detach() }
+        guard connection == nil, owner?.mode == .login, let fd = try? RailEndpoint.connectWriter() else { return }
+        attached = now
+        release = 0
+        native = nil
+        connection = RailStream(fd, lost: { [weak self] in self?.detach() }) { [weak self] rail in
+            guard let self, !paused, reserved, rail.accepts(after: native, displays: inputs, now: BarChild.now)
+            else { return false }
+            let changed = native?.revision != rail.revision
+            let stale = !nativeActive
+            native = rail
+            if changed || stale {
+                workspaceSamples &+= 1
+                owner?.authorityChanged()
+            }
+            return true
+        }
+    }
+
+    /// Return false only when the incumbent actually owns the desktop.
+    func routed(_ slot: Int, now: UInt64) -> Bool {
+        guard reserved else { return RailEndpoint.reserved() }
+        guard let native, native.fresh(now), let connection else { return true }
+        release &+= 1
+        connection.send(NativeRail.Selection(native, slot: slot, sequence: release, now: now))
+        return true
+    }
+
     var complete: Bool { received.count == Job.allCases.count }
     func values(_ now: UInt64) -> [Module: Value] { metrics.read(at: now) }
     func bank(_ id: UInt32, _ now: UInt64) -> Bank {
+        if reserved {
+            guard let native else { return .unavailable }
+            let page = native.page
+            let slots = page.slots(id).map { n -> Bank.Slot in
+                let style: Bank.Style = page.selected == n ? .focused : page.visible.contains(n) ? .visible
+                    : page.occupied.contains(n) ? .occupied : .empty
+                return Bank.Slot(n, style)
+            }
+            let bank = Bank(slots: slots, canNavigate: true, occupancyFresh: true)
+            return native.fresh(now) && connection != nil ? bank : bank.stale
+        }
         guard let reports, reported <= now else { return .unavailable }
         return reports.bank(id, elapsed: now - reported)
     }
 
     func reset(_ displays: [UInt32], initial: Bool) {
         epoch &+= 1
+        detach()
+        native = nil
         inputs = displays
         invalidated = initial ? nil : BarChild.now
         prior = nil
@@ -92,6 +163,7 @@ final class Feed {
 
     func pause() {
         paused = true
+        detach()
         epoch &+= 1
         deferred.removeAll()
     }
@@ -179,8 +251,9 @@ final class Feed {
 
     func pulse() {
         guard !paused else { return }
-        if observing == nil { watchReports() }
         let now = BarChild.now
+        pollWriter(now)
+        if !reserved && observing == nil { watchReports() }
         let date = Date()
         let minute = Int(date.timeIntervalSince1970 / 60)
         if minute != lastMinute {
@@ -204,6 +277,7 @@ final class Feed {
 
     func refresh(_ job: Job) {
         guard !paused else { return }
+        if job == .reports && reserved { return }
         guard collecting.insert(job).inserted else { deferred.insert(job); return }
         let epoch = epoch
         let prior = prior, inputs = inputs, barrier = invalidated, version = version
@@ -227,7 +301,7 @@ final class Feed {
             // Contradictory or missing evidence immediately withdraws the
             // targets. A fresh publish is required to arm them again.
             if let maintenance = result.awake { awake = maintenance }
-            if job == .reports && (result.version == nil || version != result.version) {
+            if job == .reports && !reserved && (result.version == nil || version != result.version) {
                 version = result.version
                 if result.banks != nil { workspaceSamples &+= 1 }
                 reports = result.banks

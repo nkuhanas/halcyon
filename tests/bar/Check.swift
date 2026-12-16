@@ -50,6 +50,7 @@ enum Checks {
             }
             guard args.isEmpty else { throw Failure("unknown fixture mode") }
             try banks()
+            try nativeRail()
             try watcher()
             try labels()
             try hardware()

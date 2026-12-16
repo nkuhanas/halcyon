@@ -42,7 +42,7 @@ for symbol in ("_RegisterEventHotKey", "_UnregisterEventHotKey", "_AXUIElementSe
                "_AXUIElementCopyMultipleAttributeValues", "_CGWindowListCopyWindowInfo", "_waitpid", "_flock"):
     assert symbol in symbols, symbol
 for symbol in ("_CGEventPost", "_CGWarpMouseCursorPosition", "_AXIsProcessTrustedWithOptions", "_SCStream",
-               "_CGWindowListCreateImage", "_CGDisplayCreateImage", "_CGConfigureDisplay", "_listen", "_bind",
+               "_CGWindowListCreateImage", "_CGDisplayCreateImage", "_CGConfigureDisplay",
                "_task_for_pid", "_proc_terminate", "_NSAppleScript", "_CGEventTapCreate"):
     assert symbol not in symbols, symbol
 for name in ("halcyon-wm-stage", "halcyon", "halcyon-bar"):
@@ -76,6 +76,13 @@ for path in (root / "apps/wm-session").glob("*.swift"):
     source = path.read_text()
     assert not re.search(r"list-\w|runLight|@unchecked|@preconcurrency|AXIsProcessTrustedWithOptions|"
                          r"CGEvent|CGWarp|NSAppleScript|NSPasteboard|IOHID|\.terminate\(|\bProcess\(", source), path
+    assert not re.search(r"AF_INET|PF_INET|URLSession|NWListener|CFSocket|\bsocket\(", source), path
+    if path.name == "RailServer.swift":
+        assert source.count("Darwin.bind(") == source.count("Darwin.listen(") == 1
+        assert "RailEndpoint.authenticate(fd, expecting: .bar)" in source
+        assert "RailEndpoint.openSocket()" in source and "RailEndpoint.path()" in source
+    else:
+        assert not re.search(r"\b(?:bind|listen)\(", source), path
     if path.name != "Processes.swift":
         assert not re.search(r"\bkill\(", source), path
     if path.name != "Accessibility.swift":

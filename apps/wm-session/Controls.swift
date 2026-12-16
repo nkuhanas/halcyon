@@ -14,7 +14,7 @@ private extension NSColor {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    init(frame: CGRect, content: NSView, rail: Bool) {
+    init(frame: CGRect, content: NSView) {
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         isFloatingPanel = true
@@ -26,7 +26,7 @@ private extension NSColor {
         isReleasedWhenClosed = false
         isExcludedFromWindowsMenu = true
         isOpaque = false
-        hasShadow = !rail
+        hasShadow = true
         backgroundColor = .clear
         animationBehavior = .none
         contentView = content
@@ -36,60 +36,37 @@ private extension NSColor {
 }
 
 @MainActor private final class TrialView: NSView {
-    private let slots: [Int]
     private let colors = DesktopTheme.selected.colors
-    private let click: (Int?) -> Void
-    private let rail: Bool
+    private let click: () -> Void
     private var state: RailState?
     private var remaining = 0
-    private var pressed: (Int, UInt64)?
+    private var pressed = false
 
-    init(_ size: CGSize, rail: Bool, slots: [Int], click: @escaping (Int?) -> Void) {
-        self.slots = slots
+    init(_ size: CGSize, click: @escaping () -> Void) {
         self.click = click
-        self.rail = rail
         super.init(frame: CGRect(origin: .zero, size: size))
         setAccessibilityElement(true)
-        setAccessibilityRole(slots.isEmpty ? .button : .group)
-        toolTip = slots.isEmpty ? "End this trial and give control back to AeroSpace" : "Halcyon workspaces"
+        setAccessibilityRole(.button)
+        toolTip = "End this trial and give control back to AeroSpace"
     }
     required init?(coder: NSCoder) { nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func update(_ next: RailState?, remaining: Int) {
-        guard next != state || (slots.isEmpty && remaining != self.remaining) else { return }
+        guard next != state || remaining != self.remaining else { return }
         state = next
         self.remaining = remaining
         needsDisplay = true
-        if slots.isEmpty {
-            setAccessibilityLabel("Restore AeroSpace · \(remaining) seconds left")
-        } else {
-            setAccessibilityLabel("Workspace \(next?.selected ?? 0) · Halcyon trial")
-        }
+        setAccessibilityLabel("Restore AeroSpace · \(remaining) seconds left")
     }
 
-    private func box(_ index: Int) -> CGRect {
-        let step = (bounds.width - 4) / CGFloat(slots.count)
-        return CGRect(x: 3 + step * CGFloat(index), y: 7, width: step - 2, height: 20)
-    }
-    private func index(_ event: NSEvent) -> Int? {
-        let point = convert(event.locationInWindow, from: nil)
-        guard bounds.contains(point) else { return nil }
-        if slots.isEmpty { return 0 }
-        return slots.indices.first { box($0).insetBy(dx: -1, dy: -7).contains(point) }
-    }
     override func mouseDown(with event: NSEvent) {
-        pressed = index(event).map { ($0, state?.revision ?? 0) }
+        pressed = true
         needsDisplay = true
     }
     override func mouseUp(with event: NSEvent) {
-        defer { pressed = nil; needsDisplay = true }
-        guard let (i, revision) = pressed, index(event) == i else { return }
-        if slots.isEmpty { click(nil) }
-        else if revision == state?.revision { click(slots[i]) }
-    }
-    override func scrollWheel(with event: NSEvent) {
-        // Never forward wheel input to the paused workspace controller.
+        defer { pressed = false; needsDisplay = true }
+        if pressed && bounds.contains(convert(event.locationInWindow, from: nil)) { click() }
     }
 
     override func draw(_ dirtyRect: CGRect) {
@@ -106,32 +83,12 @@ private extension NSColor {
             label.draw(at: CGPoint(x: (box.midX - extent.width / 2).rounded(),
                                    y: (box.midY - extent.height / 2).rounded()), withAttributes: attr)
         }
-        pill(bounds, colors.base, radius: rail ? 0 : 12)
-        if !slots.isEmpty {
-            pill(bounds.insetBy(dx: 0, dy: 5), colors.crust, radius: 9)
-            for i in slots.indices {
-                let n = slots[i], tile = box(i)
-                if n == state?.selected || i == pressed?.0 {
-                    pill(tile, colors.blue)
-                    text(String(n), tile, colors.crust)
-                } else if state?.visible.contains(n) == true {
-                    pill(tile, colors.green)
-                    text(String(n), tile, colors.crust)
-                } else {
-                    let busy = state?.occupied.contains(n) == true
-                    if busy { pill(tile, colors.occupied) }
-                    text(String(n), tile, busy ? colors.lavender : colors.dim)
-                }
-            }
-        } else if rail {
-            text("WM test  ·  \(remaining)s   /   Restore", bounds, colors.green, size: 12)
-        } else {
-            let button = CGRect(x: bounds.width - 146, y: 5, width: 141, height: bounds.height - 10)
-            pill(button, pressed == nil ? colors.blue : colors.green)
-            text("Restore AeroSpace", button, colors.crust)
-            let left = CGRect(x: 4, y: 0, width: button.minX - 8, height: bounds.height)
-            text("\(state?.status ?? "Halcyon")  ·  \(remaining)s", left, colors.text)
-        }
+        pill(bounds, colors.base, radius: 12)
+        let button = CGRect(x: bounds.width - 146, y: 5, width: 141, height: bounds.height - 10)
+        pill(button, pressed ? colors.green : colors.blue)
+        text("Restore AeroSpace", button, colors.crust)
+        let left = CGRect(x: 4, y: 0, width: button.minX - 8, height: bounds.height)
+        text("\(state?.status ?? "Halcyon")  ·  \(remaining)s", left, colors.text)
     }
 }
 
@@ -139,9 +96,7 @@ private extension NSColor {
     private var panels: [TrialPanel] = []
     private var views: [TrialView] = []
     private let displays: DisplayCut
-    private let kind: TrialKind
-    private let onClick: (Int?) -> Void
-    private var anchors: [UInt64: BarAnchor] = [:]
+    private let onClick: () -> Void
     private(set) var state: RailState?
     var stream = false
     private var presentation: RailState? {
@@ -150,34 +105,24 @@ private extension NSColor {
         return next
     }
 
-    init(_ displays: DisplayCut, kind: TrialKind, onClick: @escaping (Int?) -> Void) {
+    init(_ displays: DisplayCut, onClick: @escaping () -> Void) {
         self.displays = displays
-        self.kind = kind
         self.onClick = onClick
     }
 
-    func show(_ next: [UInt64: BarAnchor], remaining: Int) {
-        guard next != anchors || panels.isEmpty else { return }
-        hide()
-        anchors = next
+    // Timed trials own a restore button only. Workspace numbers always live
+    // in the real 34-point rail, regardless of either provider's freshness.
+    func show(remaining: Int) {
+        guard panels.isEmpty else { return }
         let top = displays.screens[0].bounds.height
         for screen in displays.screens {
-            let existing = next[screen.panel.number]
-            let slots = (1...20).filter { displays.screens[displays.destination($0) - 1] == screen }
-            let area = existing?.bounds ?? Rect(screen.work.x + 8, screen.work.y + 5, slots.count * 28, 34)
-            let rail = CGRect(x: area.x, y: top - area.bottom, width: area.width, height: area.height)
-            add(rail, rail: true, slots: kind == .proof ? [] : slots, remaining: remaining)
             let button = CGRect(x: screen.work.x + (screen.work.width - 376) / 2,
                                 y: top - screen.work.bottom + 14, width: 376, height: 38)
-            add(button, rail: false, slots: [], remaining: remaining)
+            let view = TrialView(button.size, click: onClick)
+            view.update(presentation, remaining: remaining)
+            views.append(view)
+            panels.append(TrialPanel(frame: button, content: view))
         }
-    }
-
-    private func add(_ rect: CGRect, rail: Bool, slots: [Int], remaining: Int) {
-        let view = TrialView(rect.size, rail: rail, slots: slots, click: onClick)
-        view.update(presentation, remaining: remaining)
-        views.append(view)
-        panels.append(TrialPanel(frame: rect, content: view, rail: rail))
     }
 
     func update(_ state: RailState?, remaining: Int) {

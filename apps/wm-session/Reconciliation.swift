@@ -4,11 +4,6 @@ import OwnerDesktop
 import WindowPlanner
 
 extension Executor {
-    func barAnchors() throws -> [UInt64: BarAnchor] {
-        try check()
-        return BarAnchor.locate(topology, try ServerCut())
-    }
-
     func observe(sequence: UInt64, pointer: PointerSample?) throws -> (Feedback?, UInt64?) {
         recheckAt = nil
         let update = try reconcile(sequence: sequence, pointer: pointer)

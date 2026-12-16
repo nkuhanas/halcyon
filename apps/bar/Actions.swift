@@ -6,7 +6,7 @@ import Foundation
 import NativeBar
 import Synchronization
 
-// No action socket, command-line dispatch, binding, event tap or keyboard
+// No inbound action socket, command-line dispatch, binding, event tap or keyboard
 // monitor. Only the view's matching down/up pair or local wheel may enter.
 @MainActor
 final class Actions {

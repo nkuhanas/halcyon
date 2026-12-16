@@ -40,11 +40,18 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
             assert "sketchybar" not in text.lower() and "BarTrial" not in text
         if path.name != "Actions.swift":
             assert not re.search(r"NSWorkspace\.shared\.open|Clients\.send\(|Audio\.change\(", text), path
-        if path == root / "integrations/bar-memory/Termination.swift":
+        assert not re.search(r"NWListener|CFSocket|Darwin\.(?:bind|listen)\(", text), path
+        if path == root / "integrations/bar-session/NativeRail.swift":
+            assert text.count("proc_pidpath_audittoken(") == 1 and "LOCAL_PEERTOKEN" in text
+            assert text.count("socket(") == text.count("socket(AF_UNIX, SOCK_STREAM, 0)") == 1
+            assert "authenticate(fd, expecting: .writer)" in text and "SecCodeCheckValidity" in text
+            assert not re.search(r"proc_signal|task_name_for_pid|\.terminate\(", text)
+        elif path == root / "integrations/bar-memory/Termination.swift":
             assert text.count("proc_signal_with_audittoken(") == 1
             assert text.count("application.terminate()") == 1
             assert "TASK_AUDIT_TOKEN" in text and "proc_pidpath_audittoken" in text
         else:
+            assert not re.search(r"\bsocket\(", text)
             assert not re.search(r"\b(?:proc_signal_with_audittoken|task_name_for_pid|"
                                  r"proc_pidpath_audittoken|application\.terminate)\(", text), path
         if group == "integrations/bar-memory":

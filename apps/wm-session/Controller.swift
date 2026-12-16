@@ -18,7 +18,6 @@ final class Controller {
     private var wake: Timer?
     private var scheduledAt: UInt64?
     private var notices: Task<Void, Never>?
-    private var nextBar: UInt64 = 0
     private var lastPointer: PointerSample?
     private var hover = HoverState()
     private var motionMonitor: Any?
@@ -27,10 +26,8 @@ final class Controller {
     private var observedStream = false
     private var closing = false
     private var requests: [Sample] = []
-    private lazy var controls = Controls(topology, kind: order.kind) { [weak self] slot in
-        if let slot { self?.input(.workspace(slot)) }
-        else { self?.finish(nil, endedBy: .button) }
-    }
+    private lazy var controls = Controls(topology) { [weak self] in self?.finish(nil, endedBy: .button) }
+    private var rail: RailServer?
     private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
     private lazy var landing = Landing { [weak self] command in self?.input(command) }
 
@@ -59,9 +56,13 @@ final class Controller {
             let count = try keys.install(until: end)
             observeChanges()
             let state = try await executor.start()
-            let anchors = try await executor.barAnchors()
             guard !closing else { return }
-            controls.show(anchors, remaining: remaining)
+            if let state, order.kind == .desktop {
+                let rail = try RailServer(topology) { [weak self] slot in self?.input(.workspace(slot)) }
+                self.rail = rail
+                rail.update(state)
+            }
+            if order.seconds > 0 { controls.show(remaining: remaining) }
             controls.update(state, remaining: remaining)
             if order.kind == .desktop, ForegroundGuard.current == .local,
                let state, !state.occupied.contains(state.selected) {
@@ -212,6 +213,7 @@ final class Controller {
     private func accept(_ reply: Feedback?, sequence: UInt64, source: Sample? = nil) {
         guard !closing, let reply else { return }
         controls.update(reply.rail, remaining: remaining)
+        rail?.update(reply.rail)
         guard sequence == fences.intent.load(ordering: .acquiring) else { return }
         if let n = reply.land {
             // A late response cannot pull attention away from a stream.
@@ -266,6 +268,7 @@ final class Controller {
             guard started.map({ now - $0 < 1_200 * Clock.ms }) ?? true else { finish(.timeout); return }
             do { try Wire.report(.beat) } catch { finish(.channel); return }
             heartbeat = now
+            rail?.pulse(now)
             controls.update(controls.state, remaining: remaining)
         }
         guard order.kind == .desktop else { return }
@@ -287,9 +290,7 @@ final class Controller {
             follow(entry)
             return
         }
-        guard schedule.ready(now) || now >= nextBar else { return }
-        let refreshBar = now >= nextBar
-        if refreshBar { nextBar = now + 2 * Clock.second }
+        guard schedule.ready(now) else { return }
         schedule.begin(now)
         wake?.invalidate()
         wake = nil
@@ -301,10 +302,6 @@ final class Controller {
                 let (update, followup) = try await executor.observe(sequence: sequence, pointer: point)
                 if let followup { schedule.request(followup) }
                 accept(update, sequence: sequence)
-                if refreshBar && !closing {
-                    let anchors = try await executor.barAnchors()
-                    if !closing { controls.show(anchors, remaining: remaining) }
-                }
             } catch { fail(error) }
             started = nil
             pump()
@@ -341,6 +338,8 @@ final class Controller {
         if let motionMonitor { NSEvent.removeMonitor(motionMonitor) }
         motionMonitor = nil
         keys.uninstall()
+        rail?.stop()
+        rail = nil
         controls.hide()
         landing.hide()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
