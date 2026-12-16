@@ -20,6 +20,8 @@ pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
+    "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
+    "WindowManagerChecks": {"OwnerDesktop", "WindowPlanner", "DesktopCore", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
     "StatusBar": {"BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
@@ -97,7 +99,8 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
         if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
+for name in ["OwnerDesktop", "WindowSession", "WindowManager", "TrialWindows", "_RegisterEventHotKey",
+             "_AXUIElementSetAttributeValue", "WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
              "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "HalcyonAppearance", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
              "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",

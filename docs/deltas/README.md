@@ -12,5 +12,6 @@
 | [HAL-DELTA-0007 · D28](HAL-DELTA-0007.md) | Starting point `892b58d7be048174a436d062a445a08d80b6dad5` | Replace SketchyBar at login with rollback and preserve sleep policy |
 | [HAL-DELTA-0008 · D29](HAL-DELTA-0008.md) | Starting point `a31d995fd62bb43e9719a432c2cd57331ba42437` | On-demand process ranking and owner-confirmed termination |
 | [HAL-DELTA-0009 · D30](HAL-DELTA-0009.md) | Starting point `3b2414b5f6c6d07a6a0691ff3bddb44dda2981ee` | Poimandres Storm by default and Catppuccin Mocha retained |
+| [HAL-DELTA-0010 · D31](HAL-DELTA-0010.md) | Starting point `544abd2e38a28b072c6281c4d2777bc96615369f` | Timed native WM handoff, supervised trial and automatic return to AeroSpace |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

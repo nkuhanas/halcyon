@@ -5,6 +5,7 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-wm-check", targets: ["WindowManagerChecks"]),
         .executable(name: "halcyon-bar", targets: ["StatusBar"]),
         .executable(name: "halcyon-bar-check", targets: ["BarChecks"]),
         .executable(name: "halcyon-meters", targets: ["Meters"]),
@@ -23,6 +24,9 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
+        .target(name: "OwnerDesktop", dependencies: ["DesktopCore", "WindowPlanner"], path: "packages/wm"),
+        .executableTarget(name: "WindowManagerChecks", dependencies: ["OwnerDesktop", "WindowPlanner",
+            "DesktopCore", "OfflineMetrics"], path: "tests/wm"),
         .target(
             name: "WindowInventory",
             dependencies: ["DesktopCore"],

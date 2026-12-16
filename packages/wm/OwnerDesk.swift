@@ -1,0 +1,209 @@
+import DesktopCore
+import WindowPlanner
+
+package struct OwnerIntent: Sendable {
+    package let command: Command
+    package let target: ManagedWindow?
+    package let pointer: PointerSample?
+    package init(_ command: Command, target: ManagedWindow? = nil, pointer: PointerSample? = nil) {
+        self.command = command
+        self.target = target
+        self.pointer = pointer
+    }
+}
+
+package enum DesktopEdit: Sendable {
+    case acquire
+    case owner(OwnerIntent)
+    case noticed(ManagedWindow)
+    case arrived(ManagedWindow, Int, Placement, floating: Bool)
+    case gone(ManagedWindow)
+}
+
+package struct Measurement: Sendable {
+    package let sequence, tick: UInt64
+    package let frames: [ManagedWindow: Rect]
+    package init(sequence: UInt64, tick: UInt64, frames: [ManagedWindow: Rect]) {
+        self.sequence = sequence
+        self.tick = tick
+        self.frames = frames
+    }
+}
+
+package struct PlacementRequest: Equatable, Sendable {
+    package let window: ManagedWindow
+    package let expected, desired: Rect
+    package let visible: Bool
+    package func verified(_ frame: Rect, screens: [Screen]) -> Bool {
+        frame.valid && (visible ? desired.matches(frame)
+            : desired.matches(frame) && Screen.parked(frame, on: screens))
+    }
+}
+
+package struct PendingLayout: Sendable {
+    fileprivate let base: LayoutState
+    fileprivate let priorSequence: UInt64
+    fileprivate let input: Measurement
+    fileprivate let proposed: OwnerDesk
+    package let placements: [PlacementRequest]
+    package let attention: ManagedWindow?
+    package var writes: [PlacementRequest] {
+        placements.filter { !$0.verified($0.expected, screens: proposed.screens) }
+    }
+}
+
+// One owner. A request consumes a new platform observation. Only a distinct
+// subsequent one can commit it. There is no retry of an uncertain effect.
+package struct OwnerDesk: Sendable {
+    package static let limit = 96
+    package internal(set) var layout: LayoutState
+    package let screens: [Screen]
+    var floatFrames: [ManagedWindow: Rect] = [:]
+    package private(set) var lastSequence: UInt64 = 0
+    private var lastTick: UInt64 = 0
+
+    init(layout: LayoutState, screens: [Screen]) {
+        self.layout = layout
+        self.screens = screens
+    }
+
+    package var selected: Int { Slot.number(layout.selected)! }
+    package var visible: [Int] { layout.visible.values.compactMap(Slot.number).sorted() }
+    package var members: Set<ManagedWindow> {
+        var result = Set<ManagedWindow>()
+        layout.forEachPlacement { place, _ in result.insert(place.window) }
+        return result
+    }
+    package func home(_ w: ManagedWindow) -> SpaceID? {
+        layout.trees.first(where: { $0.value.window(w.id) == w })?.key
+    }
+    package var selection: ManagedWindow? {
+        guard let tree = layout.trees[layout.selected], let id = tree.selected else { return nil }
+        return tree.window(id)
+    }
+    package func exposed(_ w: ManagedWindow) -> Bool {
+        home(w).flatMap { layout.placed(w, in: $0) }?.visible == true
+    }
+
+    mutating func advance(_ edit: LayoutEdit, tick: UInt64) throws {
+        let v = layout.version
+        var evidence: [SpaceID: TreeEvidence] = [:]
+        for id in edit.affected(in: layout) {
+            guard let tree = layout.trees[id] else { throw WMFailure.incomplete }
+            evidence[id] = TreeEvidence(version: tree.version, members: tree.members,
+                                        membership: .verified, geometry: .verified)
+        }
+        var arrivals: [Arrival] = []
+        if case .insert(let w, let slot, _) = edit { arrivals = [Arrival(w, in: slot)] }
+        let observation = LayoutObservation(
+            base: v, stamp: Stamp(epoch: v.source.epoch, sequence: v.source.sequence + 1), tick: tick,
+            topology: .verified, visible: Set(layout.visible.map { VisibleSlot($0.key, $0.value) }),
+            inventory: .trees(evidence), arrivals: arrivals)
+        let intent = LayoutIntent(cause: v.revision, expected: v, edit: edit)
+        let plan = try LayoutPlanner.plan(prior: layout, observation: observation, intent: intent,
+                                          policy: layout.policy).get()
+        layout = try plan.applying(to: layout, observation: observation, policy: layout.policy)
+    }
+
+    package func prepare(_ change: DesktopEdit, given input: Measurement) throws -> PendingLayout {
+        guard input.sequence > lastSequence, input.tick >= lastTick,
+              input.frames.count <= Self.limit, input.frames.values.allSatisfy(\.valid) else {
+            throw WMFailure.stale
+        }
+        var expected = members
+        switch change {
+        case .arrived(let w, _, _, _):
+            guard expected.insert(w).inserted else { throw WMFailure.identityChanged }
+        case .gone(let w):
+            guard expected.remove(w) != nil else { throw WMFailure.identityChanged }
+        default: break
+        }
+        guard Set(input.frames.keys) == expected else { throw WMFailure.incomplete }
+        var next = self
+        // A floating window can be moved directly. Remember its most
+        // recent visible frame, never its parked or maximized location.
+        layout.forEachPlacement { place, _ in
+            if place.visible && place.floating && layout.trees[place.home]?.mask == nil {
+                next.floatFrames[place.window] = input.frames[place.window]
+            }
+        }
+        var attention: ManagedWindow?
+        switch change {
+        case .acquire:
+            guard lastSequence == 0 else { throw WMFailure.stale }
+        case .gone(let w):
+            guard let id = home(w) else { throw WMFailure.identityChanged }
+            try next.advance(.remove(w, id), tick: input.tick)
+            next.floatFrames[w] = nil
+        case .arrived(let w, let n, let hint, let floating):
+            let slot = Slot.id(n)
+            try next.advance(.insert(w, slot, hint), tick: input.tick)
+            if floating {
+                try next.advance(.toggleFloat(w, slot), tick: input.tick)
+                next.floatFrames[w] = input.frames[w]
+            }
+        case .noticed(let w):
+            guard let slot = home(w), exposed(w) else { throw WMFailure.noTarget }
+            try next.advance(.pick(w, slot), tick: input.tick)
+        case .owner(let intent):
+            attention = try next.perform(intent, input)
+        }
+        var placements: [PlacementRequest] = []
+        try next.layout.forEachPlacement { p, _ in
+            guard let from = input.frames[p.window], let panel = screens.first(where: { $0.panel.id == p.display }),
+                  let pixels = p.frame else { throw WMFailure.incomplete }
+            let desired: Rect
+            if !p.visible {
+                if Screen.parked(from, on: screens) { desired = from }
+                else { desired = try panel.park(from, avoiding: screens) }
+            } else if p.floating, next.layout.trees[p.home]?.mask == nil,
+                      let free = next.floatFrames[p.window], free.intersection(panel.work) > 0 {
+                desired = free
+            } else {
+                desired = panel.points(pixels)
+            }
+            guard desired.valid else { throw WMFailure.refused }
+            placements.append(PlacementRequest(window: p.window, expected: from, desired: desired, visible: p.visible))
+        }
+        // Hide outgoing windows first. Stable ordering also makes compensation
+        // and fault injection independent of dictionary iteration.
+        placements.sort { ($0.visible ? 1 : 0, $0.window.alias) < ($1.visible ? 1 : 0, $1.window.alias) }
+        return PendingLayout(base: layout, priorSequence: lastSequence, input: input, proposed: next,
+                             placements: placements, attention: attention)
+    }
+
+    private mutating func perform(_ intent: OwnerIntent, _ input: Measurement) throws -> ManagedWindow? {
+        if case .workspace(let n) = intent.command {
+            try advance(.navigate(Slot.id(n)), tick: input.tick)
+            return selection
+        }
+        guard let w = intent.target, let slot = home(w), exposed(w) else { throw WMFailure.noTarget }
+        if selection != w { try advance(.pick(w, slot), tick: input.tick) }
+        switch intent.command {
+        case .move(let side): try advance(.move(w, slot, side), tick: input.tick)
+        case .focus(let side): try advance(.focus(w, slot, side), tick: input.tick)
+        case .float:
+            try advance(.toggleFloat(w, slot), tick: input.tick)
+            floatFrames[w] = layout.trees[slot]?.isFloating(w.id) == true ? input.frames[w] : nil
+        case .fullscreen: try advance(.toggleFullscreen(w, slot), tick: input.tick)
+        case .solo: try advance(.toggleSolo(w, slot), tick: input.tick)
+        case .send(let n):
+            try advance(.send(w, from: slot, to: Slot.id(n), Placement(pointer: intent.pointer)), tick: input.tick)
+            floatFrames[w] = nil
+        case .workspace, .close, .launch: throw WMFailure.unsupported
+        }
+        return selection
+    }
+
+    package mutating func commit(_ plan: PendingLayout, observed: Measurement) throws {
+        guard layout == plan.base, lastSequence == plan.priorSequence, lastSequence < plan.input.sequence,
+              observed.sequence > plan.input.sequence, observed.tick >= plan.input.tick else { throw WMFailure.stale }
+        guard observed.frames.count == plan.placements.count,
+              plan.placements.allSatisfy({ p in
+                  observed.frames[p.window].map { p.verified($0, screens: screens) } == true
+              }) else { throw WMFailure.noReadback }
+        self = plan.proposed
+        lastSequence = observed.sequence
+        lastTick = observed.tick
+    }
+}
