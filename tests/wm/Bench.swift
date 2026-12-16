@@ -38,7 +38,18 @@ func benchmark(windows: Int, iterations: Int) throws {
         }
         return cmd
     }
-    for cmd in routes { try tx.apply(.owner(OwnerIntent(cmd))) }
+    let inbox = OwnerInbox()
+    func select(_ command: Command) throws -> Outcome {
+        let stamp = FocusStamp(tx.desk.selection, activation: 1)
+        guard inbox.offer(command, at: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW), pointer: nil, focus: stamp),
+              let sample = inbox.take(), let slot = sample.destination,
+              let outcome = try tx.navigate(slot, current: { inbox.current(sample.sequence) }) else {
+            fatalError("Uncontended navigation rejected")
+        }
+        inbox.finish(sample, verified: true)
+        return outcome
+    }
+    for cmd in routes { _ = try select(cmd) }
     var plans = [UInt64](), times = [UInt64]()
     plans.reserveCapacity(requests)
     times.reserveCapacity(requests)
@@ -47,7 +58,7 @@ func benchmark(windows: Int, iterations: Int) throws {
     for _ in 0..<iterations {
         for (index, command) in routes.enumerated() {
             let start = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)
-            let result = try tx.apply(.owner(OwnerIntent(command)))
+            let result = try select(command)
             times.append(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - start)
             plans.append(result.planNS)
             check(tx.desk.selected == sequence[index])

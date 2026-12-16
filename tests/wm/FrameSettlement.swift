@@ -11,6 +11,15 @@ func checkSettlement() throws {
     let plan = try rig.propose(.owner(OwnerIntent(.workspace(2))))
     guard let request = plan.writes.first(where: { $0.visible }),
           let parking = plan.writes.first(where: { !$0.visible }) else { fatalError() }
+    let correct = request.desired
+    let clamped = Rect(correct.x, correct.y, correct.width + 20, correct.height)
+    check(FrameSettlement.mismatch(request, actual: clamped, stream: false) == .sizeMismatch)
+    check(FrameSettlement.mismatch(request, actual: clamped, stream: true) == .streamMismatch)
+    check(FrameSettlement.mismatch(request, actual: correct.offset(x: correct.x + 10, y: correct.y),
+                                   stream: false) == .originMismatch)
+    check(FrameSettlement.mismatch(request, actual: clamped.offset(x: correct.x + 15, y: correct.y),
+                                   stream: false) == .frameMismatch)
+    check(FrameSettlement.mismatch(parking, actual: parking.expected, stream: false) == .parkMismatch)
     let ms: UInt64 = 1_000_000
     var t: UInt64 = 0, attempts = 0, observations = 0
     func pause(_ delay: UInt32) { t += UInt64(delay) * 1_000 }

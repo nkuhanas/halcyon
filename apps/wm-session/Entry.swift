@@ -66,7 +66,7 @@ package enum WindowSession {
             switch error {
             case TrialError.unsafeSession: reason = "Use an unlocked local desktop with secure entry off and keys released."
             case TrialError.access: reason = "Accessibility unavailable in this launch context. No permission was requested."
-            case TrialError.remoteInput: reason = "Start the handoff from a local app. You can return to Moonlight once the timer appears."
+            case TrialError.remoteInput: reason = "Start the handoff from a local app. You can return to Moonlight once Halcyon is active."
             case TrialError.sharedStream: reason = "Moonlight needs a workspace of its own for this trial."
             case TrialError.busy: reason = "Another handoff owns the trial lock."
             case TrialError.unrecovered, TrialError.restoreFailed:
@@ -89,7 +89,10 @@ package enum WindowSession {
             case TrialError.landingLaunchExpired: reason = "The new process took focus but placement was still unconfirmed after 1.2 s."
             case TrialError.writeTimeout: reason = "An app did not confirm its frame after an AX timeout."
             case TrialError.writeRefused: reason = "An app refused a geometry change."
-            case TrialError.frameMismatch: reason = "A window did not settle at the requested frame."
+            case TrialError.frameMismatch: reason = "A window settled with a different origin and size."
+            case TrialError.sizeMismatch: reason = "The window did not accept the requested tile size."
+            case TrialError.originMismatch: reason = "The window did not settle at the requested position."
+            case TrialError.parkMismatch: reason = "The outgoing window did not park safely."
             case TrialError.streamMismatch: reason = "The Moonlight window did not settle at the requested frame."
             case TrialError.readback: reason = "A live window frame could not be verified."
             case TrialError.changedFrame: reason = "A window changed before the next frame could be sent."

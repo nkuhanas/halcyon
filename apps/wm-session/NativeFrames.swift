@@ -166,7 +166,7 @@ final class NativeFrames: FramePort {
                     }
                     try checking()
                     if let request = submitted[id], !request.verified(frame, screens: grant.displays.screens) {
-                        mismatch = item.isStream ? .streamMismatch : .frameMismatch
+                        mismatch = FrameSettlement.mismatch(request, actual: frame, stream: item.isStream)
                         throw WMFailure.noReadback
                     }
                     frames[id] = frame

@@ -4,6 +4,16 @@ import OwnerDesktop
 /// list, or fail to reply even when both update. Only fresh, matching evidence
 /// on the same lifetime can settle it. No retry of the effect is available.
 package enum FrameSettlement {
+    // A categorical reason is enough for the journal. Never retain coordinates.
+    package static func mismatch(_ request: PlacementRequest, actual: Rect, stream: Bool) -> TrialError {
+        if stream { return .streamMismatch }
+        if !request.visible { return .parkMismatch }
+        let target = request.desired
+        let origin = abs(target.x - actual.x) > 1 || abs(target.y - actual.y) > 1
+        let size = abs(target.width - actual.width) > 1 || abs(target.height - actual.height) > 1
+        return origin && size ? .frameMismatch : size ? .sizeMismatch : .originMismatch
+    }
+
     // A borderless stream can keep an extra point at the work-area
     // boundary. If a move alone already satisfies the exact same edge
     // test used at commit, do not ask Qt to reconfigure its video surface.
