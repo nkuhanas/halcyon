@@ -16,6 +16,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     let island: IslandWindow
     var phase: Phase = .menu
     var gate: CaptureGate?
+    private var panelLease: CaptureLock?
     var cut: DesktopCut?
     var picker: Picker?
     var job: Task<Void, Never>?
@@ -55,7 +56,10 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         signals.addObserver(self, selector: #selector(dismissReceipt), name: Self.dismiss, object: nil)
         Activity.record(.info, .ready)
         if let initial { begin(initial) }
-        else if CGPreflightScreenCaptureAccess() { island.present(.launch) }
+        else if CGPreflightScreenCaptureAccess() {
+            guard claimPanel() else { return }
+            island.present(.launch)
+        }
         else { permission() }
     }
 
@@ -94,6 +98,18 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func claimPanel() -> Bool {
+        if panelLease != nil { return true }
+        do {
+            panelLease = try CaptureLock.panel(in: folder)
+            return true
+        } catch {
+            if error as? CaptureIssue != .busy { Activity.record(.error, .failed, .storage) }
+            quit()
+            return false
+        }
+    }
+
     @objc private func dismissReceipt() {
         if phase == .receipt && !island.held { quit() }
     }
@@ -111,6 +127,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
             guard CGPreflightScreenCaptureAccess() else { permission(); return }
             let desktop = try DesktopCut()
             cut = desktop
+            panelLease = nil
             island.hide()
             DistributedNotificationCenter.default().postNotificationName(Self.dismiss, object: nil,
                                                                            userInfo: nil, deliverImmediately: true)
@@ -195,6 +212,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     }
 
     private func permission() {
+        guard claimPanel() else { return }
         Activity.record(.warning, .accessNeeded, .screenRecording)
         phase = .permission
         release()
@@ -252,6 +270,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         else if let stopReason { title = "\(saved.info.format.uppercased()) saved · \(stopReason)" }
         else { title = "\(saved.info.format.uppercased()) saved" }
         phase = .receipt
+        panelLease = nil
         release()
         self.saved = saved
         presentSaved(saved, title, screen: screen)
@@ -269,6 +288,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         if let issue { Activity.record(issue == .busy ? .warning : .error, .failed, issue) }
         guard !hidden else { quit(); return }
         phase = .receipt
+        panelLease = nil
         release()
         island.present(.message(title: title, detail: detail))
         dismissAfterReading()

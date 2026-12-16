@@ -23,6 +23,14 @@ package final class CaptureLock: Sendable {
         flock(fd, kind | LOCK_NB) == 0
     }
 
+    // An unanswered permission prompt or launcher is one presentation even
+    // when a shortcut is pressed repeatedly. Do not hold a recording lease.
+    package static func panel(in directory: URL) throws -> CaptureLock {
+        let lock = try file("panel.lock", in: directory)
+        guard lock.acquire(LOCK_EX) else { throw CaptureIssue.busy }
+        return lock
+    }
+
     package static func running(in directory: URL) throws -> CaptureLock {
         var s = stat()
         guard lstat(directory.path, &s) == 0, (s.st_mode & S_IFMT) == S_IFDIR,

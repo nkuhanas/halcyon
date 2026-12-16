@@ -17,6 +17,13 @@ extension Checks {
             try expect(peer.terminationStatus == 0, "peer exit")
         }
         guard case .idle = try CaptureGate.enter(nil, in: directory) else { throw Failure(label: "idle stop") }
+        do {
+            let panel = try CaptureLock.panel(in: directory)
+            try withExtendedLifetime(panel) {
+                try rejects("repeated access panel") { _ = try CaptureLock.panel(in: directory) }
+            }
+        }
+        _ = try CaptureLock.panel(in: directory)
         try child("dead-peer")
         for early in [true, false] {
             var count = 0
