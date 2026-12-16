@@ -67,6 +67,10 @@ A stale offscreen WindowServer row can outlive an exited Ghostty process. Requir
 
 A close-adjacent Caps+Return or Caps+E may wait in the single existing request slot before application launch. Keep the original workspace and 700 ms deadline. Recheck local attention and the latest intent before dispatch. Navigation replaces the pending launch. A close or launch that has already been sent never goes back in this slot.
 
+When the last window closes, a waiting local launch still needs the observed empty page. Publish that page to the rail. Let the invisible key receiver protect it only while the slot, activation and deadline still agree. If another app takes focus, a late update cannot take it back. An outstanding workspace switch suppresses the old page. Every launch checks stream reservation at dispatch, including Caps+E and Caps+Return.
+
+The login receipt counts launch commands received by the local handler, requests sent to macOS, process matches and placements separately. A busy queue, waits before dispatch, displacement and expiry during a wait have their own counters. Repeated waits can belong to a single command. These totals cannot prove physical keyboard delivery. They contain no app names, input text, file paths or window identities.
+
 A tile can extend at most two points beyond the bottom or right physical screen edge if the visible part exactly matches the tile and intersects no other panel. An interior seam, the rail, a wrong origin or another display cannot absorb the extra points. All other frame checks still apply.
 
 ## Recovery without working shortcuts

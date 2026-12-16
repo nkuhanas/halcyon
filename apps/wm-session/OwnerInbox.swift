@@ -17,12 +17,15 @@ package struct Sample: Sendable {
         }
     }
 
+    func fresh(at now: UInt64) -> Bool { now >= at && now - at < 700 * Clock.ms }
+
     // A user launch addresses a slot. It can survive the observed retirement
     // of its last window, but can never transfer attention to another app.
     package func mayLaunch(in desk: OwnerDesk, focused: ManagedWindow?, activation: UInt64,
-                           localReceiver: Bool, latest: UInt64, now: UInt64) -> Bool {
+                           localReceiver: Bool, latest: UInt64, now: UInt64,
+                           streamReserved: Bool) -> Bool {
         guard case .launch = command, home == desk.selected, sequence == latest,
-              now >= at, now - at < 700 * Clock.ms else { return false }
+              fresh(at: now), !streamReserved else { return false }
         if focus.permits(command, focused: focused, activation: activation) { return true }
         guard localLaunch, let previous = focus.selected, desk.home(previous) == nil,
               desk.selection == nil else { return false }
@@ -51,7 +54,20 @@ package final class OwnerInbox: Sendable {
         package fileprivate(set) var withheld = 0
     }
 
+    // Totals for launch commands at the local handler. Defer counts are
+    // repeated waits, never extra requests or proof of a process starting.
+    package struct LaunchInput: Codable, Equatable, Sendable {
+        package fileprivate(set) var received = 0
+        package fileprivate(set) var busy = 0
+        package fileprivate(set) var deferred = 0
+        package fileprivate(set) var displaced = 0
+        package fileprivate(set) var expired = 0
+    }
+
+    package enum Publication: Sendable { case suppress, railOnly, normal }
+
     private struct State {
+        var launches = LaunchInput()
         var pending: Sample?
         var waiting = false
         var counts = Counts()
@@ -63,6 +79,7 @@ package final class OwnerInbox: Sendable {
     package init() {}
     package var intent: UInt64 { latest.load(ordering: .acquiring) }
     package var counts: Counts { state.withLock { $0.counts } }
+    package var launchInput: LaunchInput? { state.withLock { $0.launches.received == 0 ? nil : $0.launches } }
     package var ready: Bool { state.withLock { $0.pending != nil && !$0.waiting } }
     package var waiting: Bool { state.withLock { $0.waiting } }
 
@@ -74,8 +91,13 @@ package final class OwnerInbox: Sendable {
     package func offer(_ command: Command, at now: UInt64, pointer: PointerSample?, focus: FocusStamp,
                        home: Int? = nil) -> Bool {
         state.withLock { state in
+            if case .launch = command {
+                state.launches.received += 1
+                if state.pending != nil { state.launches.busy += 1 }
+            }
             if case .workspace = command {
                 state.counts.received += 1
+                if case .launch = state.pending?.command { state.launches.displaced += 1 }
                 if state.pending?.destination != nil { state.counts.coalesced += 1 }
                 destination.store(intent + 1, ordering: .releasing)
             } else if state.pending != nil { return false }
@@ -100,8 +122,15 @@ package final class OwnerInbox: Sendable {
         guard sample.destination != nil || sample.localLaunch else { return }
         state.withLock { state in
             if sample.localLaunch {
-                guard sample.sequence == intent, state.pending == nil, now >= sample.at,
-                      now - sample.at < 700 * Clock.ms else { return }
+                guard sample.sequence == intent, state.pending == nil else {
+                    state.launches.displaced += 1
+                    return
+                }
+                guard sample.fresh(at: now) else {
+                    state.launches.expired += 1
+                    return
+                }
+                state.launches.deferred += 1
                 state.pending = sample
                 state.waiting = true
                 return
@@ -120,9 +149,27 @@ package final class OwnerInbox: Sendable {
         }
     }
 
-    package func observed(ready: Bool = true) {
-        guard ready else { return }
-        state.withLock { $0.waiting = false }
+    // A waiting navigation suppresses the old page. A launch waits ON
+    // the current page: publish its newly empty tree and let the local
+    // receiver protect it only while the original attention is still valid.
+    package func observed(sequence: UInt64, slot: Int?, activation: UInt64,
+                          now: UInt64, ready: Bool) -> Publication {
+        state.withLock { state in
+            guard current(sequence) else { return .suppress }
+            guard state.waiting, let pending = state.pending else { return .normal }
+            guard pending.sequence == sequence else { return .suppress }
+            if ready { state.waiting = false }
+            guard pending.localLaunch else { return .suppress }
+            guard pending.fresh(at: now) else {
+                state.launches.expired += 1
+                state.pending = nil
+                state.waiting = false
+                return .railOnly
+            }
+            guard ready, pending.home == slot,
+                  pending.focus.activation == activation else { return .railOnly }
+            return .normal
+        }
     }
 
     package func finish(_ sample: Sample, verified: Bool) {

@@ -272,12 +272,14 @@ final class Controller {
         }
     }
 
-    private func accept(_ reply: Feedback?, sequence: UInt64, source: Sample? = nil) {
-        guard !closing, !rest.suspended, requests.current(sequence), let reply else { return }
+    private func accept(_ reply: Feedback?, sequence: UInt64, source: Sample? = nil,
+                        publication: OwnerInbox.Publication = .normal) {
+        guard publication != .suppress, !closing, !rest.suspended, requests.current(sequence), let reply else { return }
         controls.update(reply.rail, remaining: remaining)
         rail?.update(reply.rail)
         guard sequence == fences.inbox.intent || reply.navigationVerified else { return }
         if let n = reply.land {
+            guard publication == .normal else { return }
             // A late response cannot pull attention away from a stream.
             guard let role = foreground() else { return }
             if role == .stream {
@@ -379,8 +381,10 @@ final class Controller {
             do {
                 let (update, followup, ready) = try await executor.observe(sequence: sequence, pointer: point)
                 if let followup { schedule.request(followup) }
-                if !requests.waiting { accept(update, sequence: sequence) }
-                requests.observed(ready: ready)
+                let route = requests.observed(sequence: sequence, slot: update?.rail.selected,
+                                              activation: fences.generation.load(ordering: .acquiring),
+                                              now: Clock.now, ready: ready)
+                accept(update, sequence: sequence, publication: route)
             } catch { fail(error) }
             started = nil
             pump()

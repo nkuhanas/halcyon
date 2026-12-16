@@ -211,6 +211,7 @@ actor Executor {
 
     func sample() -> WriterReceipt? {
         guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
+        launches.input = fences.inbox.launchInput
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
                              input: timings.report, launches: launches, tiling: tiling.report,
                              hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery)
@@ -243,6 +244,7 @@ actor Executor {
             return
         }
         if launching == nil && arrival == nil { launches.awaiting = nil }
+        launches.input = fences.inbox.launchInput
         let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
                                     stream: observedStream, interrupted: interrupted, cleanup: cleanup,
                                     failure: failure ?? (unconfirmedClose ? .unconfirmedClose : nil),

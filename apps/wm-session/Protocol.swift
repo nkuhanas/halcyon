@@ -47,6 +47,7 @@ package struct LaunchCounts: Codable, Sendable, Equatable {
         case process, surface, accessibleWindow, stableFrame, placement
     }
     package var awaiting: Waiting?
+    package var input: OwnerInbox.LaunchInput?
     package var requested = 0
     package var started = 0
     package var placed = 0

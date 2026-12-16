@@ -42,7 +42,7 @@ extension Executor {
         let (frames, tx) = try primary()
         let workspace = sample.destination != nil
         guard workspace ? fences.inbox.current(sample.sequence)
-                        : sample.sequence == intent && Clock.now < sample.at + 700 * Clock.ms else {
+                        : sample.sequence == intent && sample.fresh(at: Clock.now) else {
             return Feedback(tx, "Request superseded")
         }
         guard departures.pending.isEmpty, !unconfirmedClose else {
@@ -90,7 +90,6 @@ extension Executor {
             fences.invalidations.continuation.yield(())
             return Feedback(tx, unconfirmedClose ? "Checking close" : "Close requested")
         case .launch(let destination):
-            guard !frames.hasStream(in: tx.desk.selected, desk: tx.desk) else { return Feedback(tx, "Reserved for stream") }
             return try launch(destination, sample, frames, tx)
         case .workspace: break
         default:
@@ -207,9 +206,11 @@ extension Executor {
         try frames.grant.check()
         let focused = front(frames)?.id
         try frames.grant.check()
+        let reserved = frames.hasStream(in: tx.desk.selected, desk: tx.desk)
         guard ForegroundGuard.current.allows(sample.command),
               sample.mayLaunch(in: tx.desk, focused: focused, activation: activation,
-                               localReceiver: foreground == getpid(), latest: intent, now: Clock.now)
+                               localReceiver: foreground == getpid(), latest: intent, now: Clock.now,
+                               streamReserved: reserved)
         else { return Feedback(tx, "Launch superseded") }
         launching = origin
         launches.requested += 1

@@ -1,3 +1,4 @@
+import Foundation
 import OwnerDesktop
 import WindowPlanner
 import WindowSession
@@ -13,6 +14,7 @@ func checkCloseLaunch() throws {
     check(Presence.classify(conflict: true, visible: false, ownerEnded: true, invalid: true, matched: false) == .reused)
     check(Presence.classify(conflict: false, visible: true, ownerEnded: true, invalid: false, matched: false) == .settling)
     check(Presence.classify(conflict: false, visible: true, ownerEnded: false, invalid: false, matched: true) == nil)
+    try checkWaitingLaunch()
     let rig = try Rig()
     var staggered = Departures()
     _ = try staggered.inspect([rig.a: .settling], now: 0)
@@ -35,7 +37,9 @@ func checkCloseLaunch() throws {
                 check(inbox.offer(.launch(.yazi), at: 0, pointer: nil, focus: empty, home: slot))
                 let first = inbox.take()!
                 check(first.mayLaunch(in: tx.desk, focused: nil, activation: 1,
-                                      localReceiver: true, latest: inbox.intent, now: ms))
+                                      localReceiver: true, latest: inbox.intent, now: ms, streamReserved: false))
+                check(!first.mayLaunch(in: tx.desk, focused: nil, activation: 1, localReceiver: true,
+                                       latest: inbox.intent, now: ms, streamReserved: true))
                 let yazi = rig.window(15)
                 sink.frames[yazi] = Rect(90, 90, 860, 570)
                 _ = try tx.placeLaunch(yazi, slot: slot, hint: Placement())
@@ -48,7 +52,8 @@ func checkCloseLaunch() throws {
                 let terminal = inbox.take()!
                 inbox.waitForObservation(terminal, now: 220 * ms)
                 for _ in 0..<84 {
-                    inbox.observed(ready: false)
+                    check(inbox.observed(sequence: terminal.sequence, slot: nil, activation: 2,
+                                         now: 230 * ms, ready: false) == .railOnly)
                     check(inbox.waiting && inbox.take() == nil)
                 }
                 // One stale CG row can outlive a closed process, or an app
@@ -59,14 +64,18 @@ func checkCloseLaunch() throws {
                 if paused { check(final == .suspend([yazi], retiring: [], since: 200 * ms)) }
                 else { check(final == .retire([yazi], since: 200 * ms)) }
                 sink.frames[yazi] = nil
-                try tx.apply(.gone(yazi))
+                try tx.apply(.departed([yazi]))
                 check(tx.desk.selected == slot && tx.desk.selection == nil)
-                inbox.observed()
+                // The controller must publish the closing observation even
+                // though it had held the terminal. It can now protect this
+                // empty slot with the local key receiver.
+                check(inbox.observed(sequence: terminal.sequence, slot: tx.desk.selected, activation: 2,
+                                     now: 335 * ms, ready: true) == .normal)
                 let released = inbox.take()!
                 check(released.sequence == terminal.sequence && inbox.take() == nil)
                 func permitted(_ activation: UInt64, _ receiver: Bool, _ time: UInt64) -> Bool {
                     released.mayLaunch(in: tx.desk, focused: nil, activation: activation,
-                                       localReceiver: receiver, latest: inbox.intent, now: time * ms)
+                                       localReceiver: receiver, latest: inbox.intent, now: time * ms, streamReserved: false)
                 }
                 check(permitted(2, false, 340) && permitted(3, true, 341))
                 check(!permitted(3, false, 350) && !permitted(3, true, 910))
@@ -96,12 +105,50 @@ func checkCloseLaunch() throws {
                 let cancelled = inbox.take()!
                 inbox.waitForObservation(cancelled, now: 505 * ms)
                 check(inbox.offer(.workspace(1), at: 510 * ms, pointer: nil, focus: empty))
-                inbox.observed()
+                check(inbox.observed(sequence: cancelled.sequence, slot: slot, activation: 1,
+                                     now: 520 * ms, ready: true) == .suppress)
                 check(inbox.take()?.destination == 1 && inbox.take() == nil)
                 check(!cancelled.mayLaunch(in: tx.desk, focused: nil, activation: 1,
-                                           localReceiver: true, latest: inbox.intent, now: 520 * ms))
+                                           localReceiver: true, latest: inbox.intent, now: 520 * ms, streamReserved: false))
+                check(inbox.launchInput?.received == 3 && inbox.launchInput?.deferred == 2)
+                check(inbox.launchInput?.displaced == 1 && inbox.launchInput?.expired == 0)
             }
         }
     }
     print("PASS · 8 Yazi close → terminal paths, stale CG, independent exits, same-handle restoration, no stale launch")
+}
+
+private func checkWaitingLaunch() throws {
+    let ms: UInt64 = 1_000_000
+    let prior = FocusStamp(Rig.make(2), activation: 12)
+    for changed in [false, true] {
+        for elapsed: UInt64 in [699, 700, 701] {
+            let inbox = OwnerInbox()
+            check(inbox.launchInput == nil)
+            check(inbox.offer(.launch(.ghostty), at: ms, pointer: nil, focus: prior, home: 9))
+            let request = inbox.take()!
+            inbox.waitForObservation(request, now: 2 * ms)
+            check(!inbox.offer(.launch(.ghostty), at: 3 * ms, pointer: nil, focus: prior, home: 9))
+            check(inbox.observed(sequence: request.sequence - 1, slot: 9, activation: 12, now: 4 * ms,
+                                 ready: true) == .suppress)
+            check(inbox.waiting && !inbox.ready)
+            let result = inbox.observed(sequence: request.sequence, slot: 9, activation: changed ? 13 : 12,
+                                        now: (elapsed + 1) * ms, ready: true)
+            check(result == (changed || elapsed >= 700 ? .railOnly : .normal))
+            check(!inbox.waiting && (inbox.take() != nil) == (elapsed < 700))
+            check(inbox.take() == nil)
+            var launches = LaunchCounts()
+            launches.input = inbox.launchInput
+            check(launches.input?.received == 2 && launches.input?.busy == 1)
+            check(launches.input?.expired == (elapsed >= 700 ? 1 : 0))
+            let message = Progress.sample(WriterReceipt(writes: 0, frames: 1, launches: launches))
+            let raw = try Wire.encode(message)
+            check(try JSONDecoder().decode(Progress.self, from: raw) == message)
+            let text = String(decoding: raw, as: UTF8.self)
+            check(!text.contains("ghostty") && !text.contains("activation") && !text.contains("alias"))
+        }
+    }
+    let old = Data(#"{"requested":2,"started":1,"placed":1}"#.utf8)
+    check(try JSONDecoder().decode(LaunchCounts.self, from: old).input == nil)
+    print("PASS · delayed launch publication, activation changes, exact expiry, duplicate input and old receipts")
 }

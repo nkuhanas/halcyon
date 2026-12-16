@@ -268,12 +268,20 @@ extension WindowSession {
         } else {
             print("AeroSpace · \(incumbent)   Halcyon WM · \(active ? "active" : String(describing: state))")
             if active, let record {
-                print("\(record.screens) displays · \(record.shortcuts) shortcuts · \(record.independent ? "native login" : "imported desktop")")
+                let display = record.screens == 1 ? "display" : "displays"
+                print("\(record.screens) \(display) · \(record.shortcuts) shortcuts · \(record.independent ? "native login" : "imported desktop")")
                 if let cost = record.costs.first {
                     print(String(format: "WM + guard · %.2f%% CPU · %.2f MiB median physical memory",
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))
                 }
             } else if let problem = record?.problem { print("Last login attempt · " + problem.rawValue) }
+            if let launches = record?.latest?.launches, let input = launches.input {
+                print("App launches · \(input.received) received · \(launches.requested) sent · \(launches.placed) placed")
+                if input.busy + input.deferred + input.displaced + input.expired > 0 {
+                    print("Launch queue · \(input.busy) busy · \(input.deferred) waits · "
+                          + "\(input.displaced) displaced · \(input.expired) expired while waiting")
+                }
+            }
             if let counters = record?.latest?.recovery, counters.lastIssue != nil || counters.resumed > 0 {
                 print("Recovery · \(counters.resumed) continued · \(counters.restored) kept previous workspace · "
                       + "\(counters.constrainedArrivals) constrained launches floated")
