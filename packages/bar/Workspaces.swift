@@ -43,7 +43,8 @@ package struct Banks: Sendable, Equatable {
     package let countAge: UInt64?
     private let expiration: UInt64
 
-    package init(_ note: Publication, displays: [UInt32], maxAge: UInt64 = .max) throws {
+    package init(_ note: Publication, displays: [UInt32], maxAge: UInt64 = .max,
+                 previous: Banks? = nil) throws {
         expiration = note.configured ? Watcher.ttl : Self.lifetime
         let maxAge = min(maxAge, expiration)
         let count = displays.count
@@ -95,6 +96,11 @@ package struct Banks: Sendable, Equatable {
             // workspace falls back to the first assigned bank on that screen.
             if let showing = visible[index], showing != 0 {
                 if !range.contains(showing) { continue }
+            } else if visible[index] == nil, note.configured, owners[1] == owners[11],
+                      let prior = previous?.byDisplay[display]?.slots.first?.number {
+                // Preserve the last page when an empty-slot hint expires.
+                // This does not preserve a focus or visibility assertion.
+                if first != prior { continue }
             } else if output[display] != nil { continue }
             let slots = range.map { number -> Bank.Slot in
                 if focus == number { return Bank.Slot(number, .focused) }

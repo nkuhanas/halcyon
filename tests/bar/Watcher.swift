@@ -39,7 +39,12 @@ extension Checks {
         let folded = try Banks(empty, displays: [4]).bank(4, elapsed: 0)
         try expect(folded.slots[7] == Bank.Slot(18, .focused), "empty second bank")
         let nothing = try report("").project(screenCount: 1, builtIn: 1, live: nil)
-        let bare = try Banks(nothing, displays: [8]).bank(8, elapsed: 0)
+        let prior = try Banks(empty, displays: [4])
+        let stillFolded = try Banks(nothing, displays: [4], previous: prior).bank(4, elapsed: 0)
+        try expect(stillFolded.slots.first?.number == 11 && stillFolded.slots.allSatisfy { $0.style == .unknown },
+                   "expired empty-space hint reset the bank or invented focus")
+        let bare = try Banks(nothing, displays: [8], previous: prior).bank(8, elapsed: 0)
+        try expect(bare.slots.first?.number == 1, "bank carried across display loss")
         try expect(bare.slots.allSatisfy { $0.style == .unknown }, "fabricated occupancy or attention")
         let unavailable = try report("1\t1\ttrue\ttrue\tNULL-WINDOW-ID\t99")
         try expect(try unavailable.project(screenCount: 1, builtIn: nil, live: live).occupancy == nil,

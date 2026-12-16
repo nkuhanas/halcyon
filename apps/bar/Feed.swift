@@ -207,10 +207,11 @@ final class Feed {
         guard collecting.insert(job).inserted else { deferred.insert(job); return }
         let epoch = epoch
         let prior = prior, inputs = inputs, barrier = invalidated, version = version
+        let lastPage = job == .reports ? reports : nil
         let maintenance = job == .sleep && owner?.mode == .login && owner?.phase == .active ? awake : nil
         DispatchQueue.global(qos: job == .reports || job == .audio ? .userInitiated : .utility).async {
             let result = Self.sample(job, previous: prior, displays: inputs, barrier: barrier,
-                                     known: version, maintenance: maintenance)
+                                     known: version, lastPage: lastPage, maintenance: maintenance)
             DispatchQueue.main.async { [weak self] in self?.finish(job, epoch: epoch, result: result) }
         }
     }
@@ -243,7 +244,8 @@ final class Feed {
     }
 
     nonisolated private static func sample(_ job: Job, previous: CPUTicks?, displays: [UInt32],
-                                           barrier: UInt64?, known: Version?, maintenance: Awake?) -> Batch {
+                                           barrier: UInt64?, known: Version?, lastPage: Banks?,
+                                           maintenance: Awake?) -> Batch {
         var result = Batch()
         result.sampled = BarChild.now
         switch job {
@@ -283,7 +285,7 @@ final class Feed {
                 } else if report.age < min(maxAge, Watcher.ttl),
                           let note = try? report.project(screenCount: displays.count, builtIn: builtIn(displays),
                                                          live: try? Watcher.windowOwners()),
-                          let banks = try? Banks(note, displays: displays, maxAge: maxAge) {
+                          let banks = try? Banks(note, displays: displays, maxAge: maxAge, previous: lastPage) {
                     result.banks = banks
                     result.version = key
                 }
