@@ -12,6 +12,8 @@ For an in-house replacement or a performance change, update the [replacement led
 
 For the [native WM](docs/phases/WindowManager/README.md) and [profile](profiles/README.md), run `tools/verify-wm.sh`. Run `python3 -B tests/wm_performance.py --require-targets` and `python3 -B tests/wm_cutover.py --require-targets` separately. Keep the historical importer isolated. R1, the bar and shadow targets must remain independent from the writer. A clean checkout needs no personal files.
 
+For [focus decoration](docs/phases/WindowManager/README.md#focus-outline), run `tools/verify-ui.sh`, the WM, bar and Capture suites, and `python3 -B tests/outline_cost.py`. Use `tools/profile-outline.sh --draw` for fresh detached paint measurements. The separate `--check-order` probe needs an explicit interactive Mac session. It creates temporary out-of-view windows and never accepts an owner window target. Keep it out of the headless suites.
+
 Run `tools/verify-bar.sh` for the login bar, process controls and both palettes. The separate `tools/profile-bar.sh --live` samples an already-running session only. Never enable, roll back or stop an installed bar for a test.
 
 For the [integrated offline desktop](docs/phases/Offline/README.md), use `tools/verify-offline.sh`. The headless suite includes deterministic replay, R1 regressions, binary separation checks, both sanitizers and historical checks. Use the existing schema interpreter for the two optional P0 checks. Only an explicit manual launch may enter the preview window. Generate visual evidence with `.build/release/halcyon-preview --render .build/preview`. Keep fixtures out of the observer and production CLI. Retain the [separate release measurements](docs/phases/Offline/performance.md) when changing critical paths.

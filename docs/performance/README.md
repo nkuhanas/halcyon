@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Focus outline · 2026-12-16 Pacific
+
+[Workloads, archive and costs](outline/README.md) · [Recompute](../../tests/outline_cost.py) · [Owner switch](../phases/SuiteUI/README.md#focus-outline)
+
+Four passive strips use 0.667 MiB of detached bitmap storage at 1512 × 948 points and 2×. A forced full repaint took 0.956 ms p95. The signed press fix passed the owner's hold check after the initial normal-level solution failed it. The combined WM and bar had median physical footprints of 37.44 and 40.30 MiB in two active intervals. CPU and wakeups rose over the quieter control. Session and interaction differences prevent attribution to the outline alone.
+
 ## UI, activity and on-demand capture · 2026-12-16 Pacific
 
 [Measurements, raw samples and commands](ui-capture/README.md) cover 1 and 24 UI projections, a full AppKit redraw, synthetic PNG delivery, a paired native and former FFmpeg GIF export, and the live WM plus bar before and after the update. Recompute with `python3 -B tests/suite_cost.py --verify`.

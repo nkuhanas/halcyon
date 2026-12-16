@@ -5,7 +5,7 @@ The owner requested a common engine and event bus under [D40](../deltas/HAL-DELT
 
 ## What to build against
 
-Build new native components against [HalcyonUI](../../packages/ui) in Swift 6.3.3. An app owns its features. A component renders a small state projection, supplies accessible controls and emits typed local intent. A host chooses when it can appear and what authority the intent has. AppKit owns windows, text, accessibility and native event delivery. Core Animation can composite layers. Swift Observation tracks reads inside a view scope. Neither a visual frame loop nor a second retained scene tree is necessary to draw an idle clock or banner.
+Build new native components against [HalcyonUI](../../packages/ui/Surface.swift) in Swift 6.3.3. An app owns its features. A component renders a small state projection, supplies accessible controls and emits typed local intent. A host chooses when it can appear and what authority the intent has. AppKit owns windows, text, accessibility and native event delivery. Core Animation can composite layers. Swift Observation tracks reads inside a view scope. Neither a visual frame loop nor a second retained scene tree is necessary to draw an idle clock or banner.
 
 ```text
 Producer → typed observation / activity row → shared source → @MainActor model
@@ -53,10 +53,11 @@ Use one model per presentation context. Pass values and callbacks to reusable vi
 | Rail | No | Armed after verification | Per-display status surface |
 | Popover | No | Armed after mounting | Settings, process inspector, Activity |
 | Notice | No | Passes through | One brief warning on the primary rail |
+| [Decoration](../deltas/HAL-DELTA-0020.md) | No | Passes through | WM-owned strips above an unobstructed target or behind its overlapping neighbors |
 | Transient | No | Local controls and drag | Capture timer and result |
 | Prompt and selection | Only during explicit interaction | Local | Capture mode, permission and region UI |
 
-All six roles are nonactivating and cannot become main. An ordinary document or settings window has a different lifetime. Use a normal AppKit window and host SwiftUI where native forms or lists justify it. A palette entry or application component cannot promote itself to a key window. Keep animation inside stable hit geometry. No transition is allowed to extend authority, mask a stale receipt or delay teardown. Support reduced motion when adding motion. Current controls use immediate state changes.
+All seven roles are nonactivating and cannot become main. An ordinary document or settings window has a different lifetime. Use a normal AppKit window and host SwiftUI where native forms or lists justify it. A palette entry or application component cannot promote itself to a key window. Keep animation inside stable hit geometry. No transition is allowed to extend authority, mask a stale receipt or delay teardown. Support reduced motion when adding motion. Current controls use immediate state changes.
 
 ## Why this boundary
 

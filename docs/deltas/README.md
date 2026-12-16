@@ -22,5 +22,6 @@
 | [HAL-DELTA-0017 · D38](HAL-DELTA-0017.md) | Starting point `ebf62866bfdf44825211aa23c5fe9b3af1bfadc6` | Install signed on-demand Capture and switch personal shortcuts, owner-controlled access |
 | [HAL-DELTA-0018 · D39](HAL-DELTA-0018.md) | Starting point `2935c314f688e9407078ba2d2089224ca633cc47` | Correlate redacted local activity, failures and crash evidence across the suite |
 | [HAL-DELTA-0019 · D40](HAL-DELTA-0019.md) | Starting point `39d2615c7ae7827b6124f73330a6ca90acc9f23e` | Common native UI engine, event bus and notifications |
+| [HAL-DELTA-0020 · D41](HAL-DELTA-0020.md) | Starting point `6048bc3539a69f070361b9b6be9f1e0f6364baa2` | Enable a themed inset focus outline after verification, with a per-profile switch |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

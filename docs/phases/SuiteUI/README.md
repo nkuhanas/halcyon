@@ -1,9 +1,9 @@
-# Activity, alerts and Capture
+# Activity, focus and Capture
 
 **Right-click the clock on either display** to open Activity. A regular click opens settings and includes an **Activity** button. Press the same clock shortcut or the close button to dismiss the panel. Your current app keeps keyboard focus.
 
 <img src="activity.png" width="420" alt="Recent activity with screenshot, placement hold, repair and workspace feed events">
-<img src="menu.png" width="354" alt="The bar settings panel with Activity next to the close button">
+<img src="outline-menu.png" width="354" alt="Clock settings with Activity, Focus outline enabled and Poimandres Storm selected">
 
 The images here use synthetic data. The real panel shows only your local events.
 
@@ -15,6 +15,17 @@ The images here use synthetic data. The real panel shows only your local events.
 <img src="banner.png" width="360" alt="Passive banner reporting stale workspace data">
 <img src="compact-mocha.png" width="376" alt="Compact activity panel in Catppuccin Mocha">
 <img src="issues-mocha.png" width="420" alt="Issues filter with a retained warning and placement error">
+
+## Focus outline
+
+**Click the clock → Focus outline** to toggle the selected window's border. It starts on. Each profile remembers its own switch, including across restarts. Change the palette in the same panel to recolor it immediately. Neither action needs the WM to restart.
+
+<img src="focus-storm.png" width="576" alt="Poimandres Storm. A cyan to mint edge identifies the focused editor beside an unmarked terminal.">
+<img src="focus-mocha.png" width="576" alt="Catppuccin Mocha. The same focused editor has a blue to mauve edge.">
+
+The gradient occupies the inner two points of the focused tile or float. Its mouse events pass through. The outline preserves tile sizes and the gaps between them. A floating window can cover the focused tile and its edge. Holding the mouse button or selecting text inside an unchanged window keeps the mark. It disappears on empty workspaces, while moving the window, in WM fullscreen, while streaming, or if the WM cannot identify a safe foreground window. It can briefly vanish while evidence catches up. The corner radius is shared across apps.
+
+For a missing or delayed outline, run `tools/wm.sh status`. The [WM guide](../WindowManager/README.md#focus-outline) explains the sampled states, suppression and recovery. See [measured costs](../../performance/outline/README.md) for rendering and foreground checks.
 
 ## Investigate a problem
 
@@ -30,7 +41,7 @@ tools/apps.sh log --journal-only --limit 20
 
 Use `--session` with the 12-character run ID from the row to narrow a query. JSON emits one record per line. The bar's health page (`tools/bar.sh status --json`) reports `activityFeed`, nonempty incremental `activityBatches` and `alertsMuted` via its existing heartbeat. Live means subscribed and seeded. A snapshot has no working subscription. A history gap means some changes may be absent. On unavailable storage, reopen Activity to refresh. Lock, sleep and display reconfiguration retire the old view. A new seed never generates retrospective alerts.
 
-[Activity](../../../packages/activity) accepts controlled event names, typed causes, counts, timestamps, a short build digest and a per-run correlation ID. There are no titles, app arguments, filenames, captured pixels, keystrokes, clipboard contents, account names or raw error text. The WM guardian and bar supervisor report failures and recoveries. A placement hold clearing can mean a window closed. It does not prove a placement. Capture, interactive preview and shadow sessions also report their own lifecycle. The passive observer CLI and media inspection do not start a logger.
+[Activity](../../../packages/activity/Activity.swift) accepts controlled event names, typed causes, counts, timestamps, a short build digest and a per-run correlation ID. There are no titles, app arguments, filenames, captured pixels, keystrokes, clipboard contents, account names or raw error text. The WM guardian and bar supervisor report failures and recoveries. A placement hold clearing can mean a window closed. It does not prove a placement. Capture, interactive preview and shadow sessions also report their own lifecycle. The passive observer CLI and media inspection do not start a logger.
 
 - The local store is `~/Library/Logs/Halcyon/events.sqlite3`, private directory and file, 4 MiB file guard, 4,096 retained rows and seven days by default. Writes prune. Reads exclude expired rows. `tools/apps.sh log --retain-days 14` changes retention, accepting 1–30 days. Shortening it removes older entries. This guide makes no preference changes.
 - Each producer has a 64-entry lane, eight slots reserved for urgent events, a utility writer and a bounded exit flush. The next successful transaction can report lost entries. Storage failure, sudden exit or a saturated log can leave gaps. Reporting cannot block desktop operations.
@@ -83,6 +94,7 @@ tools/verify-bar.sh
 tools/verify-wm.sh
 tools/verify-shadow.sh
 python3 -B tests/suite_cost.py --verify
+python3 -B tests/outline_cost.py
 ```
 
 To inspect the same components without starting a second bar, use the private render harness. It builds real AppKit views and invokes the same control callbacks over synthetic state.
@@ -91,7 +103,7 @@ To inspect the same components without starting a second bar, use the private re
 tools/build.sh release halcyon-ui-check
 out="$(mktemp -d)"
 .build/release/halcyon-ui-check render "$out"
-open "$out/activity.png"
+open "$out/activity.png" "$out/focus-storm.png" "$out/focus-mocha.png"
 ```
 
 [Architecture and reusable Swift example](../../decisions/HAL-ADR-0002.md) · [Qualification and costs](../../performance/ui-capture/README.md) · [Capture](../../deltas/HAL-DELTA-0017.md) · [Logging](../../deltas/HAL-DELTA-0018.md) · [UI and events](../../deltas/HAL-DELTA-0019.md)

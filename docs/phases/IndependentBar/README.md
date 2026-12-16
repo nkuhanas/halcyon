@@ -1,15 +1,17 @@
 # Halcyon at login
 
-**Click the clock to choose a theme or check the WM. Right-click it to open [Activity](../SuiteUI/README.md).** **Halcyon WM** means the rail has a fresh authenticated page. **WM unavailable** means the page is missing or stale. Workspace clicks stay disabled until the writer is confirmed. Opening the clock panel adds no new polling.
+**Click the clock to toggle the [focus outline](../SuiteUI/README.md#focus-outline), choose a theme or check the WM. Right-click it to open [Activity](../SuiteUI/README.md).** **Halcyon WM** means the rail has a fresh authenticated page. **WM unavailable** means the page is missing or stale. Workspace clicks stay disabled until the writer is confirmed. Opening the clock panel adds no new polling.
 
-Poimandres Storm is the default. Pick Catppuccin Mocha for the previous palette. The change updates both rails, the settings card, the RAM inspector, open decisions and both preview apps. You can also use the **Theme** menu in `tools/preview.sh` or `tools/shadow.sh`. Selection, pending decisions and simulated state survive the change. The WM's empty workspace has no visible surface. Halcyon leaves the terminal, editor, wallpaper and macOS preferences alone.
+Poimandres Storm is the default. Pick Catppuccin Mocha for the previous palette. The change updates both rails, the settings card, the RAM inspector, open decisions, the active WM outline, Capture surfaces and both preview apps. You can also use the **Theme** menu in `tools/preview.sh` or `tools/shadow.sh`. Selection, pending decisions and simulated state survive the change. The WM's empty workspace has no visible surface. Halcyon leaves the terminal, editor, wallpaper and macOS preferences alone.
 
 ![Built-in display with camera clearance and slots 1–10](built-in.png)
 ![External display with slots 11–20](external.png)
 
 The examples on this page use invented data rendered offscreen. The [Swift palette](../../../packages/appearance/DesktopTheme.swift) uses colors from [Poimandres Storm](https://github.com/drcmda/poimandres-theme/blob/main/themes/poimandres-color-theme-storm.json) and [Catppuccin Mocha](https://catppuccin.com/palette/). The bar keeps its translucent background. The panels use opaque surfaces. The [shared selector](../../../packages/appearance/ThemeSelection.swift) stores the active override as `theme.<profile-id>.<base-palette>` in `io.halcyon.appearance`. Switching profiles preserves independent choices. A missing or invalid value uses the [profile](../../../profiles/README.md) base. A notification only asks each app to reread its own preference. No other app can supply a color or action through the notification.
 
-<img src="../SuiteUI/menu.png" width="354" alt="Clock panel with Activity, two palettes, Storm selected, and a separate stop button">
+The **Focus outline** switch uses a separate `focusOutline.<profile-id>` key in the same preference domain. It defaults to on across palettes. Changing it leaves theme and layout intact.
+
+<img src="../SuiteUI/outline-menu.png" width="354" alt="Clock panel with Activity, Focus outline, two palettes, Storm selected, and a separate stop button">
 
 ## Find a memory user
 

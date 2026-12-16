@@ -28,7 +28,7 @@ Open **Halcyon Capture** for a chooser. In the original owner profile, **Caps+S*
 
 ## Use the native window manager
 
-Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer’s workspace state. In the original owner profile, physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
+Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer’s workspace state. In the original owner profile, physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. A [two-point gradient](docs/phases/SuiteUI/README.md#focus-outline) marks the focused window. Click the clock and use **Focus outline** to toggle it. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
 
 ```sh
 cd ~/projects/halcyon
