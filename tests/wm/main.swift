@@ -19,6 +19,10 @@ do {
         try benchmark(windows: count, iterations: cycles)
         exit(0)
     }
+    if args.dropFirst().elementsEqual(["benchmark-selections"]) {
+        try benchmarkSelections()
+        exit(0)
+    }
     if args.dropFirst().elementsEqual(["benchmark-floats"]) {
         try benchmarkFloats()
         exit(0)
@@ -34,6 +38,7 @@ do {
     try checkLaunch()
     try checkTransactions()
     try checkNavigation()
+    try checkWorkspaceCursor()
     try checkSettlement()
     try checkTimeoutRecovery()
     try checkConstrainedArrival()

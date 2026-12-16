@@ -104,6 +104,7 @@ func checkNavigation() throws {
             }
         }
     }
+    try checkSettledSelections()
     try checkRedirects()
     try checkConcurrentSwitch()
     print("PASS · \(cases) latest-destination races, 10,000 queued keys, interrupted reads and moves, no stale commit")
@@ -176,4 +177,62 @@ private func checkConcurrentSwitch() throws {
     sink.onRead = nil
     try finish(inbox, tx, 10)
     check(tx.desk.selected == 10 && !tx.desk.exposed(rig.a) && !tx.desk.exposed(rig.c))
+}
+
+private func checkSettledSelections() throws {
+    for slot in [1, 10] {
+        var rig = try Rig()
+        try rig.finish(.acquire)
+        try rig.key(.workspace(slot))
+        let (sink, tx) = try start(rig)
+        let queue = OwnerInbox()
+        let version = tx.desk.layout.version
+        let focus = FocusStamp(tx.desk.selection, activation: 0)
+        func select(_ revision: UInt64? = nil, home: Int? = nil) -> Sample {
+            check(queue.offer(.workspace(slot), at: 100, pointer: nil, focus: focus, home: home ?? slot,
+                              revision: revision ?? version.revision))
+            return queue.take()!
+        }
+        check(!tx.repeatsSelection(select(version.revision + 1)))
+        check(!tx.repeatsSelection(select(home: 11)))
+        let reads = sink.sequence, writes = sink.submitted, commits = tx.commits
+        let before = queue.counts
+        for _ in 0..<10_000 {
+            let key = select()
+            check(tx.repeatsSelection(key))
+            queue.finish(key, verified: false, unchanged: true)
+        }
+        check(queue.counts.unchanged == 10_000 && queue.counts.verified == 0)
+        check(queue.counts.received - before.received == 10_000 && queue.counts.withheld == 0)
+        check(tx.commits == commits && tx.desk.layout.version == version)
+        check(sink.sequence == reads && sink.submitted == writes && sink.frames == rig.frames)
+
+        // Pending destination loses even when the last key repeats the current page.
+        let away = slot == 1 ? 10 : 1
+        press(queue, away)
+        let repeated = select()
+        check(!queue.ready && queue.counts.coalesced == 1 && tx.repeatsSelection(repeated))
+        queue.finish(repeated, verified: false, unchanged: true, cursor: .matched)
+        check(queue.counts.cursorMatched == 1 && queue.counts.unchanged == 10_001)
+
+        // Once a write has escaped, the same visible number must repair
+        // the interrupted transaction. It must not use the fast path.
+        press(queue, away)
+        let first = queue.take()!
+        var last: Sample?
+        sink.onSubmit = { _ in if last == nil { last = select() } }
+        let older = try tx.navigate(away, current: { queue.current(first.sequence) })
+        sink.onSubmit = nil
+        check(older == nil && tx.uncertain && sink.frames != rig.frames)
+        queue.finish(first, verified: false, cursor: .withheld)
+        let final = last!
+        check(tx.desk.selected == slot && !tx.repeatsSelection(final))
+        let settled = try tx.navigate(slot, current: { queue.current(final.sequence) })
+        check(settled != nil && !tx.uncertain && sink.frames == rig.frames && tx.desk.selected == slot)
+        queue.finish(final, verified: true, cursor: .unconfirmed)
+        check(queue.counts.superseded == 1 && queue.counts.verified == 1)
+        check(queue.counts.cursorWithheld == 1 && queue.counts.cursorUnconfirmed == 1)
+        check(tx.repeatsSelection(select(tx.desk.layout.version.revision)))
+    }
+    print("PASS · 20,000 settled repeats, zero frame reads, writes or commits, latest selection repairs interrupted moves")
 }

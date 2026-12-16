@@ -72,6 +72,16 @@ package final class Transactions {
         }
     }
     private var redirect: Redirect?
+
+    // An explicit repeat is still a new intent. The published rail can
+    // lag behind an interrupted layout, so only this state owner may
+    // declare an unchanged selection. Never bypass redirect settlement.
+    package func repeatsSelection(_ sample: Sample) -> Bool {
+        guard let slot = sample.destination, slot == sample.home, commits > 0,
+              !uncertain, redirect == nil, sample.revision == desk.layout.version.revision,
+              desk.layout.selected == Slot.id(slot) else { return false }
+        return sample.focus.selected == desk.selection
+    }
     private struct NewDestination: Error {}
 
     @discardableResult

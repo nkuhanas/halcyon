@@ -14,6 +14,13 @@ func checkProfile() throws {
         """
     let data = Data(fixture.utf8)
     let profile = try DesktopProfile.decode(data)
+    check(profile.cursorFollowsWorkspace == nil)
+    for enabled in [true, false] {
+        let text = fixture.replacingOccurrences(of: #""version":1"#,
+                    with: #""version":1,"cursorFollowsWorkspace":\#(enabled)"#)
+        let updated = try DesktopProfile.decode(Data(text.utf8))
+        check(updated.cursorFollowsWorkspace == enabled && !updated.focusFollowsPointer)
+    }
     let shortcuts = try Shortcut.compile(profile)
     check(shortcuts.map(\.id) == [0, 63] && shortcuts.map(\.command) == [.workspace(2), .send(16)])
     check(!profile.focusFollowsPointer && profile.home(for: "com.example.test") == 16)

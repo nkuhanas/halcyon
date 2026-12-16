@@ -46,7 +46,33 @@ extension Executor {
         return Feedback(desk, status)
     }
 
-    func command(_ sample: Sample) throws -> Feedback {
+    enum Response: Sendable {
+        case unchanged
+        case applied(Feedback)
+    }
+
+    // Always enter the ordinary inbox before testing for a repeat. A
+    // settled repeat has no frame read, focus call, checkpoint or rail
+    // publication. A pointer transfer needs independent permission.
+    func dispatch(_ sample: Sample, cursor: Bool) throws -> (Response, WorkspaceCursor?) {
+        let response: Response
+        if let tx = transactions, tx.repeatsSelection(sample), departures.pending.isEmpty,
+           !closes.affects(tx.desk.selected), fences.inbox.current(sample.sequence) {
+            response = .unchanged
+        } else {
+            let reply = try command(sample)
+            guard reply.navigationVerified else { return (.applied(reply), nil) }
+            response = .applied(reply)
+        }
+        guard cursor, order.resident, order.kind == .desktop, sample.sequence == intent,
+              let tx = transactions, !tx.uncertain, let frames = port,
+              let transfer = WorkspaceCursor(sample, committed: tx.desk),
+              !frames.hasStream(in: tx.desk.selected, desk: tx.desk),
+              (try? frames.authorized()) != nil else { return (response, nil) }
+        return (response, transfer)
+    }
+
+    private func command(_ sample: Sample) throws -> Feedback {
         let started = Clock.now
         let (frames, tx) = try primary()
         let workspace = sample.destination != nil

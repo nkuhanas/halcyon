@@ -16,6 +16,8 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
     package let bar: Rail
     package let banks: [[Int]]
     package let focusFollowsPointer: Bool
+    // Omission preserves the behavior of pre-existing v1 profiles.
+    package let cursorFollowsWorkspace: Bool?
     package let bindings: [String: String]
     package let applicationHomes: [String: Int]
     package let floating, preserveOnClose: [String]

@@ -146,3 +146,81 @@ func benchmarkFloats() throws {
     }
     print(String(decoding: try JSONEncoder().encode(cohorts), as: UTF8.self))
 }
+
+// Compare the same absolute key with and without the settled-page check.
+// Both use the production inbox and state owner. No OS focus, display,
+// AX read, rendering or actor hop is represented by this fixture.
+private struct SelectionCost: Encodable {
+    let windows, warmup, iterations, comparisonsPerBatch, unchanged, fastReads, oldReads: Int
+    let changedGuardBatchNS, unchangedNS, transactionNS: [UInt64]
+}
+
+func benchmarkSelections() throws {
+    var r = try Rig()
+    try r.finish(.acquire)
+    let port = Simulation()
+    port.frames = r.frames
+    port.sequence = r.seq + 1
+    let tx = Transactions(r.desk, port)
+    try tx.apply(.owner(OwnerIntent(.workspace(1))))
+    let queue = OwnerInbox()
+    let warmup = 32, count = 1_000, batch = 256
+    var reads = 0
+    port.onRead = { _ in reads += 1 }
+    let writes = tx.writes
+    func key(_ slot: Int) -> Sample {
+        let stamp = FocusStamp(tx.desk.selection, activation: 1)
+        check(queue.offer(.workspace(slot), at: 1, pointer: nil, focus: stamp, home: 1,
+                          revision: tx.desk.layout.version.revision))
+        return queue.take()!
+    }
+    func select(fast: Bool) throws {
+        let event = key(1)
+        if fast {
+            check(tx.repeatsSelection(event) && queue.current(event.sequence))
+        } else {
+            check(try tx.navigate(1, current: { queue.current(event.sequence) }) != nil)
+        }
+        queue.finish(event, verified: !fast, unchanged: fast)
+    }
+    func clock() -> UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) }
+    let changed = key(10)
+    func guardCost() -> UInt64 {
+        let start = clock()
+        for _ in 0..<batch { check(!tx.repeatsSelection(changed)) }
+        return clock() - start
+    }
+    for _ in 0..<warmup {
+        _ = guardCost()
+        try select(fast: true)
+        try select(fast: false)
+    }
+    var fastReads = 0
+    var different: [UInt64] = [], unchanged: [UInt64] = [], transaction: [UInt64] = []
+    different.reserveCapacity(count)
+    unchanged.reserveCapacity(count)
+    transaction.reserveCapacity(count)
+    reads = 0
+    for i in 0..<count {
+        different.append(guardCost())
+        for fast in [i.isMultiple(of: 2), !i.isMultiple(of: 2)] {
+            let initial = reads
+            let start = clock()
+            try select(fast: fast)
+            let elapsed = clock() - start
+            if fast {
+                fastReads += reads - initial
+                unchanged.append(elapsed)
+            } else { transaction.append(elapsed) }
+        }
+    }
+    check(tx.writes == writes && port.frames == r.frames && tx.desk.selected == 1)
+    check(fastReads == 0 && reads == 2 * count && queue.counts.unchanged == count + warmup)
+    let result = SelectionCost(windows: r.frames.count, warmup: warmup, iterations: count,
+                               comparisonsPerBatch: batch, unchanged: (queue.counts.unchanged ?? 0) - warmup,
+                               fastReads: fastReads, oldReads: reads - fastReads, changedGuardBatchNS: different,
+                               unchangedNS: unchanged, transactionNS: transaction)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    print(String(decoding: try encoder.encode(result), as: UTF8.self))
+}

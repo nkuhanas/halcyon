@@ -90,6 +90,8 @@ class Profiles(unittest.TestCase):
     def test_only_checked_properties(self):
         for case in [dict(unknown="ignored"), dict(id="bad/name"), dict(version=True),
                      dict(version=2), dict(focusFollowsPointer=1), dict(version=1.0),
+                     dict(cursorFollowsWorkspace=1), dict(cursorFollowsWorkspace=None),
+                     dict(cursorFollowsWorkspace="yes"),
                      dict(banks=[[1], [1]]), dict(banks=[[], [1]]), dict(banks=[[0], [1]]),
                      dict(banks=[[1], [21]]), dict(banks=[[1.0], [2]]),
                      dict(ghosttyConfig="../../"), dict(floating=["x"], preserveOnClose=[]),

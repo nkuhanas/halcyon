@@ -25,6 +25,7 @@ def document(data):
         # equality can equate numbers and booleans. Keep the wire types exact.
         require(type(profile) is dict and type(profile["version"]) is int
                 and type(profile["focusFollowsPointer"]) is bool
+                and type(profile.get("cursorFollowsWorkspace", False)) is bool
                 and type(profile["banks"]) is list
                 and all(type(bank) is list and all(type(n) is int for n in bank) for bank in profile["banks"])
                 and type(profile["applicationHomes"]) is dict

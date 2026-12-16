@@ -61,16 +61,19 @@ assert all(token in landing for token in (".borderless", "ignoresMouseEvents = t
                                            "hasShadow = false", "isOpaque = false", "canBecomeKey: Bool { true }"))
 symbols = run("xcrun", "nm", "-u", binary)
 for symbol in ("_RegisterEventHotKey", "_UnregisterEventHotKey", "_AXUIElementSetAttributeValue",
-               "_AXUIElementCopyMultipleAttributeValues", "_CGWindowListCopyWindowInfo", "_waitpid", "_flock"):
+               "_AXUIElementCopyMultipleAttributeValues", "_CGWindowListCopyWindowInfo", "_waitpid", "_flock",
+               "_CGWarpMouseCursorPosition"):
     assert symbol in symbols, symbol
-for symbol in ("_CGEventPost", "_CGWarpMouseCursorPosition", "_AXIsProcessTrustedWithOptions", "_SCStream",
+for symbol in ("_CGEventPost", "_CGEventCreateMouseEvent", "_CGAssociateMouseAndMouseCursorPosition",
+               "_CGDisplayMoveCursorToPoint", "_AXIsProcessTrustedWithOptions", "_SCStream",
                "_CGWindowListCreateImage", "_CGDisplayCreateImage", "_CGConfigureDisplay",
                "_task_for_pid", "_proc_terminate", "_NSAppleScript", "_CGEventTapCreate"):
     assert symbol not in symbols, symbol
-for name in ("halcyon", "halcyon-bar"):
+for name in ("halcyon", "halcyon-bar", "halcyon-shadow", "halcyon-preview", "halcyon-capture"):
     symbols = run("xcrun", "nm", "-u", folder / name)
     assert all(s not in symbols for s in ("_RegisterEventHotKey", "_AXUIElementSetAttributeValue",
-                                          "_AXUIElementPerformAction"))
+                                          "_AXUIElementPerformAction", "_CGWarpMouseCursorPosition",
+                                          "_CGDisplayMoveCursorToPoint", "_CGEventPost"))
 run(binary, "help")
 for args in [[], ["trial", "5"], ["trial", "5", "--stats"], ["prove"], ["restore"], ["rollback"], ["login"], ["login-check"], ["trial"], ["trial", "0"], ["trial", "301"], ["trial", "10", "more"], ["prove", "5"],
              ["enable", "off"], ["run", "arbitrary"], ["baseline", "5", "--stats"], ["trial", "0", "--stats"],
@@ -117,8 +120,24 @@ for path in pure.glob("*.swift"):
     source = path.read_text()
     assert set(re.findall(r"^import (.*)$", source, re.M)) <= {"DesktopCore", "WindowPlanner"}
     assert not re.search(r"\b(NSApp|NSWorkspace|DispatchQueue|CGEvent|Foundation|Task|Process|AXUIElement)\b", source)
-for path in (root / "apps/wm-session").glob("*.swift"):
+# A single explicit workspace-selection effect. A settled repeat can
+# transfer the cursor but must leave the outline and focus alone.
+key = controller.split("private func input(", 1)[1].split("private func pump(", 1)[0]
+assert key.index("requests.offer(") < key.index("if slot != railState?.selected") < key.index("decoration?.clear()")
+assert "decoration?.invalidate()" in key and "role == .local && NSEvent.pressedMouseButtons == 0" in key
+assert controller.count("transfer.commit(") == 1 and "latest: requests.intent, allowed: cursorIntent" in controller
+unchanged = controller.split("case .unchanged:", 1)[1].split("case .applied", 1)[0]
+assert "unchanged: true" in unchanged and not re.search(r"accept\(|decoration|schedule|landing", unchanged)
+dispatch = (session / "OwnerActions.swift").read_text().split("func dispatch(", 1)[1].split("private func command(", 1)[0]
+assert dispatch.index("tx.repeatsSelection") < dispatch.index("try command(") < dispatch.index("WorkspaceCursor(")
+assert "reply.navigationVerified" in dispatch and "!frames.hasStream(" in dispatch and "frames.authorized()" in dispatch
+for path in session.glob("*.swift"):
     source = path.read_text()
+    if path.name == "WorkspaceCursor.swift":
+        allowed = "CGWarpMouseCursorPosition(CGPoint(x: x, y: y)) == .success"
+        assert source.count(allowed) == 1
+        assert "topology.validate()" in source and "local, buttons == 0" in source
+        source = source.replace(allowed, "")
     assert not re.search(r"list-\w|runLight|@unchecked|@preconcurrency|AXIsProcessTrustedWithOptions|"
                          r"CGEvent|CGWarp|NSAppleScript|NSPasteboard|IOHID|forceTerminate|\bProcess\(", source), path
     assert not re.search(r"AF_INET|PF_INET|URLSession|NWListener|CFSocket|\bsocket\(", source), path
@@ -149,4 +168,4 @@ assert re.findall(r'client\.path, (\[.*?\])', incumbent) == [
 assert incumbent.count("app.terminate()") == 1 and "guard try mode() == .disabled" in incumbent
 assert "app.bundleIdentifier ==" in incumbent and "lifetime.current" in incumbent
 assert '["enable", "on"]' not in binary.read_text(errors="ignore")
-print("PASS · isolated binaries, fixed handoff vocabulary, 83 reference emissions → 56 receivers, no input injection")
+print("PASS · isolated binaries, fixed handoff vocabulary, 83 reference emissions → 56 receivers, one scoped cursor transfer, no event injection")

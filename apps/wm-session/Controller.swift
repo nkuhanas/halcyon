@@ -23,6 +23,10 @@ final class Controller {
     private var notices: Task<Void, Never>?
     private var lastPointer: PointerSample?
     private let followsPointer = ProfileSnapshot.installed?.profile.focusFollowsPointer == true
+    private let followsWorkspace = ProfileSnapshot.installed?.profile.cursorFollowsWorkspace == true
+    // Only the most recent explicit, local workspace selection can move
+    // the pointer. Real motion or a button transition withdraws it.
+    private var cursorIntent: UInt64?
     private var hover = HoverState()
     private var motionMonitor: Any?
     private var timer: Timer?
@@ -93,6 +97,10 @@ final class Controller {
                 ]) { [weak self] event in
                     MainActor.assumeIsolated {
                         guard let self, self.active, !self.closing, !self.rest.suspended, !self.streaming else { return }
+                        if self.cursorIntent != nil &&
+                            (event.type != .mouseMoved || event.deltaX != 0 || event.deltaY != 0) {
+                            self.cursorIntent = nil
+                        }
                         if event.type == .mouseMoved {
                             guard self.followsPointer, !self.hover.needsSample else { return }
                             self.hover.moved(at: Clock.now)
@@ -161,6 +169,7 @@ final class Controller {
         if role == .stream { observedStream = true }
         if streaming != (role == .stream) {
             streaming = role == .stream
+            cursorIntent = nil
             decoration?.clear()
             resetHover()
             schedule.request(Clock.now)
@@ -212,6 +221,7 @@ final class Controller {
         guard order.resident, active else { finish(.topology, hard: true); return }
         guard !closing else { return }
         rest.sleep()
+        cursorIntent = nil
         decoration?.clear()
         fences.suspended.store(true, ordering: .releasing)
         requests.clear()
@@ -266,12 +276,29 @@ final class Controller {
         case .launch(.ghostty), .launch(.yazi): navigatingTo ?? railState?.selected
         default: railState?.selected
         }
-        guard requests.offer(command, at: Clock.now, pointer: topology.pointer(), focus: focus, home: home) else {
+        let pointer = topology.pointer()
+        guard requests.offer(command, at: Clock.now, pointer: pointer, focus: focus, home: home,
+                             revision: railState?.revision) else {
             NSSound.beep()
             return
         }
-        resetHover()
-        decoration?.clear()
+        rebaseHover(on: pointer)
+        cursorIntent = nil
+        if case .workspace(let slot) = command {
+            if followsWorkspace && order.resident && role == .local && NSEvent.pressedMouseButtons == 0 {
+                cursorIntent = requests.intent
+            }
+            if slot != railState?.selected {
+                decoration?.clear()
+            } else if started != nil {
+                // A census that predates this key is no longer current.
+                // Discard its answer without hiding a still-valid border.
+                decoration?.invalidate()
+                schedule.request(Clock.now)
+            }
+        } else {
+            decoration?.clear()
+        }
         pump()
     }
 
@@ -281,14 +308,31 @@ final class Controller {
         navigatingTo = sample.destination
         Task {
             do {
-                let reply = try await executor.command(sample)
-                requests.finish(sample, verified: reply.navigationVerified)
-                accept(reply, sequence: sample.sequence, source: sample)
-                if decoration?.enabled == true { schedule.request(Clock.now) }
+                let (response, transfer) = try await executor.dispatch(sample, cursor: cursorIntent == sample.sequence)
+                var movement: WorkspaceCursor.Result?
+                if let transfer, active, !closing, !rest.suspended, !streaming, !Wire.stopped,
+                   !fences.revoked.load(ordering: .acquiring), !fences.cancelled.load(ordering: .acquiring) {
+                    movement = transfer.commit(latest: requests.intent, allowed: cursorIntent, topology: topology)
+                    // Rebase hover on the observed landing. The transfer
+                    // itself must never cause a second focus change.
+                    if movement != .withheld { resetHover() }
+                }
+                if cursorIntent == sample.sequence { cursorIntent = nil }
+                switch response {
+                case .unchanged:
+                    requests.finish(sample, verified: false, unchanged: true, cursor: movement)
+                case .applied(let reply):
+                    requests.finish(sample, verified: reply.navigationVerified, cursor: movement)
+                    accept(reply, sequence: sample.sequence, source: sample)
+                    if decoration?.enabled == true { schedule.request(Clock.now) }
+                }
             } catch {
                 if error is WindowTransition {
                     requests.waitForObservation(sample, now: Clock.now)
                 } else { requests.finish(sample, verified: false) }
+                if cursorIntent == sample.sequence, !requests.awaitingNavigation(sample.sequence) {
+                    cursorIntent = nil
+                }
                 await fail(error)
             }
             navigatingTo = nil
@@ -319,9 +363,11 @@ final class Controller {
         }
     }
 
-    private func resetHover() {
+    private func resetHover() { rebaseHover(on: topology.pointer()) }
+
+    private func rebaseHover(on pointer: PointerSample?) {
         hover.reset()
-        lastPointer = topology.pointer()
+        lastPointer = pointer
         fences.pointer.wrappingAdd(1, ordering: .acquiringAndReleasing)
     }
 

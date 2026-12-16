@@ -330,6 +330,12 @@ extension WindowSession {
                 if let outline = record.latest?.outline {
                     print("Focus outline · \(outline.phase.rawValue) at last sample · \(outline.confirmations) confirmed · \(outline.holds) held")
                 }
+                if let n = record.latest?.navigation {
+                    print("Selections · \(n.verified) verified · \(n.unchanged ?? 0) unchanged · \(n.withheld) withheld")
+                    if n.cursorMatched != nil || n.cursorUnconfirmed != nil || n.cursorWithheld != nil {
+                        print("Cursor · \(n.cursorMatched ?? 0) matched · \(n.cursorUnconfirmed ?? 0) unconfirmed · \(n.cursorWithheld ?? 0) withheld")
+                    }
+                }
                 if let cost = record.costs.first {
                     print(String(format: "WM + guard · %.2f%% CPU · %.2f MiB median physical memory",
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))

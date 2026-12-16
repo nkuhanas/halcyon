@@ -9,6 +9,7 @@ package struct Sample: Sendable {
     let pointer: PointerSample?
     let focus: FocusStamp
     let home: Int?
+    let revision: UInt64?
 
     var localLaunch: Bool {
         switch command {
@@ -58,6 +59,12 @@ package final class OwnerInbox: Sendable {
         package fileprivate(set) var coalesced = 0
         package fileprivate(set) var superseded = 0
         package fileprivate(set) var verified = 0
+        // Optional fields keep previous receipts decodable. Unchanged
+        // is separate from verified transactions and never a frame write.
+        package fileprivate(set) var unchanged: Int?
+        package fileprivate(set) var cursorMatched: Int?
+        package fileprivate(set) var cursorUnconfirmed: Int?
+        package fileprivate(set) var cursorWithheld: Int?
         package fileprivate(set) var deferred = 0
         package fileprivate(set) var withheld = 0
     }
@@ -101,7 +108,7 @@ package final class OwnerInbox: Sendable {
 
     @discardableResult
     package func offer(_ command: Command, at now: UInt64, pointer: PointerSample?, focus: FocusStamp,
-                       home: Int? = nil) -> Bool {
+                       home: Int? = nil, revision: UInt64? = nil) -> Bool {
         state.withLock { state in
             if case .launch = command {
                 state.launches.received += 1
@@ -114,7 +121,8 @@ package final class OwnerInbox: Sendable {
                 destination.store(intent + 1, ordering: .releasing)
             } else if state.pending != nil { return false }
             let sequence = latest.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
-            state.pending = Sample(command: command, sequence: sequence, at: now, pointer: pointer, focus: focus, home: home)
+            state.pending = Sample(command: command, sequence: sequence, at: now, pointer: pointer,
+                                   focus: focus, home: home, revision: revision)
             state.waiting = false
             return true
         }
@@ -191,12 +199,20 @@ package final class OwnerInbox: Sendable {
         }
     }
 
-    package func finish(_ sample: Sample, verified: Bool) {
+    package func finish(_ sample: Sample, verified: Bool, unchanged: Bool = false,
+                        cursor: WorkspaceCursor.Result? = nil) {
         guard sample.destination != nil else { return }
         state.withLock { state in
             if verified { state.counts.verified += 1 }
             else if !current(sample.sequence) { state.counts.superseded += 1 }
+            else if unchanged { state.counts.unchanged = (state.counts.unchanged ?? 0) + 1 }
             else { state.counts.withheld += 1 }
+            switch cursor {
+            case .matched: state.counts.cursorMatched = (state.counts.cursorMatched ?? 0) + 1
+            case .unconfirmed: state.counts.cursorUnconfirmed = (state.counts.cursorUnconfirmed ?? 0) + 1
+            case .withheld: state.counts.cursorWithheld = (state.counts.cursorWithheld ?? 0) + 1
+            case nil: break
+            }
         }
     }
 
