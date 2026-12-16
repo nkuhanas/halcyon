@@ -1,0 +1,43 @@
+"""Independent source/graph checks, complementary to the R1 guards."""
+import json
+import re
+from pathlib import Path
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+package = json.loads(subprocess.check_output(["xcrun", "swift", "package", "dump-package"], cwd=root))
+assert not package["dependencies"] and package["swiftLanguageVersions"] == ["6"]
+targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in package["targets"]}
+linked = {"StatusBar"}
+while True:
+    old = linked.copy()
+    for name in old:
+        linked.update(targets[name])
+    if old == linked:
+        break
+assert linked == {"StatusBar", "BarSession", "BarChild", "BarTrial", "BarHardware",
+                  "NativeBar", "SystemMeters", "WorkspaceReports", "DesktopCore"}, linked
+
+# Review tripwires. Local click actions and native observation stay disjoint.
+owner = (root / "apps/bar/Actions.swift").read_text()
+assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", owner)) == {"open", "openApplication"}
+assert "Sound-Settings.extension" in owner and "Clients.tailscale" in owner
+assert owner.count("Clients.send(") == 1 and owner.count("Audio.change(") == 1
+surface = (root / "apps/bar/Surface.swift").read_text()
+assert surface.count("CGWindowListCopyWindowInfo(") == 1
+assert "CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber))" in surface
+assert ".nonactivatingPanel" in surface
+for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child",
+              "integrations/sketchybar", "integrations/publication", "packages/bar"]:
+    for path in (root / group).glob("*.swift"):
+        text = path.read_text()
+        assert not re.search(r"@unchecked|@preconcurrency|\b(?:NSAppleScript|CGEvent\w*|IOHID\w*|"
+                             r"AXUIElement\w*|NSTask|Process|URLSession|CGDisplayCreateImage|"
+                             r"SCStream|SCScreenshot\w*|dlopen|dlsym)\b|"
+                             r"list-(windows|workspaces|monitors|apps)|--(reload|update|trigger)\b|"
+                             r"addGlobalMonitor|addLocalMonitor|makeKeyAndOrderFront|\.activate\(", text), path
+        if path.name != "Actions.swift":
+            assert not re.search(r"NSWorkspace\.shared\.open|Clients\.send\(|Audio\.change\(", text), path
+        if path.name != "Surface.swift":
+            assert "CGWindowList" not in text, path
+print("PASS · native bar graph, owner controls, own-panel geometry, no live WM, capture or global input")
