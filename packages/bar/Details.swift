@@ -52,9 +52,10 @@ package final class BarDetails: NSView {
             18, bounds.height - 41, w - 48 - width, 18)
     }
 
-    package func refresh(bank: Bank, native: Bool?, displays: Int, readings: Int, policy: String) {
+    package func refresh(bank: Bank, native: Bool?, displays: Int, readings: Int,
+                         total: Int = Module.allCases.count, policy: String) {
         let source = Bank.source(native: native, usable: bank.canNavigate)
-        let summary = "\(source)  ·  \(displays) display\(displays == 1 ? "" : "s")  ·  \(readings)/10 readings"
+        let summary = "\(source)  ·  \(displays) display\(displays == 1 ? "" : "s")  ·  \(readings)/\(total) readings"
         let workspace = bank.canNavigate && native == true
             ? (bank.occupancyFresh ? "Workspace counts current" : "Counts unavailable")
             : "Workspace data stale"

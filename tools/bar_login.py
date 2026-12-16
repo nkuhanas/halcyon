@@ -24,7 +24,7 @@ class Mac(MacHost):
         # No second rail reader while the active renderer still owns the connection.
         result = run(str(binary), "preflight", codes=(0, 1))
         if b"installed controls" in result.stderr:
-            raise Failure("The qualified sleep control is missing or changed.")
+            raise Failure("The profile or a qualified control is missing or changed.")
         require(result.returncode == 0, "Could not confirm the local display configuration")
 
     @staticmethod
@@ -37,7 +37,7 @@ class Mac(MacHost):
                 row["checkedSecondsAgo"] <= 15 and count > 0 and count == view["confirmed"] and
                 (connected or not writer) and view["banks"] == view["freshCounts"] == expected and
                 not view["ownsFocus"] and not view["sleeping"] and
-                view.get("displayGuard") in ("held", "normal") and view.get("draws", 0) > 0)
+                view.get("displayGuard") in ("held", "normal", "unmanaged") and view.get("draws", 0) > 0)
 
     def confirm(self, binary):
         def ready():

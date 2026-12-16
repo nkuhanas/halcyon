@@ -12,6 +12,21 @@ extension Checks {
         for choice in DesktopTheme.allCases {
             try expect(DesktopTheme.decode(choice.rawValue) == choice, "theme round trip")
         }
+        try expect(DesktopTheme.preferenceKey(profile: "one", base: "poimandres-storm") !=
+                   DesktopTheme.preferenceKey(profile: "two", base: "poimandres-storm"), "profile isolation")
+        let minimal = Painter(theme: .mocha, left: [.memory, .cpu, .volume], right: [.clock])
+        let small = Bank.page([5, 6, 7, 8], selected: 6, visible: [6], occupied: [7], fresh: true)
+        let expected: [Key] = [.module(.memory), .module(.cpu), .module(.volume),
+                               .slot(5), .slot(6), .slot(7), .slot(8), .module(.clock)]
+        let active: Set<Module> = [.memory, .cpu, .volume, .clock]
+        try expect(ReadingJob.required(active, maintainsSleep: false) == [.quick, .audio], "provider demand")
+        try expect(ReadingJob.required(active, maintainsSleep: true) == [.quick, .audio, .sleep], "sleep demand")
+        try expect(ReadingJob.required(Set(Module.allCases), maintainsSleep: true) == Set(ReadingJob.allCases),
+                   "all providers")
+        for values in [sample(), [:]] {
+            let view = minimal.layout(laptop, values: values, bank: small)
+            try expect(view?.pills.map(\.key) == expected, "profile rail order and omitted controls")
+        }
         let alternate = Painter(theme: .mocha)
         var total = 0
         for screen in [laptop, external] + stride(from: 800, through: 3840, by: 20).map({ width in

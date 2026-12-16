@@ -16,7 +16,8 @@ func checkLaunch() throws {
             check(frame.minY > CGFloat(top - screen.work.y) && frame.maxY < CGFloat(top - screen.bounds.y))
         }
     }
-    check(Command.chord(33) == .launch(.ghostty) && Command.chord(34) == .launch(.yazi))
+    check(Command.named("app.ghostty", slots: []) == .launch(.ghostty))
+    check(Command.named("app.yazi", slots: []) == .launch(.yazi))
     for app in [Destination.ghostty, .yazi, .obsidian, .firefox] {
         // Construct the actual AppKit configuration, never open a URL.
         let config = LaunchSpec.configuration(for: app, arguments: ["--fixture"])
@@ -72,12 +73,17 @@ private func checkProfiles() throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
     let groups = root.appendingPathComponent("Profile Groups")
-    let config = root.appendingPathComponent("config.sh")
     try fm.createDirectory(at: groups, withIntermediateDirectories: true)
     defer { try? fm.removeItem(at: root) }
     let team = root.appendingPathComponent("Profiles/Workspace One")
     try fm.createDirectory(at: team, withIntermediateDirectories: true)
-    try "firefox_default_profile_name='Workspace'\n".write(to: config, atomically: false, encoding: .utf8)
+    check(try LaunchSpec.terminalArguments(.application, home: root) == [])
+    refuses { _ = try LaunchSpec.terminalArguments(.xdg, home: root) }
+    let terminal = root.appendingPathComponent(".config/ghostty/config.ghostty")
+    try fm.createDirectory(at: terminal.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("fixture".utf8).write(to: terminal)
+    check(try LaunchSpec.terminalArguments(.xdg, home: root) ==
+        ["--config-default-files=false", "--config-file=" + terminal.path])
     var db: OpaquePointer?
     let path = groups.appendingPathComponent("demo.sqlite").path
     check(sqlite3_open(path, &db) == SQLITE_OK)
@@ -85,16 +91,15 @@ private func checkProfiles() throws {
     func run(_ sql: String) { check(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK) }
     run("CREATE TABLE Profiles (path TEXT, name TEXT)")
     run("INSERT INTO Profiles VALUES('Profiles/Workspace One', 'Decoy')")
-    refuses { _ = try LaunchSpec.selected(config, root) }
+    refuses { _ = try LaunchSpec.selected(named: "Workspace", root) }
     run("INSERT INTO Profiles VALUES('Profiles/Workspace One', 'Workspace')")
-    check(try LaunchSpec.selected(config, root).path == team.path)
+    check(try LaunchSpec.selected(named: "Workspace", root).path == team.path)
     run("INSERT INTO Profiles VALUES('Profiles/Workspace One', 'Workspace')")
-    refuses { _ = try LaunchSpec.selected(config, root) }
+    refuses { _ = try LaunchSpec.selected(named: "Workspace", root) }
     run("DELETE FROM Profiles")
     run("INSERT INTO Profiles VALUES('../', 'Workspace')")
-    refuses { _ = try LaunchSpec.selected(config, root) }
-    try "firefox_default_profile_name=$(false)\n".write(to: config, atomically: false, encoding: .utf8)
-    refuses { _ = try LaunchSpec.selected(config, root) }
+    refuses { _ = try LaunchSpec.selected(named: "Workspace", root) }
+    refuses { _ = try LaunchSpec.selected(named: "$(false)", root) }
 }
 
 private func checkLanding() {
@@ -130,7 +135,7 @@ private func checkMoonlight() throws {
     check(!locked.allowsFocus(onStream: true, workspace: true))
     check(local.allowsFocus(onStream: false, workspace: false))
     var allowed = 0
-    for command in (0..<64).compactMap(Command.chord) {
+    for command in Command.available {
         check(local.allows(command) && !locked.allows(command))
         if case .workspace = command {
             check(stream.allows(command))

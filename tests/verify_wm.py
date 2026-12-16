@@ -30,7 +30,7 @@ manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
 graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
 assert dependencies("WindowManager") == {
     "WindowManager", "WindowSession", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
-    "BarSession", "WorkspaceReports",
+    "BarSession", "WorkspaceReports", "DesktopProfile",
 }
 for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "PlannerFixtures"):
     assert not dependencies(name).intersection({"WindowSession", "OwnerDesktop", "WindowManager"})
@@ -71,7 +71,13 @@ for line in reference.splitlines():
         chord, keys, receiver = match.groups()
         expected[chord] = route(receiver)
         positions.update(s.split(" ")[0] for s in keys.split(", "))
-actual = [s.split("\t") for s in run(folder / "halcyon-wm-check", "bindings").splitlines()]
+# Rebuild the historical mapping independently. Never read an installed or private profile.
+reference_profile = json.loads((root / "profiles/example.json").read_bytes())
+reference_profile.update(banks=[list(range(1, 11)), list(range(11, 21))], bindings=expected,
+                         firefoxProfile="fixture")
+translated = subprocess.run([folder / "halcyon-wm-check", "bindings"], input=json.dumps(reference_profile),
+                            text=True, capture_output=True, timeout=10, check=True)
+actual = [s.split("\t") for s in translated.stdout.splitlines()]
 assert len(actual) == len(expected) == 56 and len(positions) == 83 and dict(actual) == expected
 pure = root / "packages/wm"
 for path in pure.glob("*.swift"):

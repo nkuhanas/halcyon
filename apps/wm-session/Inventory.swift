@@ -1,5 +1,6 @@
 import AppKit
 import DesktopCore
+import DesktopProfile
 import OwnerDesktop
 import WindowPlanner
 
@@ -26,6 +27,9 @@ final class Inventory {
                  ageMS: (started / 1_000 - min(started / 1_000, cut.tick)) / 1_000)
     }
     init(displays: DisplayCut) throws {
+        // The one-time import format describes the historical owner topology.
+        guard displays.banks == LayoutPolicy.ownerBanks.map({ $0.slots.compactMap(Slot.number) })
+        else { throw TrialError.inventory }
         guard NativeWindow.trusted else { throw TrialError.access }
         started = clock_gettime_nsec_np(CLOCK_MONOTONIC)
         let end = Clock.now + 3 * Clock.second
@@ -76,10 +80,10 @@ final class Inventory {
             guard let slot = cut.claims[item.number]?.slot else { throw TrialError.inventory }
             let rect = try item.read(server)
             if item.isStream, cut.claims.values.filter({ $0.slot == slot }).count != 1 { throw TrialError.sharedStream }
-            return Resident(item.id, slot: slot, frame: rect, floating: item.bundle == "com.apple.systempreferences")
+            return Resident(item.id, slot: slot, frame: rect, floating: ProfileSnapshot.installed?.profile.floats(item.bundle) == true)
         }
         return try OwnerDesk(session: displays.session, screens: displays.screens, visible: cut.visible,
-                             selected: cut.selected, adopting: items, focused: focused)
+                             selected: cut.selected, adopting: items, focused: focused, banks: displays.banks)
     }
 
     // A return check is a live observation. It grants no native authority.

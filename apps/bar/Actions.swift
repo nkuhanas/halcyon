@@ -24,7 +24,7 @@ final class Actions {
 
     func perform(_ target: Destination, kind: GestureKind) {
         switch (target, kind) {
-        case (.openVPN, .primary):
+        case (.openVPN, .primary) where Clients.hasVPN:
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: Clients.tailscale),
                                                configuration: .init()) { [weak self] _, error in
                 if error != nil { DispatchQueue.main.async { self?.failures += 1 } }
@@ -36,7 +36,7 @@ final class Actions {
         case let (.volume(device?), .primary): adjust(.toggle, device)
         case let (.volume(device?), .wheel(steps)): adjust(.steps(steps), device)
         case let (.sleep(disabled), .primary):
-            guard !changingSleep else { return }
+            guard Clients.hasSleep, !changingSleep else { return }
             changingSleep = true
             toggleSleep(disabled)
         default: break
@@ -110,7 +110,8 @@ extension Panels {
         case .unconfirmed: "Sleep unconfirmed"
         }
         content.refresh(bank: bank, native: feed.nativeSource, displays: surfaces.count, readings: readings,
-                        policy: mode == .login ? policy : "Manual bar")
+                        total: feed.modules.count, policy: mode == .login
+                            ? (Clients.hasSleep ? policy : "Sleep unmanaged") : "Manual bar")
     }
 
     private func showSettings(in card: RailPanel, for surface: Surface) {

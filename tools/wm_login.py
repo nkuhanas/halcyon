@@ -40,6 +40,13 @@ def job(binary, *, probe=False):
     })
 
 
+def routes_ready(login):
+    count = login.get("shortcuts")
+    # A pre-profile binary's active flag includes its original count check.
+    return (type(count) is int and 1 <= count <= 64
+            and login.get("expectedShortcuts", count if "profileRevision" not in login else None) == count)
+
+
 class Host(MacHost):
     identifier = WM
 
@@ -81,7 +88,7 @@ class Host(MacHost):
         report = self.report(bar)
         view = report.get("view") or {}
         count = view.get("panels", 0)
-        return (login["shortcuts"] == 56 and login["screens"] == count and (login["independent"] or login["imported"] > 0)
+        return (routes_ready(login) and login["screens"] == count and (login["independent"] or login["imported"] > 0)
                 and report.get("mode") == "login" and report.get("state") == "active"
                 and report["checkedSecondsAgo"] <= 12 and view.get("nativeWM") is True
                 and count == view["confirmed"] == view["freshCounts"] == view["banks"] and
@@ -249,7 +256,7 @@ class Install:
             self.probe()
             if state["incumbent"] == "enabled":
                 self.host.stage(self.binary)
-            if self.conf.exists():
+            if state["incumbent"] != "absent" and self.conf.exists():
                 lines = checked(self.conf.resolve()).read_text().splitlines()
                 require([x for x in lines if x.startswith("start-at-login")] == ["start-at-login = false"],
                         "Disable incumbent autostart in the managed dotfiles before enabling the login WM")

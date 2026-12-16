@@ -37,6 +37,42 @@ package enum Module: String, CaseIterable, Sendable, Codable {
     }
 }
 
+/// The shared feed schedules only enabled modules. An explicit keep-awake
+/// policy can outlive its visible control. It is the only background demand.
+package enum ReadingJob: CaseIterable, Sendable {
+    case quick, gpu, disk, audio, network, power, sleep, exit
+
+    package var interval: UInt64 {
+        let seconds: UInt64 = switch self {
+        case .quick: 2
+        case .gpu: 3
+        case .disk, .sleep: 5
+        case .audio: 10
+        case .power, .network: 30
+        case .exit: 15
+        }
+        return seconds * 1_000_000_000
+    }
+
+    package static func required(_ modules: Set<Module>, maintainsSleep: Bool) -> Set<Self> {
+        var jobs: Set<Self> = maintainsSleep ? [.sleep] : []
+        for module in modules {
+            switch module {
+            case .cpu, .memory: jobs.insert(.quick)
+            case .gpu: jobs.insert(.gpu)
+            case .disk: jobs.insert(.disk)
+            case .volume: jobs.insert(.audio)
+            case .network: jobs.insert(.network)
+            case .vpn: jobs.insert(.exit)
+            case .battery: jobs.insert(.power)
+            case .sleep: jobs.insert(.sleep)
+            case .clock: break
+            }
+        }
+        return jobs
+    }
+}
+
 // Keep meter state independent of the current display palette. The
 // legacy five-meter adapter still needs its original wire-format colors.
 package enum Ink: Sendable {

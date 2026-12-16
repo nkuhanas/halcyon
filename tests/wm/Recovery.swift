@@ -53,7 +53,7 @@ func peer(_ fault: String, _ path: String) throws {
         try Wire.report(.active(shortcuts: 55))
         exit(76)
     }
-    try Wire.report(.active(shortcuts: 56))
+    try Wire.report(.active(shortcuts: fault == "independent" ? 12 : 56))
     if fault == "noReceipt" { exit(0) }
     if fault == "stall" { while true { usleep(50_000) } }
     if grant.resident {
@@ -105,7 +105,9 @@ func checkRecovery() throws {
         var terminal: WriterReceipt?, failure: TrialError?
         do {
             try guardian.run(fault == "partial" ? .proof : .desktop, seconds: resident ? 0 : fault == "expiry" ? 1 : 2,
-                             resident: resident, stop: { sampled || ["stopped", "simultaneous", "cleanup"].contains(fault) && active }, beforePause: {
+                             expectedShortcuts: fault == "independent" ? 12 : 56, resident: resident,
+                             stop: { sampled || ["stopped", "simultaneous", "cleanup"].contains(fault) && active },
+                             beforePause: {
                 if fault == "preflight" { throw TrialError.inventory }
             }) { event in
                 if case .sample(let sample) = event {

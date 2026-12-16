@@ -1,4 +1,5 @@
 import AppKit
+import DesktopProfile
 import BarSession
 import DesktopCore
 import OwnerDesktop
@@ -21,6 +22,7 @@ final class Controller {
     private var scheduledAt: UInt64?
     private var notices: Task<Void, Never>?
     private var lastPointer: PointerSample?
+    private let followsPointer = ProfileSnapshot.installed?.profile.focusFollowsPointer == true
     private var hover = HoverState()
     private var motionMonitor: Any?
     private var timer: Timer?
@@ -40,6 +42,10 @@ final class Controller {
         guard try peer.executable() == Lifetime(getpid()).executable(),
               case .prepare(let order) = try Wire.next(until: Clock.now + 2 * Clock.second)
         else { throw TrialError.channel }
+        if order.resident {
+            guard let snapshot = ProfileSnapshot.installed, order.profileRevision == snapshot.revision,
+                  !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
+        }
         self.order = order
         parent = peer
         topology = try DisplayCut(session: SessionID(UUID().uuidString))
@@ -78,7 +84,7 @@ final class Controller {
                     MainActor.assumeIsolated {
                         guard let self, self.active, !self.closing, !self.rest.suspended, !self.streaming else { return }
                         if event.type == .mouseMoved {
-                            guard !self.hover.needsSample else { return }
+                            guard self.followsPointer, !self.hover.needsSample else { return }
                             self.hover.moved(at: Clock.now)
                             self.armWake()
                         } else {
@@ -353,7 +359,7 @@ final class Controller {
         let point = topology.pointer()
         let moved = point?.x != lastPointer?.x || point?.y != lastPointer?.y || point?.display != lastPointer?.display
         lastPointer = point
-        if role != .local || NSEvent.pressedMouseButtons != 0 {
+        if !followsPointer || role != .local || NSEvent.pressedMouseButtons != 0 {
             hover.reset()
         } else if moved {
             hover.visit(railState?.hoverMap[Hover.hit()], at: now)

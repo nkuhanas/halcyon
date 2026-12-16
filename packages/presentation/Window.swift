@@ -3,6 +3,7 @@
 import AppKit
 import QuartzCore
 import HalcyonAppearance
+import DesktopProfile
 
 @MainActor
 private final class PreviewView: NSView {
@@ -38,7 +39,9 @@ private final class PreviewView: NSView {
     }
 
     func applyTheme() {
-        let theme = DesktopTheme.selected
+        let theme = ProfileSnapshot.installed.map {
+            DesktopTheme.selected(profile: $0.profile.id, base: $0.profile.theme)
+        } ?? DesktopTheme.selected
         guard preview.palette?.theme != theme else { return }
         preview.palette = PreviewPalette(theme)
         for child in rails { child.palette = preview.palette }

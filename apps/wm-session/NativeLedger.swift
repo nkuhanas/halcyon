@@ -33,6 +33,9 @@ package struct NativeLedger: Codable, Sendable, Equatable {
 
     private let version: Int
     private let login: UInt32
+    // V1 records written before profiles used the original 10 + 10 bank order.
+    private let bankSlots: [[Int]]?
+    private var banks: [[Int]] { bankSlots ?? LayoutPolicy.ownerBanks.map { $0.slots.compactMap(Slot.number) } }
     private let visible: [Int]
     private let selected: Int
     private let homes: [Home]
@@ -41,6 +44,7 @@ package struct NativeLedger: Codable, Sendable, Equatable {
     package init(_ desk: OwnerDesk, frames: [ManagedWindow: Rect], login: UInt32) throws {
         version = 1
         self.login = login
+        bankSlots = desk.layout.policy.banks.map { $0.slots.compactMap(Slot.number) }
         selected = desk.selected
         visible = desk.visible
         var rows: [Home] = []
@@ -66,16 +70,20 @@ package struct NativeLedger: Codable, Sendable, Equatable {
     }
 
     private func valid(for expected: UInt32) -> Bool {
-        version == 1 && login == expected && (1...2).contains(visible.count) && visible.contains(selected)
-            && visible.allSatisfy { (1...20).contains($0) } && Set(visible.map { $0 <= 10 }).count == visible.count
+        let banks = self.banks, slots = Set(banks.joined())
+        return banks.count == 2 && banks.allSatisfy { (1...10).contains($0.count) }
+            && slots.count == banks.joined().count && slots.isSubset(of: 1...20)
+            && version == 1 && login == expected && (1...2).contains(visible.count) && visible.contains(selected)
+            && visible.allSatisfy(slots.contains) && Set(visible.map { banks[0].contains($0) }).count == visible.count
             && homes.count <= OwnerDesk.limit && Set(homes.map(\.alias)).count == homes.count
-            && homes.allSatisfy { (1...20).contains($0.slot) && $0.pid > 1 && $0.birth > 0 && $0.alias > 0
+            && homes.allSatisfy { slots.contains($0.slot) && $0.pid > 1 && $0.birth > 0 && $0.alias > 0
                 && $0.observed.frame.valid && $0.preferred.frame.valid }
     }
 
-    package func page(displays: Int) -> (visible: [Int], selected: Int) {
+    package func page(displays: Int, banks: [[Int]]) throws -> (visible: [Int], selected: Int) {
+        guard banks == self.banks else { throw WMFailure.display }
         if displays == 1 { return ([selected], selected) }
-        return ([visible.first { $0 <= 10 } ?? 1, visible.first { $0 > 10 } ?? 11], selected)
+        return (banks.map { bank in visible.first(where: bank.contains) ?? bank[0] }, selected)
     }
 
     package func resident(_ id: ManagedWindow, frame: Rect, screens: [Screen]) -> Resident? {

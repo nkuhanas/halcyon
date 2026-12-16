@@ -1,4 +1,5 @@
 import AppKit
+import DesktopProfile
 import Foundation
 import OwnerDesktop
 import SQLite3
@@ -21,11 +22,10 @@ package struct LaunchSpec: Sendable {
 
     init(_ app: Destination) throws {
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        guard let settings = ProfileSnapshot.installed?.profile else { throw TrialError.unsupported }
         switch app {
         case .ghostty, .yazi:
-            let file = home.appendingPathComponent(".config/ghostty/config.ghostty").resolvingSymlinksInPath()
-            guard FileManager.default.isReadableFile(atPath: file.path) else { throw TrialError.unsupported }
-            let base = ["--config-default-files=false", "--config-file=" + file.path]
+            let base = try Self.terminalArguments(settings.ghosttyConfig, home: home)
             let yazi = "/opt/homebrew/bin/yazi"
             guard app != .yazi || FileManager.default.isExecutableFile(atPath: yazi) else {
                 throw TrialError.unsupported
@@ -40,10 +40,9 @@ package struct LaunchSpec: Sendable {
         case .firefox:
             bundle = "org.mozilla.firefox"
             path = "/Applications/Firefox.app"
-            let config = home.appendingPathComponent(".config/ghostty/config.ghostty").resolvingSymlinksInPath()
-                .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("firefox/config.sh")
+            guard let name = settings.firefoxProfile else { throw TrialError.unsupported }
             let root = home.appendingPathComponent("Library/Application Support/Firefox")
-            let profile = try Self.selected(config, root)
+            let profile = try Self.selected(named: name, root)
             // Browser remoting is scoped to the chosen profile. Never
             // infer a match from a browser title or open a default profile.
             let lock = profile.appendingPathComponent(".parentlock")
@@ -67,19 +66,15 @@ package struct LaunchSpec: Sendable {
         return lock.l_type != F_UNLCK
     }
 
-    // Parse a literal default only. Do not run a shell or read any
-    // profile contents. The only database opened is the profile selector.
-    package static func selected(_ config: URL, _ root: URL) throws -> URL {
-        guard let text = try? String(contentsOf: config, encoding: .utf8), text.utf8.count <= 8_192 else {
-            throw TrialError.unsupported
-        }
-        let prefix = "firefox_default_profile_name="
-        let rows = text.split(separator: "\n").filter { $0.hasPrefix(prefix) }
-        guard rows.count == 1 else { throw TrialError.unsupported }
-        var name = String(rows[0].dropFirst(prefix.count))
-        if name.count > 1, name.first == name.last, name.first == "\"" || name.first == "'" {
-            name = String(name.dropFirst().dropLast())
-        }
+    package static func terminalArguments(_ choice: DesktopProfile.TerminalConfig, home: URL) throws -> [String] {
+        guard choice == .xdg else { return [] }
+        let file = home.appendingPathComponent(".config/ghostty/config.ghostty").resolvingSymlinksInPath()
+        guard FileManager.default.isReadableFile(atPath: file.path) else { throw TrialError.unsupported }
+        return ["--config-default-files=false", "--config-file=" + file.path]
+    }
+
+    // No shell or profile contents. Inspect only the browser's selector database.
+    package static func selected(named name: String, _ root: URL) throws -> URL {
         guard !name.isEmpty, name.count <= 128,
               name.allSatisfy({ $0.isLetter || $0.isNumber || " ._-".contains($0) }) else {
             throw TrialError.unsupported

@@ -3,7 +3,7 @@ import WindowPlanner
 
 // The physical positions and application exceptions remain in Karabiner.
 // These are exclusively the existing private F13–F20 emissions.
-package enum Destination: String, Sendable { case ghostty, yazi, firefox, obsidian }
+package enum Destination: String, CaseIterable, Sendable { case ghostty, yazi, firefox, obsidian }
 
 package enum Command: Equatable, Sendable {
     case workspace(Int), send(Int), move(Side), focus(Side)
@@ -23,28 +23,24 @@ package enum Command: Equatable, Sendable {
         }
     }
 
-    package static func chord(_ number: Int) -> Self? {
-        let sides: [Side] = [.left, .down, .up, .right]
-        switch number {
-        case 0: return .close
-        case 1...9: return .workspace(number)
-        case 10...18: return .send(number - 9)
-        case 19...22: return .focus(sides[number - 19])
-        case 23...26: return .move(sides[number - 23])
-        case 31: return .fullscreen
-        case 32: return .float
-        case 33: return .launch(.ghostty)
-        case 34: return .launch(.yazi)
-        case 35: return .launch(.firefox)
-        case 36: return .launch(.obsidian)
-        case 37...45: return .workspace(number - 26)
-        case 46...54: return .send(number - 35)
-        case 57: return .workspace(10)
-        case 58: return .send(10)
-        case 59: return .workspace(20)
-        case 60: return .send(20)
-        case 62: return .solo
-        default: return nil
+    // Capability vocabulary. The choice of transport and reachable routes
+    // belongs to the profile. Unassigned slots cannot receive commands.
+    package static let available: [Self] = {
+        var result: [Self] = [.solo, .fullscreen, .float, .close]
+        for side in [Side.left, .down, .up, .right] {
+            result += [.focus(side), .move(side)]
+        }
+        result += Destination.allCases.map(Self.launch)
+        for n in 1...20 { result += [.workspace(n), .send(n)] }
+        return result
+    }()
+    private static let byRoute = Dictionary(uniqueKeysWithValues: available.map { ($0.route, $0) })
+
+    package static func named(_ route: String, slots: Set<Int>) -> Self? {
+        guard let command = byRoute[route] else { return nil }
+        switch command {
+        case .workspace(let n), .send(let n): return slots.contains(n) ? command : nil
+        default: return command
         }
     }
 }

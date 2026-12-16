@@ -15,7 +15,7 @@ while True:
         linked.update(targets[name])
     if old == linked:
         break
-assert linked == {"StatusBar", "BarSession", "BarChild", "BarHardware", "BarMemory",
+assert linked == {"DesktopProfile", "StatusBar", "BarSession", "BarChild", "BarHardware", "BarMemory",
                   "NativeBar", "HalcyonAppearance", "SystemMeters"}, linked
 
 legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
@@ -27,7 +27,8 @@ for entry in package["targets"]:
         for source in (root / entry["path"]).glob("*.swift"):
             assert not legacy.search(source.read_bytes()), source
 clients = (root / "integrations/bar/Clients.swift").read_text()
-assert set(re.findall(r'"([a-z-]+[.]sh)"', clients)) == {"sleep-mode.sh"}
+assert clients.count("helper(.sleepMode)") == 3
+assert not re.search("code/dotfiles|/projects/halcyon|arch-hyprland", clients)
 assert "socket" not in clients and "Publication" not in clients
 assert "NativeRail.Selection(" in (root / "apps/bar/Feed.swift").read_text()
 

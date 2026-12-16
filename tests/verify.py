@@ -20,13 +20,14 @@ pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
+    "DesktopProfile": set(), "ProfileTool": {"DesktopProfile", "OwnerDesktop"},
     "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
-    "WindowSession": {"OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
+    "WindowSession": {"DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
     "WindowManager": {"WindowSession"},
-    "WindowManagerChecks": {"OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
+    "WindowManagerChecks": {"DesktopProfile", "OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},
-    "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
-    "StatusBar": {"BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"},
+    "BarChild": set(), "BarHardware": {"DesktopProfile", "NativeBar", "BarChild"},
+    "StatusBar": {"DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"NativeBar"},
     "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
     "HalcyonAppearance": set(), "NativeBar": {"SystemMeters", "HalcyonAppearance"},
@@ -36,7 +37,7 @@ assert targets == {
     "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
     "ShadowPlanning": {"DesktopCore", "WindowInventory", "WindowPlanner"},
     "ShadowChecks": {"DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning", "OfflineMetrics"},
-    "DesktopPresentation": {"HalcyonAppearance", "OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"},
+    "DesktopPresentation": {"DesktopProfile", "HalcyonAppearance", "OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"},
     "ShadowDesktop": {"DesktopPresentation", "WindowInventory", "NativeObservation"},
     "OfflineMetrics": set(),
     "WindowPlanner": {"DesktopCore"},
@@ -101,7 +102,7 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
         if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
+for name in ["DesktopProfile", "ProfileTool", "OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
              "_AXUIElementSetAttributeValue", "WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
              "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "HalcyonAppearance", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",

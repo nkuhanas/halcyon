@@ -86,7 +86,7 @@ package final class Guardian {
         return event
     }
 
-    private func watch(_ grant: Commission, end: UInt64, stop: () -> Bool,
+    private func watch(_ grant: Commission, expectedShortcuts: Int, end: UInt64, stop: () -> Bool,
                        report: (Progress) -> Void) throws {
         // Count awake time for the resident watchdog. A suspended machine
         // cannot emit heartbeats. An explicit timed grant still expires.
@@ -117,7 +117,7 @@ package final class Guardian {
             let event = try receive(active && grant.kind == .desktop ? limit : min(end, limit))
             switch event {
             case .active(let routes):
-                guard !active, routes == 56 else { throw TrialError.shortcut }
+                guard !active, routes == expectedShortcuts else { throw TrialError.shortcut }
                 active = true
             case .verified(let step, _, _):
                 guard active, grant.kind == .proof, ProofStep.allCases.indices.contains(steps),
@@ -149,15 +149,16 @@ package final class Guardian {
         throw TrialError.timeout
     }
 
-    package func run(_ kind: TrialKind, seconds: Int, resident: Bool = false, stop: () -> Bool = { false },
+    package func run(_ kind: TrialKind, seconds: Int, expectedShortcuts: Int, profileRevision: String? = nil,
+                     resident: Bool = false, stop: () -> Bool = { false },
                      beforePause: () throws -> Void = {}, report: (Progress) -> Void = { _ in }) throws {
         let independent = incumbent.pid == 0 && incumbent.birth == 0
         let request = Commission(kind, "", seconds: seconds, fixture: fixture?.pid, resident: resident,
-                                 independent: independent)
-        guard request.valid else { throw TrialError.lease }
+                                 independent: independent, profileRevision: profileRevision)
+        guard request.valid, (1...64).contains(expectedShortcuts) else { throw TrialError.lease }
         let token = try interlock.prepare(pid: incumbent.pid, birth: incumbent.birth)
         let grant = Commission(kind, token, seconds: seconds, fixture: fixture?.pid, resident: resident,
-                               independent: independent)
+                               independent: independent, profileRevision: profileRevision)
         let result: Result<Void, Error> = Result {
             try incumbent.confirm()
             try worker.send(Wire.encode(Direction.prepare(grant)))
@@ -186,7 +187,7 @@ package final class Guardian {
             }
             try incumbent.checkRelease()
             try worker.send(Wire.encode(Direction.begin(until: end)))
-            try watch(grant, end: end, stop: stop, report: report)
+            try watch(grant, expectedShortcuts: expectedShortcuts, end: end, stop: stop, report: report)
         }
         // A controlled, failed transaction has a report. A disappearing
         // process has none. Never turn a crash into an implicit restart.

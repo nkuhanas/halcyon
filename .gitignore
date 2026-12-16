@@ -21,3 +21,5 @@ xcuserdata/
 /.local/
 /captures/
 /snapshots/
+# Owner data, local ports of integration hooks and machine overrides.
+/profiles/local/

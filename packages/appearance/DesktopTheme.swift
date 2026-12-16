@@ -18,6 +18,17 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
         decode(UserDefaults(suiteName: domain)?.string(forKey: preference))
     }
 
+    // Changing the configured base palette starts a fresh choice for that
+    // profile. Other profiles never read or overwrite this preference.
+    package static func preferenceKey(profile: String, base: String) -> String {
+        preference + "." + profile + "." + base
+    }
+
+    package static func selected(profile: String, base: String) -> Self {
+        let key = preferenceKey(profile: profile, base: base)
+        return UserDefaults(suiteName: domain)?.string(forKey: key).flatMap(Self.init(rawValue:)) ?? decode(base)
+    }
+
     package var name: String {
         switch self {
         case .storm: "Poimandres Storm"

@@ -6,6 +6,25 @@ extension Checks {
     static func nativeRail() throws {
         let session = UUID(), now: UInt64 = 5_000_000_000
         let display: [UInt32] = [7, 55]
+        let banks = [[1, 16], [2, 13]]
+        let small = NativeRail.Page(displays: display, firstBank: 55, visible: [2, 1],
+                                    selected: 2, occupied: [13], banks: banks)
+        try expect(small.valid && small.slots(7) == [2, 13] && small.slots(55) == [1, 16], "profile roles")
+        let folded = NativeRail.Page(displays: [55], firstBank: 55, visible: [13],
+                                     selected: 13, occupied: [1], banks: banks)
+        let decoded = try JSONDecoder().decode(NativeRail.Page.self, from: JSONEncoder().encode(folded))
+        try expect(decoded.valid && decoded.slots(55) == [2, 13], "folded profile wire")
+        let rail = NativeRail(session: session, revision: 2, sent: now, page: decoded)
+        for n in 1...20 {
+            let click = NativeRail.Selection(rail, slot: n, sequence: 1, now: now)
+            try expect(click.applies(to: rail, after: 0, now: now) == [2, 13].contains(n), "off-profile click")
+        }
+        for invalid in [[], [[1]], [[2], [2]], [[2], [0]], [[], [2]], [[2], [3], [4]]] {
+            try expect(!NativeRail.Page(displays: [55], firstBank: 55, visible: [2], selected: 2,
+                                        occupied: [], banks: invalid).valid, "invalid profile")
+        }
+        try expect(!NativeRail.Page(displays: [55], firstBank: 55, visible: [2], selected: 2,
+                                    occupied: [4], banks: banks).valid, "unassigned occupancy")
         let page = NativeRail.Page(displays: display, firstBank: 55, visible: [12, 5],
                                    selected: 5, occupied: [1, 5, 11, 12])
         let start = NativeRail(session: session, revision: 1, sent: now, page: page)

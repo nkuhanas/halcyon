@@ -1,4 +1,5 @@
 import Carbon
+import DesktopProfile
 import OwnerDesktop
 
 package struct Shortcut: Sendable {
@@ -7,18 +8,21 @@ package struct Shortcut: Sendable {
     package let command: Command
     let code, modifiers: UInt32
 
-    package static let all: [Self] = {
+    package static func compile(_ profile: DesktopProfile) throws -> [Self] {
         let keys = [kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
-        let modifiers = [("ctrl", controlKey), ("alt", optionKey), ("cmd", cmdKey), ("shift", shiftKey)]
-        let groups = [[0, 1], [0, 1, 3], [0, 1, 2], [0, 1, 2, 3], [0, 2], [0, 2, 3], [1, 2], [1, 2, 3]]
-        return (0..<64).compactMap { n in
-            guard let route = Command.chord(n) else { return nil }
-            let flags = groups[n / 8].map { modifiers[$0] }
-            let transport = flags.map(\.0).joined(separator: "-") + "-f\(13 + n % 8)"
-            return Shortcut(id: n, name: transport, command: route, code: UInt32(keys[n % 8]),
-                            modifiers: flags.reduce(0) { $0 | UInt32($1.1) })
+        let modifiers = [controlKey, optionKey, cmdKey, shiftKey]
+        let slots = Set(profile.banks.joined())
+        return try DesktopProfile.Transport.names.enumerated().compactMap { n, name in
+            guard let route = profile.bindings[name] else { return nil }
+            guard let command = Command.named(route, slots: slots) else { throw DesktopProfile.Issue.action }
+            let group = DesktopProfile.Transport.groups[n / 8]
+            return Self(id: n, name: name, command: command, code: UInt32(keys[n % 8]),
+                        modifiers: group.reduce(0) { $0 | UInt32(modifiers[$1]) })
         }
-    }()
+    }
+
+    static let installed = ProfileSnapshot.installed.flatMap { try? compile($0.profile) } ?? []
+    static let commands = Dictionary(uniqueKeysWithValues: installed.map { (UInt32($0.id), $0.command) })
 }
 
 // EventHotKey registration is confined to the explicitly released interval.
@@ -35,20 +39,20 @@ final class Shortcuts {
 
     func install(until: UInt64) throws -> Int {
         guard Self.active == nil, refs.isEmpty, Clock.now < until,
-              let target = GetApplicationEventTarget(), Shortcut.all.count == 56 else { throw TrialError.shortcut }
+              let target = GetApplicationEventTarget(), !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let status = InstallEventHandler(target, { _, event, _ in
             var key = EventHotKeyID()
             guard let event, GetEventParameter(event, EventParamName(kEventParamDirectObject),
                                                EventParamType(typeEventHotKeyID), nil,
                                                MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
-                  key.signature == Shortcuts.signature, let command = Command.chord(Int(key.id))
+                  key.signature == Shortcuts.signature, let command = Shortcut.commands[key.id]
             else { return OSStatus(eventNotHandledErr) }
             MainActor.assumeIsolated { Shortcuts.active?.route(command) }
             return noErr
         }, 1, &type, nil, &handler)
         guard status == noErr else { throw TrialError.shortcut }
-        for shortcut in Shortcut.all {
+        for shortcut in Shortcut.installed {
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature: Self.signature, id: UInt32(shortcut.id))
             guard Clock.now < until, !Wire.stopped,

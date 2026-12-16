@@ -1,4 +1,5 @@
 import Darwin
+import DesktopProfile
 import Foundation
 import WindowSession
 
@@ -19,10 +20,12 @@ do {
         exit(0)
     }
     if args.dropFirst().elementsEqual(["bindings"]) {
-        for key in Shortcut.all { print("\(key.name)\t\(key.command.route)") }
+        let profile = try DesktopProfile.decode(FileHandle.standardInput.readData(ofLength: 32_769))
+        for key in try Shortcut.compile(profile) { print("\(key.name)\t\(key.command.route)") }
         exit(0)
     }
     guard args.count == 1 else { exit(64) }
+    try checkProfile()
     try checkDesk()
     try checkLaunch()
     try checkTransactions()

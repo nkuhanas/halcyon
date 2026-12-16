@@ -1,4 +1,5 @@
 import AppKit
+import DesktopProfile
 import Carbon
 import BarChild
 import DesktopCore
@@ -21,6 +22,14 @@ package enum WindowSession {
                 Task { @MainActor in await controller.run() }
                 withExtendedLifetime(controller) { app.run() }
                 return 1
+            }
+            if args == ["profile-check"] {
+                guard let snapshot = ProfileSnapshot.installed, !Shortcut.installed.isEmpty else {
+                    throw TrialError.incompatible
+                }
+                if snapshot.profile.integrations.contains(.loginApps) { _ = try LoginWM.startupFile() }
+                print(snapshot.revision)
+                return 0
             }
             if args == ["login"], LoginWM.installed {
                 try LoginWM.run()

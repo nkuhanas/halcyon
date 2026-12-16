@@ -11,7 +11,12 @@ package final class Painter {
     private struct TextKey: Hashable { let text: String; let face: Face }
     private var sizes: [TextKey: NSSize] = [:]
     package var theme: DesktopTheme
-    package init(theme: DesktopTheme = .standard) { self.theme = theme }
+    private let left, right: [Module]
+    package init(theme: DesktopTheme = .standard, left: [Module] = Module.left, right: [Module] = Module.right) {
+        self.theme = theme
+        self.left = left
+        self.right = right
+    }
 
     private func color(_ argb: UInt32) -> NSColor {
         if let existing = colors[argb] { return existing }
@@ -38,7 +43,8 @@ package final class Painter {
     }
 
     package func layout(_ screen: DisplayFrame, values: [Module: Value], bank: Bank) -> Layout? {
-        Layout.fit(screen, values: values, bank: bank, theme: theme, measure: { size($0, $1).width })
+        Layout.fit(screen, values: values, bank: bank, theme: theme, left: left, right: right,
+                   measure: { size($0, $1).width })
     }
 
     package func draw(_ layout: Layout, dirty: CGRect, hover: Key? = nil, pressed: Key? = nil) {

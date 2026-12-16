@@ -5,6 +5,7 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-profile", targets: ["ProfileTool"]),
         .executable(name: "halcyon-wm", targets: ["WindowManager"]),
         .executable(name: "halcyon-wm-check", targets: ["WindowManagerChecks"]),
         .executable(name: "halcyon-bar", targets: ["StatusBar"]),
@@ -25,11 +26,13 @@ let package = Package(
         .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
+        .target(name: "DesktopProfile", path: "packages/profile"),
+        .executableTarget(name: "ProfileTool", dependencies: ["DesktopProfile", "OwnerDesktop"], path: "apps/profile"),
         .target(name: "OwnerDesktop", dependencies: ["DesktopCore", "WindowPlanner"], path: "packages/wm"),
-        .target(name: "WindowSession", dependencies: ["OwnerDesktop", "DesktopCore", "WindowPlanner",
+        .target(name: "WindowSession", dependencies: ["DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner",
             "WorkspaceReports", "BarChild", "BarSession"], path: "apps/wm-session"),
         .executableTarget(name: "WindowManager", dependencies: ["WindowSession"], path: "apps/wm"),
-        .executableTarget(name: "WindowManagerChecks", dependencies: ["OwnerDesktop", "WindowPlanner",
+        .executableTarget(name: "WindowManagerChecks", dependencies: ["DesktopProfile", "OwnerDesktop", "WindowPlanner",
             "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"], path: "tests/wm"),
         .target(
             name: "WindowInventory",
@@ -37,13 +40,13 @@ let package = Package(
             path: "packages/inventory"),
         .executableTarget(
             name: "StatusBar",
-            dependencies: ["BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"],
+            dependencies: ["DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters"],
             path: "apps/bar"),
         .target(name: "BarSession", dependencies: ["BarChild"], path: "integrations/bar-session",
             linkerSettings: [.linkedLibrary("bsm")]),
         .target(name: "BarMemory", dependencies: ["NativeBar"], path: "integrations/bar-memory"),
         .target(name: "BarChild", path: "integrations/bar-child"),
-        .target(name: "BarHardware", dependencies: ["NativeBar", "BarChild"], path: "integrations/bar"),
+        .target(name: "BarHardware", dependencies: ["DesktopProfile", "NativeBar", "BarChild"], path: "integrations/bar"),
         .executableTarget(name: "BarChecks", dependencies: ["BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"], path: "tests/bar"),
         .target(name: "HalcyonAppearance", path: "packages/appearance"),
         .target(name: "NativeBar", dependencies: ["SystemMeters", "HalcyonAppearance"], path: "packages/bar"),
@@ -81,7 +84,7 @@ let package = Package(
             path: "tests/workflows"),
         .target(
             name: "DesktopPresentation",
-            dependencies: ["HalcyonAppearance", "OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
+            dependencies: ["DesktopProfile", "HalcyonAppearance", "OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
             path: "packages/presentation"),
         .executableTarget(
             name: "ShadowDesktop",

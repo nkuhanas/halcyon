@@ -10,12 +10,15 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bar_login as bar
+import desktop_profiles as profiles
 import wm_login as wm
 from personal_release import (BAR, WM, PRODUCTS, Failure, enroll_signer,
-                              require, shared_pin, signing_certificate)
+                              require, run, shared_pin, signing_certificate, wait_for)
 
 ROOT = Path(__file__).resolve().parents[1]
-USAGE = "tools/apps.sh status | signing-check | enroll | {update|repair} {bar|wm|all}"
+PROFILE = ROOT / "profiles/local/profile.json"
+USAGE = ("tools/apps.sh status | signing-check | enroll | {update|repair} {bar|wm|all} | "
+         "profile {check [FILE]|install|apply}")
 
 
 def build(name):
@@ -32,9 +35,61 @@ class Apps:
         self.bar = bar.Install(home, bar.Mac())
         self.root = self.bar.root.parent
 
+    def profile(self, operation, path=PROFILE):
+        tool = build("profile")
+        candidate = profiles.validate(tool, path)
+        if operation == "check":
+            print("Profile valid · " + candidate.summary())
+            return
+        require(operation in ("install", "apply") and path == PROFILE, "Only the private profile can be installed")
+        with self.wm.lock(), self.bar.exclusive():
+            if operation == "apply":
+                self.apply_profile(tool, candidate)
+                print("Profile active · " + candidate.summary())
+                return
+            profiles.install(tool, self.root, candidate, managed=os.path.lexists(self.wm.agent))
+        print("Profile selected for next launch · " + candidate.summary())
+
+    def apply_profile(self, tool, candidate):
+        # No signing or app build. This command only refreshes an enrolled,
+        # running suite. A repair stays a distinct, explicit operation.
+        require(shared_pin(self.root), "No shared signer")
+        self.wm.verify()
+        binary = self.bar.installed()
+        self.bar.verify_binary(binary)
+        require(self.wm.current() == "native" and self.wm.host.loaded(WM) and self.bar.mac.loaded(BAR)
+                and self.wm.host.active(self.wm.binary, binary), "Start with a healthy native session")
+        before = self.wm.host.status(self.wm.binary)
+        prior = self.bar.mac.report(binary)["view"]
+        require(before["login"].get("profileRevision") and prior.get("profileRevision"),
+                "Update both apps before applying profile edits")
+        profiles.install(tool, self.root, candidate, managed=True)
+        for product in (binary, self.wm.binary):
+            require(run(str(product), "profile-check").stdout.strip() == candidate.revision.encode(),
+                    "Installed product did not confirm the profile. Neither app has been stopped.")
+        if prior["profileRevision"] != candidate.revision:
+            self.bar.mac.preflight(binary)
+            self.bar.mac.stop(binary)
+            self.bar.mac.load(self.bar.native)
+            self.bar.mac.confirm(binary)
+        require(self.bar.mac.report(binary)["view"].get("profileRevision") == candidate.revision,
+                "The bar did not load the selected profile")
+        if before["login"]["profileRevision"] != candidate.revision:
+            require(self.wm.host.active(self.wm.binary, binary), "WM changed during profile update")
+            self.wm.host.unload(WM)
+            wait_for(lambda: not self.wm.host.status(self.wm.binary).get("held"), 10,
+                     "The retiring native session still holds its writer lock")
+            self.wm.enable(relaunch=True)
+        after = self.wm.host.status(self.wm.binary)
+        require(after["active"] and after["login"].get("profileRevision") == candidate.revision
+                and after["login"]["shortcuts"] == candidate.shortcuts,
+                "The WM did not confirm the profile")
+
     def status(self):
         pin = shared_pin(self.root)
         print("Local signer · " + ("pinned" if pin else "not enrolled"))
+        revision = profiles.revision(self.root)
+        print("Profile · " + (revision[:12] if revision else "not selected"))
         failures = []
         for name in ("bar", "wm"):
             try:
@@ -45,7 +100,8 @@ class Apps:
                     snapshot = target.host.status(target.binary)
                     login = snapshot.get("login") or {}
                     healthy = (target.host.loaded(WM) and snapshot.get("active") and
-                               snapshot.get("incumbent") == "absent" and login.get("shortcuts") == 56)
+                               snapshot.get("incumbent") == "absent" and wm.routes_ready(login))
+                    loaded = login.get("profileRevision")
                     details = f"{login.get('shortcuts', 0)} shortcuts"
                 else:
                     target = self.bar
@@ -54,7 +110,10 @@ class Apps:
                     snapshot = target.mac.report(file)
                     view = snapshot.get("view") or {}
                     healthy = (target.mac.loaded(BAR) and target.mac.ready(snapshot, target.mac.running("halcyon-wm")))
+                    loaded = view.get("profileRevision")
                     details = f"panels {view.get('confirmed', 0)} · fresh banks {view.get('freshCounts', 0)}"
+                if revision:
+                    details += " · " + ("profile current" if loaded == revision else "profile pending next launch")
                 signature = "signed" if record.get("signer") else "ad hoc"
                 state = "active" if healthy else "needs attention"
                 print(f"{name} · {state} · {signature} · {record['installed'][:12]} · {details}")
@@ -111,6 +170,8 @@ class Apps:
         # Build every selected target before interrupting either. Upgrade one
         # at a time so a verified bar is available for the WM health check.
         sources = {name: build(name) for name in selected} if operation == "update" else {}
+        if sources:
+            profiles.current(build("profile"), self.root)
         for name in selected:
             if name == "bar":
                 with self.bar.exclusive():
@@ -140,6 +201,10 @@ def main(args):
     apps = Apps(Path.home())
     if args == ["status"]:
         apps.status()
+    elif args in (["profile", "check"], ["profile", "install"], ["profile", "apply"]):
+        apps.profile(args[1])
+    elif len(args) == 3 and args[:2] == ["profile", "check"]:
+        apps.profile("check", Path(args[2]))
     elif args == ["signing-check"]:
         pin = shared_pin(apps.root)
         require(pin, "No shared signing pin")

@@ -1,4 +1,5 @@
 import AppKit
+import DesktopProfile
 import DesktopCore
 import OwnerDesktop
 import WindowPlanner
@@ -195,7 +196,8 @@ extension Executor {
             if let ticket = arrival, UInt64(row.pid) == ticket.process { return true }
             if row.pid != active && pending.sibling == nil {
                 return order.resident && now - first >= 150 * Clock.ms &&
-                    NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier == "org.keepassxc.keepassxc"
+                    ProfileSnapshot.installed?.profile.home(for:
+                        NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier) != nil
             }
             // Unticketed windows retain the stability interval. Schedule
             // the second cut directly instead of waiting for an idle poll.
@@ -286,7 +288,7 @@ extension Executor {
 
         var candidate = additions.first(where: { $0.ownsFocus() })
         if candidate == nil && order.resident {
-            candidate = additions.first(where: { $0.bundle == "org.keepassxc.keepassxc" })
+            candidate = additions.first(where: { ProfileSnapshot.installed?.profile.home(for: $0.bundle) != nil })
         }
         func origin(of item: NativeWindow) -> SiblingOrigin? {
             guard let hint = pendingCandidates[item.number]?.sibling,
@@ -299,7 +301,7 @@ extension Executor {
         }
         guard sequence == intent, let item = candidate else { return nil }
         let sibling = origin(of: item)
-        let destination = item.bundle == "org.keepassxc.keepassxc" ? 20 : sibling?.slot ?? tx.desk.selected
+        let destination = ProfileSnapshot.installed?.profile.home(for: item.bundle) ?? sibling?.slot ?? tx.desk.selected
         let hint = Placement(anchor: sibling?.anchor.id ?? tx.desk.selection?.id,
                              pointer: destination == tx.desk.selected ? pointer : nil)
         guard try adopt(item, in: destination, nextTo: hint, frames, tx, fit: order.resident && sibling != nil) != nil else {
@@ -323,7 +325,7 @@ extension Executor {
         try frames.admit(item)
         let outcome: Outcome
         do {
-            let floating = item.bundle == "com.apple.systempreferences"
+            let floating = ProfileSnapshot.installed?.profile.floats(item.bundle) == true
             if fit && !floating {
                 outcome = try tx.placeArrival(item.id, slot: slot, hint: hint)
             } else {

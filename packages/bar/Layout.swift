@@ -74,6 +74,7 @@ package struct Layout: Equatable, Sendable {
     ]
 
     package static func fit(_ surface: DisplayFrame, values: [Module: Value], bank: Bank, theme: DesktopTheme,
+                            left: [Module] = Module.left, right: [Module] = Module.right,
                             measure: (String, Face) -> CGFloat) -> Self? {
         guard surface.bounds.width.isFinite, surface.bounds.width >= 300,
               surface.bounds.height >= Self.height, surface.scale > 0 else { return nil }
@@ -99,7 +100,7 @@ package struct Layout: Equatable, Sendable {
                        target: value.target, hint: value.hint)
                 x += style.gap
             }
-            for key in Module.left { module(key) }
+            for key in left { module(key) }
             let leftEnd = x - style.gap
             let boundary = items.count
             let slotFace = Face(semibold: true, size: style.size)
@@ -130,7 +131,7 @@ package struct Layout: Equatable, Sendable {
                 group = CGRect(x: 0, y: 6, width: x, height: 22)
             }
             x += style.gap
-            for key in Module.right { module(key) }
+            for key in right { module(key) }
             let rightStart = surface.bounds.width - (x - style.gap) - style.outside - style.gap
             guard rightStart >= leftEnd + style.gap else { continue }
             if let notch = surface.notch {

@@ -1,4 +1,5 @@
 import AppKit
+import DesktopProfile
 import ApplicationServices
 import DesktopCore
 import OwnerDesktop
@@ -204,7 +205,7 @@ final class NativeWindow {
 
     func requestClose(check: () throws -> Void) throws {
         _ = try read(ServerCut(single: number))
-        guard !isStream, bundle != "com.hnc.Discord", ownsFocus(), Self.ordinary(element),
+        guard !isStream, ProfileSnapshot.installed?.profile.protects(bundle) == false, ownsFocus(), Self.ordinary(element),
               let button = Self.value(element, kAXCloseButtonAttribute),
               CFGetTypeID(button) == AXUIElementGetTypeID() else { throw WMFailure.unsupported }
         let element = button as! AXUIElement

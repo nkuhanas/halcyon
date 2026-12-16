@@ -33,7 +33,7 @@ func benchmark(windows: Int, iterations: Int) throws {
     let sequence = Array(2...10) + [1] + Array(12...20) + [11]
     let requests = iterations * sequence.count
     let routes = sequence.map { number -> Command in
-        guard let cmd = Shortcut.all.first(where: { $0.command == .workspace(number) })?.command else {
+        guard let cmd = Command.named("workspace.\(number)", slots: Set(1...20)) else {
             fatalError("Missing numbered slot")
         }
         return cmd

@@ -11,17 +11,19 @@ package struct Commission: Codable, Sendable {
     package let fixture: pid_t?
     package let resident: Bool
     package let independent: Bool
+    package let profileRevision: String?
 
     // A resident commission is issued only by the installed login guardian.
     // Timed requests, including a malformed zero, can never turn into one.
     package init(_ kind: TrialKind, _ session: String, seconds: Int, fixture: pid_t?,
-                 resident: Bool = false, independent: Bool = false) {
+                 resident: Bool = false, independent: Bool = false, profileRevision: String? = nil) {
         self.kind = kind
         self.session = session
         self.seconds = seconds
         self.fixture = fixture
         self.resident = resident
         self.independent = independent
+        self.profileRevision = profileRevision
     }
 
     package static let running = UInt64.max - 60 * Clock.second

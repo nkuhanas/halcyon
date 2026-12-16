@@ -2,6 +2,7 @@ import AppKit
 import BarChild
 import BarHardware
 import BarSession
+import DesktopProfile
 import Foundation
 import NativeBar
 
@@ -20,6 +21,9 @@ enum Bar {
             switch command {
             case "login" where args.isEmpty && getppid() == 1:
                 try supervise(UUID(), 0, mode: .login)
+            case "profile-check" where args.isEmpty:
+                guard let snapshot = ProfileSnapshot.installed, Clients.installed else { throw SessionError.incompatible }
+                print(snapshot.revision)
             case "preflight" where args.isEmpty:
                 try preflight()
             case "start":
@@ -71,7 +75,7 @@ enum Bar {
         let ids = screens.compactMap { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 }
         guard !ids.isEmpty, ids.count == screens.count, Set(ids).count == ids.count, !ids.contains(0)
         else { throw SessionError.notReady }
-        print("Ready · \(ids.count) displays · sleep control verified")
+        print("Ready · \(ids.count) displays · profile controls verified")
     }
 
     private static func start(_ minutes: Int) throws {

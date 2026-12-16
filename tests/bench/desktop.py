@@ -34,7 +34,10 @@ def cohort():
     wm = json.loads(sub.check_output(["tools/wm.sh", "status", "--json"], timeout=4))
     bar = json.loads(sub.check_output(["tools/bar.sh", "status", "--json"], timeout=4))
     view = bar.get("view") or {}
-    needed(wm.get("active") and wm["login"]["shortcuts"] == 56 and view.get("nativeWM")
+    login = wm.get("login") or {}
+    count = login.get("shortcuts", 0)
+    needed(wm.get("active") and 1 <= count <= 64 and count == login.get("expectedShortcuts", count)
+           and login.get("profileRevision") == view.get("profileRevision") and view.get("nativeWM")
            and view.get("banks") == view.get("confirmed") == wm["login"]["screens"])
     guard = one("halcyon-wm", "1")
     worker = one("halcyon-wm", guard)

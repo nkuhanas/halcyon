@@ -80,9 +80,54 @@ class Suite(unittest.TestCase):
         self.apps.wm.enable.assert_not_called()
         self.apps.wm.prepare.assert_not_called()
 
+    def profile_setup(self, loaded, revision):
+        release.enroll_signer(self.root, self.host, self.pin)
+        self.apps.wm.current.return_value = "native"
+        self.apps.wm.host.loaded.return_value = True
+        self.apps.bar.mac.loaded.return_value = True
+        self.apps.wm.host.active.return_value = True
+        self.apps.wm.host.status.side_effect = [
+            {"login": {"profileRevision": loaded}}, {"held": False},
+            {"active": True, "login": {"profileRevision": revision, "shortcuts": 12}}]
+        self.apps.bar.mac.report.side_effect = [
+            {"view": {"profileRevision": loaded}}, {"view": {"profileRevision": revision}}]
+        return MagicMock(revision=revision, shortcuts=12)
+
+    def test_profile_refresh_does_not_build_or_sign(self):
+        candidate = self.profile_setup("a" * 64, "b" * 64)
+        with patch.object(apps.profiles, "install"), patch.object(apps, "run") as run:
+            run.return_value.stdout = candidate.revision.encode()
+            self.apps.apply_profile("tool", candidate)
+        self.apps.wm.host.unload.assert_called_once_with(release.WM)
+        self.apps.wm.enable.assert_called_once_with(relaunch=True)
+        self.apps.bar.mac.stop.assert_called_once()
+        self.apps.bar.mac.confirm.assert_called_once()
+        self.apps.wm.prepare.assert_not_called()
+        self.apps.bar.stage.assert_not_called()
+
+    def test_profile_wrong_revision_does_not_interrupt(self):
+        candidate = self.profile_setup("a" * 64, "b" * 64)
+        with patch.object(apps.profiles, "install"), patch.object(apps, "run") as run:
+            run.return_value.stdout = b"bad"
+            with self.assertRaises(release.Failure):
+                self.apps.apply_profile("tool", candidate)
+        self.apps.wm.host.unload.assert_not_called()
+        self.apps.bar.mac.stop.assert_not_called()
+
+    def test_profile_repeat_does_not_restart(self):
+        candidate = self.profile_setup("a" * 64, "a" * 64)
+        self.apps.wm.host.status.side_effect = None
+        self.apps.wm.host.status.return_value = {
+            "active": True, "login": {"profileRevision": candidate.revision, "shortcuts": 12}}
+        with patch.object(apps.profiles, "install"), patch.object(apps, "run") as run:
+            run.return_value.stdout = candidate.revision.encode()
+            self.apps.apply_profile("tool", candidate)
+        self.apps.wm.host.unload.assert_not_called()
+        self.apps.bar.mac.stop.assert_not_called()
+
     def test_specific_targets_only(self):
         for argv in [[], ["repair"], ["update", "/tmp/bad"], ["sign", "bar"],
-                     ["enroll", "bar"], ["update", "wm", "extra"]]:
+                     ["enroll", "bar"], ["update", "wm", "extra"], ["profile", "install", "elsewhere"]]:
             with self.assertRaises(SystemExit):
                 apps.main(argv)
 

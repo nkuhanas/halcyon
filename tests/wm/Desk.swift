@@ -155,7 +155,7 @@ func checkDesk() throws {
     }
     refuses { try one.key(.workspace(0)) }
     refuses { try one.key(.workspace(21)) }
-    check((0..<64).compactMap(Command.chord).count == 56)
+    check(Command.available.count == 56)
     let tall = try Screen(id: DisplayID(session: r.session, epoch: 1, generation: 9),
                           number: 9, builtIn: false, main: false, scale: 1,
                           bounds: Rect(-500, 1040, 3000, 2000), work: Rect(-500, 1074, 3000, 1966))

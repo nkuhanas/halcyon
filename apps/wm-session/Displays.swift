@@ -1,5 +1,6 @@
 import AppKit
 import DesktopCore
+import DesktopProfile
 import OwnerDesktop
 import WindowPlanner
 
@@ -16,9 +17,12 @@ extension Rect {
 struct DisplayCut: Equatable, Sendable {
     let screens: [Screen]
     let session: SessionID
+    let banks: [[Int]]
 
     @MainActor init(session: SessionID) throws {
         self.session = session
+        guard let profile = ProfileSnapshot.installed?.profile else { throw TrialError.shortcut }
+        banks = profile.banks
         let monitors = NSScreen.screens
         guard (1...2).contains(monitors.count), let main = monitors.first else { throw TrialError.topology }
         let top = main.frame.maxY
@@ -57,7 +61,7 @@ struct DisplayCut: Equatable, Sendable {
     var builtIn: Int? { screens.firstIndex(where: { $0.panel.builtIn }).map { $0 + 1 } }
     func destination(_ n: Int) -> Int {
         let first = builtIn ?? 1
-        return n <= 10 || screens.count == 1 ? first : (first == 1 ? 2 : 1)
+        return banks[0].contains(n) || screens.count == 1 ? first : (first == 1 ? 2 : 1)
     }
 
     @MainActor func pointer() -> PointerSample? {

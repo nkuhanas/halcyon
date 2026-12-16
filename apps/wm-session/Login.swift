@@ -3,14 +3,15 @@ import BarChild
 import BarSession
 import Darwin
 import DesktopCore
+import DesktopProfile
 import Foundation
 import OwnerDesktop
 import WindowPlanner
 
 extension DisplayCut {
     func newDesktop() throws -> OwnerDesk {
-        try OwnerDesk(session: session, screens: screens, visible: screens.count == 1 ? [1] : [1, 11],
-                      selected: 1, adopting: [], focused: nil)
+        try OwnerDesk(session: session, screens: screens, visible: banks.prefix(screens.count).map { $0[0] },
+                      selected: banks[0][0], adopting: [], focused: nil, banks: banks)
     }
 }
 
@@ -38,6 +39,8 @@ struct SessionHealth: Codable {
     var checked = Clock.now
     var independent = false
     var shortcuts = 0
+    var expectedShortcuts: Int?
+    var profileRevision: String?
     var screens = 0
     var imported = 0
     var costs: [Cost] = []
@@ -96,11 +99,9 @@ enum LoginWM {
     }
 
     static func startupFile() throws -> PinnedFile {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let root = home.appendingPathComponent("code/dotfiles/arch-hyprland-dotfiles/macos")
-            .resolvingSymlinksInPath()
-        return try PinnedFile(root.appendingPathComponent("scripts/desktop-startup.sh").path,
-                              sha: "190c024d9524bd639fa2670e8967f0e095aeb58b1b991eec611e4710c07fdc4e")
+        guard let snapshot = ProfileSnapshot.installed else { throw TrialError.lease }
+        _ = try snapshot.helper(.network)
+        return try PinnedFile(snapshot.helper(.login).path, sha: ProfileSnapshot.Helper.login.pin)
     }
 
     private static func needsStartup() throws -> Bool {
@@ -110,6 +111,7 @@ enum LoginWM {
 
     @MainActor static func preflight() throws {
         guard installed else { throw TrialError.lease }
+        guard !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
         // Separate ephemeral job. No AX calls, key registrations or window
         // manager requests. This tests the app's own Accessibility grant.
         guard NativeWindow.trusted else { throw TrialError.access }
@@ -159,6 +161,9 @@ enum LoginWM {
     @MainActor private static func session(_ record: inout SessionHealth, started: inout Bool,
                                            stop: () -> Bool) throws {
         try preflight()
+        guard let snapshot = ProfileSnapshot.installed else { throw TrialError.shortcut }
+        record.profileRevision = snapshot.revision
+        record.expectedShortcuts = Shortcut.installed.count
         let topology = try DisplayCut(session: SessionID(UUID().uuidString))
         let locks = try Interlock()
         let seed: Inventory?
@@ -176,7 +181,8 @@ enum LoginWM {
             authority = Migration(inc, mode: mode)
         }
         record.independent = seed == nil
-        let coldStart = seed == nil && !started && authority is IndependentStart && (try? needsStartup()) == true
+        let coldStart = seed == nil && !started && authority is IndependentStart
+            && snapshot.profile.integrations.contains(.loginApps) && (try? needsStartup()) == true
         let writer = try WindowSession.worker()
         let guardian = Guardian(locks, authority, writer)
         record.phase = .starting
@@ -187,7 +193,8 @@ enum LoginWM {
         func meters() -> [Sampler] {
             [Sampler("guard-and-writer", [getpid(), writer.pid])].compactMap { $0 }
         }
-        try guardian.run(.desktop, seconds: 0, resident: true, stop: stop, beforePause: {
+        try guardian.run(.desktop, seconds: 0, expectedShortcuts: Shortcut.installed.count,
+                         profileRevision: snapshot.revision, resident: true, stop: stop, beforePause: {
             try WindowSession.eligible()
             try topology.validate()
             if let seed {
@@ -273,7 +280,8 @@ extension WindowSession {
         let record = SessionHealth.read()
         let now = Clock.now
         let age = record.flatMap { $0.checked <= now ? Double(now - $0.checked) / 1e9 : nil }
-        let active = held && record?.phase == .active && state == .armed && record?.shortcuts == 56 &&
+        let active = held && record?.phase == .active && state == .armed
+            && (record?.shortcuts ?? 0) > 0 && record?.shortcuts == record?.expectedShortcuts &&
             (age ?? .infinity) < 35 && incumbent == "absent"
         if json {
             let value = LiveStatus(incumbent: incumbent, state: String(describing: state),

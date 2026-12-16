@@ -19,16 +19,20 @@ package struct Resident: Sendable {
 
 extension OwnerDesk {
     package init(session: SessionID, screens: [Screen], visible: [Int], selected: Int,
-                 adopting residents: [Resident], focused: ManagedWindow?) throws {
+                 adopting residents: [Resident], focused: ManagedWindow?,
+                 banks: [[Int]] = LayoutPolicy.ownerBanks.map { $0.slots.compactMap(Slot.number) }) throws {
+        let slots = Set(banks.joined())
+        guard banks.count == 2, banks.allSatisfy({ (1...10).contains($0.count) }),
+              slots.count == banks.joined().count, slots.isSubset(of: 1...20) else { throw WMFailure.display }
         guard (1...2).contains(screens.count), visible.count == screens.count, visible.contains(selected),
-              Set(visible).count == visible.count, visible.allSatisfy({ (1...20).contains($0) }) else {
+              Set(visible).count == visible.count, visible.allSatisfy(slots.contains) else {
             throw WMFailure.display
         }
-        guard residents.count <= Self.limit, residents.allSatisfy({ (1...20).contains($0.slot) && $0.frame.valid }),
+        guard residents.count <= Self.limit, residents.allSatisfy({ slots.contains($0.slot) && $0.frame.valid }),
               Set(residents.map(\.window.id)).count == residents.count else { throw WMFailure.incomplete }
         var remembered: [Bank.Role: SpaceID] = [:]
         for n in visible {
-            guard remembered.updateValue(Slot.id(n), forKey: n <= 10 ? .laptop : .external) == nil else {
+            guard remembered.updateValue(Slot.id(n), forKey: banks[0].contains(n) ? .laptop : .external) == nil else {
                 throw WMFailure.display
             }
         }
@@ -39,7 +43,9 @@ extension OwnerDesk {
                 seeds.append(Self.seed(slot, group, focused: focused))
             }
         }
-        let layout = try LayoutState(session: session, epoch: 1, policy: LayoutPolicy(pointerTTL: 300_000_000),
+        let policy = LayoutPolicy(banks: [Bank(.laptop, slots: banks[0].map(Slot.id)),
+                                          Bank(.external, slots: banks[1].map(Slot.id))], pointerTTL: 300_000_000)
+        let layout = try LayoutState(session: session, epoch: 1, policy: policy,
                                      panels: screens.map(\.panel), seeds: seeds, remembered: remembered,
                                      selected: Slot.id(selected))
         guard Set(layout.visible.values) == Set(visible.map(Slot.id)) else { throw WMFailure.display }

@@ -19,9 +19,10 @@ package struct Bank: Sendable, Equatable {
         self.occupancyFresh = occupancyFresh
     }
     // Only a complete page for this display can expose navigation. Keep the
-    // last ten labels on disconnect, with neither occupancy nor click rights.
+    // last page of labels on disconnect, with neither occupancy nor click rights.
     package static func page(_ numbers: [Int], selected: Int, visible: [Int], occupied: [Int], fresh: Bool) -> Self {
-        guard numbers == Array(1...10) || numbers == Array(11...20),
+        guard (1...10).contains(numbers.count), Set(numbers).count == numbers.count,
+              numbers.allSatisfy({ (1...20).contains($0) }),
               visible.contains(selected), visible.filter(numbers.contains).count == 1 else { return .unavailable }
         let slots = numbers.map { n -> Slot in
             let style: Style = selected == n ? .focused : visible.contains(n) ? .visible

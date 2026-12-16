@@ -39,6 +39,7 @@ package struct Health: Codable, Equatable, Sendable {
     package var controlFailures: Int = 0
     package var sleeping = false
     package var displayGuard: String?
+    package var profileRevision: String?
     package var policyChecks: UInt64?
     package var repairAttempts: UInt64?
     package var workspaceSamples: UInt64?

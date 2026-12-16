@@ -14,21 +14,15 @@ import SystemMeters
 // read and one coalesced follow-up. Only the main actor publishes results.
 @MainActor
 final class Feed {
-    enum Job: CaseIterable, Sendable {
-        case quick, gpu, disk, audio, network, power, sleep, exit
+    typealias Job = ReadingJob
+    let modules: Set<Module>
+    private let jobs: Set<Job>
 
-        var interval: UInt64 {
-            let seconds: UInt64 = switch self {
-            case .quick: 2
-            case .gpu: 3
-            case .disk, .sleep: 5
-            case .audio: 10
-            case .power, .network: 30
-            case .exit: 15
-            }
-            return seconds * 1_000_000_000
-        }
+    init(modules: Set<Module>) {
+        self.modules = modules
+        jobs = Job.required(modules, maintainsSleep: Clients.hasSleep)
     }
+
     private struct Batch: Sendable {
         var samples: [Module: Value] = [:]
         var ticks: CPUTicks?
@@ -98,8 +92,8 @@ final class Feed {
         connection.send(NativeRail.Selection(native, slot: slot, sequence: release, now: now))
     }
 
-    var complete: Bool { received.count == Job.allCases.count }
-    func values(_ now: UInt64) -> [Module: Value] { metrics.read(at: now) }
+    var complete: Bool { received == jobs }
+    func values(_ now: UInt64) -> [Module: Value] { metrics.read(at: now).filter { modules.contains($0.key) } }
     func bank(_ id: UInt32, _ now: UInt64) -> Bank {
         guard let native else { return .unavailable }
         let page = native.page
@@ -133,7 +127,12 @@ final class Feed {
     }
 
     func observe() {
-        watchNetwork()
+        if jobs.contains(.network) { watchNetwork() }
+        if jobs.contains(.audio) {
+            audio.onChange = { [weak self] in self?.refresh(.audio) }
+            audio.listen(nil)
+        }
+        guard jobs.contains(.power) || jobs.contains(.sleep) else { return }
         power = IOPSNotificationCreateRunLoopSource({ context in
             guard let context else { return }
             let feed = Unmanaged<Feed>.fromOpaque(context).takeUnretainedValue()
@@ -143,8 +142,6 @@ final class Feed {
             }
         }, Unmanaged.passUnretained(self).toOpaque())?.takeRetainedValue()
         if let power { CFRunLoopAddSource(CFRunLoopGetMain(), power, .commonModes) }
-        audio.onChange = { [weak self] in self?.refresh(.audio) }
-        audio.listen(nil)
     }
 
     func stop() {
@@ -187,11 +184,11 @@ final class Feed {
         pollWriter(now)
         let date = Date()
         let minute = Int(date.timeIntervalSince1970 / 60)
-        if minute != lastMinute {
+        if modules.contains(.clock), minute != lastMinute {
             metrics.set(.clock, .clock(date), at: now)
             lastMinute = minute
         }
-        for job in Job.allCases where now >= due[job, default: 0] {
+        for job in Job.allCases where jobs.contains(job) && now >= due[job, default: 0] {
             let old = due[job] ?? 0
             // When route notifications are unavailable retain the five-second fallback.
             let interval = job == .network && network == nil ? 5_000_000_000 : job.interval
@@ -207,13 +204,13 @@ final class Feed {
     }
 
     func refresh(_ job: Job) {
-        guard !paused else { return }
+        guard !paused, jobs.contains(job) else { return }
         guard collecting.insert(job).inserted else { deferred.insert(job); return }
         let epoch = epoch
-        let prior = prior
+        let prior = prior, modules = modules
         let maintenance = job == .sleep && owner?.mode == .login && owner?.phase == .active ? awake : nil
         DispatchQueue.global(qos: job == .audio ? .userInitiated : .utility).async {
-            let result = Self.sample(job, previous: prior, maintenance: maintenance)
+            let result = Self.sample(job, modules: modules, previous: prior, maintenance: maintenance)
             DispatchQueue.main.async { [weak self] in self?.finish(job, epoch: epoch, result: result) }
         }
     }
@@ -233,12 +230,14 @@ final class Feed {
         if deferred.remove(job) != nil { refresh(job) }
     }
 
-    nonisolated private static func sample(_ job: Job, previous: CPUTicks?,
+    nonisolated private static func sample(_ job: Job, modules: Set<Module>, previous: CPUTicks?,
                                            maintenance: Awake?) -> Batch {
         var result = Batch()
         result.sampled = BarChild.now
         switch job {
         case .quick:
+            if modules.contains(.memory) { result.samples[.memory] = .memory(Sensors.memory()) }
+            guard modules.contains(.cpu) else { break }
             var base = previous
             if base == nil {
                 base = Sensors.cpu()
@@ -247,7 +246,7 @@ final class Feed {
             let current = Sensors.cpu()
             result.ticks = current
             let usage = base.flatMap { start in current?.busy(since: start) }
-            result.samples = [.cpu: .cpu(usage), .memory: .memory(Sensors.memory())]
+            result.samples[.cpu] = .cpu(usage)
         case .disk: result.samples[.disk] = .disk(Sensors.disk())
         case .gpu: result.samples[.gpu] = .gpu(Hardware.gpu())
         case .network: result.samples[.network] = .network(Hardware.carrier())

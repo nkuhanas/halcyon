@@ -3,6 +3,7 @@ import BarChild
 import BarHardware
 import BarMemory
 import BarSession
+import DesktopProfile
 import NativeBar
 import HalcyonAppearance
 
@@ -10,8 +11,10 @@ import HalcyonAppearance
 final class Panels: NSObject, NSApplicationDelegate {
     let session: UUID
     let mode: Lease.Mode
-    let painter = Painter(theme: .selected)
-    let feed = Feed()
+    let painter: Painter
+    let feed: Feed
+    private let preference: String
+    private let profileRevision: String
     var surfaces: [Surface] = []
     var details: RailPanel?
     var memorySamples: UInt64 = 0
@@ -34,7 +37,17 @@ final class Panels: NSObject, NSApplicationDelegate {
 
     enum Phase { case warming, ready, active, retiring }
 
-    init(session: UUID, mode: Lease.Mode) {
+    init(session: UUID, mode: Lease.Mode, snapshot: ProfileSnapshot) throws {
+        let profile = snapshot.profile
+        let left = profile.bar.left.compactMap(Module.init(rawValue:))
+        let right = profile.bar.right.compactMap(Module.init(rawValue:))
+        guard left.count == profile.bar.left.count, right.count == profile.bar.right.count else {
+            throw SessionError.incompatible
+        }
+        profileRevision = snapshot.revision
+        preference = DesktopTheme.preferenceKey(profile: profile.id, base: profile.theme)
+        painter = Painter(theme: .selected(profile: profile.id, base: profile.theme), left: left, right: right)
+        feed = Feed(modules: Set(left + right))
         self.session = session
         self.mode = mode
     }
@@ -42,7 +55,8 @@ final class Panels: NSObject, NSApplicationDelegate {
     static func run(id: UUID, mode: Lease.Mode) throws {
         let app = NSApplication.shared
         guard app.setActivationPolicy(.accessory) else { throw SessionError.notReady }
-        let delegate = Panels(session: id, mode: mode)
+        guard let snapshot = ProfileSnapshot.installed else { throw SessionError.incompatible }
+        let delegate = try Panels(session: id, mode: mode, snapshot: snapshot)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
@@ -197,7 +211,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         lastValues = nil
         paint()
         // This key is the only durable setting the clock panel can write.
-        UserDefaults(suiteName: DesktopTheme.domain)?.set(next.rawValue, forKey: DesktopTheme.preference)
+        UserDefaults(suiteName: DesktopTheme.domain)?.set(next.rawValue, forKey: preference)
     }
 
     private func paint() {
@@ -264,14 +278,15 @@ final class Panels: NSObject, NSApplicationDelegate {
         health.banks = lastBanks.filter(\.canNavigate).count
         health.freshCounts = lastBanks.filter(\.occupancyFresh).count
         let values = lastValues ?? [:]
-        health.unavailable = Module.allCases.filter { values[$0]?.available != true }.map(\.rawValue)
+        health.profileRevision = profileRevision
+        health.unavailable = Module.allCases.filter { feed.modules.contains($0) && values[$0]?.available != true }.map(\.rawValue)
         health.updates = feed.updates
         health.workspaceSamples = feed.workspaceSamples
         health.nativeWM = feed.nativeSource
         health.memorySamples = memorySamples
         health.theme = painter.theme.name
         if mode == .login {
-            health.displayGuard = feed.awake.state.rawValue
+            health.displayGuard = Clients.hasSleep ? feed.awake.state.rawValue : "unmanaged"
             health.policyChecks = feed.awake.checks
             health.repairAttempts = feed.awake.attempts
         }

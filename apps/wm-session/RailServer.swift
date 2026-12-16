@@ -9,6 +9,7 @@ import Foundation
     private let listener: DispatchSourceRead
     private let select: (Int) -> Void
     private let screens: [UInt32]
+    private let banks: [[Int]]
     private let firstBank: UInt32
     private var stream: RailStream<NativeRail.Selection>?
     private var last: NativeRail?
@@ -19,7 +20,8 @@ import Foundation
     init(_ topology: DisplayCut, select: @escaping (Int) -> Void) throws {
         self.select = select
         screens = topology.screens.map { UInt32($0.panel.number) }
-        firstBank = screens[topology.destination(1) - 1]
+        banks = topology.banks
+        firstBank = screens[topology.destination(topology.banks[0][0]) - 1]
         path = try RailEndpoint.path()
         let fd = try RailEndpoint.openSocket()
         var bound = false
@@ -73,10 +75,10 @@ import Foundation
 
     func update(_ state: RailState) {
         let visible = screens.compactMap { id in
-            state.visible.first { screens.count == 1 || ($0 <= 10) == (id == firstBank) }
+            state.visible.first { screens.count == 1 || banks[0].contains($0) == (id == firstBank) }
         }
         let page = NativeRail.Page(displays: screens, firstBank: firstBank, visible: visible,
-                                   selected: state.selected, occupied: state.occupied)
+                                   selected: state.selected, occupied: state.occupied, banks: banks)
         guard page.valid, !closed, page != last?.page else { return }
         publish(page, now: Clock.now)
     }

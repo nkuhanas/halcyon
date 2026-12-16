@@ -84,8 +84,10 @@ private func checkCheckpoint() throws {
     try Data("{}".utf8).write(to: url)
     check(NativeLedger.read(url, login: login) == nil)
     try cache.save(url)
-    let page = cache.page(displays: 2)
-    check(cache.page(displays: 1).visible == [2] && page.visible == [2, 11] && page.selected == 2)
+    let banks = [Array(1...10), Array(11...20)]
+    let page = try cache.page(displays: 2, banks: banks)
+    refuses { _ = try cache.page(displays: 1, banks: [[1, 2], [3, 4]]) }
+    check(try cache.page(displays: 1, banks: banks).visible == [2] && page.visible == [2, 11] && page.selected == 2)
     let reused = ManagedWindow(id: r.a.id, alias: r.a.alias, process: r.a.process, birth: r.a.birth + 1)
     check(cache.resident(reused, frame: port.frames[r.a]!, screens: r.screens) == nil)
     var homes: [Resident] = []

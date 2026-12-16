@@ -12,8 +12,13 @@ package struct NativeRail: Codable, Sendable, Equatable {
         package let visible: [Int]
         package let selected: Int
         package let occupied: [Int]
+        private let bankSlots: [[Int]]?
+        // A signed pre-profile writer has only the original two pages.
+        private var banks: [[Int]] { bankSlots ?? [Array(1...10), Array(11...20)] }
 
-        package init(displays: [UInt32], firstBank: UInt32, visible: [Int], selected: Int, occupied: Set<Int>) {
+        package init(displays: [UInt32], firstBank: UInt32, visible: [Int], selected: Int, occupied: Set<Int>,
+                     banks: [[Int]]? = nil) {
+            bankSlots = banks
             self.displays = displays
             self.firstBank = firstBank
             self.visible = visible
@@ -22,19 +27,23 @@ package struct NativeRail: Codable, Sendable, Equatable {
         }
 
         package func slots(_ display: UInt32) -> [Int] {
-            guard displays.contains(display) else { return [] }
+            let banks = self.banks
+            guard displays.contains(display), banks.count == 2 else { return [] }
             // Both banks remain addressable by key on a folded display.
             // Only the selected page is drawn and eligible for clicks.
-            let first = displays.count == 1 ? selected <= 10 : display == firstBank
-            return first ? Array(1...10) : Array(11...20)
+            let first = displays.count == 1 ? banks[0].contains(selected) : display == firstBank
+            return banks[first ? 0 : 1]
         }
 
         package var valid: Bool {
-            (1...2).contains(displays.count) && Set(displays).count == displays.count
+            let banks = self.banks, slotsInUse = Set(banks.joined())
+            return banks.count == 2 && banks.allSatisfy { (1...10).contains($0.count) }
+                && slotsInUse.count == banks.joined().count && slotsInUse.isSubset(of: 1...20)
+                && (1...2).contains(displays.count) && Set(displays).count == displays.count
                 && !displays.contains(0) && displays.contains(firstBank) && visible.count == displays.count
                 && zip(displays, visible).allSatisfy { slots($0).contains($1) }
                 && visible.contains(selected) && occupied.count <= 20 && Set(occupied).count == occupied.count
-                && occupied.allSatisfy { (1...20).contains($0) }
+                && occupied.allSatisfy(slotsInUse.contains)
         }
     }
 
@@ -140,8 +149,7 @@ package enum RailEndpoint {
             switch self {
             case .writer:
                 let bundle = home.appendingPathComponent("Applications/Halcyon WM.app/Contents/MacOS/halcyon-wm")
-                let release = home.appendingPathComponent("projects/halcyon/.build/release/halcyon-wm")
-                return executable == bundle.path || executable == release.resolvingSymlinksInPath().path
+                return executable == bundle.path
             case .bar:
                 let root = home.appendingPathComponent("Library/Application Support/Halcyon/Bar/releases")
                 let file = URL(fileURLWithPath: executable), parent = file.deletingLastPathComponent()

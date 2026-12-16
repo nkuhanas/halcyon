@@ -130,7 +130,7 @@ actor Executor {
             let desk: OwnerDesk
             if let ledger = NativeLedger.read(cache.url, login: cache.login) {
                 let matches = try ledger.matching(topology, generation: &generation)
-                let page = ledger.page(displays: topology.screens.count)
+                let page = try ledger.page(displays: topology.screens.count, banks: topology.banks)
                 for (window, _) in matches {
                     try frames.admit(window)
                     known.insert(window.number)
@@ -140,7 +140,8 @@ actor Executor {
                 let focused = front(frames)?.id
                 let selection = homes.first { $0.slot == page.selected && $0.window == focused }?.window
                 desk = try OwnerDesk(session: topology.session, screens: topology.screens,
-                                     visible: page.visible, selected: page.selected, adopting: homes, focused: selection)
+                                     visible: page.visible, selected: page.selected, adopting: homes, focused: selection,
+                                     banks: topology.banks)
             } else { desk = try topology.newDesktop() }
             let run = Transactions(desk, frames)
             transactions = run

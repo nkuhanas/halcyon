@@ -15,6 +15,7 @@ for mode in debug release; do
     tools/build.sh "$mode"
     ".build/$mode/halcyon-wm-check"
     python3 -B tests/verify_wm.py "$mode"
+    /usr/bin/python3 -IB tests/desktop_profiles.py "$mode"
 done
 python3 -B tests/wm_performance.py --measure
 python3 -B tests/wm_interactive.py
