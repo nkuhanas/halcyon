@@ -1,4 +1,5 @@
 import Foundation
+import HalcyonAppearance
 
 package struct Cutout: Equatable, Sendable {
     // Edges in points local to this display, including clearance.
@@ -54,6 +55,7 @@ package struct DisplayFrame: Sendable, Equatable {
 package struct Layout: Equatable, Sendable {
     package static let height: CGFloat = 34
     package let surface: DisplayFrame
+    package let theme: DesktopTheme
     package let pills: [Pill]
     package let bracket: CGRect?
     package let density: Int
@@ -71,10 +73,11 @@ package struct Layout: Equatable, Sendable {
         Style(size: 10, padding: 2, gap: 2, inner: 2, outside: 4, shorten: true)
     ]
 
-    package static func fit(_ surface: DisplayFrame, values: [Module: Value], bank: Bank,
+    package static func fit(_ surface: DisplayFrame, values: [Module: Value], bank: Bank, theme: DesktopTheme,
                             measure: (String, Face) -> CGFloat) -> Self? {
         guard surface.bounds.width.isFinite, surface.bounds.width >= 300,
               surface.bounds.height >= Self.height, surface.scale > 0 else { return nil }
+        let colors = theme.colors
         for (index, style) in styles.enumerated() {
             var x = style.outside
             var items: [Pill] = []
@@ -92,7 +95,7 @@ package struct Layout: Equatable, Sendable {
                 let font = Face(semibold: kind == .vpn || kind == .sleep,
                                 size: style.size + (kind == .vpn ? 1 : kind == .sleep ? 2 : 0))
                 append(key: .module(kind), text: style.shorten ? value.compact : value.text,
-                       font: font, ink: value.color, fill: Ink.pill, pad: style.padding, height: 22,
+                       font: font, ink: value.color.resolve(colors), fill: colors.pill, pad: style.padding, height: 22,
                        target: value.target, hint: value.hint)
                 x += style.gap
             }
@@ -103,19 +106,19 @@ package struct Layout: Equatable, Sendable {
             x = 0
             if bank.slots.isEmpty {
                 append(key: .bank, text: style.shorten ? "WS ?" : "Workspaces unavailable",
-                       font: slotFace, ink: Ink.subtle, fill: Ink.pill, pad: style.padding, height: 22,
+                       font: slotFace, ink: colors.subtle, fill: colors.pill, pad: style.padding, height: 22,
                        target: nil, hint: "Waiting for a complete report for this display")
             } else {
                 x = 2
                 for slot in bank.slots {
                     let fg: UInt32, bg: UInt32?, detail: String
                     switch slot.style {
-                    case .focused: (fg, bg, detail) = (Ink.crust, Ink.blue, "focused")
-                    case .visible: (fg, bg, detail) = (Ink.crust, Ink.lavender, "visible")
-                    case .occupied: (fg, bg, detail) = (Ink.lavender, Ink.occupied, "occupied")
-                    case .empty: (fg, bg, detail) = (Ink.dim, nil, "reported empty")
-                    case .unknown: (fg, bg, detail) = (Ink.subtle, nil, "occupancy unknown")
-                    case .stale: (fg, bg, detail) = (Ink.dim, nil, "stale · navigation paused")
+                    case .focused: (fg, bg, detail) = (colors.crust, colors.blue, "focused")
+                    case .visible: (fg, bg, detail) = (colors.crust, colors.visible, "visible")
+                    case .occupied: (fg, bg, detail) = (colors.lavender, colors.occupied, "occupied")
+                    case .empty: (fg, bg, detail) = (colors.dim, nil, "reported empty")
+                    case .unknown: (fg, bg, detail) = (colors.subtle, nil, "occupancy unknown")
+                    case .stale: (fg, bg, detail) = (colors.dim, nil, "stale · navigation paused")
                     }
                     append(key: .slot(slot.number), text: String(slot.number), font: slotFace,
                            ink: fg, fill: bg, pad: style.inner, height: 18,
@@ -138,7 +141,7 @@ package struct Layout: Equatable, Sendable {
                      hint: $0.hint, color: $0.color, background: $0.background,
                      target: $0.target, uncertain: $0.uncertain)
             }
-            return Self(surface: surface, pills: Array(items[..<boundary]) + positioned,
+            return Self(surface: surface, theme: theme, pills: Array(items[..<boundary]) + positioned,
                         bracket: group?.offsetBy(dx: rightStart, dy: 0), density: index)
         }
         return nil
@@ -147,7 +150,7 @@ package struct Layout: Equatable, Sendable {
     package func hit(_ point: CGPoint) -> Pill? { pills.first { $0.hit.contains(point) } }
 
     package func damage(since old: Layout?) -> [CGRect] {
-        guard let old, old.surface == surface, old.bracket == bracket, old.pills.count == pills.count
+        guard let old, old.surface == surface, old.theme == theme, old.bracket == bracket, old.pills.count == pills.count
         else { return [CGRect(origin: .zero, size: surface.rail.size)] }
         var rects: [CGRect] = []
         for (a, b) in zip(old.pills, pills) where a != b {

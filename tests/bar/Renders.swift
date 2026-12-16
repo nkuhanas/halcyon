@@ -1,11 +1,18 @@
 import AppKit
 import Foundation
 import NativeBar
+import HalcyonAppearance
 
 extension Checks {
     static func layout() throws {
         let painter = Painter()
         let report = try Banks(report(), displays: [55, 7])
+        try expect(DesktopTheme.standard == .storm && DesktopTheme.decode(nil) == .storm &&
+                   DesktopTheme.decode("unsupported") == .storm, "default theme")
+        for choice in DesktopTheme.allCases {
+            try expect(DesktopTheme.decode(choice.rawValue) == choice, "theme round trip")
+        }
+        let alternate = Painter(theme: .mocha)
         var total = 0
         for screen in [laptop, external] + stride(from: 800, through: 3840, by: 20).map({ width in
             DisplayFrame(id: 2, bounds: CGRect(x: -width, y: -640, width: width, height: 640),
@@ -16,6 +23,14 @@ extension Checks {
                     guard let fitted = painter.layout(screen, values: values, bank: bank) else {
                         throw Failure("cannot fit \(screen.bounds.width) pt")
                     }
+                    guard let classic = alternate.layout(screen, values: values, bank: bank) else {
+                        throw Failure("second theme layout")
+                    }
+                    try expect(fitted.theme == .storm && classic.theme == .mocha &&
+                               fitted.pills.map(\.hit) == classic.pills.map(\.hit) &&
+                               fitted.pills.map(\.target) == classic.pills.map(\.target) &&
+                               fitted.damage(since: classic) == [CGRect(origin: .zero, size: screen.rail.size)],
+                               "theme changed controls or left old pixels")
                     let pills = fitted.pills
                     try expect(pills.count == (bank.slots.isEmpty ? 11 : 20), "missing item")
                     var right: CGFloat = 0
@@ -75,7 +90,7 @@ extension Checks {
         try backing(painter, [a, c, b, c, a], audio: audio)
         try expect(Backing(DisplayFrame(id: 7, bounds: CGRect(x: 0, y: 0, width: 32_768, height: 500),
                                         scale: 2, notch: nil)) == nil, "unbounded backing width")
-        print("PASS · \(total) layouts, cutout, negative origin, hit identity, narrow widths, release fences, partial redraw")
+        print("PASS · \(total) layouts in both themes, cutout, negative origin, hit identity, narrow widths, release fences, partial redraw")
     }
 
     // Compare every damaged image with an independent full paint, and
@@ -110,9 +125,12 @@ extension Checks {
         print("PASS · incremental and full pixels agree for label changes, hover, press, release and bank swap")
     }
 
-    static func render(to directory: URL) throws {
+    static func render(to directory: URL, theme: DesktopTheme = .standard) throws {
+        if theme == .standard {
+            try render(to: directory.appendingPathComponent(DesktopTheme.mocha.rawValue), theme: .mocha)
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let painter = Painter()
+        let painter = Painter(theme: theme)
         let report = try Banks(report(), displays: [55, 7])
         for (name, surface, bank, values) in [
             ("built-in", laptop, report.bank(55, elapsed: 0), sample()),

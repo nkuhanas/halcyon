@@ -43,6 +43,7 @@ package struct Health: Codable, Equatable, Sendable {
     package var repairAttempts: UInt64?
     package var workspaceSamples: UInt64?
     package var memorySamples: UInt64?
+    package var theme: String?
 
     package init() {}
 }

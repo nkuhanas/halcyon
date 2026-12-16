@@ -1,6 +1,8 @@
 import AppKit
 import BarChild
 import BarMemory
+import NativeBar
+import HalcyonAppearance
 import Darwin
 import Foundation
 
@@ -101,7 +103,10 @@ extension Checks {
         print(String(decoding: try encoder.encode(result), as: UTF8.self))
     }
 
-    static func memoryImage(_ directory: URL) throws {
+    static func memoryImage(_ directory: URL, theme: DesktopTheme = .standard) throws {
+        if theme == .standard {
+            try memoryImage(directory.appendingPathComponent(DesktopTheme.mocha.rawValue), theme: .mocha)
+        }
         let app = NSApplication.shared
         guard app.activationPolicy() != .regular || app.setActivationPolicy(.accessory) else {
             throw Failure("offscreen policy")
@@ -114,7 +119,22 @@ extension Checks {
             entry(1502, "Chat", 211), entry(899, "Mail", 186), entry(923, "Calendar", 95),
             entry(219, "System service", 89, canEnd: false), entry(133, "Audio", 20)
         ])
-        let view = MemoryCard(size: .init(width: 446, height: 584), close: {})
+        var selection: DesktopTheme?
+        let menu = BarDetails(theme: theme, summary: "2 displays  ·  10/10 readings",
+                              workspace: "Workspace counts current", policy: "Display kept awake",
+                              login: true, choose: { selection = $0 }, stop: {}, close: {})
+        menu.layoutSubtreeIfNeeded()
+        guard let image = menu.bitmapImageRepForCachingDisplay(in: menu.bounds) else { throw Failure("settings") }
+        menu.cacheDisplay(in: menu.bounds, to: image)
+        guard let png = image.representation(using: .png, properties: [:]) else { throw Failure("settings PNG") }
+        try png.write(to: directory.appendingPathComponent("themes.png"))
+        for option in DesktopTheme.allCases {
+            let button = menu.subviews.compactMap { $0 as? NSButton }.first { $0.title == option.name }
+            // Direct target/action invocation in a detached view. No system event or preference.
+            guard let button, let action = button.action else { throw Failure("missing theme") }
+            try expect(button.sendAction(action, to: button.target) && selection == option, "theme action")
+        }
+        let view = MemoryCard(size: .init(width: 446, height: 584), palette: PanelPalette(theme), close: {})
         view.present(list)
         for filename in ["memory", "confirm"] {
             if filename == "confirm" { view.displayChoice(list.rows[0], application: true) }

@@ -103,49 +103,46 @@ extension Panels {
             if same { return }
         }
         let rect = surface.panel.frame
-        let frame = CGRect(x: rect.maxX - 326, y: rect.minY - 164, width: 314, height: 158)
+        let size = BarDetails.size
+        let frame = CGRect(x: rect.maxX - size.width - 12, y: rect.minY - size.height - 7,
+                           width: size.width, height: size.height)
         let card = RailPanel(frame: frame, detail: true)
-        let content = NSView(frame: CGRect(origin: .zero, size: frame.size))
-        content.wantsLayer = true
-        content.layer?.backgroundColor = NSColor(srgbRed: 30/255, green: 30/255, blue: 46/255, alpha: 0.99).cgColor
-        content.layer?.cornerRadius = 14
-        content.layer?.borderWidth = 1
-        content.layer?.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
-        func label(_ string: String, y: CGFloat, color: NSColor, size: CGFloat, strong: Bool = false) {
-            let view = NSTextField(labelWithString: string)
-            view.font = .systemFont(ofSize: size, weight: strong ? .semibold : .regular)
-            view.textColor = color
-            view.frame = CGRect(x: 18, y: y, width: 278, height: 22)
-            content.addSubview(view)
-        }
-        let text = NSColor(srgbRed: 205/255, green: 214/255, blue: 244/255, alpha: 1)
-        let blue = NSColor(srgbRed: 137/255, green: 180/255, blue: 250/255, alpha: 1)
-        label("Halcyon", y: 120, color: blue, size: 17, strong: true)
-        let n = surfaces.count
-        label("Native bar on \(n) display\(n == 1 ? "" : "s")", y: 94, color: text, size: 14, strong: true)
-        let healthy = feed.values(BarChild.now).values.filter(\.available).count
-        let bank = feed.bank(surface.display.id, BarChild.now)
-        let workspace = bank.canNavigate ? (bank.occupancyFresh ? "Workspaces current" : "Counts unavailable")
-            : "Workspace data stale"
-        label("\(healthy)/10 readings   ·   \(workspace)", y: 73, color: text, size: 12)
-        label(mode == .login ? "Starts at login  ·  Keep awake: " + feed.awake.state.rawValue : "Current login only",
-              y: 55, color: text, size: 12)
-        let stop = NSButton(title: mode == .login ? "Stop until next login" : "Stop bar", target: self, action: #selector(requestStop))
-        stop.bezelStyle = .rounded
-        stop.refusesFirstResponder = true
-        stop.frame = CGRect(x: 12, y: 13, width: 170, height: 32)
-        content.addSubview(stop)
-        let dismiss = NSButton(title: "Close", target: self, action: #selector(closeDetails))
-        dismiss.refusesFirstResponder = true
-        dismiss.bezelStyle = .rounded
-        dismiss.frame = CGRect(x: 215, y: 13, width: 85, height: 32)
-        content.addSubview(dismiss)
-        card.contentView = content
+        details = card
+        showSettings(in: card, for: surface)
         card.ignoresMouseEvents = false
         card.orderFrontRegardless()
-        details = card
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self, weak card] in
-            if self?.details === card { self?.closeDetails() }
+    }
+
+    private func showSettings(in card: RailPanel, for surface: Surface) {
+        let count = surfaces.count
+        let readings = feed.values(BarChild.now).values.filter(\.available).count
+        let bank = feed.bank(surface.display.id, BarChild.now)
+        let workspace = bank.canNavigate ? (bank.occupancyFresh ? "Workspace counts current" : "Counts unavailable")
+            : "Workspace data stale"
+        let policy: String = switch feed.awake.state {
+        case .held: "Display kept awake"
+        case .normal: "Sleep allowed"
+        case .checking: "Checking sleep"
+        case .unconfirmed: "Sleep unconfirmed"
+        }
+        let content = BarDetails(
+            theme: painter.theme, summary: "\(count) display\(count == 1 ? "" : "s")  ·  \(readings)/10 readings",
+            workspace: workspace, policy: mode == .login ? policy : "Manual bar",
+            login: mode == .login,
+            choose: { [weak self, weak card] next in
+                guard let self, let card, self.details === card, self.painter.theme != next else { return }
+                self.applyTheme(next)
+                self.showSettings(in: card, for: surface)
+            },
+            stop: { [weak self, weak card] in
+                if let card, self?.details === card { self?.requestStop() }
+            },
+            close: { [weak self, weak card] in
+                if let card, self?.details === card { self?.closeDetails() }
+            })
+        card.contentView = content
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self, weak card, weak content] in
+            if let card, self?.details === card, card.contentView === content { self?.closeDetails() }
         }
     }
 
@@ -158,7 +155,9 @@ extension Panels {
         guard let anchor = surface.view.scene?.pills.first(where: { $0.target == .memory })?.frame.midX else { return }
         let frame = MemoryCard.frame(rail: surface.panel.frame, screen: surface.display.bounds, anchor: anchor)
         let popup = RailPanel(frame: frame, detail: true)
-        let card = MemoryCard(size: frame.size, onSample: { [weak self] in self?.memorySamples &+= 1 }) { [weak self, weak popup] in
+        let card = MemoryCard(size: frame.size, palette: PanelPalette(painter.theme), onSample: { [weak self] in
+            self?.memorySamples &+= 1
+        }) { [weak self, weak popup] in
             if self?.details === popup { self?.closeDetails() }
         }
         popup.contentView = card

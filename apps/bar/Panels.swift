@@ -4,12 +4,13 @@ import BarHardware
 import BarMemory
 import BarSession
 import NativeBar
+import HalcyonAppearance
 
 @MainActor
 final class Panels: NSObject, NSApplicationDelegate {
     let session: UUID
     let mode: Lease.Mode
-    let painter = Painter()
+    let painter = Painter(theme: .selected)
     let feed = Feed()
     var surfaces: [Surface] = []
     var details: RailPanel?
@@ -182,6 +183,15 @@ final class Panels: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applyTheme(_ next: DesktopTheme) {
+        guard phase == .active, !changing, !feed.paused, painter.theme != next else { return }
+        painter.theme = next
+        lastValues = nil
+        paint()
+        // This key is the only durable setting the clock panel can write.
+        UserDefaults(suiteName: DesktopTheme.domain)?.set(next.rawValue, forKey: DesktopTheme.preference)
+    }
+
     private func paint() {
         let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         let now = BarChild.now
@@ -246,6 +256,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         health.updates = feed.updates
         health.workspaceSamples = feed.workspaceSamples
         health.memorySamples = memorySamples
+        health.theme = painter.theme.name
         if mode == .login {
             health.displayGuard = feed.awake.state.rawValue
             health.policyChecks = feed.awake.checks

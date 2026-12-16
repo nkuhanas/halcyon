@@ -22,10 +22,18 @@ for mode in debug release; do
     "$bin/halcyon-bar-check"
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
     "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
-    test -s "$scratch/$mode/memory.png" && test -s "$scratch/$mode/confirm.png"
+    for f in themes memory confirm built-in external; do
+        test -s "$scratch/$mode/$f.png"
+        test -s "$scratch/$mode/catppuccin-mocha/$f.png"
+        if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/catppuccin-mocha/$f.png"; then exit 1; fi
+    done
+    for f in built-in external; do
+        cmp "docs/phases/Bar/$f.png" "$scratch/$mode/catppuccin-mocha/$f.png"
+    done
     if cmp -s "$scratch/$mode/memory.png" "$scratch/$mode/confirm.png"; then exit 1; fi
 done
 diff -rq "$scratch/debug" "$scratch/release"
+.build/release/halcyon-bar-check --memory-workload
 
 export MACOSX_DEPLOYMENT_TARGET=26.0
 # The separate sampler requires an explicit live session. Compile and

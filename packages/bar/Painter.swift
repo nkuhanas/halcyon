@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonAppearance
 
 // The same point-based renderer serves the live NSView and private bitmaps.
 // Redraw only dirty columns. Copy the translucent base so updates do not
@@ -9,7 +10,8 @@ package final class Painter {
     private var colors: [UInt32: NSColor] = [:]
     private struct TextKey: Hashable { let text: String; let face: Face }
     private var sizes: [TextKey: NSSize] = [:]
-    package init() {}
+    package var theme: DesktopTheme
+    package init(theme: DesktopTheme = .standard) { self.theme = theme }
 
     private func color(_ argb: UInt32) -> NSColor {
         if let existing = colors[argb] { return existing }
@@ -36,18 +38,19 @@ package final class Painter {
     }
 
     package func layout(_ screen: DisplayFrame, values: [Module: Value], bank: Bank) -> Layout? {
-        Layout.fit(screen, values: values, bank: bank, measure: { size($0, $1).width })
+        Layout.fit(screen, values: values, bank: bank, theme: theme, measure: { size($0, $1).width })
     }
 
     package func draw(_ layout: Layout, dirty: CGRect, hover: Key? = nil, pressed: Key? = nil) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let palette = layout.theme.colors
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: dirty)
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
         context.setBlendMode(.copy)
-        context.setFillColor(color(Ink.base).cgColor)
+        context.setFillColor(color(palette.base).cgColor)
         context.fill(dirty)
         context.setBlendMode(.normal)
 
@@ -56,7 +59,7 @@ package final class Painter {
             color(ink).setFill()
             NSBezierPath(roundedRect: frame, xRadius: r, yRadius: r).fill()
         }
-        if let bracket = layout.bracket, dirty.intersects(bracket) { capsule(bracket, Ink.pill) }
+        if let bracket = layout.bracket, dirty.intersects(bracket) { capsule(bracket, palette.pill) }
         let scale = layout.surface.scale
         func snap(_ n: CGFloat) -> CGFloat { (n * scale).rounded() / scale }
         for item in layout.pills where dirty.intersects(item.hit) {
@@ -72,7 +75,7 @@ package final class Painter {
                 .font: font(item.face), .foregroundColor: color(item.color)
             ])
             if item.uncertain {
-                color(Ink.yellow).setFill()
+                color(palette.yellow).setFill()
                 NSBezierPath(ovalIn: NSRect(x: snap(item.frame.midX - 1), y: 4, width: 2, height: 2)).fill()
             }
         }

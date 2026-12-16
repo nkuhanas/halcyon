@@ -4,21 +4,22 @@ import NativeBar
 
 @MainActor
 package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelegate {
-    private let title = Palette.label("Memory", 18, .semibold)
-    private let subtitle = Palette.label("Reading memory use…", 12, tint: Palette.muted)
-    private let heading = Palette.label("PROCESS", 10.5, .semibold, tint: Palette.muted)
-    private let metric = Palette.label("MEMORY  ↓", 10.5, .semibold, tint: Palette.accent)
-    private let pause = PanelButton("Pause")
-    private let dismiss = PanelButton("✕")
+    private let palette: PanelPalette
+    private lazy var title = palette.label("Memory", 18, .semibold)
+    private lazy var subtitle = palette.label("Reading memory use…", 12, tint: palette.muted)
+    private lazy var heading = palette.label("PROCESS", 10.5, .semibold, tint: palette.muted)
+    private lazy var metric = palette.label("MEMORY  ↓", 10.5, .semibold, tint: palette.accent)
+    private lazy var pause = PanelButton("Pause", palette)
+    private lazy var dismiss = PanelButton("✕", palette)
     private let scroll = NSScrollView()
     private let table = FootprintTable()
     private let column = NSTableColumn(identifier: .init("memoryColumn"))
-    private let footer = Palette.label("", 11.5, tint: Palette.muted)
-    private let prompt = Palette.label("", 14, .semibold)
-    private let caution = Palette.label("", 12, tint: Palette.muted)
-    private let cancel = PanelButton("Cancel")
-    private let graceful = PanelButton("Quit", fill: Palette.accent, ink: Palette.surface)
-    private let force = PanelButton("Force Quit", fill: Palette.color(0x562f46), ink: Palette.color(Ink.red))
+    private lazy var footer = palette.label("", 11.5, tint: palette.muted)
+    private lazy var prompt = palette.label("", 14, .semibold)
+    private lazy var caution = palette.label("", 12, tint: palette.muted)
+    private lazy var cancel = PanelButton("Cancel", palette)
+    private lazy var graceful = PanelButton("Quit", palette, fill: palette.accent, ink: palette.surface)
+    private lazy var force = PanelButton("Force Quit", palette, fill: palette.destructive, ink: palette.negative)
     private let closePanel: () -> Void
     private let onSample: () -> Void
     private var timer: DispatchSourceTimer?
@@ -47,7 +48,9 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
         return CGRect(x: round(x), y: rail.minY - height - 7, width: width, height: height)
     }
 
-    package init(size: CGSize, onSample: @escaping () -> Void = {}, close: @escaping () -> Void) {
+    package init(size: CGSize, palette: PanelPalette = PanelPalette(),
+                 onSample: @escaping () -> Void = {}, close: @escaping () -> Void) {
+        self.palette = palette
         self.onSample = onSample
         closePanel = close
         super.init(frame: CGRect(origin: .zero, size: size))
@@ -282,7 +285,7 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
         guard latest.rows.indices.contains(index) else { return nil }
         let row = latest.rows[index]
         let key = NSUserInterfaceItemIdentifier("footprint")
-        let cell = tableView.makeView(withIdentifier: key, owner: nil) as? FootprintCell ?? FootprintCell(frame: .zero)
+        let cell = tableView.makeView(withIdentifier: key, owner: nil) as? FootprintCell ?? FootprintCell(palette: palette)
         cell.identifier = key
         bind(cell, row: row)
         return cell
@@ -318,11 +321,11 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
 
     override public func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
-        Palette.surface.setFill()
+        palette.surface.setFill()
         shape.fill()
-        Palette.track.setStroke()
+        palette.track.setStroke()
         shape.stroke()
-        Palette.track.setFill()
+        palette.track.setFill()
         for y in [87, bounds.height - (confirming ? 128 : 36)] {
             NSRect(x: 16, y: y, width: bounds.width - 32, height: 1).fill()
         }

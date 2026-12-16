@@ -1,5 +1,6 @@
 import Foundation
 import SystemMeters
+import HalcyonAppearance
 
 package enum Module: String, CaseIterable, Sendable, Codable {
     case cpu, memory, gpu, disk, volume, network, vpn, sleep, battery, clock
@@ -36,22 +37,38 @@ package enum Module: String, CaseIterable, Sendable, Codable {
     }
 }
 
-// All colors are sRGB ARGB. The base and pills deliberately retain the
-// translucency of the original desktop. Text remains fully opaque.
-package enum Ink {
-    package static let base: UInt32 = 0xe01e1e2e
-    package static let pill: UInt32 = 0xb8181825
-    package static let crust: UInt32 = 0xff11111b
-    package static let occupied: UInt32 = 0xff45475a
-    package static let text: UInt32 = 0xffcdd6f4
-    package static let subtle: UInt32 = 0xffa6adc8
-    package static let dim: UInt32 = 0xff6c7086
-    package static let blue: UInt32 = 0xff89b4fa
-    package static let lavender: UInt32 = 0xffb4befe
-    package static let yellow: UInt32 = 0xfff9e2af
-    package static let green: UInt32 = 0xffa6e3a1
-    package static let red: UInt32 = 0xfff38ba8
-    package static let peach: UInt32 = 0xfffab387
+// Keep meter state independent of the current display palette. The
+// legacy five-meter adapter still needs its original wire-format colors.
+package enum Ink: Sendable {
+    case text, subtle, dim, blue, lavender, yellow, green, red, peach, maroon
+
+    init(_ value: Tint) {
+        switch value {
+        case .yellow: self = .yellow
+        case .peach: self = .peach
+        case .red: self = .red
+        case .green: self = .green
+        case .maroon: self = .maroon
+        case .subtext: self = .subtle
+        case .dim: self = .dim
+        case .lavender: self = .lavender
+        }
+    }
+
+    func resolve(_ colors: DesktopTheme.Colors) -> UInt32 {
+        switch self {
+        case .text: colors.text
+        case .subtle: colors.subtle
+        case .dim: colors.dim
+        case .blue: colors.blue
+        case .lavender: colors.lavender
+        case .yellow: colors.yellow
+        case .green: colors.green
+        case .red: colors.red
+        case .peach: colors.peach
+        case .maroon: colors.maroon
+        }
+    }
 }
 
 package struct Output: Equatable, Sendable {
@@ -106,11 +123,11 @@ package enum ExitState: Sendable {
 
 package struct Value: Equatable, Sendable {
     package let text, compact, hint: String
-    package let color: UInt32
+    package let color: Ink
     package let target: Destination?
     package let available: Bool
 
-    package init(_ text: String, _ color: UInt32, _ hint: String, short: String? = nil,
+    package init(_ text: String, _ color: Ink, _ hint: String, short: String? = nil,
                  target: Destination? = nil, available: Bool = true) {
         self.text = text
         self.color = color
@@ -133,7 +150,7 @@ package struct Value: Equatable, Sendable {
     }
 
     private init(_ label: Label, _ hint: String, short: String? = nil, target: Destination? = nil) {
-        self.init(label.text, UInt32(label.color.rawValue.dropFirst(2), radix: 16) ?? Ink.text,
+        self.init(label.text, Ink(label.color),
                   hint, short: short, target: target, available: label.available)
     }
 

@@ -16,7 +16,7 @@ while True:
     if old == linked:
         break
 assert linked == {"StatusBar", "BarSession", "BarChild", "BarHardware", "BarMemory",
-                  "NativeBar", "SystemMeters", "WorkspaceReports", "DesktopCore"}, linked
+                  "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports", "DesktopCore"}, linked
 
 # Review tripwires. Local click actions and native observation stay disjoint.
 owner = (root / "apps/bar/Actions.swift").read_text()
@@ -28,7 +28,7 @@ assert surface.count("CGWindowListCopyWindowInfo(") == 1
 assert "CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber))" in surface
 assert ".nonactivatingPanel" in surface
 for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
-              "integrations/sketchybar", "integrations/publication", "packages/bar"]:
+              "integrations/sketchybar", "integrations/publication", "packages/appearance", "packages/bar"]:
     for path in (root / group).glob("*.swift"):
         text = path.read_text()
         assert not re.search(r"@unchecked|@preconcurrency|\b(?:NSAppleScript|CGEvent\w*|IOHID\w*|"

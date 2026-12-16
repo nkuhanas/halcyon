@@ -29,14 +29,15 @@ let package = Package(
             path: "packages/inventory"),
         .executableTarget(
             name: "StatusBar",
-            dependencies: ["BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "SystemMeters", "WorkspaceReports"],
+            dependencies: ["BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"],
             path: "apps/bar"),
         .target(name: "BarSession", dependencies: ["BarChild"], path: "integrations/bar-session"),
         .target(name: "BarMemory", dependencies: ["NativeBar"], path: "integrations/bar-memory"),
         .target(name: "BarChild", path: "integrations/bar-child"),
         .target(name: "BarHardware", dependencies: ["NativeBar", "BarChild"], path: "integrations/bar"),
-        .executableTarget(name: "BarChecks", dependencies: ["BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "SystemMeters", "WorkspaceReports"], path: "tests/bar"),
-        .target(name: "NativeBar", dependencies: ["SystemMeters", "WorkspaceReports"], path: "packages/bar"),
+        .executableTarget(name: "BarChecks", dependencies: ["BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"], path: "tests/bar"),
+        .target(name: "HalcyonAppearance", path: "packages/appearance"),
+        .target(name: "NativeBar", dependencies: ["SystemMeters", "WorkspaceReports", "HalcyonAppearance"], path: "packages/bar"),
         .target(name: "SystemMeters", path: "integrations/meters"),
         .target(name: "BarTrial", dependencies: ["SystemMeters", "BarChild"], path: "integrations/sketchybar"),
         .executableTarget(name: "Meters", dependencies: ["SystemMeters", "BarTrial"], path: "apps/meters"),
@@ -71,7 +72,7 @@ let package = Package(
             path: "tests/workflows"),
         .target(
             name: "DesktopPresentation",
-            dependencies: ["OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
+            dependencies: ["HalcyonAppearance", "OfflineDesktop", "DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning"],
             path: "packages/presentation"),
         .executableTarget(
             name: "ShadowDesktop",
