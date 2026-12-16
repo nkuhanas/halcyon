@@ -42,7 +42,7 @@ package struct PanelPalette {
 
 @MainActor
 package class PanelButton: NSButton {
-    private let fill, ink, muted: NSColor
+    private var fill, ink, muted: NSColor
     package var trackingChanged: ((Bool) -> Void)?
     package var actionBlock: (() -> Void)?
     private(set) var inside = false
@@ -60,6 +60,13 @@ package class PanelButton: NSButton {
         target = self
         action = #selector(clicked)
         font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    }
+
+    package func apply(_ palette: PanelPalette, fill: NSColor? = nil, ink: NSColor? = nil) {
+        self.fill = fill ?? palette.track
+        self.ink = ink ?? palette.text
+        muted = palette.muted
+        needsDisplay = true
     }
 
     required init?(coder: NSCoder) { nil }

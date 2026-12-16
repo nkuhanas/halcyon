@@ -31,7 +31,7 @@ extension Surface {
                          size.width, size.height)
         bind(.inert, box, "")
         c.fill(box, .panel, 16)
-        c.outline(box, Ink(0x454A60), 16)
+        c.outline(box, Ink(0x454A60, role: .edge), 16)
         let header = CGRect(box.minX + 22, box.minY + 10, box.width - 36, 36)
         c.text(title, header, 17, .text, .bold)
         button(header.right(34), .dismiss, icon: .close, hint: "Dismiss", flat: true)

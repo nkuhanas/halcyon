@@ -32,6 +32,14 @@ enum Checks {
                 print(DesktopTheme.selected.rawValue)
                 return
             }
+            if args.count == 2, args[0] == "--theme-sender" {
+                try sendChoices(args[1])
+                return
+            }
+            if args == ["--theme-sync"] {
+                try themeDelivery()
+                return
+            }
             if args == ["--memory-workload"] {
                 try memoryWorkload()
                 return

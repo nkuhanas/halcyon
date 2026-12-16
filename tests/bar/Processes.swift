@@ -165,6 +165,23 @@ extension Checks {
             view.cacheDisplay(in: view.bounds, to: bitmap)
             guard let png = bitmap.representation(using: .png, properties: [:]) else { throw Failure("memory PNG") }
             try png.write(to: directory.appendingPathComponent(filename + ".png"))
+            // Reuse the same table and decision view. Test both palette
+            // directions without acquiring a real ticket or changing order.
+            func repaint(_ next: DesktopTheme) throws -> Data {
+                view.apply(PanelPalette(next))
+                view.layoutSubtreeIfNeeded()
+                guard let frame = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                    throw Failure("memory repaint")
+                }
+                view.cacheDisplay(in: view.bounds, to: frame)
+                guard let bytes = frame.representation(using: .png, properties: [:]) else {
+                    throw Failure("memory repaint PNG")
+                }
+                return bytes
+            }
+            let other: DesktopTheme = theme == .mocha ? .storm : .mocha
+            try expect(try repaint(other) != png, "memory card kept previous colors")
+            try expect(try repaint(theme) == png, "memory card lost its original state")
         }
         guard let scroll = view.subviews.compactMap({ $0 as? NSScrollView }).first,
               let table = scroll.documentView as? NSTableView else { throw Failure("memory table") }

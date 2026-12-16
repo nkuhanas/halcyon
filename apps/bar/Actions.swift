@@ -114,13 +114,22 @@ extension Panels {
                             ? (Clients.hasSleep ? policy : "Sleep unmanaged") : "Manual bar")
     }
 
+    func refreshDetailsTheme() {
+        guard let details else { return }
+        if let memory = details.contentView as? MemoryCard {
+            memory.apply(PanelPalette(painter.theme))
+        } else if let settings = details.contentView as? BarDetails,
+                  let surface = surfaces.first(where: { $0.display.id == settings.displayID }) {
+            showSettings(in: details, for: surface)
+        }
+    }
+
     private func showSettings(in card: RailPanel, for surface: Surface) {
         let content = BarDetails(
             theme: painter.theme, login: mode == .login, displayID: surface.display.id,
             choose: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, self.painter.theme != next else { return }
-                self.applyTheme(next)
-                self.showSettings(in: card, for: surface)
+                if !self.themes.choose(next) { NSSound.beep() }
             },
             stop: { [weak self, weak card] in
                 if let card, self?.details === card { self?.requestStop() }

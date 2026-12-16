@@ -13,7 +13,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     let mode: Lease.Mode
     let painter: Painter
     let feed: Feed
-    private let preference: String
+    let themes: ThemeSelection
     private let profileRevision: String
     var surfaces: [Surface] = []
     var details: RailPanel?
@@ -45,8 +45,8 @@ final class Panels: NSObject, NSApplicationDelegate {
             throw SessionError.incompatible
         }
         profileRevision = snapshot.revision
-        preference = DesktopTheme.preferenceKey(profile: profile.id, base: profile.theme)
-        painter = Painter(theme: .selected(profile: profile.id, base: profile.theme), left: left, right: right)
+        themes = ThemeSelection(profile: profile.id, base: profile.theme)
+        painter = Painter(theme: themes.current, left: left, right: right)
         feed = Feed(modules: Set(left + right))
         self.session = session
         self.mode = mode
@@ -66,6 +66,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         feed.owner = self
         actions.owner = self
         observeDesktop()
+        themes.observe { [weak self] next in self?.applyTheme(next) }
         rebuild(initial: true)
         feed.observe()
         let source = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)
@@ -133,6 +134,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     }
 
     @objc private func wake() {
+        themes.refresh()
         wakePending = true
         screensChanged()
     }
@@ -205,13 +207,13 @@ final class Panels: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applyTheme(_ next: DesktopTheme) {
-        guard phase == .active, !changing, !feed.paused, painter.theme != next else { return }
+    private func applyTheme(_ next: DesktopTheme) {
+        guard phase != .retiring, painter.theme != next else { return }
         painter.theme = next
         lastValues = nil
+        guard !changing, !feed.paused, !surfaces.isEmpty else { return }
         paint()
-        // This key is the only durable setting the clock panel can write.
-        UserDefaults(suiteName: DesktopTheme.domain)?.set(next.rawValue, forKey: preference)
+        refreshDetailsTheme()
     }
 
     private func paint() {
@@ -359,6 +361,7 @@ final class Panels: NSObject, NSApplicationDelegate {
 
     private func retire(recover: Bool) -> Never {
         phase = .retiring
+        themes.stop()
         fence()
         timer?.cancel()
         input?.cancel()

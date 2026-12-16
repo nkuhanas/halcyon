@@ -4,7 +4,7 @@ import NativeBar
 
 @MainActor
 package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelegate {
-    private let palette: PanelPalette
+    private var palette: PanelPalette
     private lazy var title = palette.label("Memory", 18, .semibold)
     private lazy var subtitle = palette.label("Reading memory use…", 12, tint: palette.muted)
     private lazy var heading = palette.label("PROCESS", 10.5, .semibold, tint: palette.muted)
@@ -92,6 +92,23 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
 
     required init?(coder: NSCoder) { nil }
     override public var isFlipped: Bool { true }
+
+    // Repaint only. Never replace the table, reorder rows, restart an
+    // expiry timer or capture a new process identity during a confirmation.
+    package func apply(_ next: PanelPalette) {
+        guard palette.theme != next.theme else { return }
+        palette = next
+        for label in [title, prompt] { label.textColor = next.text }
+        for label in [subtitle, heading, footer, caution] { label.textColor = next.muted }
+        metric.textColor = next.accent
+        for button in [pause, dismiss, cancel] { button.apply(next) }
+        graceful.apply(next, fill: next.accent, ink: next.surface)
+        force.apply(next, fill: next.destructive, ink: next.negative)
+        table.enumerateAvailableRowViews { view, _ in
+            (view.view(atColumn: 0) as? FootprintCell)?.apply(next)
+        }
+        needsDisplay = true
+    }
 
     package func start() {
         guard !live, window?.isVisible == true else { return }
@@ -287,6 +304,7 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
         let key = NSUserInterfaceItemIdentifier("footprint")
         let cell = tableView.makeView(withIdentifier: key, owner: nil) as? FootprintCell ?? FootprintCell(palette: palette)
         cell.identifier = key
+        cell.apply(palette)
         bind(cell, row: row)
         return cell
     }

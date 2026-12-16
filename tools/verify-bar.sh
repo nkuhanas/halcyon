@@ -27,6 +27,7 @@ for mode in debug release; do
     bin=".build/$mode"
     codesign --verify --strict "$bin/halcyon-bar"
     "$bin/halcyon-bar-check"
+    "$bin/halcyon-bar-check" --theme-sync
     for theme in poimandres-storm catppuccin-mocha; do
         test "$("$bin/halcyon-bar-check" --read-theme -theme "$theme")" = "$theme"
     done

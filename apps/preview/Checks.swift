@@ -26,26 +26,47 @@ struct Checks {
                 bitmap.draw(view)
                 try runner.click(.open(.source))
                 try runner.click(.mode(.fixture))
+                let candidates = view.shadow?.scene.snapshot?.windows.filter { $0.eligible } ?? []
+                guard let first = candidates.first,
+                      let second = candidates.dropFirst().first(where: { $0.display == first.display })
+                else { throw PreviewError("No pair for theme check") }
+                try runner.click(.plan(.toggle(first.id)))
+                try runner.click(.plan(.toggle(second.id)))
+                try runner.click(.plan(.split(.right)))
+                guard view.shadow?.scene.phase == .proposed else { throw PreviewError("No themed draft") }
                 view.hover(nil)
+            } else {
+                view.send(.scenario(.revocation))
+                for _ in 1...23 { view.send(.next) }
             }
             bitmap.draw(view)
-            let actions = view.targets
+            let actions = view.targets, scene = view.scene, draft = view.shadow?.scene
             var results = Set<Data>()
+            var firstPixels: Data?
             for theme in Preview.themes {
                 view.setTheme(theme)
                 bitmap.draw(view)
-                guard view.targets == actions, !actions.isEmpty,
+                guard view.targets == actions, !actions.isEmpty, scene == view.scene,
+                      draft?.rows == view.shadow?.scene.rows, draft?.selected == view.shadow?.scene.selected,
+                      draft?.phase == view.shadow?.scene.phase,
                       let pixels = bitmap.context.makeImage()?.dataProvider?.data,
                       results.insert(pixels as Data).inserted else {
                     throw PreviewError("Theme lost a target or failed to repaint")
                 }
+                if firstPixels == nil { firstPixels = pixels as Data }
                 if let directory {
                     let name = theme + (shadow ? "-shadow" : "-offline")
                     try bitmap.write(directory.appendingPathComponent(name + ".png"))
                 }
             }
+            if let initial = Preview.themes.first {
+                view.setTheme(initial)
+                bitmap.draw(view)
+                guard let pixels = bitmap.context.makeImage()?.dataProvider?.data, pixels as Data == firstPixels
+                else { throw PreviewError("Theme round trip changed the preview") }
+            }
         }
-        print("PASS · themed offline and shadow previews preserve controls")
+        print("PASS · theme round trip preserves delegation, shadow split, controls and pixels")
     }
 
     static func run() throws {

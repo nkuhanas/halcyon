@@ -52,10 +52,10 @@ extension Surface {
         c.clip(region) {
             for device in devices {
                 let screen = transform(device.frame).inset(0.5, 0.5)
-                c.fill(screen, Ink(0x1F263B), 5)
-                c.outline(screen, Ink(0x556080), 5, 1)
+                c.fill(screen, Ink(0x1F263B, role: .panel), 5)
+                c.outline(screen, Ink(0x556080, role: .edge), 5, 1)
                 let usable = transform(device.usable)
-                c.fill(usable.inset(1.5, 1.5), Ink(0x171D2E), 3)
+                c.fill(usable.inset(1.5, 1.5), Ink(0x171D2E, role: .base), 3)
             }
             if proposed {
                 guard plan.phase == .proposed || plan.retained else {
@@ -88,7 +88,7 @@ extension Surface {
     private func tile(_ rect: CGRect, model: ShadowModel, id: WindowID, accent: Ink, active: Bool) {
         guard rect.width > 1, rect.height > 1 else { return }
         let box = rect.inset(0.6, 0.6)
-        let ink = accent == .violet ? Ink(0x332E55) : Ink(0x243654)
+        let ink = accent == .violet ? Ink(0x332E55, role: .proposal) : Ink(0x243654, role: .current)
         c.fill(box, ink.opacity(0.90), 4)
         c.outline(box, active ? accent : accent.opacity(0.72), 4, active ? 2 : 1)
         let label = box.inset(5, 2)

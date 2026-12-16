@@ -11,7 +11,7 @@ struct Ink: Hashable {
     let color: CGColor
     enum Role {
         case base, panel, raised, edge, text, note, dim, blue, blueAction, actionHover
-        case violet, mint, amber, coral, header, rail, selection, editor, terminal, warning
+        case violet, mint, amber, coral, header, rail, selection, editor, terminal, warning, current, proposal
     }
     let role: Role?
 
@@ -53,13 +53,12 @@ package struct PreviewPalette {
     init(_ theme: DesktopTheme) {
         self.theme = theme
         let c = theme.colors
-        let darkButton: UInt32 = theme == .storm ? 0x356584 : 0x495b98
         let roles: [Ink.Role: UInt32] = [
             .base: c.crust, .panel: c.base, .raised: c.track, .edge: c.occupied,
-            .text: c.text, .note: c.subtle, .dim: c.subtle, .blue: c.blue, .blueAction: darkButton,
-            .actionHover: theme == .storm ? 0x427596 : 0x5a6cac, .violet: c.lavender,
+            .text: c.text, .note: c.subtle, .dim: c.subtle, .blue: c.blue, .blueAction: c.action,
+            .actionHover: c.hover, .violet: c.lavender,
             .mint: c.green, .amber: c.yellow, .coral: c.red, .header: c.base, .rail: c.base,
-            .selection: c.occupied, .editor: c.pill, .terminal: c.crust, .warning: c.dangerFill
+            .current: c.selection, .proposal: c.proposal, .selection: c.occupied, .editor: c.pill, .terminal: c.crust, .warning: c.dangerFill
         ]
         colors = roles.mapValues { Ink(Int($0 & 0xffffff)).color }
     }

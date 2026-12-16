@@ -143,7 +143,7 @@ extension Surface {
         }
         let tick = frame.left(36).center(20)
         if let n {
-            c.fill(tick, Ink(0x6857BA), 5)
+            c.fill(tick, Ink(0x6857BA, role: .blueAction), 5)
             c.text("\(n + 1)", tick, 12, .white, .bold, .center)
         } else if eligible {
             c.outline(tick, .dim.opacity(0.7), 5)

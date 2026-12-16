@@ -30,7 +30,6 @@ private final class PreviewView: NSView {
                 if inventoryChanged || self.preview.panel != nil { self.needsDisplay = true }
             }
         }
-        applyTheme()
         preview.usesRailSubviews = true
         for rail in rails {
             rail.isHidden = true
@@ -38,10 +37,7 @@ private final class PreviewView: NSView {
         }
     }
 
-    func applyTheme() {
-        let theme = ProfileSnapshot.installed.map {
-            DesktopTheme.selected(profile: $0.profile.id, base: $0.profile.theme)
-        } ?? DesktopTheme.selected
+    func applyTheme(_ theme: DesktopTheme) {
         guard preview.palette?.theme != theme else { return }
         preview.palette = PreviewPalette(theme)
         for child in rails { child.palette = preview.palette }
@@ -306,6 +302,9 @@ package final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDele
     private var content: PreviewView?
     private var feed: OpenFeed?
     private var closed = false
+    private let themes = ThemeSelection(profile: ProfileSnapshot.installed?.profile.id,
+                                        base: ProfileSnapshot.installed?.profile.theme)
+    private var themeMenu: [NSMenuItem] = []
 
     package static func launch(feed: OpenFeed? = nil) {
         let app = NSApplication.shared
@@ -327,6 +326,19 @@ package final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDele
         items.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         items.addItem(withTitle: "Quit Halcyon Preview", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         app.submenu = items
+
+        // Only the real app menu changes a personal preference. A simulated
+        // action or an agent grant cannot reach the suite's appearance.
+        let root = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
+        appMenu.addItem(root)
+        let menu = NSMenu(title: "Theme")
+        for option in DesktopTheme.allCases {
+            let item = menu.addItem(withTitle: option.name, action: #selector(chooseTheme(_:)), keyEquivalent: "")
+            item.representedObject = option.rawValue
+            item.target = self
+            themeMenu.append(item)
+        }
+        root.submenu = menu
         NSApp.mainMenu = appMenu
 
         let view = PreviewView(frame: NSRect(x: 0, y: 0, width: 1224, height: 724), feed: feed)
@@ -344,9 +356,24 @@ package final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDele
         host.center()
         content = view
         window = host
+        themes.observe { [weak self] choice in self?.displayTheme(choice) }
+        displayTheme(themes.current)
         host.makeKeyAndOrderFront(nil)
         host.makeFirstResponder(view)
         view.updateVisibility()
+    }
+
+    private func displayTheme(_ choice: DesktopTheme) {
+        content?.applyTheme(choice)
+        for item in themeMenu {
+            item.state = (item.representedObject as? String) == choice.rawValue ? .on : .off
+        }
+    }
+
+    @objc private func chooseTheme(_ item: NSMenuItem) {
+        guard !closed, themeMenu.contains(where: { $0 === item }),
+              let id = item.representedObject as? String, let next = DesktopTheme(rawValue: id) else { return }
+        if !themes.choose(next) { NSSound.beep() }
     }
 
     @objc private func summary() {
@@ -356,6 +383,7 @@ package final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDele
     private func shutdown() {
         guard !closed else { return }
         closed = true
+        themes.stop()
         content?.stop()
         content?.preview.setVisibility(false)
         summary()
@@ -370,8 +398,11 @@ package final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDele
 
     package func windowDidChangeOcclusionState(_ notification: Notification) { content?.updateVisibility() }
     package func windowDidMiniaturize(_ notification: Notification) { content?.updateVisibility() }
-    package func windowDidDeminiaturize(_ notification: Notification) { content?.updateVisibility() }
-    package func windowDidBecomeKey(_ notification: Notification) { content?.applyTheme() }
+    package func windowDidDeminiaturize(_ notification: Notification) {
+        themes.refresh()
+        content?.updateVisibility()
+    }
+    package func windowDidBecomeKey(_ notification: Notification) { themes.refresh() }
     package func windowDidResignKey(_ notification: Notification) { content?.resignInput() }
     package func windowWillClose(_ notification: Notification) { shutdown() }
     package func applicationWillTerminate(_ notification: Notification) { shutdown() }

@@ -15,7 +15,7 @@ final class FootprintTable: NSTableView {
 // never the row index. Hold the ordering steady throughout a mouse press.
 @MainActor
 final class FootprintCell: NSTableCellView {
-    private let palette: PanelPalette
+    private var palette: PanelPalette
     private let badge = NSImageView()
     private lazy var name = palette.label("", 13, .medium)
     private lazy var pid = palette.label("", 11, tint: palette.muted, numbers: true)
@@ -43,6 +43,18 @@ final class FootprintCell: NSTableCellView {
         lock.setAccessibilityLabel("Protected")
     }
     required init?(coder: NSCoder) { nil }
+
+    func apply(_ next: PanelPalette) {
+        guard next.theme != palette.theme else { return }
+        palette = next
+        name.textColor = next.text
+        pid.textColor = next.muted
+        amount.textColor = next.text
+        lock.contentTintColor = next.muted
+        if badge.contentTintColor != nil { badge.contentTintColor = protected ? next.muted : next.accent }
+        action.apply(next)
+        needsDisplay = true
+    }
 
     func allowReview(_ allowed: Bool) { action.isEnabled = allowed }
 

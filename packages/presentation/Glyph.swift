@@ -33,9 +33,9 @@ extension Canvas {
         switch glyph {
         case .mark:
             // A folded kingfisher, in three planes.
-            polygon(path(0, 2, 10, 5, 7, 11), Ink(0x86b4ff))
-            polygon(path(7, 11, 11.8, 2.2, 16, 5.6, 12, 5.5), Ink(0xb9d9ff))
-            polygon(path(7, 11, 9, 7.3, 1, 14.5), Ink(0x9c87ff))
+            polygon(path(0, 2, 10, 5, 7, 11), Ink(0x86b4ff, role: .blue))
+            polygon(path(7, 11, 11.8, 2.2, 16, 5.6, 12, 5.5), Ink(0xb9d9ff, role: .mint))
+            polygon(path(7, 11, 9, 7.3, 1, 14.5), Ink(0x9c87ff, role: .violet))
         case .play: polygon(path(4, 2, 14, 8, 4, 14), ink)
         case .pause:
             fill(CGRect(3.5, 2, 3, 12), ink, 1)

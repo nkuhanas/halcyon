@@ -118,7 +118,7 @@ extension Surface {
         c.clip(box) {
             c.fill(box, win.app == .editor ? Ink(0x181D2A, role: .editor) : Ink(0x12141F, role: .terminal), radius)
             c.clip(title) {
-                c.fill(box, selected ? (agent ? Ink(0x3F3333) : Ink(0x243253)) : Ink(0x252838, role: .selection), radius)
+                c.fill(box, selected ? (agent ? Ink(0x3F3333, role: .warning) : Ink(0x243253, role: .current)) : Ink(0x252838, role: .selection), radius)
             }
             if title.width > 150, title.height >= 20 {
                 for (n, ink) in [Ink.coral, .amber, .mint].enumerated() {

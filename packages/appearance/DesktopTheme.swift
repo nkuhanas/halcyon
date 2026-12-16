@@ -24,11 +24,6 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
         preference + "." + profile + "." + base
     }
 
-    package static func selected(profile: String, base: String) -> Self {
-        let key = preferenceKey(profile: profile, base: base)
-        return UserDefaults(suiteName: domain)?.string(forKey: key).flatMap(Self.init(rawValue:)) ?? decode(base)
-    }
-
     package var name: String {
         switch self {
         case .storm: "Poimandres Storm"
@@ -45,13 +40,15 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
                    text: 0xffe4f0fb, subtle: 0xffa6accd, dim: 0xff868cad,
                    blue: 0xff89ddff, lavender: 0xffadd7ff, yellow: 0xfffffac2, green: 0xff5de4c7,
                    red: 0xfff087bd, peach: 0xffadd7ff, maroon: 0xffd0679d,
-                   track: 0xff404350, dangerFill: 0xff493347, visible: 0xff5de4c7)
+                   track: 0xff404350, dangerFill: 0xff493347, visible: 0xff5de4c7,
+                   action: 0xff356584, hover: 0xff427596, selection: 0xff294960, proposal: 0xff373e58)
         case .mocha:
             Colors(base: 0xe01e1e2e, pill: 0xb8181825, crust: 0xff11111b, occupied: 0xff45475a,
                    text: 0xffcdd6f4, subtle: 0xffa6adc8, dim: 0xff6c7086,
                    blue: 0xff89b4fa, lavender: 0xffb4befe, yellow: 0xfff9e2af, green: 0xffa6e3a1,
                    red: 0xfff38ba8, peach: 0xfffab387, maroon: 0xffeba0ac,
-                   track: 0xff36384c, dangerFill: 0xff562f46, visible: 0xffb4befe)
+                   track: 0xff36384c, dangerFill: 0xff562f46, visible: 0xffb4befe,
+                   action: 0xff495b98, hover: 0xff5a6cac, selection: 0xff303855, proposal: 0xff413960)
         }
     }
 
@@ -59,5 +56,6 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
         package let base, pill, crust, occupied, text, subtle, dim: UInt32
         package let blue, lavender, yellow, green, red, peach, maroon: UInt32
         package let track, dangerFill, visible: UInt32
+        package let action, hover, selection, proposal: UInt32
     }
 }
