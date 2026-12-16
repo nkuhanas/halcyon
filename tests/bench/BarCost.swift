@@ -1,6 +1,7 @@
 // Opt-in, read-only. Sample independently of the pre-draw heartbeat.
 // --live retains the two-process D27 workload. --cohort adds a matched
-// comparison of both sides of the D28 migration. Never invoke a bar command.
+// comparison of both sides of the D28 migration. --desktop also measures
+// the actual WM, bar and retained standby processes in the same samples.
 import Darwin
 import Foundation
 
@@ -56,12 +57,25 @@ private struct Window: Encodable {
     let native: Summary
     let predecessor: Summary?
     let combined: Summary
+    var components: [String: Summary]?
 }
 
 private func verify(_ pids: [pid_t]) {
     let ids = pids.prefix(2).map { identity($0, executable: "halcyon-bar") }
     guard ids[0].path == ids[1].path, ids[0].parent == pids[1] || ids[1].parent == pids[0] else { fail() }
-    if pids.count == 3 {
+    if pids.count == 4 || pids.count == 10 {
+        let wm = identity(pids[2], executable: "halcyon-wm")
+        let worker = identity(pids[3], executable: "halcyon-wm")
+        guard wm.parent == 1, worker.parent == pids[2], worker.path == wm.path else { fail() }
+        if pids.count == 10 {
+            guard identity(pids[4], executable: "aerospace").parent == pids[2],
+                  identity(pids[5], executable: "aerospace").parent == pids[3],
+                  identity(pids[6], executable: "AeroSpace").parent == 1,
+                  identity(pids[7], executable: "bash").parent == 1,
+                  identity(pids[8], executable: "bash").parent == pids[7],
+                  identity(pids[9], executable: "aerospace").parent == pids[8] else { fail() }
+        }
+    } else if pids.count == 3 {
         guard identity(pids[2], executable: "sketchybar").parent == 1 else { fail() }
     }
 }
@@ -110,6 +124,16 @@ private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Wind
                        interruptWakeupsPerSecond: rate { $0.ri_interrupt_wkups },
                        packageIdleWakeupsPerSecond: rate { $0.ri_pkg_idle_wkups })
     }
+    if pids.count >= 4 {
+        var components = ["bar": group(0..<2), "wm": group(2..<4)]
+        if pids.count == 10 {
+            components["modeStreams"] = group(4..<6)
+            components["standby"] = group(6..<7)
+            components["watcher"] = group(7..<10)
+        }
+        return Window(native: group(0..<4), predecessor: pids.count == 10 ? group(4..<10) : nil,
+                      combined: group(0..<pids.count), components: components)
+    }
     let native = group(0..<2)
     return Window(native: native, predecessor: pids.count == 3 ? group(2..<3) : nil,
                   combined: pids.count == 3 ? group(0..<3) : native)
@@ -117,15 +141,17 @@ private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Wind
 
 let args = Array(CommandLine.arguments.dropFirst())
 let cohort = args.first == "--cohort"
-guard args.count >= 3, cohort || args.first == "--live", args.count <= (cohort ? 4 : 3) else { exit(64) }
+let desktop = args.first == "--desktop"
+guard (desktop && [5, 11].contains(args.count)) || (cohort && [3, 4].contains(args.count)) ||
+    (args.first == "--live" && args.count == 3) else { exit(64) }
 let pids = args.dropFirst().compactMap { pid_t($0) }
 guard Set(pids).count == args.count - 1 else { exit(64) }
 verify(pids)
 let birth = pids.map(usage).map(\.ri_proc_start_abstime)
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.sortedKeys]
-if cohort {
-    for _ in 0..<10 {
+if cohort || desktop {
+    for _ in 0..<(desktop ? 2 : 10) {
         let sample = measure(pids, since: birth, steps: 240)
         let json = try encoder.encode(sample)
         try FileHandle.standardOutput.write(contentsOf: json + Data([10]))

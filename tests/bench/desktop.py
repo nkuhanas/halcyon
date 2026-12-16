@@ -1,0 +1,58 @@
+"""Collect a matched pair of observations. Never change a running process."""
+import json
+import os
+from pathlib import Path
+import subprocess as sub
+import sys
+
+
+def needed(value):
+    if not value:
+        sys.exit("The expected WM, bar or standby cohort changed. Discard this measurement.")
+
+
+def members(name, parent=None, suffix=None):
+    args = ["/usr/bin/pgrep", "-U", str(os.getuid()), "-x", name]
+    if parent:
+        args[1:1] = ["-P", parent]
+    if suffix:
+        args = ["/usr/bin/pgrep", "-U", str(os.getuid()), "-f", "^/bin/bash .*/macos/scripts/" + suffix + "$"]
+        if parent:
+            args[1:1] = ["-P", parent]
+    out = sub.run(args, capture_output=True, text=True, timeout=3)
+    needed(out.returncode in (0, 1))
+    return out.stdout.split()
+
+
+def one(*args):
+    group = members(*args)
+    needed(len(group) == 1 and group[0].isdigit())
+    return group[0]
+
+
+def cohort():
+    wm = json.loads(sub.check_output(["tools/wm.sh", "status", "--json"], timeout=4))
+    bar = json.loads(sub.check_output(["tools/bar.sh", "status", "--json"], timeout=4))
+    view = bar.get("view") or {}
+    needed(wm.get("active") and wm["login"]["shortcuts"] == 56 and view.get("nativeWM")
+           and view.get("banks") == view.get("confirmed") == wm["login"]["screens"])
+    guard = one("halcyon-wm", "1")
+    worker = one("halcyon-wm", guard)
+    supervisor = one("halcyon-bar", "1")
+    result = [supervisor, one("halcyon-bar", supervisor), guard, worker]
+    if wm["incumbent"] == "disabled":
+        watch = one("bash", "1", r"dwindle-watch\.sh")
+        shell = one("bash", watch, r"dwindle-watch\.sh")
+        result += [one("aerospace", guard), one("aerospace", worker), one("AeroSpace", "1"),
+                   watch, shell, one("aerospace", shell)]
+    else:
+        needed(wm["incumbent"] == "absent")
+    return result
+
+
+if __name__ == "__main__":
+    needed(len(sys.argv) == 2 and Path(sys.argv[1]).name == "measure")
+    start = cohort()
+    rows = sub.check_output([sys.argv[1], "--desktop", *start], timeout=165)
+    needed(start == cohort() and len(rows.splitlines()) == 2)
+    sys.stdout.buffer.write(rows)
