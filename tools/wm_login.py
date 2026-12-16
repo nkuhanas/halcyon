@@ -57,7 +57,10 @@ class Host(Mac):
                 match = re.search(rb"(?m)^\s*last exit code = (\d+)(?:: [A-Z_]+)?$", result)
                 if match:
                     code = int(match[1])
-                    require(code != 77, "Halcyon WM.app needs Accessibility for its independent login identity")
+                    require(code != 77, "Halcyon WM.app needs Accessibility. After a local build changes, "
+                            "remove the old Halcyon WM row with − and re-add ~/Applications/Halcyon WM.app "
+                            "with + in System Settings → Privacy & Security → Accessibility. Enable it, "
+                            "then run tools/wm.sh login-check again.")
                     require(code == 0, "Login check did not pass. Check unlocked desktop, local focus and startup hook.")
                     return
                 time.sleep(.15)

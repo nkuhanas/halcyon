@@ -4,6 +4,7 @@ import plistlib
 import tempfile
 import sys
 import unittest
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import wm_login as wm
@@ -95,6 +96,17 @@ class LoginTests(unittest.TestCase):
         self.source.write_bytes(b"first")
         with target.lock():
             target.prepare(self.source)
+
+    def test_changed_release_accessibility(self):
+        host = MagicMock()
+        host.domain = "gui/fixture"
+        host.loaded.side_effect = [False, True]
+        with patch.object(wm, "run") as command:
+            command.return_value.stdout = b"\tlast exit code = 77: EX_NOPERM\n"
+            with self.assertRaisesRegex(wm.Failure, "remove the old Halcyon WM row.*login-check"):
+                wm.Host.probe(host, "fixture.plist")
+            command.assert_called_once_with(wm.CTL, "print", host.domain + "/" + wm.CHECK)
+        host.unload.assert_called_once_with(wm.CHECK)
 
     def test_switch_and_return(self):
         t = self.target
