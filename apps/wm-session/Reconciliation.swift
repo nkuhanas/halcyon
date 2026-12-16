@@ -15,6 +15,9 @@ extension Executor {
             else if unconfirmedClose { throw TrialError.unconfirmedClose }
             else { closingWindow = nil }
         }
+        if order.resident, let port, let transactions {
+            try maintainFloatOrder(port, transactions, sequence: sequence)
+        }
         // Leave the split path clear for its next observation.
         if recheckAt == nil { port?.registerSignals() }
         return (update, recheckAt, departures.pending.isEmpty && closingWindow == nil && !unconfirmedClose)
@@ -55,7 +58,8 @@ extension Executor {
             return Feedback(tx, "No matching window")
         }
         if let update = try discover(server, frames, tx, sequence, pointer) { return update }
-        guard sequence == intent, Clock.now >= focusShieldUntil else { return nil }
+        guard sequence == intent, Clock.now >= focusShieldUntil,
+              NSEvent.pressedMouseButtons == 0 else { return nil }
         if let item = front(frames) {
             if !tx.desk.exposed(item.id) {
                 // Do not select a window just because an app retained focus

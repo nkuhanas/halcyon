@@ -20,9 +20,10 @@ final class WindowSignals {
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(source), .commonModes)
         let app = AXUIElementCreateApplication(life.pid)
         guard AXUIElementSetMessagingTimeout(app, 0.025) == .success, life.current else { return }
-        // Some applications omit one or both notifications. The bounded
+        // Some applications omit these notifications. The bounded
         // census is independent and remains authoritative in either case.
         _ = AXObserverAddNotification(source, app, kAXWindowCreatedNotification as CFString, nil)
+        _ = AXObserverAddNotification(source, app, kAXFocusedWindowChangedNotification as CFString, nil)
     }
 
     func watch(_ item: NativeWindow) {

@@ -87,7 +87,12 @@ final class Controller {
                             guard !self.hover.needsSample else { return }
                             self.hover.moved(at: Clock.now)
                             self.armWake()
-                        } else { self.resetHover() }
+                        } else {
+                            self.resetHover()
+                            if self.controls.state?.hasFloatLayer == true && NSEvent.pressedMouseButtons == 0 {
+                                self.changed()
+                            }
+                        }
                     }
                 }
                 notices = Task { [weak self, events = fences.invalidations.stream] in
@@ -277,6 +282,7 @@ final class Controller {
         guard publication != .suppress, !closing, !rest.suspended, requests.current(sequence), let reply else { return }
         controls.update(reply.rail, remaining: remaining)
         rail?.update(reply.rail)
+        if reply.rail.hasFloatLayer { schedule.request(Clock.now + 10 * Clock.ms) }
         guard sequence == fences.inbox.intent || reply.navigationVerified else { return }
         if let n = reply.land {
             guard publication == .normal else { return }

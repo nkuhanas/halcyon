@@ -72,12 +72,13 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let hover: HoverCosts.Summary?
     package let navigation: OwnerInbox.Counts?
     package let recovery: Transactions.Recovery?
+    package let floating: FloatingOrder.Counts?
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
                  interrupted: Bool = false, cleanup: ReturnReport = ReturnReport(), failure: TrialError? = nil,
                  launches: LaunchCounts = LaunchCounts(), endedBy: EndReason = .timer,
                  tiling: TilingCosts? = nil, hover: HoverCosts.Summary? = nil, navigation: OwnerInbox.Counts? = nil,
-                 recovery: Transactions.Recovery? = nil) {
+                 recovery: Transactions.Recovery? = nil, floating: FloatingOrder.Counts? = nil) {
         self.writes = writes
         self.frames = frames
         self.visibleSplits = visibleSplits
@@ -92,6 +93,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.hover = hover
         self.navigation = navigation
         self.recovery = recovery
+        self.floating = floating
     }
 
     package var issue: TrialError? {

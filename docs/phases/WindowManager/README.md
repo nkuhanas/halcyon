@@ -19,6 +19,12 @@ After a warm switch look for **AeroSpace · disabled**, **Halcyon WM · active**
 - Try 1 → 10 → 1 → 10 quickly. The last number should win even when a previous app finishes activating late. The bar accepts verified state for the current selection. During rapid input, superseded slots need not flash on the bar.
 - The display controls belong to the real 34-point bar. There is no separate overlay or resident countdown. The [local link](../../../integrations/bar-session/NativeRail.swift) checks both peers and the private writer lock. A selection must carry the current session and revision, a rising sequence and age below 200 ms. A page expires at four seconds. A stale page cannot dispatch a compatibility command while native ownership is armed.
 
+## Floating windows
+
+Press **Caps+V** or **Option+V** on a window. Move and resize it normally. Clicking the exposed part of a tile should let you type in that tile while the float remains above it. Switch away and back to check its workspace and last on-screen frame. Toggle again to put it back into the layout. Solo and local fullscreen can temporarily hide it.
+
+[D34](../../deltas/HAL-DELTA-0013.md) defines this order relative to managed tiles. Halcyon checks the current focus, exact window lifetimes, front-to-back order and workspace membership. It waits through drags and ignores streams, dialogs, masked surfaces and unrelated workspaces. The [order adapter](../../../apps/wm-session/FloatingOrder.swift) uses the existing shared observation lane. A repair can raise one float at a time without requesting activation. An unchanged order at the deadline blocks repetition until the state changes. A new owner action cancels remaining steps. An app can refuse a raise or change its own key window. See `tools/wm.sh status` for verified and unconfirmed raises. A transient overlap is possible while macOS processes a click.
+
 ## Installation and upgrade
 
 **This changes real windows.** Save work and stop sharing your screen. Select an occupied slot per display in AeroSpace, release the mouse buttons and return to a local app. Parked windows can briefly appear during a change of owner. Use the matching dotfiles, their shared startup hook and the [installed login bar](../IndependentBar/README.md). Keep AeroSpace installed, with its own `start-at-login = false`. Only one login selection should start a WM.

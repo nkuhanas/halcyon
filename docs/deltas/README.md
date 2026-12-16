@@ -15,5 +15,6 @@
 | [HAL-DELTA-0010 · D31](HAL-DELTA-0010.md) | Starting point `544abd2e38a28b072c6281c4d2777bc96615369f` | Timed native WM handoff, supervised trial and automatic return to AeroSpace |
 | [HAL-DELTA-0011 · D32](HAL-DELTA-0011.md) | Starting point `e0dce2d8d213349ca33b22c074a00a0522c8b3aa` | Native WM now and at login with WM recovery, clear empty slots, newest destination wins, retire SketchyBar restore |
 | [HAL-DELTA-0012 · D33](HAL-DELTA-0012.md) | Starting point `7426ca78991afc208fa9ba9178e148e8c54d1798` | Pin a personal login Keychain signing identity and check Accessibility across WM updates |
+| [HAL-DELTA-0013 · D34](HAL-DELTA-0013.md) | Starting point `087a141a8f5f7ba6e430fe25b2a4229ad5074745` | Keep floating windows above tiles on their own workspace with native movement and resizing |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

@@ -198,8 +198,8 @@ final class NativeWindow {
         }
     }
 
-    // Called only by an explicit owner gesture in the desktop trial. Raising
-    // is never part of placement verification or the automated exercise.
+    // Shared by owner attention and resident workspace-local stacking.
+    // Raising alone never verifies either placement or window order.
     func validateRaise() throws {
         _ = try read(ServerCut(single: number))
         guard Self.ordinary(element), application?.isTerminated == false, life.current else {

@@ -16,8 +16,9 @@ struct ServerCut {
     let order: [Row]
     let byPID: [pid_t: [Row]]
 
-    init(single: UInt32? = nil) throws {
-        let options: CGWindowListOption = single == nil ? [.optionAll, .excludeDesktopElements] : .optionIncludingWindow
+    init(single: UInt32? = nil, visibleOnly: Bool = false) throws {
+        let scope: CGWindowListOption = visibleOnly ? .optionOnScreenOnly : .optionAll
+        let options: CGWindowListOption = single == nil ? [scope, .excludeDesktopElements] : .optionIncludingWindow
         guard let raw = CGWindowListCopyWindowInfo(options, single ?? kCGNullWindowID) as? [[String: Any]],
               raw.count <= 32_768 else { throw TrialError.inventory }
         if raw.isEmpty {

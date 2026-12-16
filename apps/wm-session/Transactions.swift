@@ -231,7 +231,7 @@ package final class Transactions {
 
     // Focus discovery has no geometry effects. Yield its census immediately
     // when the owner has selected a destination.
-    func notice(_ item: ManagedWindow, current: () -> Bool) throws -> Bool {
+    package func notice(_ item: ManagedWindow, current: () -> Bool) throws -> Bool {
         guard !uncertain else { throw TrialError.unverified }
         var history = Redirect()
         do {
@@ -239,6 +239,11 @@ package final class Transactions {
                             current: current, beforeDispatch: {})
             return true
         } catch is NewDestination { return false }
+        catch WMFailure.noReadback where !uncertain {
+            // A native resize may span both focus observations. No write
+            // was possible, so leave the prior observation intact.
+            return false
+        }
     }
 
     private func perform(_ change: DesktopEdit, observeOnly: Bool, history: inout Redirect,

@@ -275,6 +275,9 @@ extension WindowSession {
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))
                 }
             } else if let problem = record?.problem { print("Last login attempt · " + problem.rawValue) }
+            if let z = record?.latest?.floating {
+                print("Floating order · \(z.verified)/\(z.submitted) raises verified · \(z.unconfirmed) unconfirmed")
+            }
             if let launches = record?.latest?.launches, let input = launches.input {
                 print("App launches · \(input.received) received · \(launches.requested) sent · \(launches.placed) placed")
                 if input.busy + input.deferred + input.displaced + input.expired > 0 {

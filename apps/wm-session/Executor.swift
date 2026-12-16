@@ -10,6 +10,7 @@ struct RailState: Equatable, Sendable {
     let selection: ManagedWindow?
     let hoverMap: HoverMap
     let occupied: Set<Int>
+    let hasFloatLayer: Bool
     var status: String
     let revision: UInt64
 
@@ -18,6 +19,7 @@ struct RailState: Equatable, Sendable {
         selected = desk.selected
         selection = desk.selection
         hoverMap = HoverMap(desk)
+        hasFloatLayer = FloatingPage(desk) != nil
         visible = desk.visible
         occupied = Set(desk.layout.trees.compactMap { id, tree in
             tree.members.isEmpty ? nil : Slot.number(id)
@@ -63,6 +65,7 @@ actor Executor {
     var hoverCosts = HoverCosts()
     var tiling = TilingTimings()
     var launches = LaunchCounts()
+    var floatOrder = FloatingOrder()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
         self.order = order
@@ -214,10 +217,12 @@ actor Executor {
         launches.input = fences.inbox.launchInput
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
                              input: timings.report, launches: launches, tiling: tiling.report,
-                             hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery)
+                             hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery,
+                             floating: floatOrder.summary)
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
+        floatOrder.interrupt()
         let recovery = transactions?.recovery
         let interrupted = transactions?.uncertain == true
         let cleanup = port?.compensate() ?? ReturnReport()
@@ -250,7 +255,8 @@ actor Executor {
                                     failure: failure ?? (unconfirmedClose ? .unconfirmedClose : nil),
                                     launches: launches, endedBy: endedBy, tiling: tiling.report,
                                     hover: order.kind == .desktop ? hoverCosts.summary : nil,
-                                    navigation: order.kind == .desktop ? fences.inbox.counts : nil, recovery: recovery)
+                                    navigation: order.kind == .desktop ? fences.inbox.counts : nil, recovery: recovery,
+                                    floating: floatOrder.summary)
         try? Wire.report(.finished(receipt))
     }
 }
