@@ -68,6 +68,14 @@ A click coincided with the bar losing its workspace page. The active guardian ha
 
 Use `tools/verify-wm.sh` for the worker regressions and `python3 -B tests/bench/wm.py` after a release build for all three synthetic workloads. The archive check below also verifies the separate utility record. The original four archive files and manifest remain unchanged.
 
+## Subsequent send and reveal failure
+
+After the two-minute cost sample above, the owner sent a tile from 13 to 12 and selected 12. The old session recorded four rechecks, most recently an unsafe session during re-entry. Both windows had the correct home but the published secondary workspace still said 13. One window retained the full work-area width beside its half-width sibling. The session subsequently recorded 18 returns to the previous workspace with a size mismatch. The counters cannot identify every individual command. No pointer path was collected.
+
+The [replay](../../../../tests/wm/ParkedSplit.swift) failed with an unverified transaction on the previous ordering. It models an application ignoring a shrink that would take its entire frame offscreen. The precise application-side reason is inferred. The [reveal fix](../../../phases/WindowManager/README.md#sending-a-tile-to-a-hidden-split) in `e42e05f0a30d511955f6c17ce1364cc7499033d2` passed all six variants in debug, release, AddressSanitizer and ThreadSanitizer builds. Each finishes with five round trips and no repeat of the intermediate move. Both terminals retained their original assigned slot across the signed update.
+
+Release smoke test from `tools/verify-wm.sh` on that revision, with 20 warmups and 5,000 synthetic switches per tier. Planning / verified transaction p95 was 43.208 / 68.916 µs at 30 windows and 99.084 / 169.458 µs at 96. The synthetic port excludes AX delivery and has no estimate for the extra readbacks on the affected reveal. These numbers cannot establish a live interaction improvement.
+
 ## Reproduce
 
 ```sh
