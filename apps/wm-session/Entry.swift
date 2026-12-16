@@ -147,8 +147,10 @@ package enum WindowSession {
               let session = CGSessionCopyCurrentDictionary() as? [String: Any],
               session[kCGSessionOnConsoleKey as String] as? Bool == true,
               session["CGSSessionScreenIsLocked"] as? Bool != true,
-              let front = NSWorkspace.shared.frontmostApplication, !front.isTerminated,
-              front.bundleIdentifier != "com.apple.loginwindow" else { throw TrialError.unsafeSession }
+              let front = NSWorkspace.shared.frontmostApplication, !front.isTerminated else {
+            throw TrialError.unsafeSession
+        }
+        if let issue = ForegroundGuard.refusal(front.bundleIdentifier) { throw issue }
     }
 
     @MainActor private static func perform(_ kind: TrialKind, seconds: Int, stats: Bool) throws {

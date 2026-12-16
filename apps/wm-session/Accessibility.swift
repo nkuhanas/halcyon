@@ -4,6 +4,22 @@ import DesktopCore
 import OwnerDesktop
 import WindowPlanner
 
+// Check the foreground independently of managed-window membership. A
+// streaming or lock window can be new or absent from the import hints.
+package enum ForegroundGuard {
+    package static func remote(_ bundle: String?) -> Bool {
+        bundle == "com.moonlight-stream.Moonlight"
+    }
+
+    package static func refusal(_ bundle: String?) -> TrialError? {
+        if remote(bundle) { return .remoteInput }
+        if bundle == "com.apple.loginwindow" { return .unsafeSession }
+        return nil
+    }
+
+    static var current: TrialError? { refusal(NSWorkspace.shared.frontmostApplication?.bundleIdentifier) }
+}
+
 // Every handle is confined to one serial execution lane. Equality of two
 // aliases alone is never enough to replace an invalidated element.
 final class NativeWindow {
@@ -15,7 +31,7 @@ final class NativeWindow {
     let bundle: String?
     var snapshot: Rect
     var lastSent: Rect?
-    var isStream: Bool { bundle == "com.moonlight-stream.Moonlight" }
+    var isStream: Bool { ForegroundGuard.remote(bundle) }
 
     static var trusted: Bool { AXIsProcessTrusted() }
 

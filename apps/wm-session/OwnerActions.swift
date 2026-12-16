@@ -106,6 +106,7 @@ extension Executor {
     func focus(_ item: NativeWindow, in frames: NativeFrames, sequence: UInt64, before: pid_t?) throws -> Bool {
         try frames.grant.check(item)
         guard order.kind == .desktop, sequence == intent else { return false }
+        guard !item.isStream else { throw TrialError.remoteInput }
         if item.ownsFocus() { return true }
         do {
             try item.raise {

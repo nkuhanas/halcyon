@@ -62,6 +62,7 @@ final class Grant {
             guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
                   !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
         }
+        if let issue = ForegroundGuard.current { throw issue }
         if let target, let fixture, target.life != fixture { throw TrialError.fixture }
         try interlock.ensure(.armed, cleaning: cleaning)
         try displays.validate()

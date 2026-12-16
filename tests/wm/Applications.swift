@@ -41,6 +41,11 @@ func checkLaunch() throws {
     let result = try r.finish(.arrived(new, origin.home, edge, floating: false))
     check(result.attention == nil && r.desk.selected == 20 && r.desk.home(new) == Slot.id(1))
     refuses { _ = try origin.resolve(on: r.desk, tick: 50, intent: 9, activation: 4) }
+    check(ForegroundGuard.refusal("com.moonlight-stream.Moonlight") == .remoteInput)
+    check(ForegroundGuard.refusal("com.apple.loginwindow") == .unsafeSession)
+    check(ForegroundGuard.refusal("com.mitchellh.ghostty") == nil)
+    check(ForegroundGuard.refusal("com.moonlight-stream.MoonlightHelper") == nil)
+    checkLanding()
     try checkProfiles()
     print("PASS · launch origin, expired and reused tickets, no late attention, synthetic profile routing")
 }
@@ -72,4 +77,24 @@ private func checkProfiles() throws {
     refuses { _ = try LaunchSpec.selected(config, root) }
     try "firefox_default_profile_name=$(false)\n".write(to: config, atomically: false, encoding: .utf8)
     refuses { _ = try LaunchSpec.selected(config, root) }
+}
+
+private func checkLanding() {
+    var state = LandingState()
+    check(state.check(receiving: false, at: 0) == .none)
+    check(state.select(3) && state.slot == 3)
+    check(state.check(receiving: true, at: 1_000_000_000) == .none)
+    // Start the grace interval on loss of attention even after a long stay.
+    check(state.check(receiving: false, at: 20_000_000_000) == .reconcile)
+    check(!state.select(3))
+    check(state.check(receiving: false, at: 20_449_999_999) == .reconcile)
+    check(state.check(receiving: false, at: 20_450_000_000) == .expire)
+    // An empty slot on the other bank must move the launch window.
+    check(state.select(18) && state.slot == 18)
+    check(state.check(receiving: false, at: 21_000_000_000) == .reconcile)
+    check(state.check(receiving: true, at: 21_300_000_000) == .none)
+    check(state.check(receiving: false, at: 21_500_000_000) == .reconcile)
+    // A verified arrival retires the panel before the next deadline.
+    check(state.select(nil))
+    check(state.check(receiving: false, at: 23_000_000_000) == .none)
 }

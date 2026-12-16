@@ -18,7 +18,6 @@ final class Controller {
     private var nextBar: UInt64 = 0
     private var lastPointer: PointerSample?
     private var followAfter: UInt64?
-    private var landAt: UInt64?
     private var timer: Timer?
     private var active = false
     private var closing = false
@@ -59,6 +58,9 @@ final class Controller {
             guard !closing else { return }
             controls.show(anchors, remaining: remaining)
             controls.update(state, remaining: remaining)
+            if order.kind == .desktop, let state, !state.occupied.contains(state.selected) {
+                landing.show(state.selected, on: topology)
+            }
             lastPointer = topology.pointer()
             try Wire.report(.active(shortcuts: count))
             active = true
@@ -95,6 +97,7 @@ final class Controller {
     }
 
     @objc private func activated() {
+        if let issue = ForegroundGuard.current { finish(issue, hard: true); return }
         _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
         changed()
     }
@@ -107,6 +110,7 @@ final class Controller {
     private func input(_ command: Command) {
         guard !closing else { return }
         guard order.kind == .desktop, active else { finish(.cancelled); return }
+        if let issue = ForegroundGuard.current { finish(issue, hard: true); return }
         // A newer workspace supersedes an undispatched workspace request.
         // Never queue a window action behind another unresolved target.
         if case .workspace = command, case .workspace = requests.last?.command { requests.removeLast() }
@@ -139,12 +143,8 @@ final class Controller {
         guard sequence == fences.intent.load(ordering: .acquiring) else { return }
         if let n = reply.land {
             landing.show(n, on: topology)
-            landAt = landAt ?? Clock.now
-        } else if !reply.rail.occupied.contains(reply.rail.selected) && landAt != nil {
-            return
-        } else {
+        } else if reply.rail.occupied.contains(reply.rail.selected) {
             landing.hide()
-            landAt = nil
         }
     }
 
@@ -152,9 +152,13 @@ final class Controller {
         guard active, !closing else { return }
         let now = Clock.now
         guard now < end, parent.current, !Wire.stopped else { finish(nil); return }
-        if let landAt, now > landAt + 450 * Clock.ms, landing.unsafe {
-            finish(.unverified)
-            return
+        if let issue = ForegroundGuard.current { finish(issue, hard: true); return }
+        if order.kind == .desktop && landing.presented {
+            switch landing.check(at: now) {
+            case .none: break
+            case .reconcile: nextObservation = 0
+            case .expire: finish(.unverified); return
+            }
         }
         if now >= heartbeat + 300 * Clock.ms {
             guard started.map({ now - $0 < 1_200 * Clock.ms }) ?? true else { finish(.timeout); return }
