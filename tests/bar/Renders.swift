@@ -1,0 +1,86 @@
+import AppKit
+import Foundation
+import NativeBar
+
+extension Checks {
+    static func layout() throws {
+        let painter = Painter()
+        let report = try Banks(report(), displays: [55, 7])
+        var total = 0
+        for screen in [laptop, external] + stride(from: 800, through: 3840, by: 20).map({ width in
+            DisplayFrame(id: 2, bounds: CGRect(x: -width, y: -640, width: width, height: 640),
+                         scale: width % 3 == 0 ? 2 : 1, notch: nil)
+        }) {
+            for bank in [report.bank(55, elapsed: 1), report.bank(7, elapsed: 1), .unavailable] {
+                for values in [sample(), sample(maximum: true), [:]] {
+                    guard let fitted = painter.layout(screen, values: values, bank: bank) else {
+                        throw Failure("cannot fit \(screen.bounds.width) pt")
+                    }
+                    let pills = fitted.pills
+                    try expect(pills.count == (bank.slots.isEmpty ? 11 : 20), "missing item")
+                    var right: CGFloat = 0
+                    for pill in pills {
+                        try expect(pill.frame.minX >= right && pill.frame.maxX <= screen.bounds.width, "overlap or clipping")
+                        if let notch = screen.notch {
+                            try expect(pill.frame.maxX <= notch.left || pill.frame.minX >= notch.right, "under camera")
+                        }
+                        right = pill.frame.maxX
+                    }
+                    try expect(fitted.damage(since: fitted).isEmpty, "no-op redraw")
+                    total += 1
+                }
+            }
+        }
+        try expect(external.rail == CGRect(x: -1048, y: 2388, width: 2560, height: 34), "negative origin")
+        guard let a = painter.layout(laptop, values: sample(), bank: report.bank(55, elapsed: 1)),
+              let b = painter.layout(laptop, values: sample(), bank: report.bank(7, elapsed: 1)),
+              let slot = a.pills.first(where: { $0.key == .slot(4) }) else { throw Failure("slot") }
+        let p = CGPoint(x: slot.frame.midX, y: 17)
+        let press = Gesture(in: a, at: p, generation: 4)
+        try expect(press?.release(in: a, at: p, generation: 4) == .workspace(4), "local release")
+        try expect(press?.release(in: b, at: p, generation: 4) == nil, "redirected release after bank change")
+        try expect(press?.release(in: a, at: p, generation: 5) == nil, "old generation after reconnect or stop")
+        try expect(press?.release(in: a, at: .zero, generation: 4) == nil, "dragged release")
+        var changed = sample()
+        changed[.cpu] = .cpu(29)
+        changed[.volume] = .volume(Output(device: 22, percent: 38, muted: false, canMute: true, canAdjust: true))
+        guard let c = painter.layout(laptop, values: changed, bank: report.bank(55, elapsed: 1)),
+              let audio = a.pills.first(where: { $0.key == .module(.volume) }) else { throw Failure("audio") }
+        let point = CGPoint(x: audio.frame.midX, y: audio.frame.midY)
+        let down = Gesture(in: a, at: point, generation: 4)
+        try expect(down?.release(in: c, at: point, generation: 4) == nil, "changed output device")
+        try expect(c.damage(since: a).count == 2, "unexpected full repaint")
+        print("PASS · \(total) layouts, cutout, negative origin, hit identity, narrow widths, release fences, partial redraw")
+    }
+
+    static func render(to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let painter = Painter()
+        let report = try Banks(report(), displays: [55, 7])
+        for (name, surface, bank, values) in [
+            ("built-in", laptop, report.bank(55, elapsed: 0), sample()),
+            ("external", external, report.bank(7, elapsed: 0), sample()),
+            ("second-bank", laptop, report.bank(7, elapsed: 0), sample(maximum: true)),
+            ("stale", laptop, report.bank(55, elapsed: .max), [:]),
+            ("compact", DisplayFrame(id: 5, bounds: CGRect(x: 0, y: 0, width: 920, height: 720), scale: 1, notch: nil),
+             report.bank(7, elapsed: 0), sample(maximum: true))] {
+            guard let layout = painter.layout(surface, values: values, bank: bank) else { throw Failure("layout") }
+            let scale = surface.scale
+            let width = Int(surface.bounds.width * scale), height = Int(Layout.height * scale)
+            guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { throw Failure("bitmap") }
+            cg.scaleBy(x: scale, y: scale)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: false)
+            painter.draw(layout, dirty: CGRect(origin: .zero, size: surface.rail.size))
+            NSGraphicsContext.restoreGraphicsState()
+            guard let image = cg.makeImage(),
+                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            else { throw Failure("export") }
+            try png.write(to: directory.appendingPathComponent(name + ".png"), options: .atomic)
+            print("RENDER · \(name) \(width)×\(height) · density \(layout.density)")
+        }
+    }
+}

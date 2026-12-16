@@ -1,0 +1,213 @@
+import Foundation
+import SystemMeters
+
+package enum Module: String, CaseIterable, Sendable, Codable {
+    case cpu, memory, gpu, disk, volume, network, vpn, sleep, battery, clock
+
+    package static let left: [Self] = [.cpu, .memory, .gpu, .disk, .volume, .network, .vpn]
+    package static let right: [Self] = [.sleep, .battery, .clock]
+
+    package var name: String {
+        switch self {
+        case .cpu: "CPU"
+        case .memory: "RAM"
+        case .gpu: "GPU"
+        case .disk: "DISK"
+        case .volume: "VOL"
+        case .network: "LINK"
+        case .vpn: "VPN"
+        case .sleep: "Sleep"
+        case .battery: "BAT"
+        case .clock: "Clock"
+        }
+    }
+
+    package var lifetime: UInt64 {
+        let seconds: UInt64 = switch self {
+        case .cpu, .memory: 7
+        case .gpu: 10
+        case .volume, .network, .disk, .sleep: 16
+        case .battery: 65
+        case .vpn: 32
+        case .clock: 70
+        }
+        return seconds * 1_000_000_000
+    }
+}
+
+// All colors are sRGB ARGB. The base and pills deliberately retain the
+// translucency of the original desktop. Text remains fully opaque.
+package enum Ink {
+    package static let base: UInt32 = 0xe01e1e2e
+    package static let pill: UInt32 = 0xb8181825
+    package static let crust: UInt32 = 0xff11111b
+    package static let occupied: UInt32 = 0xff45475a
+    package static let text: UInt32 = 0xffcdd6f4
+    package static let subtle: UInt32 = 0xffa6adc8
+    package static let dim: UInt32 = 0xff6c7086
+    package static let blue: UInt32 = 0xff89b4fa
+    package static let lavender: UInt32 = 0xffb4befe
+    package static let yellow: UInt32 = 0xfff9e2af
+    package static let green: UInt32 = 0xffa6e3a1
+    package static let red: UInt32 = 0xfff38ba8
+    package static let peach: UInt32 = 0xfffab387
+}
+
+package struct Output: Equatable, Sendable {
+    package let device: UInt32
+    package let percent: Int?
+    package let muted: Bool?
+    package let canMute, canAdjust: Bool
+    package init(device: UInt32, percent: Int?, muted: Bool?, canMute: Bool, canAdjust: Bool) {
+        self.device = device
+        self.percent = percent
+        self.muted = muted
+        self.canMute = canMute
+        self.canAdjust = canAdjust
+    }
+}
+
+package enum Destination: Equatable, Hashable, Sendable {
+    case workspace(Int)
+    case volume(UInt32?)
+    case openVPN
+    case sleep(disabled: Bool)
+    case about
+}
+
+package enum Carrier: String, Sendable {
+    case ethernet = "ETH", wifi = "WIFI", offline = "OFFLINE"
+}
+
+package enum ExitState: Sendable {
+    case online, starting, absent, unknown
+
+    private struct Report: Decodable {
+        struct Node: Decodable { let Online: Bool? }
+        let BackendState: String
+        let ExitNodeStatus: Node?
+    }
+
+    // Status output can include a private peer inventory. Decode only the
+    // backend and selected exit, never store or return the original response.
+    package init(_ data: Data) {
+        guard data.count <= 2_097_152, let report = try? JSONDecoder().decode(Report.self, from: data)
+        else { self = .unknown; return }
+        switch report.BackendState {
+        case "Running": self = report.ExitNodeStatus?.Online == true ? .online : .absent
+        case "Starting": self = .starting
+        case "Stopped", "NeedsLogin", "NeedsMachineAuth", "NoState": self = .absent
+        default: self = .unknown
+        }
+    }
+}
+
+package struct Value: Equatable, Sendable {
+    package let text, compact, hint: String
+    package let color: UInt32
+    package let target: Destination?
+    package let available: Bool
+
+    package init(_ text: String, _ color: UInt32, _ hint: String, short: String? = nil,
+                 target: Destination? = nil, available: Bool = true) {
+        self.text = text
+        self.color = color
+        self.hint = hint
+        self.compact = short ?? text
+        self.target = target
+        self.available = available
+    }
+
+    package static func missing(_ module: Module) -> Self {
+        let target: Destination? = switch module {
+        case .vpn: .openVPN
+        case .clock: .about
+        case .volume: .volume(nil)
+        default: nil
+        }
+        let short = module == .sleep ? "?" : module.name + " ?"
+        return Self(short, Ink.dim, module.name + " unavailable", target: target, available: false)
+    }
+
+    private init(_ label: Label, _ hint: String, short: String? = nil, target: Destination? = nil) {
+        self.init(label.text, UInt32(label.color.rawValue.dropFirst(2), radix: 16) ?? Ink.text,
+                  hint, short: short, target: target, available: label.available)
+    }
+
+    package static func cpu(_ busy: Int?) -> Self {
+        Self(.cpu(busy), "CPU busy time over the last sample interval")
+    }
+    package static func memory(_ reading: MemoryUse?) -> Self {
+        Self(.memory(reading), "Memory pressure · estimated used GiB and percent",
+             short: reading.map { "RAM \($0.percent)%" })
+    }
+    package static func disk(_ reading: StartupDisk?) -> Self {
+        Self(.disk(reading), "Startup disk · available GB and shared capacity used",
+             short: reading.map { "DISK \($0.percent)%" })
+    }
+    package static func battery(_ reading: Battery?) -> Self {
+        Self(.battery(reading), reading?.supply == .adapter
+             ? "Battery · connected adapter rating in watts" : "Battery charge",
+             short: reading?.percent.map { "BAT \($0)%" })
+    }
+    package static func clock(_ date: Date, zone: TimeZone = .current) -> Self {
+        let label = Label.clock(date, zone: zone)
+        return Self(label, "Halcyon · Click for details and rollback",
+                    short: String(label.text.suffix(8)), target: .about)
+    }
+    package static func gpu(_ percent: Int?) -> Self {
+        guard let percent, (0...100).contains(percent) else { return .missing(.gpu) }
+        return Self("GPU \(percent)%", percent >= 90 ? Ink.red : percent >= 75 ? Ink.yellow : Ink.peach,
+                    "Apple GPU · driver-reported utilization")
+    }
+    package static func volume(_ output: Output?) -> Self {
+        guard let output else { return .missing(.volume) }
+        let muted = output.muted == true
+        let text = muted ? "MUTED" : output.percent.map { "VOL \($0)%" } ?? "VOL N/A"
+        let hints = [output.canMute ? "Click to mute or unmute" : nil, output.canAdjust ? "Scroll to adjust" : nil,
+                     "Right-click for Sound settings"].compactMap { $0 }.joined(separator: " · ")
+        return Self(text, muted ? Ink.red : output.percent == nil ? Ink.dim : Ink.green, hints,
+                    target: .volume(output.device), available: output.percent != nil || muted)
+    }
+    package static func network(_ link: Carrier?) -> Self {
+        guard let link else { return .missing(.network) }
+        return Self(link.rawValue, link == .offline ? Ink.red : Ink.blue,
+                    "Physical network interface · internet access untested")
+    }
+    package static func vpn(_ exit: ExitState) -> Self {
+        let action = " · Click for Tailscale"
+        switch exit {
+        case .online: return Self("", Ink.green, "Selected exit node online" + action, target: .openVPN)
+        case .starting: return Self("", Ink.yellow, "Tailscale starting" + action, target: .openVPN)
+        case .absent: return Self("", Ink.red, "No online exit node" + action, target: .openVPN)
+        case .unknown: return Self("", Ink.dim, "Exit status unavailable" + action, target: .openVPN, available: false)
+        }
+    }
+    package static func sleep(disabled: Bool?) -> Self {
+        guard let disabled else { return .missing(.sleep) }
+        return Self(disabled ? "☀" : "☾", disabled ? Ink.peach : Ink.subtle,
+                    (disabled ? "Keep awake" : "Normal sleep") + " · Click to toggle with macOS authorization",
+                    target: .sleep(disabled: disabled))
+    }
+}
+
+package struct Metrics: Equatable, Sendable {
+    private struct Sample: Equatable, Sendable {
+        let value: Value
+        let time: UInt64
+    }
+    private var samples: [Module: Sample] = [:]
+    package init() {}
+
+    package mutating func set(_ module: Module, _ value: Value, at time: UInt64) {
+        guard time >= samples[module]?.time ?? 0 else { return }
+        samples[module] = Sample(value: value, time: time)
+    }
+    package func read(at now: UInt64) -> [Module: Value] {
+        Dictionary(uniqueKeysWithValues: Module.allCases.map { module -> (Module, Value) in
+            guard let sample = samples[module], sample.time <= now, now - sample.time < module.lifetime
+            else { return (module, Value.missing(module)) }
+            return (module, sample.value)
+        })
+    }
+}

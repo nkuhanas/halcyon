@@ -5,6 +5,7 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-bar-check", targets: ["BarChecks"]),
         .executable(name: "halcyon-meters", targets: ["Meters"]),
         .executable(name: "halcyon-meters-check", targets: ["MeterChecks"]),
         .executable(name: "halcyon-inventory-check", targets: ["InventoryChecks"]),
@@ -25,6 +26,8 @@ let package = Package(
             name: "WindowInventory",
             dependencies: ["DesktopCore"],
             path: "packages/inventory"),
+        .executableTarget(name: "BarChecks", dependencies: ["NativeBar", "SystemMeters", "WorkspaceReports"], path: "tests/bar"),
+        .target(name: "NativeBar", dependencies: ["SystemMeters", "WorkspaceReports"], path: "packages/bar"),
         .target(name: "SystemMeters", path: "integrations/meters"),
         .target(name: "BarTrial", dependencies: ["SystemMeters"], path: "integrations/sketchybar"),
         .executableTarget(name: "Meters", dependencies: ["SystemMeters", "BarTrial"], path: "apps/meters"),
