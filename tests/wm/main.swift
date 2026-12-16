@@ -14,6 +14,10 @@ do {
         try benchmark(windows: count, iterations: cycles)
         exit(0)
     }
+    if args.dropFirst().elementsEqual(["benchmark-floats"]) {
+        try benchmarkFloats()
+        exit(0)
+    }
     if args.dropFirst().elementsEqual(["bindings"]) {
         for key in Shortcut.all { print("\(key.name)\t\(key.command.route)") }
         exit(0)

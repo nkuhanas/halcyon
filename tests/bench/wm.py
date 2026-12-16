@@ -1,6 +1,6 @@
-"""Compare the normalized workspace path with effects replaced on both sides.
+"""Exercise native floating order or compare the normalized workspace path with simulated effects.
 
-This never starts a window manager. Read two exact historical files, stage
+This never starts a window manager. For --compare, read two exact historical files, stage
 their private working directory, and install a recording no-op *there only*.
 """
 import argparse
@@ -89,8 +89,19 @@ def native(windows, iterations):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--compare", type=Path, help="Path to the pinned macos/scripts directory")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare", type=Path, help="Path to the pinned macos/scripts directory")
+    mode.add_argument("--floating", action="store_true", help="Check order decisions with synthetic readback")
     args = parser.parse_args()
+    if args.floating:
+        rows = json.loads(subprocess.check_output(
+            [ROOT / ".build/release/halcyon-wm-check", "benchmark-floats"], stdin=subprocess.DEVNULL, timeout=20))
+        for row in rows:
+            for key in ("orderedNS", "repairNS"):
+                assert len(row[key]) == row["pairs"]
+                row[key] = ranks(row[key])
+        print(json.dumps(rows, indent=2, sort_keys=True))
+        raise SystemExit
     record = {"native": [native(n, i) for n, i in [(30, 10), (30, 250), (96, 250)]]}
     if args.compare:
         record["legacy"] = incumbent(args.compare, 10)

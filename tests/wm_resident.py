@@ -1,12 +1,15 @@
 """Verify archived resident observations and switch benchmarks without touching the live WM."""
+import argparse
 from hashlib import sha256
 import json
 import math
 from pathlib import Path
 import re
+import subprocess
+import sys
 
 from bar_performance import MEMORY, MIB, PEAK, RATES, check, require
-from wm_performance import BYTES as SESSION_BYTES, RATES as SESSION_RATES, series, switches
+from wm_performance import BYTES as SESSION_BYTES, RATES as SESSION_RATES, positive, series, switches
 
 
 ROOT = Path(__file__).resolve().parents[1] / "docs/performance/wm/resident"
@@ -74,7 +77,23 @@ def checked_session(name, cause, outcomes, recovery):
     return row
 
 
+def floating(rows, label):
+    require(len(rows) == 3, "missing stacking workload")
+    for n, row in zip((1, 3, 8), rows):
+        require(row["floats"] == n and row["tiles"] == 2 and row["pairs"] == 2_000 and row["warmup"] == 20,
+                "wrong floating order workload")
+        require(row["submitted"] == row["verified"] == n * row["pairs"] and row["unconfirmed"] == 0,
+                "unsettled order repairs")
+        require(all(positive(row[name]) for name in ("cpuNS", "residentBytes", "footprintBytes")), "task data")
+        ordered, repair = [series(row[key], ("p50", "p95", "p99", "max")) for key in ("orderedNS", "repairNS")]
+        print(f"{label} · {n} floating · ordered / synthetic restack p95 {ordered[1]/1000:.3f} / "
+              f"{repair[1]/1000:.3f} µs")
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--measure", action="store_true", help="also replay release floating-order decisions")
+    args = parser.parse_args()
     entries = set(RECORDS + COST_FILES)
     sums = (ROOT / "SHA256SUMS").read_text().splitlines()
     require({p.name for p in ROOT.glob("*.json*")} == entries, "untracked or missing result")
@@ -131,6 +150,9 @@ def main():
     require(set(replay) == {"signed", "fit"}, "missing fitted launch comparison")
     for key in ("signed", "fit"):
         misses.extend(switches(replay[key], key))
+    if args.measure:
+        command = [sys.executable, "-B", Path(__file__).parent / "bench/wm.py", "--floating"]
+        floating(json.loads(subprocess.check_output(command, stdin=subprocess.DEVNULL, timeout=30)), "repeat")
     for miss in misses:
         print("NUMERICAL MISS ·", miss)
     print("PASS · resident archive integrity only, including incomplete returns and interrupted sessions")

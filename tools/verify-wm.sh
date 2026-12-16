@@ -18,7 +18,7 @@ for mode in debug release; do
 done
 python3 -B tests/wm_performance.py --measure
 python3 -B tests/wm_interactive.py
-python3 -B tests/wm_resident.py
+python3 -B tests/wm_resident.py --measure
 for mode in address thread; do
     directory=".build/qualified-$mode"
     xcrun swift build --disable-automatic-resolution --disable-dependency-cache \
