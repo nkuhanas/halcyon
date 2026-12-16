@@ -1,0 +1,214 @@
+import AppKit
+import BarSession
+import DesktopCore
+import OwnerDesktop
+import WindowPlanner
+
+@MainActor
+final class Controller {
+    private let executor: Executor
+    private let parent: Lifetime
+    private let order: Commission
+    private let topology: DisplayCut
+    private let fences = Fences()
+    private var end: UInt64 = 0
+    private var heartbeat: UInt64 = 0
+    private var started: UInt64?
+    private var nextObservation: UInt64 = 0
+    private var nextBar: UInt64 = 0
+    private var lastPointer: PointerSample?
+    private var followAfter: UInt64?
+    private var landAt: UInt64?
+    private var timer: Timer?
+    private var active = false
+    private var closing = false
+    private var requests: [Sample] = []
+    private lazy var controls = Controls(topology, kind: order.kind) { [weak self] slot in
+        if let slot { self?.input(.workspace(slot)) }
+        else { self?.finish(nil) }
+    }
+    private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
+    private lazy var landing = Landing { [weak self] command in self?.input(command) }
+
+    init() throws {
+        let peer = try Lifetime(getppid())
+        guard try peer.executable() == Lifetime(getpid()).executable(),
+              case .prepare(let order) = try Wire.next(until: Clock.now + 2 * Clock.second)
+        else { throw TrialError.channel }
+        self.order = order
+        parent = peer
+        topology = try DisplayCut(session: SessionID(UUID().uuidString))
+        executor = Executor(order, parent, topology, fences)
+    }
+
+    private var remaining: Int {
+        let now = Clock.now
+        return now < end ? Int((end - now + Clock.second - 1) / Clock.second) : 0
+    }
+
+    func run() async {
+        do {
+            try await executor.prepare()
+            end = try await executor.waitForRelease()
+            guard !closing else { return }
+            try await executor.check()
+            let count = try keys.install(until: end)
+            observeChanges()
+            let state = try await executor.start()
+            let anchors = try await executor.barAnchors()
+            guard !closing else { return }
+            controls.show(anchors, remaining: remaining)
+            controls.update(state, remaining: remaining)
+            lastPointer = topology.pointer()
+            try Wire.report(.active(shortcuts: count))
+            active = true
+            heartbeat = Clock.now
+            timer = Timer(timeInterval: 0.10, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            if let timer { RunLoop.main.add(timer, forMode: .common) }
+            if order.kind == .proof {
+                for step in ProofStep.allCases {
+                    guard !closing else { return }
+                    let result = try await executor.step(step)
+                    controls.update(result, remaining: remaining)
+                    try await Task.sleep(for: .milliseconds(175))
+                }
+                finish(nil)
+            }
+        } catch { fail(error) }
+    }
+
+    private func observeChanges() {
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            center.addObserver(self, selector: #selector(stop), name: name, object: nil)
+        }
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification] {
+            center.addObserver(self, selector: #selector(changed), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(topologyChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    @objc private func changed() { nextObservation = 0 }
+    @objc private func stop() { finish(.topology, hard: true) }
+    @objc private func topologyChanged() {
+        if (try? DisplayCut(session: topology.session)) != topology { stop() }
+    }
+
+    private func input(_ command: Command) {
+        guard !closing else { return }
+        guard order.kind == .desktop, active else { finish(.cancelled); return }
+        // A newer workspace supersedes an undispatched workspace request.
+        // Never queue a window action behind another unresolved target.
+        if case .workspace = command, case .workspace = requests.last?.command { requests.removeLast() }
+        if !requests.isEmpty {
+            NSSound.beep()
+            return
+        }
+        let seq = fences.intent.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
+        requests.append(Sample(command: command, sequence: seq, at: Clock.now, pointer: topology.pointer()))
+        followAfter = nil
+        pump()
+    }
+
+    private func pump() {
+        guard !closing, active, started == nil, !requests.isEmpty else { return }
+        started = Clock.now
+        let sample = requests.removeFirst()
+        Task {
+            do { try accept(await executor.command(sample), sequence: sample.sequence) }
+            catch { fail(error) }
+            started = nil
+            pump()
+        }
+    }
+
+    private func accept(_ reply: Feedback?, sequence: UInt64) {
+        guard !closing, let reply else { return }
+        controls.update(reply.rail, remaining: remaining)
+        guard sequence == fences.intent.load(ordering: .acquiring) else { return }
+        if let n = reply.land {
+            landing.show(n, on: topology)
+            landAt = landAt ?? Clock.now
+        } else if !reply.rail.occupied.contains(reply.rail.selected) && landAt != nil {
+            return
+        } else {
+            landing.hide()
+            landAt = nil
+        }
+    }
+
+    private func tick() {
+        guard active, !closing else { return }
+        let now = Clock.now
+        guard now < end, parent.current, !Wire.stopped else { finish(nil); return }
+        if let landAt, now > landAt + 450 * Clock.ms, landing.unsafe {
+            finish(.unverified)
+            return
+        }
+        if now >= heartbeat + 300 * Clock.ms {
+            guard started.map({ now - $0 < 1_200 * Clock.ms }) ?? true else { finish(.timeout); return }
+            do { try Wire.report(.beat) } catch { finish(.channel); return }
+            heartbeat = now
+            controls.update(controls.state, remaining: remaining)
+        }
+        guard order.kind == .desktop else { return }
+        let point = topology.pointer()
+        if point?.x != lastPointer?.x || point?.y != lastPointer?.y || point?.display != lastPointer?.display {
+            lastPointer = point
+            followAfter = NSEvent.pressedMouseButtons == 0 ? now + 100 * Clock.ms : nil
+        }
+        let follow = followAfter.map { $0 <= now } == true && NSEvent.pressedMouseButtons == 0
+        guard started == nil, follow || now >= nextObservation || now >= nextBar else { return }
+        let refreshBar = now >= nextBar
+        if refreshBar { nextBar = now + 2 * Clock.second }
+        nextObservation = now + 650 * Clock.ms
+        started = now
+        if follow { followAfter = nil }
+        let sequence = fences.intent.load(ordering: .acquiring)
+        Task {
+            do {
+                let update = try await executor.reconcile(sequence: sequence, pointer: point, follow: follow)
+                accept(update, sequence: sequence)
+                if refreshBar && !closing {
+                    let anchors = try await executor.barAnchors()
+                    if !closing { controls.show(anchors, remaining: remaining) }
+                }
+            } catch { fail(error) }
+            started = nil
+            pump()
+        }
+    }
+
+    private func fail(_ error: Error) {
+        if let error = error as? TrialError { finish(error == .cancelled && active ? nil : error) }
+        else if let failure = error as? WMFailure {
+            switch failure {
+            case .identityChanged, .ambiguous, .stale, .incomplete, .missingWindow: finish(.inventory)
+            case .unsupported: finish(.unsupported)
+            default: finish(.unverified)
+            }
+        } else { finish(.controller) }
+    }
+
+    private func finish(_ issue: TrialError?, hard: Bool = false) {
+        guard !closing else { return }
+        closing = true
+        fences.cancel(hard: hard)
+        timer?.invalidate()
+        timer = nil
+        keys.uninstall()
+        controls.hide()
+        landing.hide()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+        Task {
+            await executor.close(issue)
+            exit(issue == nil ? 0 : 1)
+        }
+    }
+}

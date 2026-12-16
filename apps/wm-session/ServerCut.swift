@@ -13,6 +13,7 @@ struct ServerCut {
         let onScreen: Bool
     }
     let rows: [UInt32: Row]
+    let order: [Row]
     let byPID: [pid_t: [Row]]
 
     init(single: UInt32? = nil) throws {
@@ -20,6 +21,7 @@ struct ServerCut {
         guard let raw = CGWindowListCopyWindowInfo(options, single ?? kCGNullWindowID) as? [[String: Any]],
               !raw.isEmpty, raw.count <= 32_768 else { throw TrialError.inventory }
         var result: [UInt32: Row] = [:]
+        var z: [Row] = []
         var byPID: [pid_t: [Row]] = [:]
         for entry in raw {
             guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid > 1,
@@ -32,8 +34,10 @@ struct ServerCut {
                           onScreen: entry[kCGWindowIsOnscreen as String] as? Bool == true)
             guard result.updateValue(row, forKey: number) == nil else { throw TrialError.inventory }
             byPID[pid, default: []].append(row)
+            if row.onScreen { z.append(row) }
         }
         rows = result
+        order = z
         self.byPID = byPID
     }
 }

@@ -1,0 +1,23 @@
+#!/bin/bash
+# No NSApplication event loop, live keyboard registration, vendor CLI, AX
+# query, foreground app launch or desktop action in automated checks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if (( $# )); then exit 64; fi
+bash -n tools/wm.sh
+export MACOSX_DEPLOYMENT_TARGET=26.0
+for mode in debug release; do
+    tools/build.sh "$mode"
+    ".build/$mode/halcyon-wm-check"
+    python3 -B tests/verify_wm.py "$mode"
+done
+for mode in address thread; do
+    directory=".build/qualified-$mode"
+    xcrun swift build --disable-automatic-resolution --disable-dependency-cache \
+        --scratch-path "$directory" --sanitize "$mode" -c debug \
+        -Xswiftc -warnings-as-errors -Xswiftc -strict-concurrency=complete \
+        --product halcyon-wm-check
+    "$directory/debug/halcyon-wm-check"
+done
+git diff --check
+echo "PASS · WM transaction, failure and restoration gates. No handoff attempted."

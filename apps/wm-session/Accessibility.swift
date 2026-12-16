@@ -19,7 +19,7 @@ final class NativeWindow {
 
     static var trusted: Bool { AXIsProcessTrusted() }
 
-    private static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var answer: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &answer) == .success else { return nil }
         return answer
@@ -30,7 +30,7 @@ final class NativeWindow {
         return AXUIElementIsAttributeSettable(element, name as CFString, &answer) == .success && answer.boolValue
     }
 
-    private static func frame(_ element: AXUIElement) -> Rect? {
+    static func frame(_ element: AXUIElement) -> Rect? {
         var pair: CFArray?
         let names = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
         guard AXUIElementCopyMultipleAttributeValues(element, names, [], &pair) == .success,
@@ -148,6 +148,19 @@ final class NativeWindow {
         }
         if resized && (to.width > from.width || to.height > from.height) {
             try send(kAXSizeAttribute, AXValueCreate(.cgSize, &size))
+        }
+    }
+
+    func requestClose(check: () throws -> Void) throws {
+        _ = try read(ServerCut(single: number))
+        guard !isStream, bundle != "com.hnc.Discord", ownsFocus(), Self.ordinary(element),
+              let button = Self.value(element, kAXCloseButtonAttribute),
+              CFGetTypeID(button) == AXUIElementGetTypeID() else { throw WMFailure.unsupported }
+        let element = button as! AXUIElement
+        guard AXUIElementSetMessagingTimeout(element, 0.075) == .success else { throw WMFailure.unsupported }
+        try check()
+        guard life.current, AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
+            throw WMFailure.noReadback
         }
     }
 

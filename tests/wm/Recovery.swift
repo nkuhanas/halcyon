@@ -83,7 +83,7 @@ func checkRecovery() throws {
     let exe = Bundle.main.executableURL!.resolvingSymlinksInPath().path
     // Each row launches a real, unprivileged, headless peer. No incumbent,
     // accessibility APIs or global session files in the qualification graph.
-    for fault in ["normal", "stopped", "absent", "uncertain", "died", "registration", "changed",
+    for fault in ["normal", "stopped", "absent", "preflight", "uncertain", "died", "registration", "changed",
                   "malformed", "stall", "partial", "failedReturn"] {
         let lock = try Interlock(directory: base)
         let child = try TrialChild(exe, ["--peer", fault, tmp.path])
@@ -92,13 +92,15 @@ func checkRecovery() throws {
         var active = false, succeeded = false
         do {
             try guardian.run(fault == "partial" ? .proof : .desktop, seconds: 2,
-                             stop: { fault == "stopped" && active }) { event in
+                             stop: { fault == "stopped" && active }, beforePause: {
+                if fault == "preflight" { throw TrialError.inventory }
+            }) { event in
                 if case .active = event { active = true }
             }
             succeeded = true
         } catch {}
         check(succeeded == ["normal", "stopped"].contains(fault))
-        let paused = !["absent", "malformed"].contains(fault)
+        let paused = !["absent", "malformed", "preflight"].contains(fault)
         check(owner.outcome == (paused ? "CPR" : "C"))
         check(owner.reaps == paused && child.pollExit() != nil)
         if fault == "failedReturn" {
@@ -108,7 +110,7 @@ func checkRecovery() throws {
         check(try lock.state() == .clean)
     }
     try checkInterlock(base)
-    print("PASS · independent guard, 11 process paths including stalled/dead writer, lost incumbent and failed recovery")
+    print("PASS · independent guard, 12 process paths including stalled/dead writer, lost incumbent and failed recovery")
 }
 
 private func checkInterlock(_ base: Int32) throws {

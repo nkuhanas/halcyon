@@ -17,6 +17,7 @@ final class Migration: Pausable {
     var pid: pid_t { incumbent.lifetime.pid }
     var birth: UInt64 { incumbent.lifetime.birth }
     private var subscription: TrialChild?
+    var streamPID: pid_t? { subscription?.pid }
 
     init(_ incumbent: Incumbent) { self.incumbent = incumbent }
 
@@ -136,7 +137,7 @@ package final class Guardian {
     }
 
     package func run(_ kind: TrialKind, seconds: Int, stop: () -> Bool = { false },
-                     report: (Progress) -> Void = { _ in }) throws {
+                     beforePause: () throws -> Void = {}, report: (Progress) -> Void = { _ in }) throws {
         guard (1...300).contains(seconds) else { throw TrialError.lease }
         let token = try interlock.prepare(pid: incumbent.pid, birth: incumbent.birth)
         let grant = Commission(kind, token, seconds: seconds, fixture: fixture?.pid)
@@ -152,6 +153,8 @@ package final class Guardian {
                     throw TrialError.fixture
                 }
             }
+            try beforePause()
+            guard !stop(), worker.quiet else { throw TrialError.cancelled }
             try interlock.arm()
             offNS = Clock.now
             let end = offNS + UInt64(seconds) * Clock.second

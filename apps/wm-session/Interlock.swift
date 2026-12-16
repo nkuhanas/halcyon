@@ -57,8 +57,8 @@ package final class Interlock {
         var request = [UInt8](repeating: 0, count: 128)
         let length = pread(cancel, &request, request.count, 0)
         guard length >= 0 else { throw TrialError.lease }
-        return (bytes[0] == 80 ? .preparing : .armed, id, length == id.utf8.count
-            && request.prefix(length).elementsEqual(id.utf8))
+        return (bytes[0] == 80 ? .preparing : .armed, id, length >= id.utf8.count
+            && request.prefix(id.utf8.count).elementsEqual(id.utf8))
     }
 
     package func state() throws -> State { try record().0 }

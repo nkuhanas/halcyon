@@ -1,0 +1,89 @@
+"""Check actual binaries, routes and command boundaries without opening an app."""
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from verify_offline import route
+
+root = Path(__file__).resolve().parents[1]
+folder = root / ".build" / sys.argv[1]
+
+
+def run(*argv, expected=0):
+    answer = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, cwd=root)
+    assert answer.returncode == expected, (argv, answer.returncode, answer.stderr[:500])
+    return answer.stdout.decode()
+
+
+def dependencies(name):
+    result = {name}
+    while True:
+        new = result.union(*(graph[key] for key in result))
+        if new == result:
+            return result
+        result = new
+
+
+manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
+graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
+assert dependencies("WindowManager") == {
+    "WindowManager", "WindowSession", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
+    "BarSession", "WorkspaceReports", "HalcyonAppearance",
+}
+for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "TrialWindows", "PlannerFixtures"):
+    assert not dependencies(name).intersection({"WindowSession", "OwnerDesktop", "WindowManager"})
+for name in ("halcyon-wm", "halcyon-wm-check", "halcyon-wm-stage"):
+    run("codesign", "--verify", "--strict", folder / name)
+binary = folder / "halcyon-wm"
+symbols = run("xcrun", "nm", "-u", binary)
+for symbol in ("_RegisterEventHotKey", "_UnregisterEventHotKey", "_AXUIElementSetAttributeValue",
+               "_AXUIElementCopyMultipleAttributeValues", "_CGWindowListCopyWindowInfo", "_waitpid", "_flock"):
+    assert symbol in symbols, symbol
+for symbol in ("_CGEventPost", "_CGWarpMouseCursorPosition", "_AXIsProcessTrustedWithOptions", "_SCStream",
+               "_CGWindowListCreateImage", "_CGDisplayCreateImage", "_CGConfigureDisplay", "_listen", "_bind",
+               "_task_for_pid", "_proc_terminate", "_NSAppleScript", "_CGEventTapCreate"):
+    assert symbol not in symbols, symbol
+for name in ("halcyon-wm-stage", "halcyon", "halcyon-bar"):
+    symbols = run("xcrun", "nm", "-u", folder / name)
+    assert all(s not in symbols for s in ("_RegisterEventHotKey", "_AXUIElementSetAttributeValue",
+                                          "_AXUIElementPerformAction"))
+run(binary, "help")
+for args in [[], ["trial"], ["trial", "0"], ["trial", "301"], ["trial", "10", "more"], ["prove", "5"],
+             ["enable", "off"], ["run", "arbitrary"], ["trial", "-1"], ["--help"]]:
+    run(binary, *args, expected=64)
+run(folder / "halcyon-wm-stage", expected=64)
+
+reference = (root / "docs/discovery/evidence/reference.md").read_text().partition("## First-match risks")[0]
+expected = {}
+positions = set()
+for line in reference.splitlines():
+    match = re.fullmatch(r"\| `([^`]+)` \| (.+) \| `([^`]+)` \|", line)
+    if match:
+        chord, keys, receiver = match.groups()
+        expected[chord] = route(receiver)
+        positions.update(s.split(" ")[0] for s in keys.split(", "))
+actual = [s.split("\t") for s in run(folder / "halcyon-wm-check", "bindings").splitlines()]
+assert len(actual) == len(expected) == 56 and len(positions) == 83 and dict(actual) == expected
+pure = root / "packages/wm"
+for path in pure.glob("*.swift"):
+    source = path.read_text()
+    assert set(re.findall(r"^import (.*)$", source, re.M)) <= {"DesktopCore", "WindowPlanner"}
+    assert not re.search(r"\b(NSApp|NSWorkspace|DispatchQueue|CGEvent|Foundation|Task|Process|AXUIElement)\b", source)
+for path in (root / "apps/wm-session").glob("*.swift"):
+    source = path.read_text()
+    assert not re.search(r"list-\w|runLight|@unchecked|@preconcurrency|AXIsProcessTrustedWithOptions|"
+                         r"CGEvent|CGWarp|NSAppleScript|NSPasteboard|IOHID|\.terminate\(|\bProcess\(", source), path
+    if path.name != "Processes.swift":
+        assert not re.search(r"\bkill\(", source), path
+    if path.name != "Accessibility.swift":
+        assert not re.search(r"AXUIElement(SetAttributeValue|PerformAction)\(", source), path
+    if path.name != "Incumbent.swift":
+        assert "BarChild.capture" not in source
+incumbent = (root / "apps/wm-session/Incumbent.swift").read_text()
+assert re.findall(r'client\.path, (\[.*?\])', incumbent) == [
+    '["subscribe", "mode-changed"]', '["subscribe", "mode-changed"]',
+    '["enable", "--fail-if-noop", "off"]', '["enable", "on"]',
+]
+print("PASS · isolated binaries, fixed handoff vocabulary, 83 reference emissions → 56 receivers, no input injection")

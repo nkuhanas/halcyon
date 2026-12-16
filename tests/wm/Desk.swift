@@ -50,9 +50,9 @@ struct Rig {
     }
     func window(_ n: UInt64) -> ManagedWindow { Self.make(n) }
 
-    mutating func read() -> Measurement {
+    mutating func read() -> FrameSample {
         seq += 1
-        return Measurement(sequence: seq, tick: seq, frames: frames)
+        return FrameSample(sequence: seq, tick: seq, frames: frames)
     }
 
     mutating func propose(_ change: DesktopEdit) throws -> PendingLayout {
@@ -91,15 +91,15 @@ func checkDesk() throws {
     for row in hold.writes {
         var shouldFail = stable
         for other in hold.writes where other.window != row.window { shouldFail[other.window] = other.desired }
-        refuses { try r.desk.commit(hold, observed: Measurement(sequence: 30, tick: 29, frames: shouldFail)) }
+        refuses { try r.desk.commit(hold, observed: FrameSample(sequence: 30, tick: 29, frames: shouldFail)) }
         check(r.desk.exposed(b))
     }
     var complete = stable
     for row in hold.writes { complete[row.window] = row.desired }
-    refuses { try r.desk.commit(hold, observed: Measurement(sequence: r.seq, tick: r.seq, frames: complete)) }
+    refuses { try r.desk.commit(hold, observed: FrameSample(sequence: r.seq, tick: r.seq, frames: complete)) }
     let solo = try r.key(.solo, a)
     check(!r.desk.exposed(b) && r.desk.exposed(d) && r.frames[a] == r.screens[0].work)
-    refuses { try r.desk.commit(solo, observed: Measurement(sequence: 99, tick: 99, frames: complete)) }
+    refuses { try r.desk.commit(solo, observed: FrameSample(sequence: 99, tick: 99, frames: complete)) }
     refuses { try r.key(.float, b) }
     try r.key(.solo, a)
     check(r.frames == stable)

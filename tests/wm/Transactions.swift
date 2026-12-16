@@ -1,0 +1,96 @@
+import DesktopCore
+import OwnerDesktop
+import WindowPlanner
+import WindowSession
+
+final class Simulation: FramePort {
+    enum Fault: CaseIterable { case drop, drift, partial, lost, late, timeout, reused }
+    var sequence: UInt64 = 1
+    var frames: [ManagedWindow: Rect] = [:]
+    var submitted = 0
+    var commit = 0
+    var fault: Fault?
+    var trip = 0
+    var blocked = false
+    var clamp = 0
+
+    func authorized() throws {
+        if blocked { throw TrialError.lost }
+    }
+
+    func read(_ expected: Set<ManagedWindow>) throws -> FrameSample {
+        try authorized()
+        if submitted < trip || fault != .late { sequence += 1 }
+        if submitted >= trip && fault == .timeout { throw TrialError.timeout }
+        return FrameSample(sequence: sequence, tick: sequence, frames: frames.filter { expected.contains($0.key) })
+    }
+
+    func submit(_ request: PlacementRequest) throws {
+        try authorized()
+        submitted += 1
+        if submitted == trip {
+            switch fault {
+            case .lost: blocked = true
+            case .drop: return
+            case .partial:
+                frames[request.window] = request.desired.offset(x: request.expected.x, y: request.expected.y + 7)
+                return
+            case .drift:
+                frames[request.window] = request.desired.offset(x: request.desired.x - 3, y: request.desired.y)
+                return
+            case .reused: frames[request.window] = nil; return
+            case .late, .timeout, nil: break
+            }
+        }
+        let r = request.desired
+        frames[request.window] = request.visible ? r : r.offset(x: r.x, y: r.y - clamp)
+    }
+
+    func verified(_ result: FrameSample) { commit += 1 }
+}
+
+func exercise() throws -> (Transactions, Simulation, ManagedWindow, ManagedWindow) {
+    let fixture = try Rig()
+    let frames = Simulation()
+    frames.frames[fixture.a] = Rect(200, 200, 352, 330)
+    frames.frames[fixture.b] = Rect(620, 200, 352, 330)
+    let state = try OwnerDesk(session: fixture.session, screens: fixture.screens, visible: [1, 11], selected: 1,
+                              adopting: [Resident(fixture.a, slot: 1, frame: frames.frames[fixture.a]!)], focused: nil)
+    return (Transactions(state, frames), frames, fixture.a, fixture.b)
+}
+
+func checkTransactions() throws {
+    for clamp in [0, 27, 31, 47, 63] {
+        let (tx, port, first, second) = try exercise()
+        port.clamp = clamp
+        for step in ProofStep.allCases {
+            let receipt = try tx.apply(step.edit(first, second))
+            check(receipt.changed > 0)
+        }
+        check(tx.commits == ProofStep.allCases.count && tx.writes == port.submitted)
+        check(tx.desk.members == [first, second] && !tx.uncertain && tx.desk.selected == 1)
+        check(tx.desk.exposed(first) && tx.desk.exposed(second))
+    }
+    let (fail, bad, a, b) = try exercise()
+    bad.clamp = 64
+    try fail.apply(ProofStep.tile.edit(a, b))
+    try fail.apply(ProofStep.split.edit(a, b))
+    refuses { try fail.apply(ProofStep.solo.edit(a, b)) }
+    check(fail.uncertain)
+    for fault in Simulation.Fault.allCases {
+        for affected in 1...2 {
+            let (tx, port, first, second) = try exercise()
+            try tx.apply(ProofStep.tile.edit(first, second))
+            let before = tx.desk.layout
+            port.trip = port.submitted + affected
+            port.fault = fault
+            let change = ProofStep.split.edit(first, second)
+            refuses { try tx.apply(change) }
+            check(tx.uncertain && tx.desk.layout == before && tx.commits == 1)
+            let written = port.submitted
+            refuses { try tx.apply(change) }
+            check(written == port.submitted)
+        }
+    }
+    print("PASS · 13 native operations at 5 edge offsets, 14 fault cases, no replay after uncertain effects")
+}

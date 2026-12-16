@@ -1,35 +1,229 @@
+import AppKit
+import Carbon
 import DesktopCore
 import Foundation
+import OwnerDesktop
 
 package enum WindowSession {
+    private static let usage = "halcyon-wm status | check | rehearse | baseline SECONDS | prove | trial SECONDS | restore"
+
     @MainActor package static func run(_ args: [String]) -> Int32 {
-        if args == ["check"] {
-            do {
-                let inc = try Incumbent()
-                guard try inc.mode() == .enabled else { throw TrialError.disabled }
-                let displays = try DisplayCut(session: SessionID(UUID().uuidString))
-                let inventory = try Inventory(displays: displays)
-                let state = inventory.summary
-                let desk = try inventory.proposed(ServerCut())
-                print("Read only · AeroSpace enabled · AX available · \(state.displays) displays")
-                print("\(state.joined) matched windows · 20 slots · visible \(state.visible) · selected \(desk.selected)")
-                print("Publisher age \(state.ageMS) ms · partial coverage · no hotkeys or writes")
-                return 0
-            } catch {
-                print("Check withheld · \(error)")
+        signal(SIGPIPE, SIG_IGN)
+        do {
+            if args == ["--controller"] {
+                let app = NSApplication.shared
+                guard app.setActivationPolicy(.accessory) else { throw TrialError.controller }
+                let controller = try Controller()
+                Task { @MainActor in await controller.run() }
+                withExtendedLifetime(controller) { app.run() }
                 return 1
             }
-        }
-        if args == ["status"] {
-            do {
-                print("AeroSpace · \(try Incumbent().mode())")
+            if args == ["status"] {
+                let state = try Interlock().state()
+                print("AeroSpace · \(try Incumbent().mode())   Halcyon WM · \(state)")
                 return 0
-            } catch {
-                print("Mode unavailable · \(error)")
-                return 1
+            }
+            if args == ["restore"] { try restore(); return 0 }
+            if args == ["check"] || args == ["rehearse"] {
+                try check(peer: args == ["rehearse"])
+                return 0
+            }
+            if args.count == 2, let seconds = Int(args[1]), (5...300).contains(seconds) {
+                if args[0] == "baseline" {
+                    try baseline(seconds)
+                    return 0
+                }
+                if args[0] == "trial" {
+                    try perform(.desktop, seconds: seconds)
+                    return 0
+                }
+            }
+            if args == ["prove"] {
+                try perform(.proof, seconds: 9)
+                return 0
+            }
+            print(usage)
+            return args == ["help"] ? 0 : 64
+        } catch {
+            let reason: String
+            switch error {
+            case TrialError.unsafeSession: reason = "Use an unlocked local desktop with secure entry off and keys released."
+            case TrialError.access: reason = "Accessibility unavailable in this launch context. No permission was requested."
+            case TrialError.remoteInput: reason = "Protecting Moonlight ownership. Return to a local app first."
+            case TrialError.busy: reason = "Another handoff owns the trial lock."
+            case TrialError.unrecovered, TrialError.restoreFailed:
+                reason = "Recovery is pending. Run tools/wm.sh restore."
+            case TrialError.disabled: reason = "AeroSpace must be in main mode before a trial."
+            case TrialError.inventory: reason = "Window evidence changed or is incomplete. Retry check once the bar settles."
+            case TrialError.topology: reason = "Need a stable, unlocked desktop with one or two independent displays."
+            case TrialError.incompatible: reason = "The running installation or mode did not match the qualified build."
+            case let issue as TrialError: reason = issue.rawValue
+            case let issue as WMFailure: reason = issue.rawValue
+            default: reason = "Cannot establish a safe, current session."
+            }
+            print("WM stopped · \(reason)")
+            return 1
+        }
+    }
+
+    private static func worker() throws -> TrialChild {
+        try TrialChild(Lifetime(getpid()).executable(), ["--controller"])
+    }
+
+    @MainActor private static func check(peer: Bool) throws {
+        let inc = try Incumbent()
+        guard try inc.mode() == .enabled else { throw TrialError.disabled }
+        let displays = try DisplayCut(session: SessionID(UUID().uuidString))
+        let inventory = try Inventory(displays: displays)
+        let state = inventory.summary
+        let cut = try ServerCut()
+        let desk = try inventory.proposed(cut)
+        print("Halcyon rail anchors · \(BarAnchor.locate(displays, cut).count) of \(state.displays)")
+        print("Read only · AeroSpace enabled · AX available · \(state.displays) displays")
+        print("\(state.joined) matched windows · 20 slots · visible \(state.visible) · selected \(desk.selected)")
+        print("Publisher age \(state.ageMS) ms · partial coverage · no hotkeys or writes")
+        if peer {
+            try eligible()
+            let lock = try Interlock()
+            let token = try lock.prepare(pid: inc.lifetime.pid, birth: inc.lifetime.birth)
+            defer { try? lock.recover(pid: inc.lifetime.pid, birth: inc.lifetime.birth) { throw TrialError.lease } }
+            let child = try worker()
+            defer { child.stop(graceMS: 400) }
+            let request = Commission(.desktop, token, seconds: 5, fixture: nil)
+            try child.send(Wire.encode(Direction.prepare(request)))
+            let reply = try child.line(until: Clock.now + 6 * Clock.second)
+            let event = try JSONDecoder().decode(Progress.self, from: reply)
+            if case .failed(let issue) = event { throw issue }
+            guard event == .ready(screens: state.displays, joined: state.joined) else { throw TrialError.inventory }
+            try child.send(Wire.encode(Direction.stop))
+            let result = try child.line(until: Clock.now + Clock.second)
+            guard try JSONDecoder().decode(Progress.self, from: result) == .failed(.cancelled),
+                  child.stop(graceMS: 400) != -1, try inc.mode() == .enabled else { throw TrialError.lost }
+            print("PASS · separate controller agreed, cancelled and reaped before release")
+        }
+    }
+
+    private static func restore() throws {
+        let lock = try Interlock()
+        let inc = try Incumbent()
+        if try lock.state() != .clean {
+            try lock.requestStop()
+            let deadline = Clock.now + 12 * Clock.second
+            repeat {
+                if try lock.state() == .clean { break }
+                do {
+                    try lock.recover(pid: inc.lifetime.pid, birth: inc.lifetime.birth) { try inc.resume() }
+                    break
+                } catch TrialError.busy { usleep(50_000) }
+            } while Clock.now < deadline
+        }
+        guard try lock.state() == .clean, try inc.mode() == .enabled else { throw TrialError.restoreFailed }
+        print("AeroSpace enabled · no native writer")
+    }
+
+    private static func baseline(_ seconds: Int) throws {
+        let vendor = try Incumbent()
+        let stream = try vendor.monitor(.enabled)
+        guard let sampler = Sampler("incumbent", [vendor.lifetime.pid]) else { throw TrialError.process }
+        for i in 0...(seconds * 4) {
+            if i != 0 { usleep(250_000) }
+            guard stream.quiet else { throw TrialError.lost }
+            sampler.read()
+        }
+        guard let result = sampler.report(), result.samples == seconds * 4 + 1 else { throw TrialError.process }
+        try publish(result)
+    }
+
+    @MainActor private static func eligible() throws {
+        guard !IsSecureEventInputEnabled(),
+              NSEvent.pressedMouseButtons == 0,
+              NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+              session[kCGSessionOnConsoleKey as String] as? Bool == true,
+              session["CGSSessionScreenIsLocked"] as? Bool != true,
+              let front = NSWorkspace.shared.frontmostApplication, !front.isTerminated,
+              front.bundleIdentifier != "com.apple.loginwindow" else { throw TrialError.unsafeSession }
+    }
+
+    @MainActor private static func perform(_ kind: TrialKind, seconds: Int) throws {
+        try eligible()
+        let owner = try Incumbent()
+        guard try owner.mode() == .enabled else { throw TrialError.disabled }
+        let topology = try DisplayCut(session: SessionID(UUID().uuidString))
+        let baseline = try Inventory(displays: topology)
+        let migration = Migration(owner)
+        let locks = try Interlock()
+        let signals = Interrupts()
+        let child = try worker()
+        let stage: TrialChild?
+        if kind == .proof {
+            guard let own = Bundle.main.executableURL?.resolvingSymlinksInPath() else { throw TrialError.fixture }
+            stage = try TrialChild(own.deletingLastPathComponent().appendingPathComponent("halcyon-wm-stage").path,
+                                   ["--disposable"])
+        } else { stage = nil }
+        let guardian = Guardian(locks, migration, child, fixture: stage)
+        var result = Exercise(kind: kind)
+        var counters: [Sampler] = []
+        print("Watching for \(seconds)s maximum · Restore AeroSpace on screen or tools/wm.sh restore")
+        fflush(nil)
+        // No terminal output on the critical path. A stopped reader must
+        // not be able to delay automatic restoration.
+        let running: Result<Void, Error> = Result {
+            try guardian.run(kind, seconds: seconds, stop: { signals.cancelled.load(ordering: .acquiring) },
+                             beforePause: {
+                try eligible()
+                try topology.validate()
+                let final = try baseline.compare(ServerCut())
+                guard final.homes, final.front, final.frames == baseline.residents.count else {
+                    throw TrialError.inventory
+                }
+            }) { event in
+                switch event {
+                case .ready(let screens, let joined):
+                    result.screens = screens
+                    result.joined = joined
+                case .active(let shortcuts):
+                    result.shortcuts = shortcuts
+                    let streams = [migration.streamPID, Sampler.stream(of: child.pid)].compactMap { $0 }
+                    counters = [
+                        Sampler("guard-and-writer", [getpid(), child.pid]),
+                        Sampler("compatibility-streams", streams),
+                        Sampler("suspended-incumbent", [owner.lifetime.pid]),
+                        stage.flatMap { Sampler("disposable-app", [$0.pid]) },
+                    ].compactMap { $0 }
+                case .verified(let name, let count, let us):
+                    result.steps.append(.init(name: name, writes: count, microseconds: us))
+                case .finished(let writes, let frames):
+                    result.changes = writes
+                    result.committed = frames
+                case .beat, .failed: break
+                }
+                for meter in counters { meter.read() }
             }
         }
-        print("Usage · halcyon-wm status")
-        return 64
+        result.costs = counters.compactMap { $0.report() }
+        result.restored = guardian.restored
+        if guardian.restored {
+            result.offMS = (guardian.returnedNS - guardian.offNS) / Clock.ms
+            result.resumeMS = (guardian.returnedNS - guardian.resumingNS) / Clock.ms
+            print("AeroSpace enabled · native writer reaped · \(result.offMS) ms handoff including return")
+            fflush(nil)
+            let deadline = Clock.now + (kind == .proof ? 22 : 1) * Clock.second
+            repeat {
+                if let observed = try? baseline.compare(ServerCut()) {
+                    result.sameHomes = observed.homes
+                    result.sameFront = observed.front
+                    result.freshTable = observed.fresh
+                    result.matchedFrames = observed.frames
+                    if observed.fresh || kind == .desktop { break }
+                }
+                usleep(250_000)
+                _ = RunLoop.current.run(mode: .default, before: Date())
+            } while Clock.now < deadline
+        }
+        try publish(result)
+        try running.get()
+        guard result.passed, try owner.mode() == .enabled else { throw TrialError.unverified }
+        print("PASS · \(result.committed) layouts · \(result.changes) frame changes · \(result.shortcuts) shortcuts")
     }
 }

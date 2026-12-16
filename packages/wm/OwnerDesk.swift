@@ -20,7 +20,7 @@ package enum DesktopEdit: Sendable {
     case gone(ManagedWindow)
 }
 
-package struct Measurement: Sendable {
+package struct FrameSample: Sendable {
     package let sequence, tick: UInt64
     package let frames: [ManagedWindow: Rect]
     package init(sequence: UInt64, tick: UInt64, frames: [ManagedWindow: Rect]) {
@@ -46,7 +46,7 @@ package struct PlacementRequest: Equatable, Sendable {
 package struct PendingLayout: Sendable {
     fileprivate let base: LayoutState
     fileprivate let priorSequence: UInt64
-    fileprivate let input: Measurement
+    fileprivate let input: FrameSample
     fileprivate let proposed: OwnerDesk
     package let placements: [PlacementRequest]
     package let attention: ManagedWindow?
@@ -108,7 +108,7 @@ package struct OwnerDesk: Sendable {
         layout = try plan.applying(to: layout, observation: observation, policy: layout.policy)
     }
 
-    package func prepare(_ change: DesktopEdit, given input: Measurement) throws -> PendingLayout {
+    package func prepare(_ change: DesktopEdit, given input: FrameSample) throws -> PendingLayout {
         guard input.sequence > lastSequence, input.tick >= lastTick,
               input.frames.count <= Self.limit, input.frames.values.allSatisfy(\.valid) else {
             throw WMFailure.stale
@@ -175,7 +175,7 @@ package struct OwnerDesk: Sendable {
                              placements: placements, attention: attention)
     }
 
-    private mutating func perform(_ intent: OwnerIntent, _ input: Measurement) throws -> ManagedWindow? {
+    private mutating func perform(_ intent: OwnerIntent, _ input: FrameSample) throws -> ManagedWindow? {
         if case .workspace(let n) = intent.command {
             try advance(.navigate(Slot.id(n)), tick: input.tick)
             return selection
@@ -198,7 +198,7 @@ package struct OwnerDesk: Sendable {
         return selection
     }
 
-    package mutating func commit(_ plan: PendingLayout, observed: Measurement) throws {
+    package mutating func commit(_ plan: PendingLayout, observed: FrameSample) throws {
         guard layout == plan.base, lastSequence == plan.priorSequence, lastSequence < plan.input.sequence,
               observed.sequence > plan.input.sequence, observed.tick >= plan.input.tick else { throw WMFailure.stale }
         guard observed.frames.count == plan.placements.count,

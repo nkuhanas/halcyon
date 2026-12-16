@@ -1,0 +1,204 @@
+import AppKit
+import BarSession
+import DesktopCore
+import OwnerDesktop
+import WindowPlanner
+
+struct RailState: Equatable, Sendable {
+    let visible: [Int]
+    let selected: Int
+    let occupied: Set<Int>
+    let status: String
+    let revision: UInt64
+
+    init(_ desk: OwnerDesk, _ status: String) {
+        self.status = status
+        selected = desk.selected
+        visible = desk.visible
+        occupied = Set(desk.layout.trees.compactMap { id, tree in
+            tree.members.isEmpty ? nil : Slot.number(id)
+        })
+        revision = desk.layout.version.revision
+    }
+}
+
+struct Sample: Sendable {
+    let command: Command
+    let sequence: UInt64
+    let at: UInt64
+    let pointer: PointerSample?
+}
+
+// AX can block. The Cocoa event loop never performs a read or a write.
+// The one serial execution lane owns both the ledger and all element refs.
+actor Executor {
+    nonisolated private let queue = DispatchSerialQueue(label: "halcyon.wm.placement", qos: .userInteractive)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    let parent: Lifetime
+    let topology: DisplayCut
+    let fences: Fences
+    let order: Commission
+    private var guardFile: Interlock?
+    private var vendor: Incumbent?
+    private var initial: Inventory?
+    private var grant: Grant?
+    var port: NativeFrames?
+    var transactions: Transactions?
+    private var examples: (ManagedWindow, ManagedWindow)?
+    var generation: UInt64 = 0
+    var known = Set<UInt32>()
+    var missing = Set<ManagedWindow>()
+    var launching: LaunchOrigin?
+    var arrival: LaunchMatch?
+    var pendingCandidates: [UInt32: UInt64] = [:]
+    var focusShieldUntil: UInt64 = 0
+
+    init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
+        self.order = order
+        self.parent = parent
+        self.topology = topology
+        self.fences = fences
+    }
+
+    func prepare() throws {
+        let lock = try Interlock()
+        try lock.enter(order.session)
+        guardFile = lock
+        let owner = try Incumbent()
+        guard order.session.hasSuffix("/\(owner.lifetime.pid)/\(owner.lifetime.birth)") else {
+            throw TrialError.process
+        }
+        vendor = owner
+        let inventory = try Inventory(displays: topology)
+        initial = inventory
+        _ = try inventory.proposed(ServerCut())
+        try lock.ensure(.preparing)
+        guard try owner.mode() == .enabled, parent.current, order.seconds > 0, order.seconds <= 300,
+              !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.lost }
+        try Wire.report(.ready(screens: topology.screens.count, joined: inventory.residents.count))
+    }
+
+    func waitForRelease() throws -> UInt64 {
+        guard let lock = guardFile, let vendor,
+              case .begin(let deadline) = try Wire.next(until: Clock.now + 6 * Clock.second),
+              deadline > Clock.now, deadline <= Clock.now + UInt64(order.seconds) * Clock.second else {
+            throw TrialError.cancelled
+        }
+        grant = try Grant(order, peer: parent, interlock: lock, vendor: vendor,
+                          displays: topology, until: deadline, fences: fences)
+        return deadline
+    }
+
+    func start() throws -> RailState? {
+        guard let grant, let initial else { throw TrialError.lease }
+        try grant.check()
+        let frames = NativeFrames(grant)
+        port = frames
+        if let fixture = grant.fixture {
+            guard initial.front?.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+                throw WMFailure.focusChanged
+            }
+            let (a, b) = try makeSamples(fixture)
+            try frames.admit(a)
+            try frames.admit(b)
+            examples = (a.id, b.id)
+            let desk = try OwnerDesk(session: topology.session, screens: topology.screens,
+                                     visible: topology.screens.count == 1 ? [1] : [1, 11], selected: 1,
+                                     adopting: [Resident(a.id, slot: 1, frame: a.initial)], focused: nil)
+            transactions = Transactions(desk, frames)
+            return nil
+        }
+        let stable = try settled(initial)
+        for item in initial.residents.values {
+            item.snapshot = try item.read(stable)
+            try frames.admit(item)
+            generation = max(generation, item.id.id.generation)
+        }
+        known = Set(stable.rows.keys)
+        let run = try Transactions(initial.proposed(stable), frames)
+        transactions = run
+        try run.apply(.acquire)
+        return RailState(run.desk, "Native WM")
+    }
+
+    private func settled(_ initial: Inventory) throws -> ServerCut {
+        let deadline = Clock.now + 800 * Clock.ms
+        var prior: [UInt32: Rect] = [:]
+        repeat {
+            try port?.authorized()
+            let server = try ServerCut()
+            do {
+                var frames: [UInt32: Rect] = [:]
+                for item in initial.residents.values {
+                    let frame = try item.read(server)
+                    if Screen.parked(frame, on: topology.screens) { throw WMFailure.noReadback }
+                    frames[item.number] = frame
+                }
+                if prior == frames { return server }
+                prior = frames
+            } catch WMFailure.noReadback { prior.removeAll() }
+            usleep(25_000)
+        } while Clock.now < deadline
+        throw TrialError.inventory
+    }
+
+    private func makeSamples(_ life: Lifetime) throws -> (NativeWindow, NativeWindow) {
+        let end = Clock.now + 1_200 * Clock.ms
+        repeat {
+            try port?.authorized()
+            let server = try ServerCut()
+            let candidates = (server.byPID[life.pid] ?? []).filter {
+                $0.onScreen && $0.layer == 0 && $0.frame.width > 200 && $0.frame.height > 200
+            }.sorted { $0.frame.x < $1.frame.x }
+            if candidates.count == 2, let handles = try? NativeWindow.windows(life), handles.count == 2 {
+                let pair = try candidates.enumerated().map { i, row in
+                    try NativeWindow(row, server, topology.session, generation: UInt64(i + 1),
+                                     life: life, handles: handles)
+                }
+                return (pair[0], pair[1])
+            }
+            usleep(20_000)
+        } while Clock.now < end
+        throw TrialError.fixture
+    }
+
+    func step(_ step: ProofStep) throws -> RailState {
+        guard order.kind == .proof, let examples, let transactions, let initial,
+              initial.front?.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            throw WMFailure.focusChanged
+        }
+        let start = Clock.now
+        let result = try transactions.apply(step.edit(examples.0, examples.1))
+        let us = (Clock.now - start) / 1_000
+        guard result.changed > 0, initial.front?.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier
+        else { throw TrialError.unverified }
+        try Wire.report(.verified(step, changed: result.changed, microseconds: us))
+        return RailState(transactions.desk, "Verified · \(step.rawValue)")
+    }
+
+    func check() throws {
+        guard let grant else { throw TrialError.lease }
+        try grant.check()
+    }
+
+    func close(_ failure: TrialError?) {
+        let unresolved = port?.compensate() ?? 0
+        let frames = transactions?.commits ?? 0
+        let writes = transactions?.writes ?? 0
+        transactions = nil
+        port = nil
+        grant?.monitor.stop()
+        grant = nil
+        if let vendor, let lock = guardFile, !parent.current || getppid() != parent.pid {
+            // The guardian itself died. This lane has surrendered all handles
+            // and is still holding the writer lock. Take the abandoned guard
+            // lock too before attempting a last-resort return.
+            try? lock.recover(pid: vendor.lifetime.pid, birth: vendor.lifetime.birth) {
+                try vendor.resume()
+            }
+        }
+        if let failure { try? Wire.report(.failed(failure)) }
+        else if unresolved != 0 { try? Wire.report(.failed(.unverified)) }
+        else { try? Wire.report(.finished(writes: writes, frames: frames)) }
+    }
+}
