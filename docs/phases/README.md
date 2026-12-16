@@ -1,6 +1,6 @@
 # Phase register
 
-**Native login WM** · [Controls and recovery](WindowManager/README.md) · [Measurements](../performance/wm/README.md). [D32](../deltas/HAL-DELTA-0011.md) extends the D31 trials to native login with AeroSpace available for recovery.
+**Native login WM** · [Controls and recovery](WindowManager/README.md) · [Measurements](../performance/wm/README.md). [D32](../deltas/HAL-DELTA-0011.md) extends the D31 trials to native login with AeroSpace available for recovery. [D33](../deltas/HAL-DELTA-0012.md) covers personal WM signing across updates.
 
 **Current bar** · [Independent login bar](IndependentBar/README.md) · [Release measurements](../performance/README.md). D28–D30 cover startup, local RAM controls and selectable themes. D32 retires SketchyBar recovery. The [native bar handoff](Bar/README.md) and [five-meter trial](Meters/README.md) are historical. Their temporary launch and restore instructions apply only to the corresponding revisions.
 
