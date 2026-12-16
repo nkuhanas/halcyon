@@ -43,7 +43,7 @@ def costs(rows, versions):
         fields(row, "wm bar displays version minutes")
         revision(row["wm"])
         revision(row["bar"])
-        require(row["displays"] == (2 if row["version"] in ("docked", "utility") else 1), "display count")
+        require(row["displays"] == (2 if row["version"] in ("docked", "utility", "reveal") else 1), "display count")
         require(len(row["minutes"]) == 2, "incomplete collection")
         for i, minute in enumerate(row["minutes"], 1):
             fields(minute, "combined components")
@@ -116,13 +116,17 @@ def comparison(record, pins):
     return switches(record, "comparison")
 
 
+def supplement(root, name):
+    data = (root / f"{name}.json").read_bytes()
+    require((root / f"{name}.sha256").read_text() == f"{sha256(data).hexdigest()}  {name}.json\n",
+            f"{name} checksum mismatch")
+    return json.loads(data)
+
+
 def utility(root):
     # The active geometry session and the later signed update have
     # different source revisions. Never pool their measurements.
-    data = (root / "utility.json").read_bytes()
-    require((root / "utility.sha256").read_text() == f"{sha256(data).hexdigest()}  utility.json\n",
-            "utility checksum mismatch")
-    row = json.loads(data)
+    row = supplement(root, "utility")
     fields(row, "settlement release native")
     live = row["settlement"]
     fields(live, "wm displays shortcuts rebinds selectionsVerified selectionsReceived closesSent closesConfirmed input")
@@ -188,6 +192,7 @@ def verify(root):
             new = median(r["native"][0]["transactionNS"][rank] for r in runs)
             print(f"{row['version']} median of {rank} · helper {old/1e6:.3f} ms · native {new/1e6:.6f} ms")
     misses += utility(root)
+    costs([supplement(root, "reveal")], ["reveal"])
     print("PASS · cutover aggregates, source and terminal accounting. This verifier only read the archive.")
     return misses
 

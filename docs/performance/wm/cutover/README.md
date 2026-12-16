@@ -76,6 +76,12 @@ The [replay](../../../../tests/wm/ParkedSplit.swift) failed with an unverified t
 
 Release smoke test from `tools/verify-wm.sh` on that revision, with 20 warmups and 5,000 synthetic switches per tier. Planning / verified transaction p95 was 43.208 / 68.916 µs at 30 windows and 99.084 / 169.458 µs at 96. The synthetic port excludes AX delivery and has no estimate for the extra readbacks on the affected reveal. These numbers cannot establish a live interaction improvement.
 
+**Live check after the patch.** The two previously parked terminals were visible together before the next signed update. After updating to `2743a4f8591c98a76fa6aa9940aa9773db846f7f`, both observed frames exactly matched their planned halves on the upper display. The external workspace was 12 and selected. The laptop retained its own workspace. All seven managed windows matched, the new worker reported zero writes, and both bars had a fresh native source. This verifies the resulting layout and retention across update. It does not measure the first reveal's latency, cursor movement, or prove why the original focus changed.
+
+The additional [restart cases](../../../../tests/wm/ParkedSplit.swift) use independent fixtures. After a partial reveal, recover the visible bank from a complete set of known lifetimes and two consistent observations. Only a new explicit command can finish the resize. Omit this recovery for ambiguous evidence. A visible frame with a hidden home cannot authorize a transfer to the empty workspace receiver.
+
+[Two additional minutes on the signed recovery build](reveal.json) · [Checksum](reveal.sha256). The same four processes stayed in place during a clean build and headless checks. The worker reported no navigation, writes or rebinds during the sample. Median physical footprint for WM alone was 12.00 / 12.13 MiB and for WM plus bar was 30.06 / 30.17 MiB. Combined CPU was 1.133 / 1.368% of a core, plus 0.509 / 0.487% for reaped children. Interrupt wakeups were 27.02 / 29.50 per second and package-idle wakeups 0.38 / 0.61 per second. Other build activity can affect scheduling and package idle time. The intervals are descriptive, with no controlled energy or idle comparison.
+
 ## Reproduce
 
 ```sh

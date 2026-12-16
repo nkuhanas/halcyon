@@ -1,0 +1,148 @@
+{
+  "bar": "32d3102315c142ff130d6316ad1101183a81212b",
+  "displays": 2,
+  "minutes": [
+    {
+      "combined": {
+        "combinedFootprintBytes": {
+          "max": 32606368,
+          "p50": 31525024,
+          "p95": 32458912,
+          "p99": 32589984
+        },
+        "combinedResidentBytes": {
+          "max": 87310336,
+          "p50": 86310912,
+          "p95": 87310336,
+          "p99": 87310336
+        },
+        "cpuPercentOfOneCore": 1.133435329906089,
+        "elapsedSeconds": 61.062287667,
+        "interruptWakeupsPerSecond": 27.021588332854297,
+        "longestConsecutiveAbove64MiB": 0,
+        "packageIdleWakeupsPerSecond": 0.37666456463978715,
+        "reapedChildCPUPercentOfOneCore": 0.5093273937416062,
+        "samples": 241,
+        "samplesAbove64MiB": 0
+      },
+      "components": {
+        "bar": {
+          "combinedFootprintBytes": {
+            "max": 19825744,
+            "p50": 18941008,
+            "p95": 19825744,
+            "p99": 19825744
+          },
+          "combinedResidentBytes": {
+            "max": 45383680,
+            "p50": 45252608,
+            "p95": 45383680,
+            "p99": 45383680
+          },
+          "cpuPercentOfOneCore": 0.363718903792988,
+          "elapsedSeconds": 61.062287667,
+          "interruptWakeupsPerSecond": 2.3418709888473725,
+          "longestConsecutiveAbove64MiB": 0,
+          "packageIdleWakeupsPerSecond": 0.0655068808069195,
+          "reapedChildCPUPercentOfOneCore": 0.5093273937416062,
+          "samples": 241,
+          "samplesAbove64MiB": 0
+        },
+        "wm": {
+          "combinedFootprintBytes": {
+            "max": 12813392,
+            "p50": 12584016,
+            "p95": 12813392,
+            "p99": 12813392
+          },
+          "combinedResidentBytes": {
+            "max": 42319872,
+            "p50": 40976384,
+            "p95": 42319872,
+            "p99": 42319872
+          },
+          "cpuPercentOfOneCore": 0.769716426113101,
+          "elapsedSeconds": 61.062287667,
+          "interruptWakeupsPerSecond": 24.679717344006924,
+          "longestConsecutiveAbove64MiB": 0,
+          "packageIdleWakeupsPerSecond": 0.3111576838328677,
+          "reapedChildCPUPercentOfOneCore": 0,
+          "samples": 241,
+          "samplesAbove64MiB": 0
+        }
+      }
+    },
+    {
+      "combined": {
+        "combinedFootprintBytes": {
+          "max": 32573600,
+          "p50": 31639712,
+          "p95": 32573600,
+          "p99": 32573600
+        },
+        "combinedResidentBytes": {
+          "max": 87719936,
+          "p50": 86474752,
+          "p95": 87523328,
+          "p99": 87719936
+        },
+        "cpuPercentOfOneCore": 1.3676064291421792,
+        "elapsedSeconds": 61.090626333,
+        "interruptWakeupsPerSecond": 29.497160336472007,
+        "longestConsecutiveAbove64MiB": 0,
+        "packageIdleWakeupsPerSecond": 0.6056575651772832,
+        "reapedChildCPUPercentOfOneCore": 0.4872469414715131,
+        "samples": 241,
+        "samplesAbove64MiB": 0
+      },
+      "components": {
+        "bar": {
+          "combinedFootprintBytes": {
+            "max": 19858512,
+            "p50": 18924624,
+            "p95": 19842128,
+            "p99": 19858512
+          },
+          "combinedResidentBytes": {
+            "max": 45400064,
+            "p50": 44941312,
+            "p95": 45301760,
+            "p99": 45400064
+          },
+          "cpuPercentOfOneCore": 0.4192819319565075,
+          "elapsedSeconds": 61.090626333,
+          "interruptWakeupsPerSecond": 2.324415520410114,
+          "longestConsecutiveAbove64MiB": 0,
+          "packageIdleWakeupsPerSecond": 0,
+          "reapedChildCPUPercentOfOneCore": 0.4872469414715131,
+          "samples": 241,
+          "samplesAbove64MiB": 0
+        },
+        "wm": {
+          "combinedFootprintBytes": {
+            "max": 12731472,
+            "p50": 12715088,
+            "p95": 12731472,
+            "p99": 12731472
+          },
+          "combinedResidentBytes": {
+            "max": 42319872,
+            "p50": 41582592,
+            "p95": 42319872,
+            "p99": 42319872
+          },
+          "cpuPercentOfOneCore": 0.9483244971856718,
+          "elapsedSeconds": 61.090626333,
+          "interruptWakeupsPerSecond": 27.172744816061893,
+          "longestConsecutiveAbove64MiB": 0,
+          "packageIdleWakeupsPerSecond": 0.6056575651772832,
+          "reapedChildCPUPercentOfOneCore": 0,
+          "samples": 241,
+          "samplesAbove64MiB": 0
+        }
+      }
+    }
+  ],
+  "version": "reveal",
+  "wm": "2743a4f8591c98a76fa6aa9940aa9773db846f7f"
+}
