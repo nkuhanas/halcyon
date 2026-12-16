@@ -53,6 +53,7 @@ func checkLaunch() throws {
     try checkMoonlight()
     try checkDwindle()
     checkLanding()
+    try checkCrossDisplayLaunch()
     try checkProfiles()
     print("PASS · launch origin, expired and reused tickets, no late attention, synthetic profile routing")
 }
@@ -206,4 +207,57 @@ private func checkDwindle() throws {
         check(frames.frames == original)
     }
     print("PASS · four delayed dwindle directions, midpoint ties, both scales, sibling stability and collapse")
+}
+
+private func checkCrossDisplayLaunch() throws {
+    let ms: UInt64 = 1_000_000
+    var r = try Rig()
+    try r.finish(.acquire)
+    try r.key(.workspace(12))
+    let other = r.window(51)
+    r.frames[other] = Rect(-1500, 100, 410, 350)
+    try r.finish(.arrived(other, 12, Placement(), floating: false))
+    try r.key(.workspace(5))
+    check(r.desk.visible == [5, 12] && r.desk.selection == nil && r.desk.exposed(other))
+    let id = r.window(52).id
+    let terminal = ManagedWindow(id: id, alias: 52, process: 1234, birth: 70)
+    let point = PointerSample(-900, 120, on: r.screens[1].panel.id, at: 0)
+    let origin = LaunchOrigin(r.desk, sequence: 11, pointer: point, activation: 8, at: 1, expires: 6_000 * ms)
+    let ticket = LaunchMatch(process: terminal.process, birth: terminal.birth, origin: origin, previous: [51])
+    let launch = LandingLaunch(ticket)!
+    let delay = 640 * ms
+    let matches = launch.matches(slot: 5, intent: 11, pid: 1234, born: 70, at: delay)
+    check(matches)
+    for i in 0..<5 {
+        check(!launch.matches(slot: i == 0 ? 12 : 5, intent: i == 1 ? 12 : 11,
+                              pid: i == 2 ? 1235 : 1234, born: i == 3 ? 71 : 70, at: i == 4 ? 6000 * ms : delay))
+    }
+    var panel = LandingState()
+    check(panel.select(5) && panel.check(receiving: false, at: 10 * ms) == .reconcile)
+    // Reproduce the previous 450 ms stop, then replay with the callback
+    // identity. An arbitrary foreground application never gets more time.
+    check(panel.check(receiving: false, at: 460 * ms) == .expire)
+    check(panel.check(receiving: false, at: delay, matchedLaunch: matches) == .awaitLaunch)
+    check(panel.check(receiving: false, at: delay, matchedLaunch: false) == .expire)
+    var stalled = panel
+    check(stalled.check(receiving: false, at: 1_210 * ms, matchedLaunch: true) == .launchExpired)
+    let preserved = r.frames[other]
+    let original = r
+    for navigated in [false, true] {
+        r = original
+        let sequence: UInt64 = navigated ? 12 : 11
+        if navigated { try r.key(.workspace(12)) }
+        let (hint, attention) = try origin.resolve(on: r.desk, tick: delay, intent: sequence, activation: 9)
+        check(try ticket.unique([other, terminal], tick: delay) == terminal && !attention)
+        r.frames[terminal] = Rect(-1200, 50, 810, 620)
+        r.seq = delay
+        let placed = try r.finish(.arrived(terminal, origin.home, hint, floating: false))
+        check(placed.attention == nil && r.desk.selected == (navigated ? 12 : 5))
+        check(r.desk.home(terminal) == Slot.id(5) && r.frames[terminal] == r.screens[0].work)
+        check(r.frames[other] == preserved && r.desk.home(other) == Slot.id(12))
+    }
+    check(panel.select(nil) && panel.check(receiving: false, at: 1_210 * ms) == .none)
+    check(TrialError.failure(.drift) == .changedFrame && TrialError.failure(.noReadback) == .readback)
+    check(TrialError.failure(.identityChanged) == .inventory && TrialError.failure(.noTarget) == .noTarget)
+    print("PASS · parked cursor on 12, launch from 5, 640 ms delay, exact process only, no stale attention")
 }

@@ -54,7 +54,12 @@ actor Executor {
     var known = Set<UInt32>()
     var departures = Departures()
     var launching: LaunchOrigin?
-    var arrival: LaunchMatch?
+    var arrival: LaunchMatch? {
+        didSet {
+            let launch = arrival.flatMap(LandingLaunch.init)
+            fences.landingLaunch.withLock { $0 = launch }
+        }
+    }
     var pendingCandidates: [UInt32: UInt64] = [:]
     var launchProbe = WindowProbe()
     var closeProbe = WindowProbe()
@@ -218,6 +223,7 @@ actor Executor {
             try? Wire.report(.failed(failure ?? .cancelled))
             return
         }
+        if launching == nil && arrival == nil { launches.awaiting = nil }
         let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
                                     stream: observedStream, interrupted: interrupted, cleanup: cleanup,
                                     failure: failure ?? (unconfirmedClose ? .unconfirmedClose : nil),

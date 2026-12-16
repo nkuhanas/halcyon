@@ -255,10 +255,11 @@ final class Controller {
         guard parent.current, !Wire.stopped else { finish(nil, endedBy: .supervisor); return }
         guard let role = foreground() else { return }
         if role == .local && order.kind == .desktop && landing.presented {
-            switch landing.check(at: now) {
-            case .none: break
+            switch landing.check(at: now, fences: fences) {
+            case .none, .awaitLaunch: break
             case .reconcile: schedule.request(Clock.now)
-            case .expire: finish(.unverified); return
+            case .expire: finish(.landingLost); return
+            case .launchExpired: finish(.landingLaunchExpired); return
             }
         }
         if now >= heartbeat + 300 * Clock.ms {
@@ -273,9 +274,13 @@ final class Controller {
         lastPointer = point
         if role != .local || NSEvent.pressedMouseButtons != 0 {
             hover.reset()
-        } else if moved || hover.needsSample {
+        } else if moved {
             hover.visit(controls.state?.hoverMap[Hover.hit()], at: now)
             armWake()
+        } else if hover.needsSample {
+            // Window creation or a workspace switch can post a synthetic
+            // move at the old position on the other display.
+            hover.stationary(at: now)
         }
         guard started == nil, requests.isEmpty else { return }
         if let due = hover.deadline, due <= now, let entry = hover.take(at: now, hit: Hover.hit()) {
@@ -318,11 +323,7 @@ final class Controller {
             } else { finish(error) }
         }
         else if let failure = error as? WMFailure {
-            switch failure {
-            case .identityChanged, .ambiguous, .stale, .incomplete, .missingWindow: finish(.inventory)
-            case .unsupported: finish(.unsupported)
-            default: finish(.unverified)
-            }
+            finish(TrialError.failure(failure))
         } else { finish(.controller) }
     }
 

@@ -176,6 +176,16 @@ struct Exercise: Encodable {
         if let launches, launches.requested > 0 {
             print("App requests · \(launches.requested) sent · \(launches.started) process matches · \(launches.placed) windows placed")
         }
+        if let waiting = launches?.awaiting {
+            let detail: String = switch waiting {
+            case .process: "application process"
+            case .surface: "first window"
+            case .accessibleWindow: "matching accessible window"
+            case .stableFrame: "stable window geometry"
+            case .placement: "verified placement"
+            }
+            print("Pending launch · waiting for \(detail)")
+        }
         if let visibleSplits, visibleSplits > 0 { print("\(visibleSplits) visible dwindle splits verified") }
         if let tiling, let total = tiling.receiptToVerifiedNS, let tile = tiling.candidateToVerifiedNS {
             print(String(format: "Dwindle median · %.2f ms from request · %.2f ms from first sight of window",

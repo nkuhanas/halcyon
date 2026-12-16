@@ -24,6 +24,10 @@ package enum Direction: Codable, Sendable {
 }
 
 package struct LaunchCounts: Codable, Sendable, Equatable {
+    package enum Waiting: String, Sendable, Codable {
+        case process, surface, accessibleWindow, stableFrame, placement
+    }
+    package var awaiting: Waiting?
     package var requested = 0
     package var started = 0
     package var placed = 0

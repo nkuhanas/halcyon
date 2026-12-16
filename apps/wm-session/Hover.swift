@@ -59,10 +59,13 @@ package struct HoverState {
 
     package var needsSample: Bool { sample != nil }
     package mutating func reset() { self = HoverState() }
-
-    package mutating func visit(_ target: ManagedWindow?, at now: UInt64) {
+    package mutating func stationary(at now: UInt64) {
         sample = nil
         earliest = now + 16 * Clock.ms
+    }
+
+    package mutating func visit(_ target: ManagedWindow?, at now: UInt64) {
+        stationary(at: now)
         guard target != entry?.window else { return }
         entry = target.map { Hover(window: $0, entered: now) }
         due = target == nil ? nil : now + 32 * Clock.ms

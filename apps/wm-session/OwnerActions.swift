@@ -20,7 +20,10 @@ extension Executor {
     var foreground: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
     func front(_ frames: NativeFrames) -> NativeWindow? {
-        guard let pid = foreground, let window = NativeWindow.focused(pid) else { return nil }
+        // Do not synchronously ask a launching process about focus
+        // before it has even published a manageable window.
+        guard let pid = foreground, frames.windows.values.contains(where: { $0.life.pid == pid }),
+              let window = NativeWindow.focused(pid) else { return nil }
         return frames.windows.values.first { item in
             item.life.pid == pid && item.life.current && CFEqual(item.element, window)
         }
@@ -181,6 +184,7 @@ extension Executor {
         try frames.grant.check()
         launching = origin
         launches.requested += 1
+        launches.awaiting = .process
         tiling.requested(received: sample.at, sent: Clock.now)
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] app, _ in
             let callback = Clock.now
@@ -200,6 +204,7 @@ extension Executor {
             return
         }
         launches.started += 1
+        launches.awaiting = .surface
         tiling.started(at: callback)
         launchProbe.restart(at: Clock.now)
         fences.invalidations.continuation.yield(())

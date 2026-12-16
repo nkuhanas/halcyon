@@ -3,12 +3,30 @@ import BarChild
 import CryptoKit
 import Darwin
 import Foundation
+import OwnerDesktop
 
 package enum TrialError: String, Error, Sendable, Codable {
     case process, channel, timeout, incompatible, busy, unrecovered, lease, cancelled, disabled, pauseFailed
     case unsafeSession, remoteInput, sharedStream, lost, restoreFailed, inventory, access, shortcut, topology, fixture
     case unverified, interruptedLayout, incompleteReturn, missingVisibility, controller, unsupported
     case reusedWindow, unsettledWindow, unconfirmedClose
+    case landingLost, landingLaunchExpired, readback, changedFrame, focusChanged, noTarget, capacity, parking, refused
+
+    package static func failure(_ reason: WMFailure) -> TrialError {
+        switch reason {
+        case .identityChanged, .ambiguous, .stale, .incomplete, .missingWindow: .inventory
+        case .display: .topology
+        case .noCorner: .parking
+        case .noReadback: .readback
+        case .drift: .changedFrame
+        case .focusChanged: .focusChanged
+        case .noTarget: .noTarget
+        case .unsupported: .unsupported
+        case .capacity: .capacity
+        case .revoked, .leaseLost: .lost
+        case .refused: .refused
+        }
+    }
 }
 
 // The incumbent retains its in-memory workspace trees. The only commands

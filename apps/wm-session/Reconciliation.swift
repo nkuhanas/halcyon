@@ -114,6 +114,7 @@ extension Executor {
             UInt64($0.pid) == ticket.process && !ticket.previous.contains(UInt64($0.alias))
         }), let seen = pendingCandidates[first.alias] {
             launchProbe.candidate(at: seen)
+            launches.awaiting = .accessibleWindow
         }
         var additions: [NativeWindow] = []
         for pid in Set(eligible.map(\.pid)).sorted() {
@@ -137,6 +138,7 @@ extension Executor {
                     // completion and the window was absent before dispatch.
                     // Require a second coherent AX + CG view of the same
                     // handle, even on the no-delay path. No replay on drift.
+                    launches.awaiting = .stableFrame
                     guard let confirmed = try? item.read(ServerCut(single: item.number)),
                           confirmed.matches(item.initial) else { return nil }
                     let matched = Clock.now
@@ -145,8 +147,9 @@ extension Executor {
                     let origin = ticket.origin.home, active = foreground
                     let prior = tx.visibleSplits
                     let seen = pendingCandidates[item.number]
+                    launches.awaiting = .placement
                     let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx)
-                    arrival = nil
+                    defer { arrival = nil }
                     guard let placement = adopted else {
                         return Feedback(tx, "Reserved for stream")
                     }
@@ -155,6 +158,7 @@ extension Executor {
                                      plan: placement.planNS, verified: Clock.now)
                     }
                     launches.placed += 1
+                    launches.awaiting = nil
                     launchProbe.clear()
                     let exposed = tx.desk.exposed(id)
                     if exposed && item.ownsFocus() {

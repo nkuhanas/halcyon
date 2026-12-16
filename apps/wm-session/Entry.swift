@@ -69,6 +69,15 @@ package enum WindowSession {
             case TrialError.lost: reason = "Lost contact with the original session. Check tools/wm.sh status."
             case TrialError.interruptedLayout: reason = "An interrupted layout could not be verified. No command was replayed."
             case TrialError.incompleteReturn: reason = "Some frames could not be confirmed before handing control back."
+            case TrialError.landingLost: reason = "The empty workspace lost keyboard focus without a matching launch."
+            case TrialError.landingLaunchExpired: reason = "The new process took focus but placement was still unconfirmed after 1.2 s."
+            case TrialError.readback: reason = "A live window frame could not be verified."
+            case TrialError.changedFrame: reason = "A window changed before the next frame could be sent."
+            case TrialError.focusChanged: reason = "Focus changed before dispatch."
+            case TrialError.noTarget: reason = "The intended window was no longer exposed."
+            case TrialError.capacity: reason = "Window discovery reached its safety limit."
+            case TrialError.parking: reason = "There was no safe parking corner."
+            case TrialError.refused: reason = "Layout would produce an invalid frame."
             case TrialError.unverified: reason = "Could not confirm every effect. Check tools/wm.sh status."
             case let issue as TrialError: reason = issue.rawValue
             case let issue as WMFailure: reason = issue.rawValue

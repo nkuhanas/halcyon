@@ -32,6 +32,11 @@ func checkHover() throws {
     // New movement in a post-key shield survives until its actual
     // deadline, even if the pointer never moves another pixel.
     hover.reset()
+    // A parked cursor on another screen receives a move notification
+    // during navigation, without a change of physical coordinates.
+    hover.moved(at: 0)
+    hover.stationary(at: 0)
+    check(hover.deadline == nil && hover.take(at: 32 * ms, hit: r.d.alias) == nil)
     hover.visit(r.b, at: ms)
     check(hover.take(at: 32 * ms, hit: r.b.alias) == nil)
     let held = hover.take(at: 33 * ms, hit: r.b.alias)!
