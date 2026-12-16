@@ -1,0 +1,150 @@
+{
+  "compareInterruption": {
+    "completeRepeat": "profile",
+    "completedBeforeInterruption": {
+      "legacy": {
+        "childrenCPUNS": 5082774000,
+        "completed": 200,
+        "helperHashes": {
+          "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+          "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+        },
+        "iterations": 10,
+        "requests": 200,
+        "transactionNS": {
+          "max": 40397875,
+          "p50": 34700292,
+          "p95": 35931000,
+          "p99": 38657417
+        },
+        "warmup": 20
+      },
+      "native": [
+        {
+          "admitted": 200,
+          "completed": 200,
+          "cpuNS": 12687875,
+          "footprintBytes": 2900328,
+          "frameChanges": 600,
+          "iterations": 10,
+          "planningNS": {
+            "max": 69750,
+            "p50": 39459,
+            "p95": 42000,
+            "p99": 48667
+          },
+          "requests": 200,
+          "residentBytes": 10862592,
+          "transactionNS": {
+            "max": 94625,
+            "p50": 62833,
+            "p95": 66916,
+            "p99": 71292
+          },
+          "warmup": 20,
+          "windows": 30
+        },
+        {
+          "admitted": 5000,
+          "completed": 5000,
+          "cpuNS": 324561125,
+          "footprintBytes": 3031400,
+          "frameChanges": 15000,
+          "iterations": 250,
+          "planningNS": {
+            "max": 68333,
+            "p50": 40708,
+            "p95": 42459,
+            "p99": 49500
+          },
+          "requests": 5000,
+          "residentBytes": 10993664,
+          "transactionNS": {
+            "max": 93291,
+            "p50": 64583,
+            "p95": 67959,
+            "p99": 76250
+          },
+          "warmup": 20,
+          "windows": 30
+        },
+        {
+          "admitted": 5000,
+          "completed": 5000,
+          "cpuNS": 799430042,
+          "footprintBytes": 3490152,
+          "frameChanges": 48000,
+          "iterations": 250,
+          "planningNS": {
+            "max": 120500,
+            "p50": 92583,
+            "p95": 96875,
+            "p99": 105541
+          },
+          "requests": 5000,
+          "residentBytes": 11452416,
+          "transactionNS": {
+            "max": 215750,
+            "p50": 159500,
+            "p95": 167958,
+            "p99": 177875
+          },
+          "warmup": 20,
+          "windows": 96
+        }
+      ]
+    },
+    "phase": "legacy warmup",
+    "revision": "32d3102315c142ff130d6316ad1101183a81212b",
+    "timeoutSeconds": 2
+  },
+  "date": "2026-12-16 Pacific",
+  "dotfiles": "b9747acbbafe4adae75fbe3cac4a8b6390226f7b",
+  "installedWM": {
+    "installed": "15593611b7f3c6cbb662e07cb0715b19fb07f75b62914438a872a0344b35d0a6",
+    "source": "f8dd95213e201219fa694ce9a39a414d89957e6cd9274c5cbd4304522ec62cc8"
+  },
+  "machine": "Apple M5, 16 GiB, macOS 26.6.2",
+  "maintenance": "cca3cf9970e3a1ed398ca9d80b6099d488149ea7",
+  "monitor": {
+    "fault": {
+      "bankCheck": true,
+      "failure": "topology",
+      "matchedMisses": 0,
+      "phase": "waiting",
+      "rechecks": 10,
+      "registered": 0,
+      "screens": 1,
+      "verified": 0
+    },
+    "freshGuard": {
+      "bankCheck": true,
+      "failure": null,
+      "matchedMisses": 1,
+      "phase": "active",
+      "rechecks": 0,
+      "registered": 56,
+      "screens": 2,
+      "verified": 11
+    },
+    "patch": {
+      "bankCheck": true,
+      "failure": null,
+      "matchedMisses": 1,
+      "phase": "active",
+      "rechecks": 0,
+      "registered": 56,
+      "screens": 2,
+      "verified": 54
+    },
+    "profiledSelections": {
+      "coalesced": 0,
+      "received": 0,
+      "superseded": 0,
+      "verified": 0,
+      "withheld": 0
+    },
+    "stableChecks": 50
+  },
+  "toolchain": "Apple Swift 6.3.3, SDK 26.5, Swift 6 strict concurrency, SwiftPM release"
+}

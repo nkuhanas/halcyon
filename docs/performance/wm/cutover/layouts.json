@@ -1,0 +1,416 @@
+[
+  {
+    "closes": {
+      "hidden": 0,
+      "noReply": 0,
+      "pending": 0,
+      "removed": 10,
+      "sent": 10,
+      "unresolved": 0
+    },
+    "displays": 1,
+    "input": {
+      "count": 319,
+      "omitted": 0,
+      "queueNS": {
+        "max": 2058541,
+        "median": 163333,
+        "p95": 297459
+      },
+      "submittedNS": {
+        "max": 42223666,
+        "median": 4956375,
+        "p95": 8094583
+      },
+      "verifiedNS": {
+        "max": 76307208,
+        "median": 27683667,
+        "p95": 41648583
+      },
+      "withWrites": 291
+    },
+    "launches": {
+      "input": {
+        "busy": 0,
+        "deferred": 0,
+        "displaced": 0,
+        "expired": 0,
+        "received": 10
+      },
+      "placed": 10,
+      "requested": 10,
+      "started": 10,
+      "withheld": 0
+    },
+    "navigation": {
+      "coalesced": 0,
+      "deferred": 0,
+      "received": 317,
+      "superseded": 0,
+      "verified": 317,
+      "withheld": 0
+    },
+    "shortcuts": 56,
+    "tiling": {
+      "candidateToMatchNS": {
+        "max": 104190417,
+        "median": 59077000,
+        "p95": 104190417
+      },
+      "candidateToSubmitNS": {
+        "max": 633003167,
+        "median": 62712833,
+        "p95": 633003167
+      },
+      "candidateToVerifiedNS": {
+        "max": 670331500,
+        "median": 104974458,
+        "p95": 670331500
+      },
+      "launchToCallbackNS": {
+        "max": 104280792,
+        "median": 85471416,
+        "p95": 104280792
+      },
+      "launchToCandidateNS": {
+        "max": 332091958,
+        "median": 310620125,
+        "p95": 332091958
+      },
+      "matchToSubmitNS": {
+        "max": 528812750,
+        "median": 4763333,
+        "p95": 528812750
+      },
+      "missingToReflowNS": {
+        "max": 64516375,
+        "median": 49232667,
+        "p95": 64516375
+      },
+      "omitted": 0,
+      "planNS": {
+        "max": 247375,
+        "median": 122542,
+        "p95": 247375
+      },
+      "receiptToLaunchNS": {
+        "max": 9000917,
+        "median": 5880875,
+        "p95": 9000917
+      },
+      "receiptToVerifiedNS": {
+        "max": 982807875,
+        "median": 409753000,
+        "p95": 982807875
+      },
+      "removals": 9,
+      "retiredWindows": 10,
+      "splits": 9,
+      "submitToVerifiedNS": {
+        "max": 50496458,
+        "median": 27455584,
+        "p95": 50496458
+      }
+    },
+    "unmatched": 0,
+    "wm": "65eee3d20840d1a2f388ff4bac4bd5184adef140"
+  },
+  {
+    "closes": {
+      "hidden": 0,
+      "noReply": 0,
+      "pending": 0,
+      "removed": 12,
+      "sent": 12,
+      "unresolved": 0
+    },
+    "displays": 1,
+    "input": {
+      "count": 445,
+      "omitted": 0,
+      "queueNS": {
+        "max": 3237791,
+        "median": 157208,
+        "p95": 305208
+      },
+      "submittedNS": {
+        "max": 112138208,
+        "median": 5265916,
+        "p95": 8462458
+      },
+      "verifiedNS": {
+        "max": 148517541,
+        "median": 28293541,
+        "p95": 43865042
+      },
+      "withWrites": 420
+    },
+    "launches": {
+      "input": {
+        "busy": 4,
+        "deferred": 3,
+        "displaced": 0,
+        "expired": 0,
+        "received": 14
+      },
+      "placed": 9,
+      "requested": 9,
+      "started": 9,
+      "withheld": 1
+    },
+    "navigation": {
+      "coalesced": 0,
+      "deferred": 0,
+      "received": 445,
+      "superseded": 1,
+      "verified": 444,
+      "withheld": 0
+    },
+    "shortcuts": 56,
+    "tiling": {
+      "candidateToMatchNS": {
+        "max": 105215666,
+        "median": 71706333,
+        "p95": 105215666
+      },
+      "candidateToSubmitNS": {
+        "max": 110222500,
+        "median": 76272708,
+        "p95": 110222500
+      },
+      "candidateToVerifiedNS": {
+        "max": 151134625,
+        "median": 115620666,
+        "p95": 151134625
+      },
+      "launchToCallbackNS": {
+        "max": 138390250,
+        "median": 79198250,
+        "p95": 138390250
+      },
+      "launchToCandidateNS": {
+        "max": 431252917,
+        "median": 289708667,
+        "p95": 431252917
+      },
+      "matchToSubmitNS": {
+        "max": 5006834,
+        "median": 3975000,
+        "p95": 5006834
+      },
+      "missingToReflowNS": {
+        "max": 57155375,
+        "median": 52130167,
+        "p95": 57155375
+      },
+      "omitted": 0,
+      "planNS": {
+        "max": 320333,
+        "median": 137167,
+        "p95": 320333
+      },
+      "receiptToLaunchNS": {
+        "max": 243883250,
+        "median": 5664375,
+        "p95": 243883250
+      },
+      "receiptToVerifiedNS": {
+        "max": 615627083,
+        "median": 412812459,
+        "p95": 615627083
+      },
+      "removals": 11,
+      "retiredWindows": 12,
+      "splits": 9,
+      "submitToVerifiedNS": {
+        "max": 44207125,
+        "median": 28930042,
+        "p95": 44207125
+      }
+    },
+    "unmatched": 0,
+    "wm": "1483c8c93ec2d505978f3f05148fa5e1250830c5"
+  },
+  {
+    "closes": {
+      "hidden": 0,
+      "noReply": 0,
+      "pending": 0,
+      "removed": 1,
+      "sent": 1,
+      "unresolved": 0
+    },
+    "displays": 2,
+    "input": {
+      "count": 11,
+      "omitted": 0,
+      "queueNS": {
+        "max": 389166,
+        "median": 121750,
+        "p95": 389166
+      },
+      "submittedNS": {
+        "max": 10327375,
+        "median": 5102459,
+        "p95": 10327375
+      },
+      "verifiedNS": {
+        "max": 65524083,
+        "median": 32717625,
+        "p95": 65524083
+      },
+      "withWrites": 11
+    },
+    "launches": {
+      "input": {
+        "busy": 0,
+        "deferred": 0,
+        "displaced": 0,
+        "expired": 0,
+        "received": 0
+      },
+      "placed": 0,
+      "requested": 0,
+      "started": 0,
+      "withheld": 0
+    },
+    "navigation": {
+      "coalesced": 0,
+      "deferred": 0,
+      "received": 11,
+      "superseded": 0,
+      "verified": 11,
+      "withheld": 0
+    },
+    "shortcuts": 56,
+    "tiling": {
+      "missingToReflowNS": {
+        "max": 247935709,
+        "median": 247935709,
+        "p95": 247935709
+      },
+      "omitted": 0,
+      "removals": 1,
+      "retiredWindows": 1,
+      "splits": 0
+    },
+    "unmatched": 1,
+    "wm": "32d3102315c142ff130d6316ad1101183a81212b"
+  },
+  {
+    "closes": {
+      "hidden": 0,
+      "noReply": 0,
+      "pending": 0,
+      "removed": 5,
+      "sent": 5,
+      "unresolved": 0
+    },
+    "displays": 2,
+    "input": {
+      "count": 54,
+      "omitted": 0,
+      "queueNS": {
+        "max": 353834,
+        "median": 142875,
+        "p95": 233291
+      },
+      "submittedNS": {
+        "max": 12029250,
+        "median": 5710667,
+        "p95": 9702333
+      },
+      "verifiedNS": {
+        "max": 90075958,
+        "median": 27496917,
+        "p95": 43856083
+      },
+      "withWrites": 51
+    },
+    "launches": {
+      "input": {
+        "busy": 1,
+        "deferred": 1,
+        "displaced": 0,
+        "expired": 0,
+        "received": 6
+      },
+      "placed": 5,
+      "requested": 5,
+      "started": 5,
+      "withheld": 0
+    },
+    "navigation": {
+      "coalesced": 0,
+      "deferred": 0,
+      "received": 54,
+      "superseded": 0,
+      "verified": 54,
+      "withheld": 0
+    },
+    "shortcuts": 56,
+    "tiling": {
+      "candidateToMatchNS": {
+        "max": 72448042,
+        "median": 55352209,
+        "p95": 72448042
+      },
+      "candidateToSubmitNS": {
+        "max": 76479000,
+        "median": 60148709,
+        "p95": 76479000
+      },
+      "candidateToVerifiedNS": {
+        "max": 117440417,
+        "median": 89517250,
+        "p95": 117440417
+      },
+      "launchToCallbackNS": {
+        "max": 83326750,
+        "median": 65759708,
+        "p95": 83326750
+      },
+      "launchToCandidateNS": {
+        "max": 308855958,
+        "median": 282534583,
+        "p95": 308855958
+      },
+      "matchToSubmitNS": {
+        "max": 4796500,
+        "median": 4030958,
+        "p95": 4796500
+      },
+      "missingToReflowNS": {
+        "max": 59841000,
+        "median": 54740917,
+        "p95": 59841000
+      },
+      "omitted": 0,
+      "planNS": {
+        "max": 99250,
+        "median": 87500,
+        "p95": 99250
+      },
+      "receiptToLaunchNS": {
+        "max": 296954375,
+        "median": 8711750,
+        "p95": 296954375
+      },
+      "receiptToVerifiedNS": {
+        "max": 685418000,
+        "median": 403532625,
+        "p95": 685418000
+      },
+      "removals": 4,
+      "retiredWindows": 5,
+      "splits": 4,
+      "submitToVerifiedNS": {
+        "max": 40961417,
+        "median": 25816208,
+        "p95": 40961417
+      }
+    },
+    "unmatched": 1,
+    "wm": "49193d1b218a86fe12ef2421c9277e01bc5b33c4"
+  }
+]

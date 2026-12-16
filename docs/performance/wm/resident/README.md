@@ -1,5 +1,7 @@
 # Resident window manager measurements
 
+**Historical series.** The [native-only measurements](../cutover/README.md) follow the retirement of the standby processes. The hand-back paths below describe earlier builds. Current [recovery](../../../phases/WindowManager/README.md#recovery-without-working-shortcuts) stays inside Halcyon.
+
 [Owner authorization D32](../../../deltas/HAL-DELTA-0011.md) · [Controls and recovery](../../../phases/WindowManager/README.md) · [Earlier trials](../interactive/README.md) · [Revisions and executable digests](sources.json)
 
 2026-12-15 Pacific, Apple M5, 16 GiB, macOS 26.6.2. Apple Swift 6.3.3, Swift 6 with complete strict concurrency, SwiftPM release, SDK 26.5. Preserve the original [G0.T budgets](../../../phases/G0.T/budgets.md). Live owner use, scripted effects on synthetic windows and code-path regressions answer different questions.

@@ -4,6 +4,14 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## One native writer and a shared profile · 2026-12-16 Pacific
+
+[Version-by-version costs](wm/cutover/README.md) · [Aggregate verifier](../../tests/wm_cutover.py) · [Native operation and repairs](../phases/WindowManager/README.md)
+
+The former six standby processes consumed about 39.4 MiB median on two displays. They have left the active process graph. On one quiet display the four native bar and WM processes together used 31.31–31.36 MiB median, 1.161–1.168% of one core and another 0.492–0.606% in reaped children. A previous native-only interval peaked at 88.16 MiB. Interrupt wakeups remain an optimization target. Compare display count and activity before interpreting a difference.
+
+The old pinned helper route and a Swift transaction with simulated readback were measured without starting the former WM. Those results establish a reduction in routing cost. The ledger keeps live layout verification and final visible presentation separate.
+
 ## Native login WM · 2026-12-15 Pacific
 
 [Resident record and checks](wm/resident/README.md) · [D32](../deltas/HAL-DELTA-0011.md) · [Owner controls](../phases/WindowManager/README.md)
@@ -12,7 +20,7 @@ Two one-minute samples on the M5 with two displays placed the WM and guardian at
 
 ## Timed window manager · 2026-12-15
 
-[Measurements, workloads and limitations](wm/README.md) · [D31](../deltas/HAL-DELTA-0010.md) · [Timed trial and rollback](../phases/WindowManager/README.md)
+[Measurements, workloads and limitations](wm/README.md) · [D31](../deltas/HAL-DELTA-0010.md) · [Earlier timed proof](../phases/WindowManager/README.md#earlier-d31-timed-proof-on-the-mac)
 
 One supervised changeover completed 13 layouts and verified 22 real window-frame changes in a disposable application. The handoff including automatic return took 3.576 seconds. Median physical footprint during motion was 18.45 MiB for the guardian and writer, with another 5.25 MiB for two compatibility subscriptions. The incumbent was paused and still resident. Comparing an active exercise with ordinary use would overstate any savings. Keep sustained measurements and broad application qualification open.
 

@@ -1,0 +1,857 @@
+[
+  {
+    "runs": [
+      {
+        "legacy": {
+          "childrenCPUNS": 5501202000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 90017917,
+            "p50": 34955292,
+            "p95": 46285750,
+            "p99": 69610833
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 13648458,
+            "footprintBytes": 2965864,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 149375,
+              "p50": 41833,
+              "p95": 44917,
+              "p99": 64250
+            },
+            "requests": 200,
+            "residentBytes": 10846208,
+            "transactionNS": {
+              "max": 177750,
+              "p50": 66667,
+              "p95": 77667,
+              "p99": 122750
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 327463792,
+            "footprintBytes": 3080552,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 799333,
+              "p50": 40292,
+              "p95": 44542,
+              "p99": 59458
+            },
+            "requests": 5000,
+            "residentBytes": 10960896,
+            "transactionNS": {
+              "max": 828834,
+              "p50": 64375,
+              "p95": 71250,
+              "p99": 98959
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 780723792,
+            "footprintBytes": 3490152,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 290084,
+              "p50": 91708,
+              "p95": 97750,
+              "p99": 111792
+            },
+            "requests": 5000,
+            "residentBytes": 11370496,
+            "transactionNS": {
+              "max": 446666,
+              "p50": 155916,
+              "p95": 165541,
+              "p99": 182791
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      },
+      {
+        "legacy": {
+          "childrenCPUNS": 5420053000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 64998916,
+            "p50": 34353000,
+            "p95": 46480083,
+            "p99": 58938375
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 12939666,
+            "footprintBytes": 2965864,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 71042,
+              "p50": 40250,
+              "p95": 41500,
+              "p99": 42667
+            },
+            "requests": 200,
+            "residentBytes": 10846208,
+            "transactionNS": {
+              "max": 98917,
+              "p50": 64250,
+              "p95": 67084,
+              "p99": 72750
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 322078083,
+            "footprintBytes": 3113344,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 69250,
+              "p50": 40042,
+              "p95": 41417,
+              "p99": 46333
+            },
+            "requests": 5000,
+            "residentBytes": 10977280,
+            "transactionNS": {
+              "max": 96208,
+              "p50": 64125,
+              "p95": 66959,
+              "p99": 72667
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 799104334,
+            "footprintBytes": 3490152,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 135417,
+              "p50": 92875,
+              "p95": 96000,
+              "p99": 103834
+            },
+            "requests": 5000,
+            "residentBytes": 11370496,
+            "transactionNS": {
+              "max": 219417,
+              "p50": 159792,
+              "p95": 164750,
+              "p99": 178458
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      },
+      {
+        "legacy": {
+          "childrenCPUNS": 5476007000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 61196166,
+            "p50": 35343500,
+            "p95": 45679709,
+            "p99": 52354125
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 13390666,
+            "footprintBytes": 2965864,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 113416,
+              "p50": 40583,
+              "p95": 44958,
+              "p99": 100292
+            },
+            "requests": 200,
+            "residentBytes": 10846208,
+            "transactionNS": {
+              "max": 154958,
+              "p50": 65625,
+              "p95": 71708,
+              "p99": 127125
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 351483042,
+            "footprintBytes": 3080552,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 279708,
+              "p50": 41416,
+              "p95": 63542,
+              "p99": 128416
+            },
+            "requests": 5000,
+            "residentBytes": 10960896,
+            "transactionNS": {
+              "max": 409541,
+              "p50": 66333,
+              "p95": 106584,
+              "p99": 183625
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 839682583,
+            "footprintBytes": 3490152,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 485916,
+              "p50": 93958,
+              "p95": 126750,
+              "p99": 223958
+            },
+            "requests": 5000,
+            "residentBytes": 9764864,
+            "transactionNS": {
+              "max": 722541,
+              "p50": 160875,
+              "p95": 216750,
+              "p99": 349291
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      }
+    ],
+    "version": "early",
+    "wm": "65eee3d20840d1a2f388ff4bac4bd5184adef140"
+  },
+  {
+    "runs": [
+      {
+        "legacy": {
+          "childrenCPUNS": 5043061000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 40959875,
+            "p50": 34337167,
+            "p95": 35580750,
+            "p99": 36043000
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 12704667,
+            "footprintBytes": 2916736,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 41833,
+              "p50": 39708,
+              "p95": 40833,
+              "p99": 41417
+            },
+            "requests": 200,
+            "residentBytes": 10862592,
+            "transactionNS": {
+              "max": 67875,
+              "p50": 63042,
+              "p95": 65916,
+              "p99": 67458
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 320232750,
+            "footprintBytes": 3031400,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 69916,
+              "p50": 40542,
+              "p95": 42292,
+              "p99": 48625
+            },
+            "requests": 5000,
+            "residentBytes": 10993664,
+            "transactionNS": {
+              "max": 97583,
+              "p50": 63750,
+              "p95": 67375,
+              "p99": 75000
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 801931959,
+            "footprintBytes": 3506536,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 119500,
+              "p50": 92084,
+              "p95": 95000,
+              "p99": 104500
+            },
+            "requests": 5000,
+            "residentBytes": 11468800,
+            "transactionNS": {
+              "max": 202416,
+              "p50": 160375,
+              "p95": 166459,
+              "p99": 179375
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      },
+      {
+        "legacy": {
+          "childrenCPUNS": 5090172000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 45424542,
+            "p50": 34739958,
+            "p95": 36046667,
+            "p99": 40368333
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 13109250,
+            "footprintBytes": 2900328,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 68708,
+              "p50": 40500,
+              "p95": 42250,
+              "p99": 48125
+            },
+            "requests": 200,
+            "residentBytes": 10862592,
+            "transactionNS": {
+              "max": 97000,
+              "p50": 64875,
+              "p95": 68250,
+              "p99": 77000
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 321316916,
+            "footprintBytes": 3031400,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 72208,
+              "p50": 40291,
+              "p95": 41625,
+              "p99": 45458
+            },
+            "requests": 5000,
+            "residentBytes": 10993664,
+            "transactionNS": {
+              "max": 109959,
+              "p50": 64125,
+              "p95": 66542,
+              "p99": 72042
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 803513042,
+            "footprintBytes": 3490152,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 131708,
+              "p50": 94375,
+              "p95": 97042,
+              "p99": 109083
+            },
+            "requests": 5000,
+            "residentBytes": 11452416,
+            "transactionNS": {
+              "max": 207875,
+              "p50": 160208,
+              "p95": 167042,
+              "p99": 179333
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      },
+      {
+        "legacy": {
+          "childrenCPUNS": 5098013000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 36083458,
+            "p50": 34959417,
+            "p95": 35747583,
+            "p99": 35980542
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 12917708,
+            "footprintBytes": 2900328,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 68584,
+              "p50": 40292,
+              "p95": 42166,
+              "p99": 47417
+            },
+            "requests": 200,
+            "residentBytes": 10862592,
+            "transactionNS": {
+              "max": 96083,
+              "p50": 64417,
+              "p95": 67209,
+              "p99": 71750
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 326625958,
+            "footprintBytes": 3031400,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 80542,
+              "p50": 40625,
+              "p95": 42125,
+              "p99": 48166
+            },
+            "requests": 5000,
+            "residentBytes": 10993664,
+            "transactionNS": {
+              "max": 108333,
+              "p50": 65083,
+              "p95": 67833,
+              "p99": 76042
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 792658083,
+            "footprintBytes": 3522944,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 122916,
+              "p50": 91750,
+              "p95": 94167,
+              "p99": 107083
+            },
+            "requests": 5000,
+            "residentBytes": 11468800,
+            "transactionNS": {
+              "max": 196209,
+              "p50": 157875,
+              "p95": 165375,
+              "p99": 177208
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      }
+    ],
+    "version": "profile",
+    "wm": "32d3102315c142ff130d6316ad1101183a81212b"
+  },
+  {
+    "runs": [
+      {
+        "legacy": {
+          "childrenCPUNS": 4986218000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 38605083,
+            "p50": 33298833,
+            "p95": 34994000,
+            "p99": 36901750
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 12515500,
+            "footprintBytes": 2818408,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 64167,
+              "p50": 39083,
+              "p95": 41375,
+              "p99": 42084
+            },
+            "requests": 200,
+            "residentBytes": 10747904,
+            "transactionNS": {
+              "max": 88250,
+              "p50": 62292,
+              "p95": 65250,
+              "p99": 67250
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 313724958,
+            "footprintBytes": 2933096,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 72584,
+              "p50": 39166,
+              "p95": 41583,
+              "p99": 46958
+            },
+            "requests": 5000,
+            "residentBytes": 10862592,
+            "transactionNS": {
+              "max": 99916,
+              "p50": 62333,
+              "p95": 66333,
+              "p99": 71958
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 780808334,
+            "footprintBytes": 3457384,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 120417,
+              "p50": 89125,
+              "p95": 95375,
+              "p99": 106708
+            },
+            "requests": 5000,
+            "residentBytes": 11386880,
+            "transactionNS": {
+              "max": 200000,
+              "p50": 155125,
+              "p95": 164625,
+              "p99": 181791
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      },
+      {
+        "legacy": {
+          "childrenCPUNS": 5011687000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 43773791,
+            "p50": 33367625,
+            "p95": 36533500,
+            "p99": 39858458
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 12906042,
+            "footprintBytes": 2818408,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 42375,
+              "p50": 40208,
+              "p95": 41458,
+              "p99": 41917
+            },
+            "requests": 200,
+            "residentBytes": 10747904,
+            "transactionNS": {
+              "max": 71208,
+              "p50": 63917,
+              "p95": 66750,
+              "p99": 67708
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 313148333,
+            "footprintBytes": 2933096,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 72833,
+              "p50": 39292,
+              "p95": 41042,
+              "p99": 46917
+            },
+            "requests": 5000,
+            "residentBytes": 10862592,
+            "transactionNS": {
+              "max": 97958,
+              "p50": 62292,
+              "p95": 65917,
+              "p99": 72208
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 782333208,
+            "footprintBytes": 3457384,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 342334,
+              "p50": 91167,
+              "p95": 94416,
+              "p99": 101875
+            },
+            "requests": 5000,
+            "residentBytes": 11386880,
+            "transactionNS": {
+              "max": 837833,
+              "p50": 156791,
+              "p95": 163042,
+              "p99": 174584
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      },
+      {
+        "legacy": {
+          "childrenCPUNS": 4968440000,
+          "completed": 200,
+          "helperHashes": {
+            "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
+            "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0"
+          },
+          "iterations": 10,
+          "requests": 200,
+          "transactionNS": {
+            "max": 43858708,
+            "p50": 33305292,
+            "p95": 34314375,
+            "p99": 35493375
+          },
+          "warmup": 20
+        },
+        "native": [
+          {
+            "admitted": 200,
+            "completed": 200,
+            "cpuNS": 12939166,
+            "footprintBytes": 2818408,
+            "frameChanges": 600,
+            "iterations": 10,
+            "planningNS": {
+              "max": 50917,
+              "p50": 40167,
+              "p95": 41500,
+              "p99": 44084
+            },
+            "requests": 200,
+            "residentBytes": 10747904,
+            "transactionNS": {
+              "max": 103083,
+              "p50": 64459,
+              "p95": 66500,
+              "p99": 71375
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 312660750,
+            "footprintBytes": 2933096,
+            "frameChanges": 15000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 3234583,
+              "p50": 38959,
+              "p95": 40709,
+              "p99": 48000
+            },
+            "requests": 5000,
+            "residentBytes": 10862592,
+            "transactionNS": {
+              "max": 3563208,
+              "p50": 62125,
+              "p95": 65291,
+              "p99": 74750
+            },
+            "warmup": 20,
+            "windows": 30
+          },
+          {
+            "admitted": 5000,
+            "completed": 5000,
+            "cpuNS": 777233875,
+            "footprintBytes": 3457384,
+            "frameChanges": 48000,
+            "iterations": 250,
+            "planningNS": {
+              "max": 120584,
+              "p50": 90500,
+              "p95": 93125,
+              "p99": 101000
+            },
+            "requests": 5000,
+            "residentBytes": 11386880,
+            "transactionNS": {
+              "max": 188333,
+              "p50": 155750,
+              "p95": 160750,
+              "p99": 172166
+            },
+            "warmup": 20,
+            "windows": 96
+          }
+        ]
+      }
+    ],
+    "version": "docked",
+    "wm": "49193d1b218a86fe12ef2421c9277e01bc5b33c4"
+  }
+]
