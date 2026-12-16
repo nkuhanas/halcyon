@@ -11,9 +11,20 @@ func check(_ pass: @autoclosure () throws -> Bool, _ reason: String) throws {
 
 @main
 enum MeterChecks {
-    static func main() throws {
+    static func main() {
+        do { try run() }
+        catch {
+            FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    static func run() throws {
         try counters()
         try labels()
+        try bar()
+        try runtime()
+        try transport()
         print("PASS · five meters, CPU wrap, pressure, shared storage, adapter, time zones and color thresholds")
     }
 

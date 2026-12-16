@@ -21,7 +21,8 @@ assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
     "WindowInventory": {"DesktopCore"},
-    "SystemMeters": set(), "MeterChecks": {"SystemMeters"},
+    "SystemMeters": set(), "BarTrial": {"SystemMeters"},
+    "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
     "NativeObservation": {"WindowInventory", "DesktopCore", "SystemMeters"},
     "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
     "ShadowPlanning": {"DesktopCore", "WindowInventory", "WindowPlanner"},
@@ -53,7 +54,7 @@ for path in (root / "packages/core").glob("*.swift"):
 
 # Review guardrails, not a proof of purity. Command vectors are independently compared
 # with a language-neutral allowlist in the Swift executable.
-for group in ["apps/cli", "packages", "integrations"]:
+for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
     for path in (root / group).rglob("*.swift"):
         text = path.read_text()
         assert not re.search(r"\b(AF_INET6?|URLSession|NSAppleScript|CGEvent|IOHIDManager|"
@@ -79,11 +80,11 @@ for group in ["apps/cli", "packages", "integrations"]:
             assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", text)) <= {
                 "runningApplications", "notificationCenter"
             }, path
-        if path.name != "Launch.swift":
+        if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/sketchybar/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "SystemMeters", "MeterChecks",
+             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
              "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
@@ -97,7 +98,7 @@ assert vectors == {"version": ["--version"], "hints": ["subscribe", "focus-chang
 # newly added list verb cannot escape the individual binary-string checks.
 for name in ["list-", "list-monitors", "list-windows", "list-workspaces"]:
     assert name.encode() not in (root/".build/release/halcyon").read_bytes()
-    for group in ["apps/cli", "packages", "integrations", "tests/bench"]:
+    for group in ["apps/cli", "apps/meters", "packages", "integrations", "tests/bench"]:
         for path in (root / group).rglob("*"):
             if path.suffix in {".swift", ".py"}:
                 assert name not in path.read_text(), "command that can trigger vendor layout"

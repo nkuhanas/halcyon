@@ -75,7 +75,7 @@ def check_boundaries(folder):
         run("codesign", "--verify", "--strict", exe)
         symbols = run("xcrun", "nm", exe) + run("xcrun", "otool", "-L", exe)
         for forbidden in (
-            b"AeroSpaceReader", b"LocalSystem", b"Observer", b"Qualification", b"_posix_spawn",
+            b"BarTrial", b"SystemMeters", b"AeroSpaceReader", b"LocalSystem", b"Observer", b"Qualification", b"_posix_spawn",
             b"_AXUIElement", b"_CGEvent", b"_CGWindow", b"_CGConfigureDisplay", b"_SCStream",
             b"_NSWorkspace", b"_NSScreen", b"_socket", b"_execve", b"ScreenCaptureKit",
             b"_malloc_logger", b"_bench_begin",
