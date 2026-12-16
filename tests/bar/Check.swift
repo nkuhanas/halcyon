@@ -28,6 +28,7 @@ enum Checks {
             guard args.isEmpty else { throw Failure("unknown fixture mode") }
             try banks()
             try labels()
+            try hardware()
             try layout()
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))

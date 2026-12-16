@@ -21,9 +21,10 @@ assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
     "WindowInventory": {"DesktopCore"},
-    "BarChecks": {"NativeBar", "SystemMeters", "WorkspaceReports"},
+    "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
+    "BarChecks": {"BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
     "NativeBar": {"SystemMeters", "WorkspaceReports"},
-    "SystemMeters": set(), "BarTrial": {"SystemMeters"},
+    "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
     "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
     "NativeObservation": {"WindowInventory", "DesktopCore", "SystemMeters"},
     "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
@@ -60,6 +61,11 @@ for path in (root / "packages/core").glob("*.swift"):
 for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
     for path in (root / group).rglob("*.swift"):
         text = path.read_text()
+        if path == root / "integrations/bar/Hardware.swift":
+            # The carrier reader inspects a local interface address family.
+            # Only the exact comparison is permitted. It opens no socket.
+            assert "getifaddrs(&head)" in text and not re.search(r"\b(socket|connect|bind|listen)\s*\(", text)
+            text = text.replace("node.pointee.ifa_addr?.pointee.sa_family == sa_family_t(AF_INET)", "")
         assert not re.search(r"\b(AF_INET6?|URLSession|NSAppleScript|CGEvent|IOHIDManager|"
                              r"Process|Shell|NSTask|dlopen|dlsym)\b|@unchecked|@preconcurrency", text), path
         if path != root / "integrations/native/NativeSources.swift":
@@ -83,11 +89,11 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
             assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", text)) <= {
                 "runningApplications", "notificationCenter"
             }, path
-        if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/sketchybar/Launch.swift"}:
+        if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "NativeBar", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
+             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "BarHardware", "BarChild", "NativeBar", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
              "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",

@@ -1,3 +1,4 @@
+import BarChild
 import CryptoKit
 import Darwin
 import Foundation
@@ -21,102 +22,27 @@ package struct SketchyBar: BarExchange {
         identity = value
     }
 
-    private func vector<Value>(_ args: [String],
-                               _ use: (UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) throws -> Value) throws -> Value {
-        var strings = args.map { strdup($0) }
-        defer { for pointer in strings { free(pointer) } }
-        guard !strings.contains(where: { $0 == nil }) else { throw BarError.failed }
-        strings.append(nil)
-        return try strings.withUnsafeMutableBufferPointer { try use($0.baseAddress!) }
-    }
-
-    private func launch(_ request: BarRequest, output: Int32) throws -> pid_t {
+    package func perform(_ request: BarRequest) throws -> Data {
         let path = Self.binary
         var value = stat()
         guard lstat(path, &value) == 0, value.st_dev == identity.st_dev, value.st_ino == identity.st_ino,
               value.st_size == identity.st_size, value.st_ctimespec.tv_sec == identity.st_ctimespec.tv_sec,
               value.st_ctimespec.tv_nsec == identity.st_ctimespec.tv_nsec else { throw BarError.unsupported }
-        var actions: posix_spawn_file_actions_t?
-        var attrs: posix_spawnattr_t?
-        guard posix_spawn_file_actions_init(&actions) == 0 else { throw BarError.failed }
-        defer { posix_spawn_file_actions_destroy(&actions) }
-        guard posix_spawnattr_init(&attrs) == 0 else { throw BarError.failed }
-        defer { posix_spawnattr_destroy(&attrs) }
-        guard posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0,
-              posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0,
-              posix_spawn_file_actions_adddup2(&actions, output, STDOUT_FILENO) == 0,
-              posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0
-        else { throw BarError.failed }
-        let env = ["HOME=" + NSHomeDirectory(), "USER=" + NSUserName(), "PATH=/usr/bin:/bin", "LC_ALL=C"]
-        var pid: pid_t = 0
-        let result = try vector([path] + request.arguments) { argv in
-            try vector(env) { vars in posix_spawn(&pid, path, &actions, &attrs, argv, vars) }
+        return try Self.translateFailure {
+            try BarChild.capture(path, request.arguments, timeout: 800_000_000, limit: Replies.limit)
         }
-        guard result == 0, pid > 1 else { throw BarError.failed }
-        return pid
     }
 
-    package func perform(_ request: BarRequest) throws -> Data {
-        var fds: [Int32] = [-1, -1]
-        guard pipe(&fds) == 0 else { throw BarError.failed }
-        let source = fds[0]
-        defer {
-            close(source)
-            if fds[1] >= 0 { close(fds[1]) }
-        }
-        guard source > STDERR_FILENO, fds[1] > STDERR_FILENO,
-              fcntl(source, F_SETFL, O_NONBLOCK) == 0 else { throw BarError.failed }
-        let deadline = Self.now + 800_000_000
-        let pid = try launch(request, output: fds[1])
-        close(fds[1])
-        fds[1] = -1
-        return try Self.collect(pid: pid, source: source, deadline: deadline)
+    private static func translateFailure(_ body: () throws -> Data) throws -> Data {
+        do { return try body() }
+        catch ChildError.timeout { throw BarError.timeout }
+        catch ChildError.invalid { throw BarError.invalid }
+        catch { throw BarError.failed }
     }
 
-    package static var now: UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) }
+    package static var now: UInt64 { BarChild.now }
 
-    // Only our own direct, unreaped CLI child may be stopped on error.
-    // Never send a signal to the bar itself or to any process group.
     package static func collect(pid: pid_t, source: Int32, deadline: UInt64) throws -> Data {
-        guard pid > 1, source > STDERR_FILENO else { throw BarError.failed }
-        var reaped = false
-        var status: Int32 = 0
-        defer {
-            if !reaped {
-                var result: pid_t
-                repeat { result = waitpid(pid, &status, WNOHANG) } while result < 0 && errno == EINTR
-                if result == 0 {
-                    _ = kill(pid, SIGKILL)
-                    while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
-                }
-            }
-        }
-        var data = Data()
-        var bytes = [UInt8](repeating: 0, count: 8192)
-        var descriptor = pollfd(fd: source, events: Int16(POLLIN), revents: 0)
-        while true {
-            let start = now
-            guard start < deadline else { throw BarError.timeout }
-            let result = poll(&descriptor, 1, Int32((deadline - start + 999_999) / 1_000_000))
-            if result < 0 && errno == EINTR { continue }
-            if result == 0 { throw BarError.timeout }
-            guard result > 0 else { throw BarError.failed }
-            let count = read(source, &bytes, bytes.count)
-            if count < 0 && (errno == EINTR || errno == EAGAIN) { continue }
-            guard count >= 0, count <= Replies.limit - data.count else { throw BarError.invalid }
-            if count == 0 { break }
-            data.append(contentsOf: bytes.prefix(count))
-        }
-        while now < deadline {
-            let result = waitpid(pid, &status, WNOHANG)
-            if result == pid {
-                reaped = true
-                guard status == 0 else { throw BarError.failed }
-                return data
-            }
-            if result < 0 && errno != EINTR { throw BarError.failed }
-            usleep(500)
-        }
-        throw BarError.timeout
+        try translateFailure { try BarChild.collect(pid: pid, source: source, deadline: deadline, limit: Replies.limit) }
     }
 }
