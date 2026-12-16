@@ -2,23 +2,24 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
-## Try the native window manager for a minute
+## Use the native window manager
 
-AeroSpace still starts at login. This optional session changes real windows. **Save work and stop screen sharing first.** Parked windows briefly become visible during the handoff. Use a local terminal with existing Accessibility access.
+Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer's workspace state. Physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
 
 ```sh
 cd ~/projects/halcyon
-tools/wm.sh rehearse    # check readiness and cancel before taking over
-tools/wm.sh trial 60    # run only when ready
+tools/wm.sh status          # live owner and recovery, independent of the bar
+tools/wm.sh login-status    # selected login manager and installed build
+tools/bar.sh status         # rail and source
 ```
 
-Try your usual numbered workspaces, directional movement and solo. Click **Restore AeroSpace** on either screen or wait for the timer. The independent escape is `tools/wm.sh restore`. Check `tools/wm.sh status` afterwards. Returning control cannot undo actions you take in apps.
+If the writer stops, AeroSpace can take over. `tools/wm.sh restore` returns control for this session. `tools/wm.sh rollback` also changes the next login. Switching owners can briefly expose parked windows. Save work and stop sharing your screen first.
 
-[Controls, differences and recovery](docs/phases/WindowManager/README.md) · [Supervised trial and performance](docs/performance/wm/README.md). Run `tools/verify-wm.sh` for headless tests.
+[Controls, upgrade and recovery](docs/phases/WindowManager/README.md) · [Measurements and limits](docs/performance/wm/resident/README.md) · [Owner decision D32](docs/deltas/HAL-DELTA-0011.md). Run `tools/verify-wm.sh` for headless checks.
 
 ## Use the native bar
 
-Halcyon draws both bars and starts at login on the owner's Mac. **Click the clock** to choose Poimandres Storm (default) or Catppuccin Mocha. **Click RAM** to see processes by physical footprint, largest first. Choose **End…** to review the target. Force Quit can discard unsaved work.
+Halcyon draws one bar per display and starts at login on the owner's Mac. **Click the clock** to choose Poimandres Storm (default) or Catppuccin Mocha. **Click RAM** to see processes by physical footprint, largest first. Choose **End…** to review the target. Force Quit can discard unsaved work.
 
 [![Poimandres Storm on the built-in display, example values](docs/phases/IndependentBar/built-in.png)](docs/phases/IndependentBar/README.md)
 
@@ -49,7 +50,7 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 [Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace is the default writer, passive reference and rollback option. [D31](docs/deltas/HAL-DELTA-0010.md) allows a separate timed foreground handoff. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. The observer and remote clients have no process controls.
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. [D32](docs/deltas/HAL-DELTA-0011.md) extends the [D31](docs/deltas/HAL-DELTA-0010.md) trials to native login. AeroSpace is a migration reference and the WM recovery option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. The observer and remote clients have no process controls.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 
