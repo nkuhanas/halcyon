@@ -32,15 +32,19 @@ enum Checks {
             let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
             defer { try? FileManager.default.removeItem(at: temp) }
+            let app = NSApplication.shared
+            try expect(app.activationPolicy() != .regular || app.setActivationPolicy(.accessory), "offscreen policy")
+            if args == ["benchmark"] {
+                try benchmark(temp)
+                return
+            }
             let save: URL?
             switch args.first {
             case "render" where args.count == 2:
                 save = URL(fileURLWithPath: args[1], isDirectory: true)
             case nil: save = nil
-            default: throw Failure("expected no arguments or render DIRECTORY")
+            default: throw Failure("expected no arguments, benchmark or render DIRECTORY")
             }
-            let app = NSApplication.shared
-            try expect(app.activationPolicy() != .regular || app.setActivationPolicy(.accessory), "offscreen policy")
             try binding()
             try lanes()
             try panels()

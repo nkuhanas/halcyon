@@ -34,7 +34,7 @@ let package = Package(
         .target(name: "HalcyonNotifications", dependencies: ["HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents"],
                 path: "packages/notifications"),
         .executableTarget(name: "DesktopUIChecks",
-                          dependencies: ["HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications"],
+                          dependencies: ["HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications", "OfflineMetrics"],
                           path: "tests/desktop-ui"),
         .target(name: "HalcyonEvents", path: "packages/events"),
         .target(name: "HalcyonActivity", dependencies: ["HalcyonEvents"], path: "packages/activity"),

@@ -36,7 +36,7 @@ assert targets == {
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
     "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
     "HalcyonNotifications": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents"},
-    "DesktopUIChecks": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications"},
+    "DesktopUIChecks": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications", "OfflineMetrics"},
     "HalcyonUI": {"HalcyonAppearance"},
     "HalcyonAppearance": {"HalcyonEvents"}, "NativeBar": {"SystemMeters", "HalcyonUI", "HalcyonAppearance"},
     "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
