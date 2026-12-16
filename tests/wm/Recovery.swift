@@ -1,0 +1,148 @@
+import Darwin
+import Foundation
+import WindowSession
+
+private final class FakeOwner: Pausable {
+    let pid = getpid()
+    let birth: UInt64 = 12
+    let actor: TrialChild
+    let fault: String
+    var outcome = ""
+    var reaps = false
+
+    init(_ actor: TrialChild, _ fault: String) {
+        self.actor = actor
+        self.fault = fault
+    }
+    func confirm() throws {
+        outcome += "C"
+        if fault == "absent" { throw TrialError.disabled }
+    }
+    func pause() throws {
+        outcome += "P"
+        if fault == "uncertain" { throw TrialError.pauseFailed }
+    }
+    func checkRelease() throws {
+        if fault == "changed" { throw TrialError.lost }
+    }
+    func resume() throws {
+        reaps = actor.pollExit() != nil
+        var status: Int32 = 0
+        check(waitpid(actor.pid, &status, WNOHANG) == -1 && errno == ECHILD)
+        outcome += "R"
+        if fault == "failedReturn" { throw TrialError.restoreFailed }
+    }
+}
+
+func peer(_ fault: String, _ path: String) throws {
+    signal(SIGPIPE, SIG_IGN)
+    let base = open(path, O_DIRECTORY | O_NOFOLLOW | O_RDONLY)
+    guard base >= 0 else { exit(72) }
+    defer { close(base) }
+    let lock = try Interlock(directory: base)
+    let end = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) + 5_000_000_000
+    guard case .prepare(let grant) = try Wire.next(until: end) else { exit(73) }
+    try lock.enter(grant.session)
+    if fault == "malformed" {
+        _ = write(STDOUT_FILENO, "!\n", 2)
+        exit(1)
+    }
+    try Wire.report(.ready(screens: 2, joined: 8))
+    guard case .begin = try Wire.next(until: end) else { exit(74) }
+    try lock.ensure(.armed)
+    if fault == "died" { exit(75) }
+    if fault == "registration" {
+        try Wire.report(.active(shortcuts: 55))
+        exit(76)
+    }
+    try Wire.report(.active(shortcuts: 56))
+    if fault == "stall" { while true { usleep(50_000) } }
+    if fault == "stopped" {
+        guard case .stop = try Wire.next(until: end) else { exit(77) }
+    }
+    if fault == "partial" {
+        try Wire.report(.verified(.tile, changed: 1, microseconds: 12))
+    }
+    try Wire.report(.finished(writes: 2, frames: 2))
+}
+
+func checkRecovery() throws {
+    check(try Mode.read(Data(#"{"_event":"mode-changed"}"#.utf8)) == .disabled)
+    check(try Mode.read(Data(#"{"_event":"mode-changed","mode":"main"}"#.utf8)) == .enabled)
+    for s in ["", "{}", #"{"_event":"mode-changed","mode":null}"#, #"{"_event":"mode-changed","mode":"other"}"#,
+              #"{"_event":"mode-changed","_event":"mode-changed"}"#] {
+        refuses { _ = try Mode.read(Data(s.utf8)) }
+    }
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: false,
+                                            attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let base = open(tmp.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+    check(base >= 0)
+    defer { close(base) }
+    let exe = Bundle.main.executableURL!.resolvingSymlinksInPath().path
+    // Each row launches a real, unprivileged, headless peer. No incumbent,
+    // accessibility APIs or global session files in the qualification graph.
+    for fault in ["normal", "stopped", "absent", "uncertain", "died", "registration", "changed",
+                  "malformed", "stall", "partial", "failedReturn"] {
+        let lock = try Interlock(directory: base)
+        let child = try TrialChild(exe, ["--peer", fault, tmp.path])
+        let owner = FakeOwner(child, fault)
+        let guardian = Guardian(lock, owner, child, heartbeatMS: 85)
+        var active = false, succeeded = false
+        do {
+            try guardian.run(fault == "partial" ? .proof : .desktop, seconds: 2,
+                             stop: { fault == "stopped" && active }) { event in
+                if case .active = event { active = true }
+            }
+            succeeded = true
+        } catch {}
+        check(succeeded == ["normal", "stopped"].contains(fault))
+        let paused = !["absent", "malformed"].contains(fault)
+        check(owner.outcome == (paused ? "CPR" : "C"))
+        check(owner.reaps == paused && child.pollExit() != nil)
+        if fault == "failedReturn" {
+            check(try lock.state() == .armed)
+            try lock.recover(pid: owner.pid, birth: owner.birth) {}
+        }
+        check(try lock.state() == .clean)
+    }
+    try checkInterlock(base)
+    print("PASS · independent guard, 11 process paths including stalled/dead writer, lost incumbent and failed recovery")
+}
+
+private func checkInterlock(_ base: Int32) throws {
+    let leader = try Interlock(directory: base)
+    let id = try leader.prepare(pid: getpid(), birth: 17)
+    let contender = try Interlock(directory: base)
+    refuses { _ = try contender.prepare(pid: getpid(), birth: 18) }
+    let peer = try Interlock(directory: base)
+    try peer.enter(id)
+    try leader.arm()
+    try peer.ensure(.armed)
+    try contender.requestStop()
+    refuses { try peer.ensure(.armed) }
+    try peer.ensure(.armed, cleaning: true)
+    withExtendedLifetime(peer) {
+        refuses { try leader.recover(pid: getpid(), birth: 17) { fatalError("Resumed with outstanding writer") } }
+    }
+    // Simulate loss of both lock holders. Only a matching server generation
+    // can be recovered and a second request must be a no-op.
+}
+
+func checkAbandoned() throws {
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: false,
+                                            attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let fd = open(tmp.path, O_DIRECTORY | O_RDONLY | O_NOFOLLOW)
+    check(fd >= 0)
+    defer { close(fd) }
+    try checkInterlock(fd)
+    let backup = try Interlock(directory: fd)
+    refuses { _ = try backup.prepare(pid: getpid(), birth: 17) }
+    refuses { try backup.recover(pid: getpid(), birth: 18) { fatalError("generation") } }
+    var count = 0
+    for _ in 1...2 { try backup.recover(pid: getpid(), birth: 17) { count += 1 } }
+    check(count == 1)
+}

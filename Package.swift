@@ -5,6 +5,8 @@ let package = Package(
     name: "Halcyon",
     platforms: [.macOS(.v26)],
     products: [
+        .executable(name: "halcyon-wm", targets: ["WindowManager"]),
+        .executable(name: "halcyon-wm-stage", targets: ["TrialWindows"]),
         .executable(name: "halcyon-wm-check", targets: ["WindowManagerChecks"]),
         .executable(name: "halcyon-bar", targets: ["StatusBar"]),
         .executable(name: "halcyon-bar-check", targets: ["BarChecks"]),
@@ -25,8 +27,12 @@ let package = Package(
     ],
     targets: [
         .target(name: "OwnerDesktop", dependencies: ["DesktopCore", "WindowPlanner"], path: "packages/wm"),
+        .target(name: "WindowSession", dependencies: ["OwnerDesktop", "DesktopCore", "WindowPlanner",
+            "WorkspaceReports", "BarChild", "BarSession", "HalcyonAppearance"], path: "apps/wm-session"),
+        .executableTarget(name: "WindowManager", dependencies: ["WindowSession"], path: "apps/wm"),
+        .executableTarget(name: "TrialWindows", dependencies: ["HalcyonAppearance"], path: "tests/wm-stage"),
         .executableTarget(name: "WindowManagerChecks", dependencies: ["OwnerDesktop", "WindowPlanner",
-            "DesktopCore", "OfflineMetrics"], path: "tests/wm"),
+            "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"], path: "tests/wm"),
         .target(
             name: "WindowInventory",
             dependencies: ["DesktopCore"],

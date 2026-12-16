@@ -1,0 +1,76 @@
+import BarSession
+import Darwin
+import Foundation
+
+package enum TrialKind: String, Codable, Sendable { case proof, desktop }
+
+package struct Commission: Codable, Sendable {
+    package let kind: TrialKind
+    package let session: String
+    package let seconds: Int
+    package let fixture: pid_t?
+    package init(_ kind: TrialKind, _ session: String, seconds: Int, fixture: pid_t?) {
+        self.kind = kind
+        self.session = session
+        self.seconds = seconds
+        self.fixture = fixture
+    }
+}
+
+package enum Direction: Codable, Sendable {
+    case prepare(Commission)
+    case begin(until: UInt64)
+    case stop
+}
+
+// Fixed enums and aggregate counters are the *only* output of the writer.
+// Never print third-party messages or identifiers from an IPC channel.
+package enum Progress: Codable, Sendable, Equatable {
+    case ready(screens: Int, joined: Int)
+    case active(shortcuts: Int)
+    case beat
+    case verified(ProofStep, changed: Int, microseconds: UInt64)
+    case finished(writes: Int, frames: Int)
+    case failed(TrialError)
+}
+
+package enum ProofStep: String, Codable, CaseIterable, Sendable {
+    case tile, split, swap, solo, restore, send, reveal, back, reunite, full, unmask, float, retile
+}
+
+package enum Wire {
+    package static func encode<Value: Encodable>(_ message: Value) throws -> Data {
+        var data = try JSONEncoder().encode(message)
+        guard data.count <= 4095 else { throw TrialError.channel }
+        data.append(10)
+        return data
+    }
+
+    package static func report(_ value: Progress) throws {
+        try Channel.send(encode(value), to: STDOUT_FILENO)
+    }
+
+    // Only two non-overlapping request/reply turns precede the active
+    // interval. Once active, any input, hangup or error revokes the writer.
+    package static func next(until deadline: UInt64) throws -> Direction {
+        var packet = Data()
+        var page = [UInt8](repeating: 0, count: 4096)
+        while packet.count < 4096 && Clock.now < deadline {
+            if try !Channel.available(STDIN_FILENO, milliseconds: Clock.wait(deadline)) { continue }
+            let n = recv(STDIN_FILENO, &page, page.count, MSG_DONTWAIT)
+            if n < 0 && (errno == EINTR || errno == EAGAIN) { continue }
+            guard n > 0 else { throw TrialError.channel }
+            packet.append(contentsOf: page.prefix(n))
+            if let end = packet.firstIndex(of: 10) {
+                guard end + 1 == packet.count, packet.count <= 4096 else { throw TrialError.channel }
+                return try JSONDecoder().decode(Direction.self, from: packet[..<end])
+            }
+        }
+        throw TrialError.timeout
+    }
+
+    static var stopped: Bool {
+        var item = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+        return poll(&item, 1, 0) != 0
+    }
+}

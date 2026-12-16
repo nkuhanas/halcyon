@@ -1,0 +1,187 @@
+import BarSession
+import Darwin
+import Foundation
+import Synchronization
+
+package protocol Pausable: AnyObject {
+    var pid: pid_t { get }
+    var birth: UInt64 { get }
+    func confirm() throws
+    func pause() throws
+    func checkRelease() throws
+    func resume() throws
+}
+
+final class Migration: Pausable {
+    let incumbent: Incumbent
+    var pid: pid_t { incumbent.lifetime.pid }
+    var birth: UInt64 { incumbent.lifetime.birth }
+    private var subscription: TrialChild?
+
+    init(_ incumbent: Incumbent) { self.incumbent = incumbent }
+
+    func confirm() throws {
+        subscription = try incumbent.monitor(.enabled)
+    }
+
+    func pause() throws {
+        guard let subscription, subscription.quiet else { throw TrialError.lost }
+        try incumbent.pause()
+        guard try Mode.read(subscription.line(until: Clock.now + 1_000 * Clock.ms)) == .disabled else {
+            throw TrialError.pauseFailed
+        }
+        try checkRelease()
+    }
+
+    func checkRelease() throws {
+        guard subscription?.quiet == true, incumbent.lifetime.current else { throw TrialError.lost }
+    }
+
+    func resume() throws {
+        subscription?.stop()
+        subscription = nil
+        try incumbent.resume()
+    }
+}
+
+final class Interrupts {
+    let cancelled = Atomic<Bool>(false)
+    private var sources = [any DispatchSourceSignal]()
+
+    init() {
+        for sig in [SIGINT, SIGTERM, SIGHUP, SIGQUIT] {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .global(qos: .userInitiated))
+            source.setEventHandler { [weak self] in self?.cancelled.store(true, ordering: .releasing) }
+            source.resume()
+            sources.append(source)
+        }
+    }
+
+    deinit {
+        for source in sources { source.cancel() }
+    }
+}
+
+// The guardian never runs the UI or waits on AX. An expiring right to
+// dispatch is issued once. Receipt of heartbeats cannot extend that right.
+package final class Guardian {
+    private let interlock: Interlock
+    private let incumbent: any Pausable
+    private let worker: TrialChild
+    private let fixture: TrialChild?
+    private let heartbeatMS: UInt64
+    package private(set) var restored = false
+    package private(set) var offNS: UInt64 = 0
+    package private(set) var resumingNS: UInt64 = 0
+    package private(set) var returnedNS: UInt64 = 0
+
+    package init(_ lock: Interlock, _ owner: any Pausable, _ worker: TrialChild, fixture: TrialChild? = nil,
+                 heartbeatMS: UInt64 = 1_500) {
+        interlock = lock
+        incumbent = owner
+        self.worker = worker
+        self.fixture = fixture
+        self.heartbeatMS = heartbeatMS
+    }
+
+    private func receive(_ deadline: UInt64) throws -> Progress {
+        let event = try JSONDecoder().decode(Progress.self, from: worker.line(until: deadline))
+        if case .failed(let reason) = event { throw reason }
+        return event
+    }
+
+    private func watch(_ grant: Commission, end: UInt64, stop: () -> Bool,
+                       report: (Progress) -> Void) throws {
+        var next = Clock.now + 3 * Clock.second
+        var active = false, steps = 0
+        while Clock.now < end && !stop() {
+            do { try interlock.ensure(.armed) }
+            catch TrialError.cancelled { break }
+            try incumbent.checkRelease()
+            guard fixture?.pollExit() == nil else { throw TrialError.fixture }
+            guard Clock.now < next else { throw TrialError.timeout }
+            if try !worker.waiting(Clock.wait(min(end, next), atMost: 100)) { continue }
+            let event = try receive(min(end, Clock.now + 200 * Clock.ms))
+            switch event {
+            case .active(let routes):
+                guard !active, routes == 56 else { throw TrialError.shortcut }
+                active = true
+            case .verified(let step, _, _):
+                guard active, grant.kind == .proof, ProofStep.allCases.indices.contains(steps),
+                      ProofStep.allCases[steps] == step else { throw TrialError.unverified }
+                steps += 1
+            case .beat:
+                guard active else { throw TrialError.channel }
+            case .finished:
+                guard active, grant.kind != .proof || steps == ProofStep.allCases.count else {
+                    throw TrialError.unverified
+                }
+                report(event)
+                return
+            default: throw TrialError.channel
+            }
+            next = Clock.now + heartbeatMS * Clock.ms
+            report(event)
+        }
+        guard active, grant.kind == .desktop else { throw TrialError.timeout }
+        try worker.send(Wire.encode(Direction.stop))
+        let grace = Clock.now + Clock.second
+        while Clock.now < grace {
+            let event = try receive(grace)
+            if case .finished = event { report(event); return }
+            guard event == .beat else { throw TrialError.channel }
+        }
+        throw TrialError.timeout
+    }
+
+    package func run(_ kind: TrialKind, seconds: Int, stop: () -> Bool = { false },
+                     report: (Progress) -> Void = { _ in }) throws {
+        guard (1...300).contains(seconds) else { throw TrialError.lease }
+        let token = try interlock.prepare(pid: incumbent.pid, birth: incumbent.birth)
+        let grant = Commission(kind, token, seconds: seconds, fixture: fixture?.pid)
+        let result: Result<Void, Error> = Result {
+            try incumbent.confirm()
+            try worker.send(Wire.encode(Direction.prepare(grant)))
+            let ready = try receive(Clock.now + 5 * Clock.second)
+            guard case .ready(let screens, let count) = ready, (1...2).contains(screens), count > 0,
+                  worker.quiet, !stop() else { throw TrialError.cancelled }
+            report(ready)
+            if let fixture {
+                guard try fixture.line(until: Clock.now + Clock.second) == Data("ready".utf8), fixture.quiet else {
+                    throw TrialError.fixture
+                }
+            }
+            try interlock.arm()
+            offNS = Clock.now
+            let end = offNS + UInt64(seconds) * Clock.second
+            try incumbent.pause()
+            try interlock.ensure(.armed)
+            guard !stop(), Clock.now < end else { throw TrialError.cancelled }
+            if let fixture {
+                try fixture.send(Data([1]))
+                guard try fixture.line(until: min(end, Clock.now + 2 * Clock.second)) == Data("shown".utf8)
+                else { throw TrialError.fixture }
+            }
+            try incumbent.checkRelease()
+            try worker.send(Wire.encode(Direction.begin(until: end)))
+            try watch(grant, end: end, stop: stop, report: report)
+        }
+        // No exception can bypass this path. The writer is reaped before
+        // on, even on timeouts, malformed reports, app crashes and EPIPE.
+        if case .failure = result {
+            try? interlock.requestStop()
+            try? worker.send(Wire.encode(Direction.stop))
+        }
+        let code = worker.stop(graceMS: 600)
+        let stage = fixture?.stop(graceMS: 400)
+        resumingNS = Clock.now
+        try interlock.recover(pid: incumbent.pid, birth: incumbent.birth) {
+            try incumbent.resume()
+            returnedNS = Clock.now
+            restored = true
+        }
+        try result.get()
+        guard code == 0, stage == nil || stage == 0 else { throw TrialError.controller }
+    }
+}

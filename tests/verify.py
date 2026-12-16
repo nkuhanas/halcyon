@@ -21,7 +21,9 @@ assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
     "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
-    "WindowManagerChecks": {"OwnerDesktop", "WindowPlanner", "DesktopCore", "OfflineMetrics"},
+    "WindowSession": {"OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession", "HalcyonAppearance"},
+    "WindowManager": {"WindowSession"}, "TrialWindows": {"HalcyonAppearance"},
+    "WindowManagerChecks": {"OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
     "StatusBar": {"BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},

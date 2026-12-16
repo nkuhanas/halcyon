@@ -1,0 +1,83 @@
+import CoreGraphics
+import Foundation
+import OwnerDesktop
+import WorkspaceReports
+
+// Metadata only. No names, titles, screenshots or foreground requests.
+struct ServerCut {
+    struct Row: Equatable {
+        let alias: UInt32
+        let pid: pid_t
+        let frame: Rect
+        let layer: Int
+        let onScreen: Bool
+    }
+    let rows: [UInt32: Row]
+    let byPID: [pid_t: [Row]]
+
+    init(single: UInt32? = nil) throws {
+        let options: CGWindowListOption = single == nil ? [.optionAll, .excludeDesktopElements] : .optionIncludingWindow
+        guard let raw = CGWindowListCopyWindowInfo(options, single ?? kCGNullWindowID) as? [[String: Any]],
+              !raw.isEmpty, raw.count <= 32_768 else { throw TrialError.inventory }
+        var result: [UInt32: Row] = [:]
+        var byPID: [pid_t: [Row]] = [:]
+        for entry in raw {
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid > 1,
+                  let number = entry[kCGWindowNumber as String] as? UInt32, number != 0,
+                  let layer = entry[kCGWindowLayer as String] as? Int,
+                  let dictionary = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: dictionary),
+                  let frame = Rect(bounds) else { continue }
+            let row = Row(alias: number, pid: pid, frame: frame, layer: layer,
+                          onScreen: entry[kCGWindowIsOnscreen as String] as? Bool == true)
+            guard result.updateValue(row, forKey: number) == nil else { throw TrialError.inventory }
+            byPID[pid, default: []].append(row)
+        }
+        rows = result
+        self.byPID = byPID
+    }
+}
+
+struct ImportCut: Equatable, Sendable {
+    struct Hint: Equatable, Sendable {
+        let slot: Int
+        let pid: pid_t
+    }
+    let claims: [UInt32: Hint]
+    let visible: [Int]
+    let selected: Int
+    let tick: UInt64
+
+    init(_ topology: DisplayCut, _ server: ServerCut) throws {
+        let watcher = try Watcher(Publication.inputs())
+        let entries = try watcher.project(screenCount: topology.screens.count, builtIn: topology.builtIn,
+                                          live: nil).entries()
+        let candidates = try watcher.candidates()
+        guard entries.count == 20, candidates.count <= OwnerDesk.limit,
+              entries.filter(\.visible).count == topology.screens.count,
+              entries.filter(\.focused).count == 1, let focus = entries.first(where: \.focused),
+              let n = Int(focus.label), focus.visible else { throw TrialError.inventory }
+        for (index, entry) in entries.enumerated() {
+            guard entry.label == String(index + 1), entry.ordinal == topology.destination(index + 1)
+            else { throw TrialError.topology }
+        }
+        visible = entries.filter(\.visible).compactMap { Int($0.label) }.sorted()
+        selected = n
+        tick = watcher.tick
+        var found: [UInt32: Hint] = [:]
+        for row in candidates {
+            guard let matched = server.rows[row.number], matched.pid == row.pid, matched.layer == 0,
+                  matched.onScreen, found[row.number] == nil else { throw TrialError.inventory }
+            let display = topology.screens[topology.destination(row.slot) - 1]
+            if visible.contains(row.slot) {
+                guard matched.frame.intersection(display.work) > 64 else { throw TrialError.inventory }
+            } else if !Screen.parked(matched.frame, on: topology.screens) { throw TrialError.inventory }
+            found[row.number] = Hint(slot: row.slot, pid: row.pid)
+        }
+        claims = found
+    }
+
+    func sameHomes(as other: ImportCut) -> Bool {
+        claims == other.claims && selected == other.selected && visible == other.visible
+    }
+}

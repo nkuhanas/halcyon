@@ -1,0 +1,169 @@
+import AppKit
+import ApplicationServices
+import DesktopCore
+import OwnerDesktop
+import WindowPlanner
+
+// Every handle is confined to one serial execution lane. Equality of two
+// aliases alone is never enough to replace an invalidated element.
+final class NativeWindow {
+    let id: ManagedWindow
+    let number: UInt32
+    let life: Lifetime
+    let element: AXUIElement
+    let initial: Rect
+    let bundle: String?
+    var snapshot: Rect
+    var lastSent: Rect?
+    var isStream: Bool { bundle == "com.moonlight-stream.Moonlight" }
+
+    static var trusted: Bool { AXIsProcessTrusted() }
+
+    private static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var answer: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &answer) == .success else { return nil }
+        return answer
+    }
+
+    private static func writable(_ element: AXUIElement, _ name: String) -> Bool {
+        var answer = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(element, name as CFString, &answer) == .success && answer.boolValue
+    }
+
+    private static func frame(_ element: AXUIElement) -> Rect? {
+        var pair: CFArray?
+        let names = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
+        guard AXUIElementCopyMultipleAttributeValues(element, names, [], &pair) == .success,
+              let items = pair as? [AnyObject], items.count == 2,
+              items.allSatisfy({ CFGetTypeID($0) == AXValueGetTypeID() }) else { return nil }
+        var point = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(items[0] as! AXValue, .cgPoint, &point),
+              AXValueGetValue(items[1] as! AXValue, .cgSize, &size) else { return nil }
+        return Rect(CGRect(origin: point, size: size))
+    }
+
+    private static func ordinary(_ window: AXUIElement) -> Bool {
+        value(window, kAXSubroleAttribute) as? String == kAXStandardWindowSubrole
+            && value(window, kAXMinimizedAttribute) as? Bool == false
+            && value(window, "AXFullScreen") as? Bool != true
+            && value(window, kAXModalAttribute) as? Bool != true
+    }
+
+    static func windows(_ life: Lifetime) throws -> [(AXUIElement, Rect)] {
+        guard trusted else { throw TrialError.access }
+        let app = AXUIElementCreateApplication(life.pid)
+        var list: CFArray?, count = 0
+        let name = kAXWindowsAttribute as CFString
+        guard AXUIElementSetMessagingTimeout(app, 0.075) == .success,
+              AXUIElementGetAttributeValueCount(app, name, &count) == .success,
+              count > 0, count <= OwnerDesk.limit,
+              AXUIElementCopyAttributeValues(app, name, 0, count, &list) == .success,
+              let windows = list as? [AXUIElement], count == windows.count, life.current else {
+            throw TrialError.inventory
+        }
+        return try windows.map { window in
+            guard AXUIElementSetMessagingTimeout(window, 0.075) == .success, let rect = frame(window)
+            else { throw TrialError.inventory }
+            return (window, rect)
+        }
+    }
+
+    init(_ row: ServerCut.Row, _ server: ServerCut, _ session: SessionID, generation: UInt64,
+         life: Lifetime, handles: [(AXUIElement, Rect)]) throws {
+        guard row.pid == life.pid, life.current, row.layer == 0, row.onScreen else { throw WMFailure.stale }
+        let candidates = handles.filter { $0.1.matches(row.frame) }
+        guard candidates.count == 1, let (handle, frame) = candidates.first,
+              server.byPID[row.pid]?.filter({ $0.onScreen && $0.layer == 0 && $0.frame.matches(frame) }).count == 1 else {
+            throw WMFailure.ambiguous
+        }
+        guard Self.ordinary(handle), Self.writable(handle, kAXSizeAttribute), Self.writable(handle, kAXPositionAttribute)
+        else { throw WMFailure.unsupported }
+        self.life = life
+        element = handle
+        initial = frame
+        snapshot = frame
+        number = row.alias
+        bundle = NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier
+        id = ManagedWindow(id: WindowID(session: session, epoch: 1, generation: generation),
+                           alias: UInt64(row.alias), process: UInt64(row.pid), birth: life.birth)
+        try validate(row)
+    }
+
+    private func validate(_ row: ServerCut.Row) throws {
+        var actual: pid_t = 0
+        guard life.current, row.pid == life.pid, row.alias == number, row.layer == 0,
+              AXUIElementGetPid(element, &actual) == .success, actual == life.pid else {
+            throw WMFailure.identityChanged
+        }
+    }
+
+    func read(_ server: ServerCut) throws -> Rect {
+        guard let row = server.rows[number], row.onScreen else { throw WMFailure.missingWindow }
+        try validate(row)
+        guard let ax = Self.frame(element), ax.matches(row.frame) else { throw WMFailure.noReadback }
+        return ax
+    }
+
+    func checkHandle(_ handles: [(AXUIElement, Rect)]) throws {
+        guard handles.contains(where: { CFEqual($0.0, element) }) else { throw WMFailure.identityChanged }
+    }
+
+    static func focused(_ pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        guard AXUIElementSetMessagingTimeout(app, 0.065) == .success,
+              let window = value(app, kAXFocusedWindowAttribute),
+              CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+        return (window as! AXUIElement)
+    }
+
+    func ownsFocus() -> Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier == life.pid,
+              life.current, let window = Self.focused(life.pid) else { return false }
+        return CFEqual(window, element)
+    }
+
+    // A single admission can require more than one platform message. Fence
+    // *each* one. Never rediscover the target by PID after an AX error.
+    func setFrame(from: Rect, to: Rect, check: () throws -> Void) throws {
+        let current = try read(ServerCut(single: number))
+        guard current.matches(from), Self.ordinary(element) else { throw WMFailure.drift }
+        var size = CGSize(width: to.width, height: to.height)
+        var point = CGPoint(x: to.x, y: to.y)
+        let resized = from.width != to.width || from.height != to.height
+        func send(_ key: String, _ value: AXValue?) throws {
+            guard let value, life.current else { throw WMFailure.identityChanged }
+            try check()
+            lastSent = to
+            guard AXUIElementSetAttributeValue(element, key as CFString, value) == .success else {
+                throw WMFailure.noReadback
+            }
+        }
+        // Shrink before crossing screens. A final size correction is needed
+        // for apps which constrain their frame to the former screen.
+        if resized && (to.width < from.width || to.height < from.height) {
+            try send(kAXSizeAttribute, AXValueCreate(.cgSize, &size))
+        }
+        if from.x != to.x || from.y != to.y || resized {
+            try send(kAXPositionAttribute, AXValueCreate(.cgPoint, &point))
+        }
+        if resized && (to.width > from.width || to.height > from.height) {
+            try send(kAXSizeAttribute, AXValueCreate(.cgSize, &size))
+        }
+    }
+
+    // Called only by an explicit owner gesture in the desktop trial. Raising
+    // is never part of placement verification or the automated exercise.
+    func raise(check: () throws -> Void) throws {
+        _ = try read(ServerCut(single: number))
+        guard Self.ordinary(element), let app = NSRunningApplication(processIdentifier: life.pid),
+              !app.isTerminated, life.current else { throw WMFailure.identityChanged }
+        try check()
+        guard AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success else {
+            throw WMFailure.noReadback
+        }
+        if !app.isActive {
+            try check()
+            guard life.current, app.activate(options: []) else { throw WMFailure.focusChanged }
+        }
+    }
+}

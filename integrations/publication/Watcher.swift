@@ -94,6 +94,18 @@ package struct Watcher: Sendable {
         states = facts
     }
 
+    // Import hints for an explicit handoff only. Require the original PID
+    // and alias on every numbered row. A caller must still independently
+    // join a fresh process lifetime, native handle and screen evidence.
+    package func candidates() throws -> [(slot: Int, number: UInt32, pid: Int32)] {
+        guard age < Self.ttl, !leaves.isEmpty,
+              states.keys.allSatisfy({ Self.owner($0) != nil }) else { throw Reason.unconfirmedWindow }
+        return try leaves.map { label, alias, pid in
+            guard let alias, let slot = Self.owner(label) else { throw Reason.unconfirmedWindow }
+            return (slot, alias, pid)
+        }
+    }
+
     // Each empty slot follows its bank. Occupied slots must agree first.
     // Without evidence of a second bank, only infer the ordinary main +
     // secondary order. Do not guess for an unobserved third display.

@@ -53,8 +53,9 @@ package struct Screen: Equatable, Sendable {
         return Rect(x, y, point(r.x + r.width) - x, point(r.y + r.height) - y)
     }
 
-    // A single edge point is intentional. Test the proposed and the *actual*
-    // intersection against all monitors, including negative origins.
+    // Request one corner point. AppKit may pin up to a title bar's height
+    // at the edge (28–48 points measured). Reject a second column or any
+    // exposure on another display, including displays at negative origins.
     package func park(_ r: Rect, avoiding displays: [Screen]) throws -> Rect {
         let corners = [bounds.right - 1, bounds.x - r.width + 1]
         for x in corners {
@@ -65,7 +66,16 @@ package struct Screen: Equatable, Sendable {
     }
 
     package static func parked(_ frame: Rect, on displays: [Screen]) -> Bool {
-        !displays.isEmpty && displays.allSatisfy { frame.intersection($0.bounds) <= 1 }
+        guard frame.valid, !displays.isEmpty else { return false }
+        var touched = false
+        for screen in displays {
+            let b = screen.bounds
+            if frame.intersection(b) == 0 { continue }
+            guard !touched, frame.y >= b.bottom - 64,
+                  min(frame.right, b.right) - max(frame.x, b.x) <= 1 else { return false }
+            touched = true
+        }
+        return touched
     }
 }
 
