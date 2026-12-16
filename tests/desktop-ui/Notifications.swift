@@ -73,6 +73,7 @@ extension Checks {
         inbox.start { gate.allows }
         defer { inbox.stop() }
         try pump { inbox.subscribed && inbox.timeline.status == .current }
+        try expect(inbox.connection == .live && inbox.batches == 0, "seed is not a live batch")
         let scope = ViewScope()
         var changes = [Int64]()
         scope.bind({ inbox.banner }) { if let line = $0 { changes.append(line.id) } }
@@ -83,7 +84,7 @@ extension Checks {
         try child.run()
         try pump { !child.isRunning && !changes.isEmpty }
         child.waitUntilExit()
-        try expect(child.terminationStatus == 0 && changes == [1] && inbox.timeline.rows.count == 1, "exactly one banner")
+        try expect(child.terminationStatus == 0 && inbox.batches == 1 && changes == [1] && inbox.timeline.rows.count == 1, "exactly one banner")
         inbox.setMuted(true)
         try expect(inbox.banner == nil, "immediate mute")
         let event = entry(.wm, .error, .checkpoint, .storage)
@@ -106,17 +107,17 @@ extension Checks {
         try post([event], until: 5)
         try pump { changes == [1, 5] }
         try post(Array(repeating: event, count: 100), until: 105)
-        try expect(inbox.timeline.status == .incomplete && inbox.timeline.rows.count == Timeline.limit && inbox.banner == nil,
+        try expect(inbox.connection == .gap && inbox.timeline.rows.count == Timeline.limit && inbox.banner == nil,
                    "bounded catch-up with visible gap")
         inbox.stop()
-        try expect(!inbox.subscribed && inbox.timeline.rows.isEmpty && inbox.banner == nil, "stop")
+        try expect(inbox.connection == .paused && !inbox.subscribed && inbox.timeline.rows.isEmpty && inbox.banner == nil, "stop")
         inbox.start { true }
         try pump { inbox.timeline.rows.first?.id == 105 }
         try expect(changes == [1, 5] && inbox.banner == nil, "no replay on reconnect")
         // A temporary unreadable store must not erase the projection behind the cursor.
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
         topic.publish()
-        try pump { inbox.timeline.status == .unavailable }
+        try pump { inbox.connection == .unavailable }
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         topic.publish()
         try pump { inbox.timeline.status == .current }

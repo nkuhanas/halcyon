@@ -82,10 +82,16 @@ package struct BannerPolicy {
 /// A single scheduled deadline serves every pending presentation.
 @Observable @MainActor
 package final class Inbox {
+    package enum Connection: String, Sendable {
+        case paused, loading, live, snapshot, gap, unavailable
+    }
+
     package private(set) var timeline = Timeline()
     package private(set) var banner: ActivityLine?
     package private(set) var subscribed = false
     package private(set) var muted = false
+    // Count observed nonempty batches without exporting a cursor or event data.
+    @ObservationIgnored package private(set) var batches: UInt64 = 0
     @ObservationIgnored private var policy = BannerPolicy()
     @ObservationIgnored private let feed: EventFeed<ActivityCursor, ActivityDelivery>
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -96,6 +102,16 @@ package final class Inbox {
 
     package init(journal: Journal, signal: EventSignal = EventSignal(.activity)) {
         feed = journal.feed(limit: Timeline.limit, signal: signal)
+    }
+
+    package var connection: Connection {
+        guard active else { return .paused }
+        switch timeline.status {
+        case .loading: return .loading
+        case .unavailable: return .unavailable
+        case .incomplete: return .gap
+        case .current: return subscribed ? .live : .snapshot
+        }
     }
 
     package func start(allowBanner: @escaping @MainActor () -> Bool) {
@@ -139,6 +155,7 @@ package final class Inbox {
             timeline.failed()
             suppress()
         case .success(let packet):
+            if packet.kind == .delta && !packet.snapshot.entries.isEmpty { batches &+= 1 }
             let wasUnavailable = timeline.status == .unavailable
             let old = timeline
             var next = old

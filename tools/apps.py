@@ -121,6 +121,11 @@ class Apps:
                     healthy = (target.mac.loaded(BAR) and target.mac.ready(snapshot, target.mac.running("halcyon-wm")))
                     loaded = view.get("profileRevision")
                     details = f"panels {view.get('confirmed', 0)} · fresh banks {view.get('freshCounts', 0)}"
+                    activity = view.get("activityFeed")
+                    if activity in ("live", "snapshot", "gap", "paused", "loading", "unavailable"):
+                        details += f" · activity {activity}"
+                        if view.get("alertsMuted") is True:
+                            details += " · alerts muted"
                 if revision:
                     details += " · " + ("profile current" if loaded == revision else "profile pending next launch")
                 signature = "signed" if record.get("signer") else "ad hoc"

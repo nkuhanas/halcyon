@@ -307,6 +307,9 @@ final class Panels: NSObject, NSApplicationDelegate {
         health.nativeWM = feed.nativeSource
         health.memorySamples = memorySamples
         health.theme = painter.theme.name
+        health.activityFeed = activity.inbox.connection.rawValue
+        health.activityBatches = activity.inbox.batches
+        health.alertsMuted = activity.inbox.muted
         if mode == .login {
             health.displayGuard = Clients.hasSleep ? feed.awake.state.rawValue : "unmanaged"
             health.policyChecks = feed.awake.checks

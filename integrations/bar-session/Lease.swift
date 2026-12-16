@@ -44,6 +44,9 @@ package struct Health: Codable, Equatable, Sendable {
     package var repairAttempts: UInt64?
     package var workspaceSamples: UInt64?
     package var memorySamples: UInt64?
+    package var activityFeed: String?
+    package var activityBatches: UInt64?
+    package var alertsMuted: Bool?
     package var theme: String?
     package var nativeWM: Bool?
 
