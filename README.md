@@ -2,15 +2,21 @@
 
 A personal, agent-native macOS desktop environment and machine control plane. The owner and authorized agents share typed resources, actions, evidence and a coordinated release. The owner retains ultimate authority. The long-term goal includes an owned desktop shell, layout engine, independent application policy and concurrent human and agent work.
 
-## Five meters on your existing bar
+## Use the native bar
 
-Halcyon can supply **CPU, RAM, disk, battery and time** directly from macOS. SketchyBar keeps drawing the same items. No separate window or installation is needed.
+**Click the clock** to see which bar is running. Choose **Restore SketchyBar** to switch back. Halcyon draws the entire top strip on each display, including both workspace banks across two displays. The old bar stays hidden so its workspace publisher and sleep helper can keep working. AeroSpace still manages the windows.
 
-- `tools/meters.sh status` shows which readings Halcyon supplies and the time left.
-- `tools/meters.sh stop` restores the five original scripts immediately.
-- `tools/meters.sh sample` prints the native readings without changing the bar.
+[![Halcyon on a built-in display, rendered with example values](docs/phases/Bar/built-in.png)](docs/phases/Bar/README.md)
 
-See the [temporary trial](docs/phases/Meters/README.md) for starting a session, automatic expiry and testing. The [owner's authorization](docs/deltas/HAL-DELTA-0005.md) is limited to these five items.
+On the qualified Mac, run from this checkout. No login item or configuration edit is required.
+
+```sh
+tools/bar.sh start       # until stopped or logged out
+tools/bar.sh status      # panels, readings and rollback
+tools/bar.sh stop        # return the screen to SketchyBar
+```
+
+Use `tools/bar.sh start 5` for five minutes with automatic rollback. [Controls, checks and limitations](docs/phases/Bar/README.md) · [D27](docs/deltas/HAL-DELTA-0006.md) · [Earlier five-meter trial](docs/phases/Meters/README.md). Run `tools/verify-bar.sh` to test without switching.
 
 ## Try the native shadow desktop
 
@@ -30,7 +36,7 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 [Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. Live activation outside the five-meter trial requires a separate decision.
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. AeroSpace remains the current writer, passive reference and rollback option. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [native bar handoff](docs/deltas/HAL-DELTA-0006.md) is a session-scoped exception. Permanent adoption and other live changes require a separate decision.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The existing desktop and AeroSpace remain authoritative.
 

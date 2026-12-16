@@ -8,5 +8,6 @@
 | [HAL-DELTA-0003 · D24](HAL-DELTA-0003.md) | `4d6c1a679602f33092754dc827a69ad20b6e5b0b` | Owner selects S4 native Swift WM and closes the derivative path in D13, C01–C03, C08 and R8. R1 review was pending at that revision |
 | [HAL-DELTA-0004 · D25](HAL-DELTA-0004.md) | `d0fa2d0e2f52654a5ffc3cbdd0ae164bd97c3561` | R1 accepted for explicit local passive observation. Integrated offline pass authorized. Live activation remains gated |
 | [HAL-DELTA-0005 · D26](HAL-DELTA-0005.md) | Starting point `2c1a3e28eeff203d3403529bde645c9e0ddaccaa` | Temporary handoff of five existing bar meters with rollback. No permanent activation |
+| [HAL-DELTA-0006 · D27](HAL-DELTA-0006.md) | Starting point `849bc17fb1ae28fde2a75c41bbe23bb05e3937ae` | Halcyon draws the complete bar for this login. Preserve the existing publishers, WM and rollback |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

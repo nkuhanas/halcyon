@@ -1,6 +1,6 @@
 # Phase register
 
-**Current trial** · [Five bar meters](Meters/README.md). [D26](../deltas/HAL-DELTA-0005.md) authorizes temporary replacement with rollback. The existing SketchyBar retains presentation and controls.
+**Current trial** · [Native bar](Bar/README.md). [D27](../deltas/HAL-DELTA-0006.md) extends the [five-meter trial](Meters/README.md) to all visible items and both workspace banks. The hidden predecessor still supplies workspace reports and sleep reconciliation.
 
 **Separate review** · [Native shadow desktop](Shadow/README.md). The manual reader is opt-in. Agent work stays synthetic. Promotion and new live effects remain pending.
 
@@ -22,4 +22,4 @@ The progression below preserves the earlier proposal. It has been superseded by 
 | G0.5 | [P0.5 — Window backend decision and trial](P0.5/01-phase-specification.md) | Planned | G0.4 |
 | G0.6 | [P0.6 — Daily-driver qualification](P0.6/01-phase-specification.md) | Planned | G0.5 |
 
-The earlier option to retain AeroSpace as the mature endpoint is superseded. D24 closes fork, vendoring and derivative work. Halcyon will own S4 policy, layout, membership and execution. No actual handoff is approved.
+The earlier option to retain AeroSpace as the mature endpoint is superseded. D24 closes fork, vendoring and derivative work. Halcyon will own S4 policy, layout, membership and execution. A live window manager handoff remains outside this authorization.
