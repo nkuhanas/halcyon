@@ -47,8 +47,46 @@ package enum FrameSettlement {
         throw WMFailure.noReadback
     }
 
+    package enum Step: Sendable { case size, position }
+
+    package static func steps(from: Rect, to: Rect, stream: Bool) -> [Step] {
+        var result = [Step]()
+        let resize = needsResize(from, to, stream: stream)
+        if resize && (to.width < from.width || to.height < from.height) { result.append(.size) }
+        if from.x != to.x || from.y != to.y || resize { result.append(.position) }
+        if resize && (to.width > from.width || to.height > from.height) { result.append(.size) }
+        return result
+    }
+
+    // Only ask for evidence of the attribute actually sent. A timed-out
+    // shrink can precede the position message, and a move can precede a
+    // grow. Every full frame must still match at the transaction boundary.
+    package static func confirms(_ step: Step, request: PlacementRequest,
+                                 observed: Rect, screens: [Screen]) -> Bool {
+        guard observed.valid else { return false }
+        let target = request.desired
+        switch step {
+        case .size:
+            return abs(observed.width - target.width) <= 1 && abs(observed.height - target.height) <= 1
+        case .position:
+            if request.visible {
+                return abs(observed.x - target.x) <= 1 && abs(observed.y - target.y) <= 1
+            }
+            return abs(observed.x - target.x) <= 1 && abs(observed.y - target.y) <= 63
+                && Screen.parked(observed, on: screens)
+        }
+    }
+
+    package static func intermediate(_ request: PlacementRequest, observed: Rect, screens: [Screen]) -> Bool {
+        let before = request.expected
+        let sameOrigin = abs(observed.x - before.x) <= 1 && abs(observed.y - before.y) <= 1
+        let sameSize = abs(observed.width - before.width) <= 1 && abs(observed.height - before.height) <= 1
+        return sameOrigin && confirms(.size, request: request, observed: observed, screens: screens)
+            || sameSize && confirms(.position, request: request, observed: observed, screens: screens)
+    }
+
     package static func submit(
-        _ request: PlacementRequest, screens: [Screen], now: () -> UInt64, wait: (UInt32) -> Void,
+        _ request: PlacementRequest, step: Step, screens: [Screen], now: () -> UInt64, wait: (UInt32) -> Void,
         check: () throws -> Void, once: () throws -> Void, observe: () throws -> Rect
     ) throws -> Bool {
         try check()
@@ -56,7 +94,9 @@ package enum FrameSettlement {
         catch PlatformReply.timedOut {
             do {
                 try read(submitted: true, now: now, wait: wait, check: check) {
-                    guard try request.verified(observe(), screens: screens) else { throw WMFailure.noReadback }
+                    guard try confirms(step, request: request, observed: observe(), screens: screens) else {
+                        throw WMFailure.noReadback
+                    }
                 }
             } catch WMFailure.noReadback { throw TrialError.writeTimeout }
             return true

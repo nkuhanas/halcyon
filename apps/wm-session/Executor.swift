@@ -213,10 +213,11 @@ actor Executor {
         guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
                              input: timings.report, launches: launches, tiling: tiling.report,
-                             hover: hoverCosts.summary, navigation: fences.inbox.counts)
+                             hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery)
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
+        let recovery = transactions?.recovery
         let interrupted = transactions?.uncertain == true
         let cleanup = port?.compensate() ?? ReturnReport()
         let acquired = transactions != nil
@@ -247,7 +248,7 @@ actor Executor {
                                     failure: failure ?? (unconfirmedClose ? .unconfirmedClose : nil),
                                     launches: launches, endedBy: endedBy, tiling: tiling.report,
                                     hover: order.kind == .desktop ? hoverCosts.summary : nil,
-                                    navigation: order.kind == .desktop ? fences.inbox.counts : nil)
+                                    navigation: order.kind == .desktop ? fences.inbox.counts : nil, recovery: recovery)
         try? Wire.report(.finished(receipt))
     }
 }

@@ -103,7 +103,12 @@ extension Executor {
             if let slot = sample.destination {
                 guard let result = try tx.navigate(slot, current: { fences.inbox.current(sample.sequence) }, beforeDispatch: {
                     guard ForegroundGuard.current.allows(sample.command) else { throw WMFailure.focusChanged }
-                }) else { return Feedback(tx, "Request superseded") }
+                }) else {
+                    if fences.inbox.current(sample.sequence) {
+                        return Feedback(tx, "Previous workspace restored", land: tx.desk.selection == nil)
+                    }
+                    return Feedback(tx, "Request superseded")
+                }
                 outcome = result
             } else {
                 outcome = try tx.apply(.owner(request)) {

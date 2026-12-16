@@ -152,32 +152,40 @@ final class NativeWindow {
         return CFEqual(window, element)
     }
 
-    // A single admission can require more than one platform message. Fence
-    // *each* one. Never rediscover the target by PID after an AX error.
-    func setFrame(from: Rect, to: Rect, check: () throws -> Void) throws {
+    func validateFrame(_ expected: Rect) throws -> Rect {
         let current = try read(ServerCut(single: number))
-        guard current.matches(from), Self.ordinary(element) else { throw WMFailure.drift }
-        var size = CGSize(width: to.width, height: to.height)
-        var point = CGPoint(x: to.x, y: to.y)
-        let resized = FrameSettlement.needsResize(current, to, stream: isStream)
-        func send(_ key: String, _ value: AXValue?) throws {
-            guard let value, life.current else { throw WMFailure.identityChanged }
-            try check()
-            lastSent = to
-            let reply = AXUIElementSetAttributeValue(element, key as CFString, value)
-            if reply == .cannotComplete { throw PlatformReply.timedOut }
-            guard reply == .success else { throw TrialError.writeRefused }
+        guard current.matches(expected), Self.ordinary(element) else { throw WMFailure.drift }
+        return current
+    }
+
+    // Keep the same application and AX element throughout a move. An
+    // ambiguous reply concerns exactly one setter, never the entire frame.
+    func write(_ step: FrameSettlement.Step, to: Rect, check: () throws -> Void) throws {
+        let key: String
+        let value: AXValue?
+        switch step {
+        case .size:
+            var size = CGSize(width: to.width, height: to.height)
+            key = kAXSizeAttribute
+            value = AXValueCreate(.cgSize, &size)
+        case .position:
+            var point = CGPoint(x: to.x, y: to.y)
+            key = kAXPositionAttribute
+            value = AXValueCreate(.cgPoint, &point)
         }
-        // Shrink before crossing screens. A final size correction is needed
-        // for apps which constrain their frame to the former screen.
-        if resized && (to.width < from.width || to.height < from.height) {
-            try send(kAXSizeAttribute, AXValueCreate(.cgSize, &size))
-        }
-        if from.x != to.x || from.y != to.y || resized {
-            try send(kAXPositionAttribute, AXValueCreate(.cgPoint, &point))
-        }
-        if resized && (to.width > from.width || to.height > from.height) {
-            try send(kAXSizeAttribute, AXValueCreate(.cgSize, &size))
+        guard let value, life.current else { throw WMFailure.identityChanged }
+        try check()
+        lastSent = to
+        let reply = AXUIElementSetAttributeValue(element, key as CFString, value)
+        if reply == .cannotComplete { throw PlatformReply.timedOut }
+        guard reply == .success else { throw TrialError.writeRefused }
+    }
+
+    // ReturnReport owns its own shared deadline and independent readback.
+    func setFrame(from: Rect, to: Rect, check: () throws -> Void) throws {
+        let current = try validateFrame(from)
+        for step in FrameSettlement.steps(from: current, to: to, stream: isStream) {
+            try write(step, to: to, check: check)
         }
     }
 

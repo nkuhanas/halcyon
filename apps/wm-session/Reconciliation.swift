@@ -182,7 +182,7 @@ extension Executor {
                     let prior = tx.visibleSplits
                     let seen = pendingCandidates[item.number]
                     launches.awaiting = .placement
-                    let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx)
+                    let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx, launched: order.resident)
                     defer { arrival = nil }
                     guard let placement = adopted else {
                         return Feedback(tx, "Reserved for stream")
@@ -229,7 +229,7 @@ extension Executor {
     }
 
     private func adopt(_ item: NativeWindow, in slot: Int, nextTo hint: Placement, _ frames: NativeFrames,
-                       _ tx: Transactions) throws -> Outcome? {
+                       _ tx: Transactions, launched: Bool = false) throws -> Outcome? {
         // A stream is a single-window workspace. Withhold the conflicting
         // join without moving it, replaying it, or tearing down the session.
         if item.isStream || frames.hasStream(in: slot, desk: tx.desk) {
@@ -240,7 +240,12 @@ extension Executor {
         try frames.admit(item)
         let outcome: Outcome
         do {
-            outcome = try tx.apply(.arrived(item.id, slot, hint, floating: item.bundle == "com.apple.systempreferences"))
+            let floating = item.bundle == "com.apple.systempreferences"
+            if launched && !floating {
+                outcome = try tx.placeLaunch(item.id, slot: slot, hint: hint)
+            } else {
+                outcome = try tx.apply(.arrived(item.id, slot, hint, floating: floating))
+            }
         } catch is WindowTransition {
             // The new handle was never committed. Leave the original
             // launch ticket in place. This never resubmits the launch.

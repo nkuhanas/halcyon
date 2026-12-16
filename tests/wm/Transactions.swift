@@ -9,8 +9,9 @@ final class Simulation: FramePort {
     var sequence: UInt64 = 1
     var frames: [ManagedWindow: Rect] = [:]
     var submitted = 0
-    var onRead: ((Bool) -> Void)?
+    var onRead: ((Bool) throws -> Void)?
     var beforeSend: (() -> Void)?
+    var afterSend: ((PlacementRequest, () throws -> Void) throws -> Void)?
     var onSubmit: ((PlacementRequest) -> Void)?
     var fault: Fault?
     var trip = 0
@@ -25,14 +26,14 @@ final class Simulation: FramePort {
               checking: () throws -> Void) throws -> FrameSample {
         try authorized()
         try checking()
-        onRead?(!confirming.isEmpty)
+        try onRead?(!confirming.isEmpty)
         try checking()
         if submitted < trip || fault != .late { sequence += 1 }
         if submitted >= trip && fault == .timeout { throw TrialError.timeout }
         return FrameSample(sequence: sequence, tick: sequence, frames: frames.filter { expected.contains($0.key) })
     }
 
-    func submit(_ request: PlacementRequest, beforeFirstWrite: () throws -> Void) throws {
+    func submit(_ request: PlacementRequest, checking: () throws -> Void, beforeFirstWrite: () throws -> Void) throws {
         try authorized()
         beforeSend?()
         try beforeFirstWrite()
@@ -54,6 +55,7 @@ final class Simulation: FramePort {
         }
         let r = request.desired
         frames[request.window] = request.visible ? r : r.offset(x: r.x, y: r.y - clamp)
+        try afterSend?(request, checking)
     }
 }
 

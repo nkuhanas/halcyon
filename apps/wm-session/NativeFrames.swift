@@ -180,24 +180,30 @@ final class NativeFrames: FramePort {
         }
     }
 
-    func submit(_ request: PlacementRequest, beforeFirstWrite: () throws -> Void) throws {
+    func submit(_ request: PlacementRequest, checking: () throws -> Void, beforeFirstWrite: () throws -> Void) throws {
         guard let target = windows[request.window] else {
             throw WMFailure.identityChanged
         }
         try grant.check(target)
+        let current = try target.validateFrame(request.expected)
         var sent = false
-        _ = try FrameSettlement.submit(request, screens: grant.displays.screens,
-                                       now: { Clock.now }, wait: { usleep($0) },
-                                       check: { try grant.check(target) }, once: {
-            try target.setFrame(from: request.expected, to: request.desired) {
+        for step in FrameSettlement.steps(from: current, to: request.desired, stream: target.isStream) {
+            _ = try FrameSettlement.submit(request, step: step, screens: grant.displays.screens,
+                                           now: { Clock.now }, wait: { usleep($0) }, check: {
                 try grant.check(target)
-                if !sent {
-                    try beforeFirstWrite()
-                    sent = true
-                    if !order.contains(request.window) { order.append(request.window) }
+                try checking()
+            }, once: {
+                try target.write(step, to: request.desired) {
+                    try grant.check(target)
+                    try checking()
+                    if !sent {
+                        try beforeFirstWrite()
+                        sent = true
+                        if !order.contains(request.window) { order.append(request.window) }
+                    }
                 }
-            }
-        }, observe: { try target.read(ServerCut(single: target.number)) })
+            }, observe: { try target.read(ServerCut(single: target.number)) })
+        }
     }
 
     // Reverse only writes made here, using the original lifetime and the

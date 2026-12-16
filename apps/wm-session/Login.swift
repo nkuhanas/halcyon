@@ -274,6 +274,11 @@ extension WindowSession {
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))
                 }
             } else if let problem = record?.problem { print("Last login attempt · " + problem.rawValue) }
+            if let counters = record?.latest?.recovery, counters.lastIssue != nil || counters.resumed > 0 {
+                print("Recovery · \(counters.resumed) continued · \(counters.restored) kept previous workspace · "
+                      + "\(counters.constrainedArrivals) constrained launches floated")
+                if let issue = counters.lastIssue { print("Last frame issue · \(issue.rawValue)") }
+            }
         }
     }
 }

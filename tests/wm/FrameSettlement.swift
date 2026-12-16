@@ -20,6 +20,20 @@ func checkSettlement() throws {
     check(FrameSettlement.mismatch(request, actual: clamped.offset(x: correct.x + 15, y: correct.y),
                                    stream: false) == .frameMismatch)
     check(FrameSettlement.mismatch(parking, actual: parking.expected, stream: false) == .parkMismatch)
+    // The position and the size have distinct postconditions. During
+    // shrink a live position may still be the one on the original display.
+    let sized = correct.offset(x: request.expected.x, y: request.expected.y)
+    check(FrameSettlement.confirms(.size, request: request, observed: sized, screens: rig.screens))
+    check(!FrameSettlement.confirms(.position, request: request, observed: sized, screens: rig.screens))
+    check(FrameSettlement.intermediate(request, observed: sized, screens: rig.screens))
+    let moved = request.expected.offset(x: correct.x, y: correct.y)
+    check(FrameSettlement.confirms(.position, request: request, observed: moved, screens: rig.screens))
+    check(FrameSettlement.steps(from: Rect(12, 20, 900, 900), to: Rect(40, 23, 600, 600), stream: false)
+          == [.size, .position])
+    check(FrameSettlement.steps(from: Rect(12, 20, 900, 900), to: Rect(40, 23, 1200, 1200), stream: false)
+          == [.position, .size])
+    check(FrameSettlement.steps(from: Rect(12, 20, 900, 900), to: Rect(40, 23, 600, 1200), stream: false)
+          == [.size, .position, .size])
     let ms: UInt64 = 1_000_000
     var t: UInt64 = 0, attempts = 0, observations = 0
     func pause(_ delay: UInt32) { t += UInt64(delay) * 1_000 }
@@ -27,7 +41,7 @@ func checkSettlement() throws {
         t = 0
         attempts = 0
         observations = 0
-        return try FrameSettlement.submit(item, screens: rig.screens, now: { t }, wait: pause, check: {
+        return try FrameSettlement.submit(item, step: .position, screens: rig.screens, now: { t }, wait: pause, check: {
             if revoke && t >= 75 * ms { throw TrialError.cancelled }
         }, once: {
             attempts += 1
@@ -40,6 +54,10 @@ func checkSettlement() throws {
         })
     }
 
+    let confirmed = try FrameSettlement.submit(request, step: .size, screens: rig.screens,
+                                               now: { t }, wait: pause, check: {},
+                                               once: { throw PlatformReply.timedOut }, observe: { sized })
+    check(confirmed && t == 0)
     for item in [parking, request] {
         let late = try run(item, target: item.desired)
         check(late && t >= 310 * ms && t < 500 * ms && attempts == 1 && observations < 48)

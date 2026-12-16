@@ -8,7 +8,7 @@ package protocol FramePort: AnyObject {
     func authorized() throws
     func read(_ expected: Set<ManagedWindow>, confirming: [ManagedWindow: PlacementRequest],
               checking: () throws -> Void) throws -> FrameSample
-    func submit(_ request: PlacementRequest, beforeFirstWrite: () throws -> Void) throws
+    func submit(_ request: PlacementRequest, checking: () throws -> Void, beforeFirstWrite: () throws -> Void) throws
 }
 
 package struct Outcome: Sendable {
@@ -31,12 +31,27 @@ package final class Transactions {
         self.port = port
     }
 
-    // An acknowledged absolute move can be overtaken between windows or
-    // during readback. Carry only those submissions into the next census.
-    // A failed/ambiguous write never creates a continuation.
+    package struct Recovery: Codable, Equatable, Sendable {
+        package fileprivate(set) var resumed = 0
+        package fileprivate(set) var restored = 0
+        package fileprivate(set) var constrainedArrivals = 0
+        package fileprivate(set) var lastIssue: TrialError?
+        package init() {}
+    }
+    package private(set) var recovery = Recovery()
+
+    // Keep the base and the exact lifetime of each submission until commit.
+    // Only an absolute navigation can continue a superseded navigation.
     private struct Redirect {
         var original: [ManagedWindow: Rect] = [:]
         var sent: [ManagedWindow: PlacementRequest] = [:]
+        var start: FrameSample?
+        var inFlight = false
+
+        func repeating(_ request: PlacementRequest) -> Bool {
+            guard let last = sent[request.window] else { return false }
+            return last.desired == request.desired && last.visible == request.visible
+        }
     }
     private var redirect: Redirect?
     private struct NewDestination: Error {}
@@ -50,6 +65,54 @@ package final class Transactions {
                            beforeDispatch: beforeDispatch)
     }
 
+    // The resident launch path has already matched the launch ticket to
+    // this exact application birth and window. Never infer a new home for
+    // an arbitrary application or relax a hidden workspace's placement.
+    package func placeLaunch(_ id: ManagedWindow, slot: Int, hint: Placement) throws -> Outcome {
+        guard !uncertain else { throw TrialError.unverified }
+        var history = Redirect()
+        let join = DesktopEdit.arrived(id, slot, hint, floating: false)
+        do {
+            return try perform(join, observeOnly: false, history: &history, current: { true }, beforeDispatch: {})
+        } catch let issue as TrialError where uncertain && Self.canSettle(issue) {
+            recovery.lastIssue = issue
+            guard let base = history.start, let requested = history.sent[id], requested.visible,
+                  let panel = desk.screens.first(where: { desk.layout.visible[$0.panel.id] == Slot.id(slot) }),
+                  desk.layout.trees[Slot.id(slot)]?.mask == nil else { throw issue }
+            let observed = try stableCut(base, current: { true })
+            let tile = try desk.prepare(join, given: observed, beforeRedirection: history.original)
+            if tile.writes.isEmpty {
+                let result = try perform(join, observeOnly: true, history: &history, current: { true },
+                                         beforeDispatch: {}, stable: observed)
+                recovery.resumed += 1
+                return result
+            }
+
+            // A minimum-size window may be larger than the proposed tile.
+            // Accept it as a float only after a reported size mismatch, on
+            // its intended screen, with every other effect accounted for.
+            guard issue == .sizeMismatch || issue == .frameMismatch,
+                  let actual = observed.frames[id], actual.valid,
+                  actual.width > requested.desired.width + 1 || actual.height > requested.desired.height + 1,
+                  panel.work.intersection(actual) == actual.width * actual.height else { throw issue }
+            for (other, frame) in observed.frames where other != id {
+                guard base.frames[other]?.matches(frame) == true ||
+                      history.sent[other]?.verified(frame, screens: desk.screens) == true else { throw issue }
+            }
+            let fallback = DesktopEdit.arrived(id, slot, hint, floating: true)
+            let plan = try desk.prepare(fallback, given: observed, beforeRedirection: history.original)
+            for move in plan.writes {
+                guard move.window != id, history.sent[move.window] != nil, !history.repeating(move),
+                      let original = base.frames[move.window],
+                      move.verified(original, screens: desk.screens) else { throw issue }
+            }
+            let result = try perform(fallback, observeOnly: false, history: &history, current: { true },
+                                     beforeDispatch: {}, stable: observed)
+            recovery.constrainedArrivals += 1
+            return result
+        }
+    }
+
     // Only absolute navigation can replace an in-progress navigation.
     // In particular a close, send, launch or tile cannot inherit its effects.
     package func navigate(_ slot: Int, current: () -> Bool,
@@ -58,8 +121,17 @@ package final class Transactions {
         var history = redirect ?? Redirect()
         redirect = nil
         do {
-            return try perform(.owner(OwnerIntent(.workspace(slot))), observeOnly: false,
-                               history: &history, current: current, beforeDispatch: beforeDispatch)
+            let change = DesktopEdit.owner(OwnerIntent(.workspace(slot)))
+            if !history.inFlight {
+                do {
+                    return try perform(change, observeOnly: false, history: &history,
+                                       current: current, beforeDispatch: beforeDispatch)
+                } catch let issue as TrialError where uncertain && Self.canSettle(issue) {
+                    history.inFlight = true
+                    recovery.lastIssue = issue
+                }
+            }
+            return try resolve(change, history: &history, current: current, beforeDispatch: beforeDispatch)
         } catch is NewDestination {
             if uncertain { redirect = history }
             return nil
@@ -71,6 +143,73 @@ package final class Transactions {
         } catch WMFailure.focusChanged where uncertain {
             throw TrialError.unverified
         }
+    }
+
+    private static func canSettle(_ issue: TrialError) -> Bool {
+        switch issue {
+        case .writeTimeout, .sizeMismatch, .originMismatch, .frameMismatch, .parkMismatch, .streamMismatch:
+            true
+        default: false
+        }
+    }
+
+    // No speculative retry. Establish two matching cuts on exactly the
+    // same window lifetimes. A new selection can interrupt either read.
+    private func stableCut(_ base: FrameSample, current: () -> Bool) throws -> FrameSample {
+        func check() throws {
+            guard current() else { throw NewDestination() }
+        }
+        let ids = Set(base.frames.keys)
+        func read() throws -> FrameSample {
+            try port.authorized()
+            try check()
+            let sample = try port.read(ids, confirming: [:], checking: check)
+            guard Set(sample.frames.keys) == ids else { throw TrialError.inventory }
+            return sample
+        }
+        let a = try read()
+        let b = try read()
+        try check()
+        guard base.sequence < a.sequence, a.sequence < b.sequence, base.tick <= a.tick, a.tick <= b.tick,
+              a.frames == b.frames else { throw TrialError.unverified }
+        return b
+    }
+
+    // A timed-out AX setter may have taken effect. If it did, finish only
+    // the still-unsent work. If it did not, the old selection may be kept
+    // only after verifying or reversing our own acknowledged moves. Never
+    // repair unrelated drift or change a window whose identity was lost.
+    private func resolve(_ change: DesktopEdit, history: inout Redirect, current: () -> Bool,
+                         beforeDispatch: () throws -> Void) throws -> Outcome? {
+        guard let base = history.start else { throw TrialError.unverified }
+        let observed = try stableCut(base, current: current)
+        for (id, frame) in observed.frames {
+            if base.frames[id]?.matches(frame) == true { continue }
+            guard let last = history.sent[id],
+                  last.verified(frame, screens: desk.screens) || last.expected.matches(frame) ||
+                  FrameSettlement.intermediate(last, observed: frame, screens: desk.screens)
+            else { throw TrialError.changedFrame }
+        }
+        let desired = try desk.prepare(change, given: observed, beforeRedirection: history.original)
+        let restore = desired.writes.contains(where: history.repeating)
+        let next = restore ? .owner(OwnerIntent(.workspace(desk.selected))) : change
+        if restore {
+            let prior = try desk.prepare(next, given: observed, beforeRedirection: history.original)
+            for request in prior.writes {
+                guard history.sent[request.window] != nil, !history.repeating(request),
+                      let original = base.frames[request.window],
+                      request.verified(original, screens: desk.screens) else { throw TrialError.unverified }
+            }
+        }
+        history.inFlight = false
+        let result = try perform(next, observeOnly: false, history: &history, current: current,
+                                 beforeDispatch: beforeDispatch, stable: observed)
+        if restore {
+            recovery.restored += 1
+            return nil
+        }
+        recovery.resumed += 1
+        return result
     }
 
     // Focus discovery has no geometry effects. Yield its census immediately
@@ -86,7 +225,8 @@ package final class Transactions {
     }
 
     private func perform(_ change: DesktopEdit, observeOnly: Bool, history: inout Redirect,
-                         current: () -> Bool, beforeDispatch: () throws -> Void) throws -> Outcome {
+                         current: () -> Bool, beforeDispatch: () throws -> Void,
+                         stable: FrameSample? = nil) throws -> Outcome {
         func check() throws {
             guard current() else { throw NewDestination() }
         }
@@ -95,16 +235,14 @@ package final class Transactions {
         var required = desk.members
         if case .arrived(let w, _, _, _) = change { required.insert(w) }
         if case .departed(let lost) = change { required.subtract(lost) }
-        let before = try port.read(required, confirming: [:], checking: check)
+        let before = try stable ?? port.read(required, confirming: [:], checking: check)
+        if history.start == nil { history.start = before }
         try check()
         let start = Clock.now
         let proposal = try desk.prepare(change, given: before, beforeRedirection: history.original)
         // A fresh AX + WindowServer cut is the only source of current
         // positions. Do not send an already issued, identical effect twice.
-        let work = proposal.writes.filter { request in
-            guard let last = history.sent[request.window] else { return true }
-            return last.desired != request.desired || last.visible != request.visible
-        }
+        let work = proposal.writes.filter { !history.repeating($0) }
         if observeOnly && !work.isEmpty { throw WMFailure.refused }
         let planned = Clock.now
         try check()
@@ -114,17 +252,18 @@ package final class Transactions {
         for request in work {
             try port.authorized()
             try check()
-            // AX validation may block too. Recheck at the last boundary
-            // before submission. Once started, finish a single window's
-            // size/position pair and resolve an uncertain platform reply.
+            // Recheck after AX validation and before each setter. A
+            // superseded half-move needs independent settlement.
             if firstSubmission == nil { firstSubmission = Clock.now }
-            try port.submit(request) {
+            try port.submit(request, checking: check) {
                 try check()
                 uncertain = true
                 writes += 1
+                history.inFlight = true
+                if history.original[request.window] == nil { history.original[request.window] = request.expected }
+                history.sent[request.window] = request
             }
-            if history.original[request.window] == nil { history.original[request.window] = request.expected }
-            history.sent[request.window] = request
+            history.inFlight = false
         }
         let sent = Clock.now
         try port.authorized()

@@ -24,6 +24,8 @@ do {
     try checkTransactions()
     try checkNavigation()
     try checkSettlement()
+    try checkTimeoutRecovery()
+    try checkConstrainedArrival()
     try checkCadence()
     try checkHover()
     try checkDepartures()
