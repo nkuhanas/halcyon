@@ -25,10 +25,14 @@ for mode in debug release; do
     bin=".build/$mode"
     codesign --verify --strict "$bin/halcyon-bar"
     "$bin/halcyon-bar-check"
+    for theme in poimandres-storm catppuccin-mocha; do
+        test "$("$bin/halcyon-bar-check" --read-theme -theme "$theme")" = "$theme"
+    done
+    test "$("$bin/halcyon-bar-check" --read-theme -theme retired)" = poimandres-storm
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
     "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
     for f in themes memory confirm built-in external; do
-        test -s "$scratch/$mode/$f.png"
+        cmp "docs/phases/IndependentBar/$f.png" "$scratch/$mode/$f.png"
         test -s "$scratch/$mode/catppuccin-mocha/$f.png"
         if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/catppuccin-mocha/$f.png"; then exit 1; fi
     done

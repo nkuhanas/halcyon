@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import HalcyonAppearance
 import NativeBar
 import SystemMeters
 import WorkspaceReports
@@ -23,6 +24,12 @@ enum Checks {
             let args = Array(CommandLine.arguments.dropFirst())
             if args.count == 2, args[0] == "--panel-fixture" {
                 try panelChild(args[1])
+                return
+            }
+            // The Foundation argument domain overrides persistent values in
+            // this process only. Never write the owner's preference in tests.
+            if args.count == 3, args[0] == "--read-theme", args[1] == "-theme" {
+                print(DesktopTheme.selected.rawValue)
                 return
             }
             if args == ["--memory-workload"] {
