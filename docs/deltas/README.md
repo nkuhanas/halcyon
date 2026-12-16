@@ -9,5 +9,8 @@
 | [HAL-DELTA-0004 · D25](HAL-DELTA-0004.md) | `d0fa2d0e2f52654a5ffc3cbdd0ae164bd97c3561` | R1 accepted for explicit local passive observation. Integrated offline pass authorized. Live activation remains gated |
 | [HAL-DELTA-0005 · D26](HAL-DELTA-0005.md) | Starting point `2c1a3e28eeff203d3403529bde645c9e0ddaccaa` | Temporary handoff of five existing bar meters with rollback. No permanent activation |
 | [HAL-DELTA-0006 · D27](HAL-DELTA-0006.md) | Starting point `849bc17fb1ae28fde2a75c41bbe23bb05e3937ae` | Halcyon draws the complete bar for this login. Preserve the existing publishers, WM and rollback |
+| [HAL-DELTA-0007 · D28](HAL-DELTA-0007.md) | Starting point `892b58d7be048174a436d062a445a08d80b6dad5` | Replace SketchyBar at login with rollback and preserve sleep policy |
+| [HAL-DELTA-0008 · D29](HAL-DELTA-0008.md) | Starting point `a31d995fd62bb43e9719a432c2cd57331ba42437` | On-demand process ranking and owner-confirmed termination |
+| [HAL-DELTA-0009 · D30](HAL-DELTA-0009.md) | Starting point `3b2414b5f6c6d07a6a0691ff3bddb44dda2981ee` | Poimandres Storm by default and Catppuccin Mocha retained |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

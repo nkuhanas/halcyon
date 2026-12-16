@@ -1,6 +1,6 @@
 # Phase register
 
-**Current trial** · [Native bar](Bar/README.md). [D27](../deltas/HAL-DELTA-0006.md) extends the [five-meter trial](Meters/README.md) to all visible items and both workspace banks. The hidden predecessor still supplies workspace reports and sleep reconciliation.
+**Current bar** · [Independent login bar](IndependentBar/README.md) · [Release measurements](../performance/README.md). D28–D30 cover startup with rollback, local RAM controls and selectable themes. The [native bar handoff](Bar/README.md) and [five-meter trial](Meters/README.md) are historical. Their temporary launch and restore instructions apply only to the corresponding revisions.
 
 **Separate review** · [Native shadow desktop](Shadow/README.md). The manual reader is opt-in. Agent work stays synthetic. Promotion and new live effects remain pending.
 

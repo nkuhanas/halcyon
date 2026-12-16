@@ -1,0 +1,88 @@
+# In-house replacements and their cost
+
+[Use the bar](../phases/IndependentBar/README.md) · [Sources and workloads](bar/sources.json) · [Recompute these comparisons](../../tests/bar_performance.py) · [Original targets](../phases/G0.T/budgets.md)
+
+When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
+
+## Status bar · 2026-12-15
+
+**The largest savings came from retiring the hidden service and its helpers.** With two visible rails, the median physical footprint of the measured bar processes went from **58.03 to 21.83 MiB** (62.4% lower) at cutover. Median CPU including reaped children went from **17.565% to 1.098% of one core** (93.8% lower). Direct CPU alone fell from 0.724% to 0.608%. Resident size rose from 56.21 to 58.58 MiB and package idle wakeups rose from 0.255 to 0.395/s. These are observations of a running desktop.
+
+The release that includes RAM controls, row reuse and Poimandres Storm measured **31.67 MiB** and **1.061%** with some inspector use. Physical footprint exceeded the 64 MiB steady reference in 12 of 2,410 samples, all within one interval. Peak **80.24 MiB**. Treat this as an open transient cost. The previous RAM version reached 94.22 MiB. The two runs had different activity, so attributing the difference to palette or table changes would be unsound.
+
+| Step | What changed | Evidence |
+| --- | --- | --- |
+| [D26 · five meters](../phases/Meters/README.md) | Grouped existing visible updates into one callback | Nominal 76 → 30 invocations per visible minute excluding events. 29 callbacks completed in one trial. CPU readout versus independent per-core deltas differed by 0.42 percentage points at p95 in each of two checks. No measured CPU savings claim. |
+| [D27 · complete rail](../phases/Bar/qualification.md#correcting-the-memory-result) | Replaced AppKit drawing with a fixed bitmap and immutable layer contents | The two Halcyon processes alone went from 62.86 to 19.75 MiB median, 311 to zero samples above 64 MiB in two runs of 721 reads. Direct CPU rose from 0.292% to 0.381%, reaped CPU from 0.421% to 0.569%. Both runs excluded the still-running hidden bar. |
+| D28 · independent login bar | Replaced the hidden publisher and sleep callback | [dual](bar/dual.jsonl) includes the D27 native pair plus SketchyBar 2.24.0. [solo](bar/solo.jsonl) includes the independent renderer and supervisor. Both displayed ten readings on two real panels. |
+| D29 · memory inspector | Added on-demand process sampling and local controls | [ram](bar/ram.jsonl) recorded 13 panel scans during measurement. [Offscreen replay](#memory-inspector) isolates table performance. |
+| D30 · selectable themes | Kept optimized rows and added theme selection to the clock | [storm](bar/storm.jsonl) recorded six panel scans. No automatic switching during measurement. |
+
+### Process measurements
+
+Apple M5 with 16 GiB, macOS 26.6.2, one built-in 2× display and one 1× external display. Swift 6.3.3 release builds, SDK 26.5. Ten consecutive windows per run, 241 readings per window with 250 ms requested spacing. Total measured times were 607.56, 607.15, 607.73 and 609.20 seconds respectively. The dual run started warm. The subsequent releases were sampled shortly after switching. Telemetry stayed active. Normal desktop activity and concurrent builds varied.
+
+- **Footprint** gives median of per-window p50, median of p95, then absolute max in MiB. RSS is the median of window p50 resident sizes. **Over / run** gives samples above 64 MiB and longest consecutive run within one window. The [sampler](../../tests/bench/BarCost.swift) sums simultaneous samples before ranking.
+- **Rates** give median / highest interval rate. Shorter spikes may be larger. CPU percentages use one core and the Mach timebase. Together adds direct process CPU and CPU charged for children reaped during that interval before taking the median. Interrupt and package idle wakeups count the named processes only.
+- Birth checks reject PID replacement. Each window uses deltas from `proc_pid_rusage` v6. A separate check with 30 disposable children gave 86.62 ms from `wait4` versus 86.79 ms from scaled child counters. Reaping can attribute earlier work to a later interval.
+
+| Active set | Footprint MiB | RSS MiB | Over / run | Direct % | Reaped % | Together % | Interrupt/s | Package idle/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| dual · native pair | 23.28 / 23.33 / 25.19 | 44.80 | 0 / 0 | 0.447 / 0.502 | 0.581 / 0.721 | 1.004 / 1.196 | 4.347 / 4.776 | 0.156 / 0.461 |
+| dual · hidden bar | 34.77 / 34.81 / 34.83 | 11.41 | 0 / 0 | 0.281 / 0.396 | 16.300 / 18.202 | 16.562 / 18.492 | 3.035 / 4.166 | 0.099 / 0.379 |
+| dual | 58.03 / 58.10 / 59.97 | 56.21 | 0 / 0 | 0.724 / 0.870 | 16.884 / 18.866 | 17.565 / 19.658 | 7.415 / 8.595 | 0.255 / 0.840 |
+| solo | 21.83 / 21.86 / 23.66 | 58.58 | 0 / 0 | 0.608 / 1.348 | 0.490 / 0.601 | 1.098 / 1.789 | 3.377 / 9.223 | 0.395 / 1.350 |
+| ram | 40.02 / 40.27 / 94.22 | 76.54 | 18 / 10 | 0.554 / 5.648 | 0.486 / 0.533 | 1.044 / 6.181 | 3.134 / 25.383 | 0.403 / 1.136 |
+| storm | 31.67 / 32.84 / 80.24 | 51.88 | 12 / 12 | 0.566 / 3.803 | 0.457 / 0.666 | 1.061 / 4.288 | 3.495 / 19.534 | 0.033 / 3.450 |
+
+The separate watcher, its changed output filter, AeroSpace, application services, WindowServer, uncharged descendants and the sampling tool are outside these numbers. Memory excludes transient helper processes and RSS can double-count shared pages. This comparison measures the cost of running the two bars together versus Halcyon alone. It cannot isolate whole-machine energy, establish the cost of SketchyBar as the only bar, or qualify the paused-telemetry idle budget.
+
+The [start and end counters](bar/sources.json) also capture what the renderer reported. These lag independent sampling and measure two different stages. p95 covers the most recent 128 timings. Maxima include earlier work and startup within the same process. A frame can be submitted later than either measurement.
+
+| At end of run | Scene commit p95 / max, ms | Rail draw p95 / max, ms | Keep-awake checks / attempted repairs |
+| --- | ---: | ---: | ---: |
+| dual | 0.335 / 21.715 | 2.047 / 5.145 | Previous bar |
+| solo | 0.341 / 31.915 | 1.828 / 4.403 | 124 / 0 |
+| ram | 0.326 / 23.467 | 1.588 / 4.201 | 125 / 0 |
+| storm | 0.558 / 20.274 | 1.721 / 6.665 | 122 / 0 |
+
+### Memory inspector
+
+The controlled change was to reuse visible AppKit cells, avoid redundant rebinding and limit speculative preparation to one look-ahead row. [The same workload](../../tests/bar/MemoryCost.swift) ran in three release processes per revision. Each process opened and released ten private panels with 600 synthetic rows. There were 120 scroll, 120 changed-data and 120 repeated-data samples per process. Every sample includes layout and full offscreen drawing. The check requires the expected target to be visible and no panel retained after dismissal.
+
+Times are median p50 / p95 / p99 across runs, then the highest maximum in milliseconds. CPU and warm/end footprint use run medians. Peak is the highest post-paint sample. This measures the AppKit table without real icons, process discovery, visible windows or physical input.
+
+| Table | Changed ms | Repeated ms | Scroll ms | CPU s | Peak MiB | Warm / end MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| previous | 9.27 / 10.08 / 10.60 / 62.16 | 9.22 / 9.90 / 10.60 / 22.83 | 5.75 / 6.30 / 9.88 / 13.66 | 3.313 | 37.31 | 27.59 / 27.80 |
+| after | 2.24 / 3.33 / 3.63 / 4.14 | 2.17 / 2.34 / 2.47 / 2.64 | 3.90 / 5.15 / 5.58 / 10.61 | 1.119 | 17.91 | 13.55 / 13.75 |
+| storm | 2.35 / 3.69 / 3.83 / 4.65 | 2.25 / 2.39 / 2.64 / 8.62 | 4.16 / 5.47 / 6.83 / 21.45 | 1.179 | 18.99 | 13.56 / 13.78 |
+
+The [previous table](bar/ui-previous.jsonl) versus [row reuse](bar/ui-after.jsonl) comparison gave **67.0% lower p95 for changed data and 66.2% less CPU**. The [Storm run](bar/ui-storm.jsonl) was slower than the first optimized run, including one 21.45 ms scroll. No display deadline, visible input latency or compositor claim follows from software painting.
+
+A separate [read-only test](../../tests/bar/Processes.swift) exercised 100 process enumerations per release with no action tickets. Scan latency includes discovery, filtering and ranking. Total process CPU also includes validation. Unavailable rows can include access restrictions and process churn.
+
+| Run | Readable / unavailable rows | Scan p50 / p95 / p99 / max, ms | CPU per 100 scans, ms |
+| --- | --- | --- | ---: |
+| [ram](bar/ram-scans.json) | 457–462 / 200–203 | 1.451 / 3.748 / 4.657 / 5.382 | 178.705 |
+| [storm](bar/storm-scans.json) | 439 / 200 | 1.334 / 1.429 / 2.020 / 2.200 | 139.522 |
+
+### Repeat
+
+```sh
+python3 -B tests/bar_performance.py       # verify archive and recompute tables offline
+tools/verify-bar.sh                       # offline tests including both sanitizers
+for trial in 1 2 3; do
+    .build/release/halcyon-bar-check --memory-workload
+done
+```
+
+Only on an already running, authorized local bar, use the separate read-only commands below. The sampling wrapper writes aggregate intervals to stdout after verifying the process set and writes status to stderr. It never starts a missing bar.
+
+```sh
+tools/profile-bar.sh --live > .build/bar-windows.jsonl
+python3 -B tests/bar_performance.py .build/bar-windows.jsonl
+.build/release/halcyon-bar-check --live-memory-cost
+```
+
+[Archive checksums](bar/SHA256SUMS) cover workload metadata and aggregate results. Integrity and numerical qualification are distinct. Keep the original [R1 evidence](../phases/R1/05-verification-evidence.md), [R1 review](../phases/R1-review/qualification.md), [offline desktop](../phases/Offline/performance.md) and [shadow](../phases/Shadow/performance.md) results separate. Sustained footprint with active use, native cadence, repeated idle runs with telemetry paused, display changes and full provider cost remain open.
