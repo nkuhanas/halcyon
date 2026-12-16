@@ -112,7 +112,7 @@ package final class Surface {
         guard c.paints(frame) else { return }
         let foreground: Ink = primary ? .white : (hover ? .text : tint)
         let background: Ink =
-            if primary { hover ? Ink(0x557aff) : .blueAction }
+            if primary { hover ? Ink(0x557aff, role: .actionHover) : .blueAction }
             else if selected { tint.opacity(0.15) }
             else if hover { Ink.edge } else { .raised }
         if !flat || hover || selected {
@@ -140,7 +140,7 @@ package final class Surface {
     }
 
     func modeSelector() -> CGFloat {
-        c.fill(CGRect(0, 0, bounds.width, 62), Ink(0x151720))
+        c.fill(CGRect(0, 0, bounds.width, 62), Ink(0x151720, role: .header))
         c.fill(CGRect(0, 61, bounds.width, 1), .edge)
         c.icon(.mark, CGRect(pad, 14, 35, 35))
         if !compact || !view.supportsShadow {

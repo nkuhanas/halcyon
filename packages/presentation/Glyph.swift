@@ -16,7 +16,7 @@ extension Canvas {
         context.scaleBy(x: box.width / 16, y: box.height / 16)
         // The damage test covers the whole glyph in view coordinates.
         // Paint all surviving primitives in the 16-point glyph space.
-        Canvas(context: context, type: type).paintIcon(glyph, ink)
+        Canvas(context: context, type: type, palette: palette).paintIcon(glyph, ink)
     }
 
     private func paintIcon(_ glyph: Glyph, _ ink: Ink) {
@@ -45,7 +45,7 @@ extension Canvas {
             fill(CGRect(12, 2, 2, 12), ink, 1)
         case .reset, .replay:
             context.setLineWidth(1.5)
-            context.setStrokeColor(ink.color)
+            context.setStrokeColor(resolve(ink))
             context.addArc(center: CGPoint(x: 8, y: 8), radius: 5.7, startAngle: -2.6,
                            endAngle: 2.7, clockwise: false)
             context.strokePath()

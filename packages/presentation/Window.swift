@@ -2,6 +2,7 @@
 // view. No global registration, event monitor or synthetic OS event.
 import AppKit
 import QuartzCore
+import HalcyonAppearance
 
 @MainActor
 private final class PreviewView: NSView {
@@ -28,11 +29,20 @@ private final class PreviewView: NSView {
                 if inventoryChanged || self.preview.panel != nil { self.needsDisplay = true }
             }
         }
+        applyTheme()
         preview.usesRailSubviews = true
         for rail in rails {
             rail.isHidden = true
             addSubview(rail)
         }
+    }
+
+    func applyTheme() {
+        let theme = DesktopTheme.selected
+        guard preview.palette?.theme != theme else { return }
+        preview.palette = PreviewPalette(theme)
+        for child in rails { child.palette = preview.palette }
+        needsDisplay = true
     }
 
     required init?(coder: NSCoder) { nil }
@@ -358,6 +368,7 @@ package final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDele
     package func windowDidChangeOcclusionState(_ notification: Notification) { content?.updateVisibility() }
     package func windowDidMiniaturize(_ notification: Notification) { content?.updateVisibility() }
     package func windowDidDeminiaturize(_ notification: Notification) { content?.updateVisibility() }
+    package func windowDidBecomeKey(_ notification: Notification) { content?.applyTheme() }
     package func windowDidResignKey(_ notification: Notification) { content?.resignInput() }
     package func windowWillClose(_ notification: Notification) { shutdown() }
     package func applicationWillTerminate(_ notification: Notification) { shutdown() }

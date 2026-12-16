@@ -163,7 +163,7 @@ struct Rail: Equatable {
         let edge = hypothetical ? frame : CGRect(frame.minX, frame.minY, frame.width, frame.height + 12)
         c.context.addPath(edge.path(11))
         c.context.clip()
-        c.fill(frame, Ink(0x131522))
+        c.fill(frame, Ink(0x131522, role: .rail))
         if notch > 0 { c.fill(CGRect(frame.midX - notch / 2, frame.minY - 9, notch, 29), Ink(0x04050B), 8) }
         if let agent {
             if highlighted == left { c.fill(left, .amber.opacity(0.08), 6) }
@@ -245,6 +245,7 @@ final class RailView: NSView {
     private var highlight: CGRect?
     private var keyboard = false
     private let type = TypeCache()
+    var palette: PreviewPalette? { didSet { needsDisplay = true } }
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Rail.height) }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -266,7 +267,7 @@ final class RailView: NSView {
         guard let rail = configuration, let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.translateBy(x: -rail.frame.minX, y: -rail.frame.minY)
-        rail.paint(Canvas(context: context, type: type), highlighted: highlight, keyboard: keyboard)
+        rail.paint(Canvas(context: context, type: type, palette: palette), highlighted: highlight, keyboard: keyboard)
         context.restoreGState()
     }
 }

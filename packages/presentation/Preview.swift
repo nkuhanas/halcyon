@@ -1,6 +1,7 @@
 import CoreGraphics
 import DesktopCore
 import Foundation
+import HalcyonAppearance
 import OfflineDesktop
 import ShadowPlanning
 import WindowInventory
@@ -151,6 +152,12 @@ package final class Preview {
         }
     }
     private var downOn: HitContext?
+    var palette: PreviewPalette?
+    package static var themes: [String] { DesktopTheme.allCases.map(\.rawValue) }
+    package func setTheme(_ identifier: String) {
+        guard let theme = DesktopTheme(rawValue: identifier) else { return }
+        palette = PreviewPalette(theme)
+    }
     package let type = TypeCache()
     package static let pageSize = 8
     package static let minimum = CGSize(width: 1040, height: 660)
@@ -178,7 +185,7 @@ package final class Preview {
 
     package func draw(_ context: CGContext, size: CGSize, railsOnly: Bool = false, needsDraw: ((CGRect) -> Bool)? = nil) {
         guard visible else { return }
-        let canvas = Canvas(context: context, type: type, needsDraw: needsDraw)
+        let canvas = Canvas(context: context, type: type, palette: palette, needsDraw: needsDraw)
         let surface = Surface(view: self, canvas: canvas, size: size)
         if railsOnly { surface.drawRails(); return }
         surface.draw()

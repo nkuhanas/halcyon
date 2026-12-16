@@ -4,12 +4,19 @@ import CoreGraphics
 import CoreText
 import Foundation
 import Dispatch
+import HalcyonAppearance
 
 struct Ink: Hashable {
     private let rgb: Int
     let color: CGColor
+    enum Role {
+        case base, panel, raised, edge, text, note, dim, blue, blueAction, actionHover
+        case violet, mint, amber, coral, header, rail, selection, editor, terminal, warning
+    }
+    let role: Role?
 
-    init(_ rgb: Int, _ alpha: CGFloat = 1) {
+    init(_ rgb: Int, _ alpha: CGFloat = 1, role: Role? = nil) {
+        self.role = role
         self.rgb = rgb
         color = CGColor(
             srgbRed: CGFloat((rgb >> 16) & 255) / 255,
@@ -17,23 +24,45 @@ struct Ink: Hashable {
             alpha: alpha)
     }
 
-    func opacity(_ alpha: CGFloat) -> Ink { Ink(rgb, alpha) }
+    func opacity(_ alpha: CGFloat) -> Ink { Ink(rgb, alpha, role: role) }
 
-    static let base = Ink(0x101119)
-    static let panel = Ink(0x191b26)
-    static let raised = Ink(0x232634)
-    static let edge = Ink(0x333646)
+    static let base = Ink(0x101119, role: .base)
+    static let panel = Ink(0x191b26, role: .panel)
+    static let raised = Ink(0x232634, role: .raised)
+    static let edge = Ink(0x333646, role: .edge)
     static let shadow = Ink(0x02030A)
     static let white = Ink(0xffffff)
-    static let text = Ink(0xf3f5ff)
-    static let note = Ink(0xbac1d7)
-    static let dim = Ink(0x969fbb)
-    static let blue = Ink(0x94baff)
-    static let blueAction = Ink(0x456bec)
-    static let violet = Ink(0xb3a2ff)
-    static let mint = Ink(0x6bdfc6)
-    static let amber = Ink(0xffbc76)
-    static let coral = Ink(0xff8f97)
+    static let text = Ink(0xf3f5ff, role: .text)
+    static let note = Ink(0xbac1d7, role: .note)
+    static let dim = Ink(0x969fbb, role: .dim)
+    static let blue = Ink(0x94baff, role: .blue)
+    static let blueAction = Ink(0x456bec, role: .blueAction)
+    static let violet = Ink(0xb3a2ff, role: .violet)
+    static let mint = Ink(0x6bdfc6, role: .mint)
+    static let amber = Ink(0xffbc76, role: .amber)
+    static let coral = Ink(0xff8f97, role: .coral)
+}
+
+// The interactive preview and its two child rails share a single map.
+// A nil palette preserves the versioned offscreen qualification images.
+// Fixture wallpapers and app artwork keep their own independent colors.
+package struct PreviewPalette {
+    let theme: DesktopTheme
+    fileprivate let colors: [Ink.Role: CGColor]
+
+    init(_ theme: DesktopTheme) {
+        self.theme = theme
+        let c = theme.colors
+        let darkButton: UInt32 = theme == .storm ? 0x356584 : 0x495b98
+        let roles: [Ink.Role: UInt32] = [
+            .base: c.crust, .panel: c.base, .raised: c.track, .edge: c.occupied,
+            .text: c.text, .note: c.subtle, .dim: c.subtle, .blue: c.blue, .blueAction: darkButton,
+            .actionHover: theme == .storm ? 0x427596 : 0x5a6cac, .violet: c.lavender,
+            .mint: c.green, .amber: c.yellow, .coral: c.red, .header: c.base, .rail: c.base,
+            .selection: c.occupied, .editor: c.pill, .terminal: c.crust, .warning: c.dangerFill
+        ]
+        colors = roles.mapValues { Ink(Int($0 & 0xffffff)).color }
+    }
 }
 
 extension CGRect {
@@ -141,12 +170,20 @@ enum Align { case left, center, right }
 package struct Canvas {
     let context: CGContext
     let type: TypeCache
+    let palette: PreviewPalette?
     var needsDraw: ((CGRect) -> Bool)?
 
-    package init(context: CGContext, type: TypeCache, needsDraw: ((CGRect) -> Bool)? = nil) {
+    package init(context: CGContext, type: TypeCache, palette: PreviewPalette? = nil,
+                 needsDraw: ((CGRect) -> Bool)? = nil) {
         self.context = context
         self.type = type
+        self.palette = palette
         self.needsDraw = needsDraw
+    }
+
+    func resolve(_ ink: Ink) -> CGColor {
+        guard let role = ink.role, let tone = palette?.colors[role] else { return ink.color }
+        return ink.color.alpha == 1 ? tone : (tone.copy(alpha: ink.color.alpha) ?? ink.color)
     }
 
     // Query in view coordinates, before applying any glyph transform. Hit
@@ -155,7 +192,7 @@ package struct Canvas {
 
     func fill(_ rect: CGRect, _ ink: Ink, _ radius: CGFloat = 0) {
         guard !rect.isEmpty, paints(rect) else { return }
-        context.setFillColor(ink.color)
+        context.setFillColor(resolve(ink))
         if radius == 0 {
             context.fill(rect)
         } else {
@@ -167,7 +204,7 @@ package struct Canvas {
     func outline(_ rect: CGRect, _ ink: Ink, _ radius: CGFloat = 0, _ width: CGFloat = 1) {
         guard rect.width > width, rect.height > width, paints(rect) else { return }
         context.setLineWidth(width)
-        context.setStrokeColor(ink.color)
+        context.setStrokeColor(resolve(ink))
         context.addPath(rect.inset(width / 2, width / 2).path(max(0, radius - width / 2)))
         context.strokePath()
     }
@@ -175,12 +212,12 @@ package struct Canvas {
     func dot(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ ink: Ink) {
         let rect = CGRect(x - radius, y - radius, radius * 2, radius * 2)
         guard paints(rect) else { return }
-        context.setFillColor(ink.color)
+        context.setFillColor(resolve(ink))
         context.fillEllipse(in: rect)
     }
 
     func line(_ points: [CGPoint], _ ink: Ink, _ thickness: CGFloat = 1.5) {
-        context.setStrokeColor(ink.color)
+        context.setStrokeColor(resolve(ink))
         context.setLineWidth(thickness)
         context.setLineCap(.round)
         context.setLineJoin(.round)
@@ -189,7 +226,7 @@ package struct Canvas {
     }
 
     func polygon(_ points: [CGPoint], _ ink: Ink) {
-        context.setFillColor(ink.color)
+        context.setFillColor(resolve(ink))
         context.addLines(between: points)
         context.closePath()
         context.fillPath()
@@ -207,7 +244,7 @@ package struct Canvas {
         guard !rect.isEmpty, paints(rect),
             let grad = CGGradient(
                 colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                colors: [start.color, end.color] as CFArray, locations: nil)
+                colors: [resolve(start), resolve(end)] as CFArray, locations: nil)
         else { return }
         clip(rect) {
             context.drawLinearGradient(
@@ -241,7 +278,7 @@ package struct Canvas {
         case .right: rect.width - length
         }
         context.saveGState()
-        context.setFillColor(color.color)
+        context.setFillColor(resolve(color))
         context.translateBy(x: rect.minX + offset, y: (rect.midY + run.baseline).rounded())
         context.scaleBy(x: 1, y: -1)
         context.textMatrix = .identity

@@ -14,7 +14,10 @@ enum DesktopPreviewMain {
             } else if arguments.first == "--render-shadow", arguments.count <= 2 {
                 let path = arguments.count == 2 ? arguments[1] : ".build/preview-shadow"
                 try Checks.renderShadow(to: URL(fileURLWithPath: path, isDirectory: true))
+            } else if arguments.first == "--render-themes", arguments.count == 2 {
+                try Headless.themes(to: arguments[1])
             } else if arguments == ["--verify"] {
+                try Headless.themes()
                 try Checks.run()
                 try Checks.verifyShadow()
             } else if arguments == ["--retention"] {
@@ -29,7 +32,7 @@ enum DesktopPreviewMain {
                 if arguments[0] == "--idle" { try Measurements.idle(seconds: seconds) }
                 else { try Measurements.paced(seconds: seconds) }
             } else {
-                print("usage: halcyon-preview --window | --verify | --render [DIRECTORY] | --render-shadow [DIRECTORY] | --profile | --benchmark | --retention | --idle SECONDS | --paced SECONDS")
+                print("usage: halcyon-preview --window | --verify | --render [DIRECTORY] | --render-shadow [DIRECTORY] | --render-themes DIRECTORY | --profile | --benchmark | --retention | --idle SECONDS | --paced SECONDS")
                 if !arguments.isEmpty { exit(64) }
             }
         } catch {

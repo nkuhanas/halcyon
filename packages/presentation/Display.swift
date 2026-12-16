@@ -48,7 +48,7 @@ extension Surface {
         // Cover only the four corners. A rounded clipping mask on this
         // entire screen would be blended into every individual leaf.
         guard c.paints(frame) else { return }
-        c.context.setFillColor(Ink.base.color)
+        c.context.setFillColor(c.resolve(.base))
         c.context.addRect(frame)
         c.context.addPath(frame.path(12))
         c.context.fillPath(using: .evenOdd)
@@ -116,9 +116,9 @@ extension Surface {
         let title = CGRect(box.minX, box.minY, box.width, headerHeight)
         let radius = min(8, min(box.width, box.height) / 2)
         c.clip(box) {
-            c.fill(box, win.app == .editor ? Ink(0x181D2A) : Ink(0x12141F), radius)
+            c.fill(box, win.app == .editor ? Ink(0x181D2A, role: .editor) : Ink(0x12141F, role: .terminal), radius)
             c.clip(title) {
-                c.fill(box, selected ? (agent ? Ink(0x3F3333) : Ink(0x243253)) : Ink(0x252838), radius)
+                c.fill(box, selected ? (agent ? Ink(0x3F3333) : Ink(0x243253)) : Ink(0x252838, role: .selection), radius)
             }
             if title.width > 150, title.height >= 20 {
                 for (n, ink) in [Ink.coral, .amber, .mint].enumerated() {
@@ -257,7 +257,7 @@ extension Surface {
         let width = min(rect.width - 24, 265)
         let frame = CGRect(rect.midX - width / 2, rect.maxY - 91, width, 49)
         let over = bind(.open(.agent), frame, "Inspect the private status widget")
-        c.fill(frame, Ink(0x31282B), 9)
+        c.fill(frame, Ink(0x31282B, role: .warning), 9)
         c.outline(frame, .amber.opacity(over ? 0.9 : 0.55), 9)
         c.icon(.spark, frame.left(37).center(16), .amber)
         c.text("PRIVATE WIDGET", CGRect(frame.minX + 36, frame.minY + 6, width - 46, 14), 10, .amber, .bold)
