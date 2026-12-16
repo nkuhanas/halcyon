@@ -43,7 +43,7 @@ func checkCloseLaunch() throws {
                                        latest: inbox.intent, now: ms, streamReserved: true))
                 let yazi = rig.window(15)
                 sink.frames[yazi] = Rect(90, 90, 860, 570)
-                _ = try tx.placeLaunch(yazi, slot: slot, hint: Placement())
+                _ = try tx.placeArrival(yazi, slot: slot, hint: Placement())
                 try tx.apply(.noticed(yazi))
                 let held = try SuspendedHome(yazi, in: tx.desk)
                 let prior = FocusStamp(yazi, activation: 2)
@@ -82,7 +82,7 @@ func checkCloseLaunch() throws {
                 check(!permitted(3, false, 350) && !permitted(3, true, 910))
                 let new = rig.window(16)
                 sink.frames[new] = Rect(160, 110, 430, 210)
-                _ = try tx.placeLaunch(new, slot: slot, hint: Placement())
+                _ = try tx.placeArrival(new, slot: slot, hint: Placement())
                 check(tx.desk.selected == slot && tx.desk.exposed(new))
                 check(!permitted(3, true, 420))
                 if paused {

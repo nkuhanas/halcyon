@@ -69,6 +69,8 @@ final class NativeFrames: FramePort {
     func admit(_ item: NativeWindow) throws {
         try grant.check(item)
         guard windows.count + suspended.count < OwnerDesk.limit, suspended[item.number] == nil,
+              !windows.values.contains(where: { CFEqual($0.element, item.element) }),
+              !suspended.values.contains(where: { CFEqual($0.handle.element, item.element) }),
               !windows.keys.contains(where: {
             $0.id == item.id.id || $0.alias == item.id.alias
         }) else { throw WMFailure.identityChanged }

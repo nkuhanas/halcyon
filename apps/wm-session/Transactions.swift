@@ -80,10 +80,10 @@ package final class Transactions {
                            beforeDispatch: beforeDispatch)
     }
 
-    // The resident launch path has already matched the launch ticket to
-    // this exact application birth and window. Never infer a new home for
-    // an arbitrary application or relax a hidden workspace's placement.
-    package func placeLaunch(_ id: ManagedWindow, slot: Int, hint: Placement) throws -> Outcome {
+    // The resident path has independently matched the application birth,
+    // window and destination. Corrections are limited to an identified
+    // visible pair. Never relax a hidden workspace's placement.
+    package func placeArrival(_ id: ManagedWindow, slot: Int, hint: Placement) throws -> Outcome {
         guard !uncertain else { throw TrialError.unverified }
         var history = Redirect()
         let join = DesktopEdit.arrived(id, slot, hint, floating: false)

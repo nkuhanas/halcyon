@@ -70,13 +70,42 @@ final class NativeWindow {
         }
     }
 
+    private static func joined(_ row: ServerCut.Row, _ server: ServerCut,
+                               _ handles: [(AXUIElement, Rect)], _ held: [NativeWindow]) throws -> WindowJoin.Pair {
+        guard let same = server.byPID[row.pid] else { throw WMFailure.stale }
+        let rows = Dictionary(uniqueKeysWithValues: same.compactMap {
+            $0.onScreen && $0.layer == 0 ? ($0.alias, $0.frame) : nil
+        })
+        var retained: [UInt32: Int] = [:]
+        for other in held where other.number != row.alias {
+            let indices = handles.indices.filter { CFEqual(handles[$0].0, other.element) }
+            let overlaps = rows[other.number]?.matches(row.frame) == true
+                || indices.contains { handles[$0].1.matches(row.frame) }
+            if !overlaps { continue }
+            guard indices.count == 1, let index = indices.first,
+                  rows[other.number] == handles[index].1 else { throw WMFailure.ambiguous }
+            retained[other.number] = index
+        }
+        guard let pair = WindowJoin.pair(row.alias, rows: rows, handles: handles.map(\.1), retained: retained)
+        else { throw WMFailure.ambiguous }
+        return pair
+    }
+
     init(_ row: ServerCut.Row, _ server: ServerCut, _ session: SessionID, generation: UInt64,
-         life: Lifetime, handles: [(AXUIElement, Rect)]) throws {
+         life: Lifetime, handles: [(AXUIElement, Rect)], retained: [NativeWindow] = []) throws {
         guard row.pid == life.pid, life.current, row.layer == 0, row.onScreen else { throw WMFailure.stale }
-        let candidates = handles.filter { $0.1.matches(row.frame) }
-        guard candidates.count == 1, let (handle, frame) = candidates.first,
-              server.byPID[row.pid]?.filter({ $0.onScreen && $0.layer == 0 && $0.frame.matches(frame) }).count == 1 else {
-            throw WMFailure.ambiguous
+        let held = retained.filter { $0.life == life }
+        let pair = try Self.joined(row, server, handles, held)
+        let (handle, frame) = handles[pair.index]
+        if pair.recheck {
+            // A second cut must independently produce the same exact binding.
+            // AX order can change between reads. Compare the elements.
+            let fresh = try Self.windows(life)
+            let after = try ServerCut()
+            guard after.rows[row.alias] == row,
+                  let again = try? Self.joined(row, after, fresh, held),
+                  fresh[again.index].1 == frame, CFEqual(handle, fresh[again.index].0)
+            else { throw WMFailure.ambiguous }
         }
         guard Self.ordinary(handle), Self.writable(handle, kAXSizeAttribute), Self.writable(handle, kAXPositionAttribute)
         else { throw WMFailure.unsupported }

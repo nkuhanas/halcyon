@@ -153,25 +153,47 @@ extension Executor {
         // is never rematched by geometry or transferred to a new owner.
         known = known.intersection(server.rows.keys)
         guard known.count < 65_536 else { throw WMFailure.capacity }
+        let active = foreground, epoch = activation
+        // The focus can still belong to the first window when its sibling
+        // appears. Retry a missed join once the app actually returns. This
+        // does no AX work on dormant candidates or on a repeated idle cut.
+        deferredCandidates = deferredCandidates.filter {
+            server.rows[$0.key]?.pid == $0.value.pid &&
+                ($0.value.pid != active || $0.value.activation == epoch)
+        }
         let appeared = server.order.filter { row in
-            row.pid != getpid() && row.layer == 0 && !known.contains(row.alias) && frames.suspended[row.alias] == nil
+            row.pid != getpid() && row.layer == 0 && !known.contains(row.alias)
+                && frames.suspended[row.alias] == nil && deferredCandidates[row.alias] == nil
                 && row.frame.width >= 120 && row.frame.height >= 80
                 && !Screen.parked(row.frame, on: topology.screens)
         }
         let now = Clock.now
-        pendingCandidates = pendingCandidates.filter { server.rows[$0.key] != nil }
+        pendingCandidates = pendingCandidates.filter { server.rows[$0.key]?.pid == $0.value.pid }
         guard appeared.count <= 64, pendingCandidates.count <= 128 else { throw WMFailure.capacity }
-        for item in appeared where pendingCandidates[item.alias] == nil { pendingCandidates[item.alias] = now }
+        for item in appeared where pendingCandidates[item.alias] == nil
+            || (pendingCandidates[item.alias]?.sibling == nil && active == item.pid) {
+            let first = pendingCandidates[item.alias]?.first ?? now
+            let sibling = tx.desk.selection.flatMap { frames.windows[$0] }.flatMap { server.rows[$0.number] }
+            let origin = SiblingOrigin(desk: tx.desk, foreground: active.flatMap(UInt64.init(exactly:)),
+                                       process: UInt64(item.pid), alias: UInt64(item.alias),
+                                       frame: item.frame, sibling: sibling?.frame)
+            pendingCandidates[item.alias] = PendingCandidate(first: first, pid: item.pid, sibling: origin)
+        }
         guard launching == nil else { return nil }
         let eligible = appeared.filter { row in
-            guard let first = pendingCandidates[row.alias] else { return false }
+            guard let pending = pendingCandidates[row.alias] else { return false }
+            let first = pending.first
             if now - first >= 6 * Clock.second {
-                known.insert(row.alias)
+                if deferredCandidates.count < OwnerDesk.limit {
+                    deferredCandidates[row.alias] = (row.pid, epoch)
+                } else {
+                    known.insert(row.alias)
+                }
                 pendingCandidates[row.alias] = nil
                 return false
             }
             if let ticket = arrival, UInt64(row.pid) == ticket.process { return true }
-            if row.pid != foreground {
+            if row.pid != active && pending.sibling == nil {
                 return order.resident && now - first >= 150 * Clock.ms &&
                     NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier == "org.keepassxc.keepassxc"
             }
@@ -186,7 +208,7 @@ extension Executor {
         guard !eligible.isEmpty else { return nil }
         if let ticket = arrival, let first = eligible.first(where: {
             UInt64($0.pid) == ticket.process && !ticket.previous.contains(UInt64($0.alias))
-        }), let seen = pendingCandidates[first.alias] {
+        }), let seen = pendingCandidates[first.alias]?.first {
             launchProbe.candidate(at: seen)
             launches.awaiting = .accessibleWindow
         }
@@ -198,7 +220,8 @@ extension Executor {
             for row in eligible where row.pid == pid {
                 generation += 1
                 if let item = try? NativeWindow(row, server, topology.session, generation: generation,
-                                                life: life, handles: handles) {
+                                                life: life, handles: handles,
+                                                retained: Array(frames.windows.values)) {
                     additions.append(item)
                 }
             }
@@ -231,9 +254,9 @@ extension Executor {
                                                                       activation: activation)
                     let origin = ticket.origin.home, active = foreground
                     let prior = tx.visibleSplits
-                    let seen = pendingCandidates[item.number]
+                    let seen = pendingCandidates[item.number]?.first
                     launches.awaiting = .placement
-                    let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx, launched: order.resident)
+                    let adopted = try adopt(item, in: origin, nextTo: hint, frames, tx, fit: order.resident)
                     retireLaunch()
                     guard let placement = adopted else {
                         return Feedback(tx, "Reserved for stream")
@@ -265,10 +288,21 @@ extension Executor {
         if candidate == nil && order.resident {
             candidate = additions.first(where: { $0.bundle == "org.keepassxc.keepassxc" })
         }
+        func origin(of item: NativeWindow) -> SiblingOrigin? {
+            guard let hint = pendingCandidates[item.number]?.sibling,
+                  hint.accepts(item.id, frame: item.initial, on: tx.desk) else { return nil }
+            return hint
+        }
+        if candidate == nil && order.resident && arrival == nil {
+            let siblings = additions.filter { origin(of: $0) != nil }
+            if siblings.count == 1 { candidate = siblings.first }
+        }
         guard sequence == intent, let item = candidate else { return nil }
-        let destination = item.bundle == "org.keepassxc.keepassxc" ? 20 : tx.desk.selected
-        let hint = Placement(anchor: tx.desk.selection?.id, pointer: pointer)
-        guard try adopt(item, in: destination, nextTo: hint, frames, tx) != nil else {
+        let sibling = origin(of: item)
+        let destination = item.bundle == "org.keepassxc.keepassxc" ? 20 : sibling?.slot ?? tx.desk.selected
+        let hint = Placement(anchor: sibling?.anchor.id ?? tx.desk.selection?.id,
+                             pointer: destination == tx.desk.selected ? pointer : nil)
+        guard try adopt(item, in: destination, nextTo: hint, frames, tx, fit: order.resident && sibling != nil) != nil else {
             return Feedback(tx, "Reserved for stream")
         }
         if tx.desk.exposed(item.id), item.ownsFocus() {
@@ -278,7 +312,7 @@ extension Executor {
     }
 
     private func adopt(_ item: NativeWindow, in slot: Int, nextTo hint: Placement, _ frames: NativeFrames,
-                       _ tx: Transactions, launched: Bool = false) throws -> Outcome? {
+                       _ tx: Transactions, fit: Bool = false) throws -> Outcome? {
         // A stream is a single-window workspace. Withhold the conflicting
         // join without moving it, replaying it, or tearing down the session.
         if item.isStream || frames.hasStream(in: slot, desk: tx.desk) {
@@ -290,8 +324,8 @@ extension Executor {
         let outcome: Outcome
         do {
             let floating = item.bundle == "com.apple.systempreferences"
-            if launched && !floating {
-                outcome = try tx.placeLaunch(item.id, slot: slot, hint: hint)
+            if fit && !floating {
+                outcome = try tx.placeArrival(item.id, slot: slot, hint: hint)
             } else {
                 outcome = try tx.apply(.arrived(item.id, slot, hint, floating: floating))
             }

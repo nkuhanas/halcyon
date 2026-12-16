@@ -119,7 +119,7 @@ func checkConstrainedArrival() throws {
             if test == .noAck { throw TrialError.writeTimeout }
             throw test == .adjustedOrigin ? TrialError.frameMismatch : TrialError.sizeMismatch
         }
-        func join() throws { _ = try tx.placeLaunch(new, slot: 1, hint: hint) }
+        func join() throws { _ = try tx.placeArrival(new, slot: 1, hint: hint) }
         switch test {
         case .settled:
             try join()

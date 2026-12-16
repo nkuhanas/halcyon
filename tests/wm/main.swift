@@ -31,6 +31,7 @@ do {
     try checkTimeoutRecovery()
     try checkConstrainedArrival()
     try checkSiblingFit()
+    try checkWindowJoin()
     try checkFloatingOrder()
     try checkCadence()
     try checkHover()

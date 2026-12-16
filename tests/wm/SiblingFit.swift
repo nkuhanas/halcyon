@@ -45,7 +45,7 @@ private func leaf(_ side: Side, minimum: Int, secondary: Bool = false,
         throw adjusted ? TrialError.frameMismatch : TrialError.sizeMismatch
     }
     let hint = Placement(direction: side, anchor: old.id, required: true)
-    _ = try tx.placeLaunch(incoming, slot: slot, hint: hint)
+    _ = try tx.placeArrival(incoming, slot: slot, hint: hint)
     check(!tx.uncertain && checks == 2 && tx.desk.selected == slot)
     check(tx.desk.home(incoming) == Slot.id(slot) && tx.desk.home(old) == Slot.id(slot))
     check(tx.desk.exposed(incoming) && tx.desk.exposed(old) && sink.frames[away] == untouched)
@@ -114,7 +114,7 @@ private func unsafeFit() throws {
             if fault == .changedArrival { sink.frames[new] = Rect(800, 70, 400, 300) }
             throw fault == .timeout ? TrialError.writeTimeout : TrialError.sizeMismatch
         }
-        refuses { _ = try tx.placeLaunch(new, slot: 1, hint: Placement(direction: .right, anchor: old.id)) }
+        refuses { _ = try tx.placeArrival(new, slot: 1, hint: Placement(direction: .right, anchor: old.id)) }
         check(tx.uncertain && tx.commits == 1 && tx.desk.members == [old])
         check(tx.recovery.fittedSplits == nil && tx.visibleSplits == 0)
         let sent = sink.submitted

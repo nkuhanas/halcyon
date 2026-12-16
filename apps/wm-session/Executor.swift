@@ -54,7 +54,13 @@ actor Executor {
             fences.landingLaunch.withLock { $0 = launch }
         }
     }
-    var pendingCandidates: [UInt32: UInt64] = [:]
+    struct PendingCandidate {
+        let first: UInt64
+        let pid: pid_t
+        let sibling: SiblingOrigin?
+    }
+    var pendingCandidates: [UInt32: PendingCandidate] = [:]
+    var deferredCandidates: [UInt32: (pid: pid_t, activation: UInt64)] = [:]
     var launchProbe = WindowProbe()
     var closes = CloseWatch()
     var refusals = Refusals()
