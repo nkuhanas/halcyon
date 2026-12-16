@@ -26,5 +26,8 @@ for windows in 30 150 1000; do
 done
 printf 'PASS · scheduled native observation and gap recovery with injected providers\n'
 python3 -B tests/verify_shadow.py
+tools/profile-shadow.sh check >/dev/null
+printf '\n== Shadow archive integrity and source attribution ==\n'
+python3 -B docs/phases/Shadow/verify.py --compare-preview
 git diff --check
 printf '\nPASS · automated native shadow gates. Live paths and presentation remain owner-run.\n'

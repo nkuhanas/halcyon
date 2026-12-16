@@ -1,0 +1,5 @@
+SYNTHETIC · slot 9 · H 1/2 (W1, W2) · unmanaged 3
+W1  PointRect(x: 52, y: 82, width: 810, height: 726) → PointRect(x: 6, y: 44, width: 747, height: 888)
+W2  PointRect(x: 700, y: 110, width: 730, height: 470) → PointRect(x: 759, y: 44, width: 747, height: 888)
+WITHHELD · boundary · No neighbor or split in this direction. · unchanged H 1/2 (W1, W2)
+PASS · 40 bank bindings, explicit sets, neighbors, float, solo, TTL, lifetime and display fences

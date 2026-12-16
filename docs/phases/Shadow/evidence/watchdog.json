@@ -1,0 +1,240 @@
+{
+  "failed": {
+    "error": "timeout",
+    "summary": {
+      "lateAccepted": false,
+      "lateBuffered": true,
+      "opened": 2,
+      "peak": 1,
+      "permissionRaces": 0,
+      "reapedGroups": 1,
+      "relativeNs": {
+        "answered": 1537443000,
+        "before": 1530856000,
+        "cached": 1530868000,
+        "cancelled": 1541447000,
+        "drain": 2182177000,
+        "drainingAnswer": 2184743000,
+        "drainingRead": 2182189000,
+        "reaped": 2502492000,
+        "replacement": 2502808000,
+        "retiring": 1528767000
+      },
+      "retry": true,
+      "totals": {
+        "admitted": 108,
+        "cancelled": 2,
+        "completed": 106,
+        "offered": 108,
+        "peak": 3,
+        "peakQueued": 2,
+        "rejected": 0,
+        "terminal": 0,
+        "undelivered": 2,
+        "unresolved": 0
+      }
+    }
+  },
+  "repeated": [
+    {
+      "lateAccepted": false,
+      "lateBuffered": true,
+      "opened": 2,
+      "peak": 1,
+      "permissionRaces": 0,
+      "reapedGroups": 2,
+      "relativeNs": {
+        "answered": 1512211000,
+        "before": 1420717000,
+        "cached": 1505319000,
+        "cancelled": 1522734000,
+        "drain": 2156584000,
+        "drainingAnswer": 2158741000,
+        "drainingRead": 2156606000,
+        "reaped": 2424175000,
+        "replacement": 2424570000,
+        "retiring": 1505248000
+      },
+      "retry": true,
+      "totals": {
+        "admitted": 106,
+        "cancelled": 1,
+        "completed": 105,
+        "offered": 106,
+        "peak": 3,
+        "peakQueued": 2,
+        "rejected": 0,
+        "terminal": 0,
+        "undelivered": 1,
+        "unresolved": 0
+      }
+    },
+    {
+      "lateAccepted": false,
+      "lateBuffered": true,
+      "opened": 2,
+      "peak": 1,
+      "permissionRaces": 0,
+      "reapedGroups": 2,
+      "relativeNs": {
+        "answered": 1506356000,
+        "before": 1403664000,
+        "cached": 1502423000,
+        "cancelled": 1509535000,
+        "drain": 2156293000,
+        "drainingAnswer": 2159343000,
+        "drainingRead": 2156321000,
+        "reaped": 2431023000,
+        "replacement": 2431129000,
+        "retiring": 1502409000
+      },
+      "retry": true,
+      "totals": {
+        "admitted": 116,
+        "cancelled": 1,
+        "completed": 115,
+        "offered": 116,
+        "peak": 3,
+        "peakQueued": 2,
+        "rejected": 0,
+        "terminal": 0,
+        "undelivered": 1,
+        "unresolved": 0
+      }
+    },
+    {
+      "lateAccepted": false,
+      "lateBuffered": true,
+      "opened": 2,
+      "peak": 1,
+      "permissionRaces": 0,
+      "reapedGroups": 2,
+      "relativeNs": {
+        "answered": 1505116000,
+        "before": 1403660000,
+        "cached": 1502051000,
+        "cancelled": 1507183000,
+        "drain": 2155374000,
+        "drainingAnswer": 2157595000,
+        "drainingRead": 2155389000,
+        "reaped": 2425575000,
+        "replacement": 2425672000,
+        "retiring": 1502023000
+      },
+      "retry": true,
+      "totals": {
+        "admitted": 116,
+        "cancelled": 1,
+        "completed": 115,
+        "offered": 116,
+        "peak": 3,
+        "peakQueued": 2,
+        "rejected": 0,
+        "terminal": 0,
+        "undelivered": 1,
+        "unresolved": 0
+      }
+    },
+    {
+      "lateAccepted": false,
+      "lateBuffered": true,
+      "opened": 2,
+      "peak": 1,
+      "permissionRaces": 0,
+      "reapedGroups": 2,
+      "relativeNs": {
+        "answered": 1506211000,
+        "before": 1403262000,
+        "cached": 1502090000,
+        "cancelled": 1508400000,
+        "drain": 2152309000,
+        "drainingAnswer": 2154476000,
+        "drainingRead": 2152325000,
+        "reaped": 2442080000,
+        "replacement": 2442181000,
+        "retiring": 1502074000
+      },
+      "retry": true,
+      "totals": {
+        "admitted": 101,
+        "cancelled": 1,
+        "completed": 100,
+        "offered": 101,
+        "peak": 3,
+        "peakQueued": 2,
+        "rejected": 0,
+        "terminal": 0,
+        "undelivered": 1,
+        "unresolved": 0
+      }
+    },
+    {
+      "lateAccepted": false,
+      "lateBuffered": true,
+      "opened": 2,
+      "peak": 1,
+      "permissionRaces": 0,
+      "reapedGroups": 2,
+      "relativeNs": {
+        "answered": 1507384000,
+        "before": 1405355000,
+        "cached": 1502206000,
+        "cancelled": 1510582000,
+        "drain": 2153183000,
+        "drainingAnswer": 2156348000,
+        "drainingRead": 2153219000,
+        "reaped": 2423888000,
+        "replacement": 2423982000,
+        "retiring": 1502181000
+      },
+      "retry": true,
+      "totals": {
+        "admitted": 110,
+        "cancelled": 1,
+        "completed": 109,
+        "offered": 110,
+        "peak": 3,
+        "peakQueued": 2,
+        "rejected": 0,
+        "terminal": 0,
+        "undelivered": 1,
+        "unresolved": 0
+      }
+    },
+    {
+      "lateAccepted": false,
+      "lateBuffered": true,
+      "opened": 2,
+      "peak": 1,
+      "permissionRaces": 0,
+      "reapedGroups": 2,
+      "relativeNs": {
+        "answered": 1505908000,
+        "before": 1403936000,
+        "cached": 1501719000,
+        "cancelled": 1507934000,
+        "drain": 2155660000,
+        "drainingAnswer": 2158814000,
+        "drainingRead": 2155734000,
+        "reaped": 2453483000,
+        "replacement": 2453580000,
+        "retiring": 1501703000
+      },
+      "retry": true,
+      "totals": {
+        "admitted": 110,
+        "cancelled": 1,
+        "completed": 109,
+        "offered": 110,
+        "peak": 3,
+        "peakQueued": 1,
+        "rejected": 0,
+        "terminal": 0,
+        "undelivered": 1,
+        "unresolved": 0
+      }
+    }
+  ],
+  "source": "6018130678995de3b7a68db695b5f20f3c47f02d",
+  "target": "TSan watchdog-retry"
+}

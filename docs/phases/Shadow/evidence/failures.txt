@@ -1,0 +1,4 @@
+40/60 admitted. Same key 60/40 duplicate(30064771073). Substitution verified. Writes 3
+Partial compensated. Reservations 0. Held 3. Next edit denied(Delegation.LeaseDenial.quarantined)
+Turn 26. Footer 26. Editor 4
+Idle turn. Counted 1. Attention invalidated

@@ -1,0 +1,15 @@
+turn=5 delivered=5 widget=true unresolved=0 quarantine=0 receipts=verified
+turn=12 delivered=12 widget=true unresolved=0 quarantine=0 receipts=verified
+turn=15 delivered=15 widget=true unresolved=1 quarantine=0 receipts=verified,issued
+turn=22 delivered=22 widget=true unresolved=2 quarantine=0 receipts=verified,issued,queued
+turn=25 delivered=25 widget=true unresolved=2 quarantine=0 receipts=verified,issued,queued
+turn=26 delivered=26 widget=false unresolved=0 quarantine=1 receipts=verified,effectUnknown,cancelled
+turn=28 delivered=28 widget=false unresolved=0 quarantine=1 receipts=verified,effectUnknown,cancelled
+turn=40 delivered=40 widget=false unresolved=0 quarantine=1 receipts=verified,effectUnknown,cancelled
+turn=54 delivered=54 widget=false unresolved=0 quarantine=1 receipts=verified,effectUnknown,cancelled
+turn=61 delivered=61 widget=true unresolved=0 quarantine=0 receipts=verified,effectUnknown,cancelled
+turn=62 delivered=62 widget=true unresolved=0 quarantine=0 receipts=verified,effectUnknown,cancelled,verified
+turn=65 delivered=65 widget=true unresolved=0 quarantine=0 receipts=verified,effectUnknown,cancelled,verified,verified,cancelled
+turn=90 delivered=90 widget=false unresolved=0 quarantine=0 receipts=verified,effectUnknown,cancelled,verified,verified,cancelled
+turn=120 delivered=120 widget=false unresolved=0 quarantine=0 receipts=verified,effectUnknown,cancelled,verified,verified,cancelled
+PASS IPC · 120/120 owner deliveries · four processes · grant fenced, late result, recovery and fresh edit
