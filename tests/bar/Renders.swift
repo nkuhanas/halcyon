@@ -36,7 +36,7 @@ extension Checks {
               let b = painter.layout(laptop, values: sample(), bank: report.bank(7, elapsed: 1)),
               let slot = a.pills.first(where: { $0.key == .slot(4) }) else { throw Failure("slot") }
         for (layout, start) in [(a, 1), (b, 11)] {
-            let modules: [Destination] = [.volume(11), .openVPN, .sleep(disabled: true), .about]
+            let modules: [Destination] = [.volume(11), .openVPN, .sleep(disabled: true), .about, .memory]
             let required = Set(modules + (start..<(start + 10)).map(Destination.workspace))
             var released = Set<Destination>()
             for pill in layout.pills {
@@ -53,7 +53,7 @@ extension Checks {
             throw Failure("missing fallback")
         }
         let safe = Set(fallback.pills.compactMap(\.target))
-        try expect(safe == [.volume(nil), .openVPN, .about], "lost rollback or armed an unknown target")
+        try expect(safe == [.volume(nil), .openVPN, .about, .memory], "lost rollback or armed an unknown target")
         let p = CGPoint(x: slot.frame.midX, y: 17)
         let press = Gesture(in: a, at: p, generation: 4)
         try expect(press?.release(in: a, at: p, generation: 4) == .workspace(4), "local release")

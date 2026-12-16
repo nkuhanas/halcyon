@@ -74,6 +74,7 @@ package enum Destination: Equatable, Hashable, Sendable {
     case openVPN
     case sleep(disabled: Bool)
     case about
+    case memory
 }
 
 package enum Carrier: String, Sendable {
@@ -123,6 +124,7 @@ package struct Value: Equatable, Sendable {
         let target: Destination? = switch module {
         case .vpn: .openVPN
         case .clock: .about
+        case .memory: .memory
         case .volume: .volume(nil)
         default: nil
         }
@@ -139,8 +141,8 @@ package struct Value: Equatable, Sendable {
         Self(.cpu(busy), "CPU busy time over the last sample interval")
     }
     package static func memory(_ reading: MemoryUse?) -> Self {
-        Self(.memory(reading), "Memory pressure · estimated used GiB and percent",
-             short: reading.map { "RAM \($0.percent)%" })
+        Self(.memory(reading), "Memory pressure · Click to see processes by memory use",
+             short: reading.map { "RAM \($0.percent)%" }, target: .memory)
     }
     package static func disk(_ reading: StartupDisk?) -> Self {
         Self(.disk(reading), "Startup disk · available GB and shared capacity used",
@@ -153,7 +155,7 @@ package struct Value: Equatable, Sendable {
     }
     package static func clock(_ date: Date, zone: TimeZone = .current) -> Self {
         let label = Label.clock(date, zone: zone)
-        return Self(label, "Halcyon · Click for details and rollback",
+        return Self(label, "Halcyon · Click for status and controls",
                     short: String(label.text.suffix(8)), target: .about)
     }
     package static func gpu(_ percent: Int?) -> Self {

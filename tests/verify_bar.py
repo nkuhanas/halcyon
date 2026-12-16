@@ -15,7 +15,7 @@ while True:
         linked.update(targets[name])
     if old == linked:
         break
-assert linked == {"StatusBar", "BarSession", "BarChild", "BarHardware",
+assert linked == {"StatusBar", "BarSession", "BarChild", "BarHardware", "BarMemory",
                   "NativeBar", "SystemMeters", "WorkspaceReports", "DesktopCore"}, linked
 
 # Review tripwires. Local click actions and native observation stay disjoint.
@@ -27,7 +27,7 @@ surface = (root / "apps/bar/Surface.swift").read_text()
 assert surface.count("CGWindowListCopyWindowInfo(") == 1
 assert "CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber))" in surface
 assert ".nonactivatingPanel" in surface
-for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child",
+for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
               "integrations/sketchybar", "integrations/publication", "packages/bar"]:
     for path in (root / group).glob("*.swift"):
         text = path.read_text()
@@ -40,6 +40,17 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
             assert "sketchybar" not in text.lower() and "BarTrial" not in text
         if path.name != "Actions.swift":
             assert not re.search(r"NSWorkspace\.shared\.open|Clients\.send\(|Audio\.change\(", text), path
+        if path == root / "integrations/bar-memory/Termination.swift":
+            assert text.count("proc_signal_with_audittoken(") == 1
+            assert text.count("application.terminate()") == 1
+            assert "TASK_AUDIT_TOKEN" in text and "proc_pidpath_audittoken" in text
+        else:
+            assert not re.search(r"\b(?:proc_signal_with_audittoken|task_name_for_pid|"
+                                 r"proc_pidpath_audittoken|application\.terminate)\(", text), path
+        if group == "integrations/bar-memory":
+            assert not re.search(r"\b(?:kill|killpg|task_for_pid|proc_terminate\w*|forceTerminate|"
+                                 r"posix_spawn|execve|NSAppleEventDescriptor|Authorization\w+)\b|"
+                                 r"CommandLine|UserDefaults|FileHandle|OSLog|\.write\(", text), path
         if path.name == "WindowNumbers.swift":
             assert text.count("CGWindowListCopyWindowInfo(") == 1
             assert "CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID)" in text

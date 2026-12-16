@@ -1,0 +1,314 @@
+import AppKit
+import Darwin
+import NativeBar
+
+@MainActor
+package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    private let title = Palette.label("Memory", 18, .semibold)
+    private let subtitle = Palette.label("Reading memory use…", 12, tint: Palette.muted)
+    private let heading = Palette.label("PROCESS", 10.5, .semibold, tint: Palette.muted)
+    private let metric = Palette.label("MEMORY  ↓", 10.5, .semibold, tint: Palette.accent)
+    private let pause = PanelButton("Pause")
+    private let dismiss = PanelButton("✕")
+    private let scroll = NSScrollView()
+    private let table = NSTableView()
+    private let column = NSTableColumn(identifier: .init("memoryColumn"))
+    private let footer = Palette.label("", 11.5, tint: Palette.muted)
+    private let prompt = Palette.label("", 14, .semibold)
+    private let caution = Palette.label("", 12, tint: Palette.muted)
+    private let cancel = PanelButton("Cancel")
+    private let graceful = PanelButton("Quit", fill: Palette.accent, ink: Palette.surface)
+    private let force = PanelButton("Force Quit", fill: Palette.color(0x562f46), ink: Palette.color(Ink.red))
+    private let closePanel: () -> Void
+    private let onSample: () -> Void
+    private var timer: DispatchSourceTimer?
+    private var latest = Footprints([])
+    private var pending: EndRequest?
+    private var checking: MemoryRow.Identity?
+    private var verification = 0
+    private var paused = false
+    private var sampling = false
+    private var generation: UInt64 = 0
+    private var noticeUntil: UInt64 = 0
+    private var decisionUntil: UInt64 = 0
+    private var touched: UInt64 = 0
+    private var icons: [MemoryRow.Identity: NSImage] = [:]
+    private var live = false
+    var tracking = false
+    private var now: UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) }
+    private var canAct: Bool { live && window?.isVisible == true && window?.ignoresMouseEvents == false }
+    private var confirming: Bool { !prompt.isHidden }
+
+    package static func frame(rail: CGRect, screen: CGRect, anchor: CGFloat) -> CGRect {
+        let width = min(446, screen.width - 20)
+        let rows = min(10, max(3, floor((screen.height - 181) / 46)))
+        let height = 124 + rows * 46
+        let x = min(max(rail.minX + anchor - width / 2, screen.minX + 10), screen.maxX - width - 10)
+        return CGRect(x: round(x), y: rail.minY - height - 7, width: width, height: height)
+    }
+
+    package init(size: CGSize, onSample: @escaping () -> Void = {}, close: @escaping () -> Void) {
+        self.onSample = onSample
+        closePanel = close
+        super.init(frame: CGRect(origin: .zero, size: size))
+        appearance = NSAppearance(named: .darkAqua)
+        for view in [title, subtitle, heading, metric, pause, dismiss, scroll, footer, prompt, caution,
+                     cancel, graceful, force] { addSubview(view) }
+        pause.actionBlock = { [weak self] in self?.toggle() }
+        dismiss.actionBlock = { [weak self] in self?.closePanel() }
+        dismiss.setAccessibilityLabel("Close memory panel")
+        dismiss.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        cancel.actionBlock = { [weak self] in self?.cancelRequest() }
+        graceful.actionBlock = { [weak self] in self?.submit(.quit) }
+        force.actionBlock = { [weak self] in self?.submit(.force) }
+        metric.alignment = .right
+        metric.toolTip = "Physical footprint, largest first. Bars are relative to the largest process."
+        table.headerView = nil
+        table.rowHeight = 46
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
+        table.selectionHighlightStyle = .none
+        table.allowsColumnReordering = false
+        table.allowsColumnResizing = false
+        table.style = .plain
+        table.columnAutoresizingStyle = .noColumnAutoresizing
+        table.addTableColumn(column)
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityLabel("Processes by physical memory, largest first")
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.horizontalScrollElasticity = .none
+        scroll.documentView = table
+        showDecision(false)
+        NotificationCenter.default.addObserver(self, selector: #selector(scrolled),
+                                                name: NSScrollView.didLiveScrollNotification, object: scroll)
+    }
+
+    required init?(coder: NSCoder) { nil }
+    override public var isFlipped: Bool { true }
+
+    package func start() {
+        guard !live, window?.isVisible == true else { return }
+        live = true
+        touched = now
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.setEventHandler { [weak self] in self?.tick() }
+        source.schedule(deadline: .now() + 2, repeating: .seconds(2), leeway: .milliseconds(120))
+        timer = source
+        source.resume()
+        refresh()
+    }
+
+    package func stop() {
+        live = false
+        timer?.cancel()
+        timer = nil
+        generation &+= 1
+        pending = nil
+        checking = nil
+        latest = Footprints([])
+        icons.removeAll()
+        table.reloadData()
+    }
+
+    @objc private func scrolled() { touched = now }
+
+    private func tick() {
+        guard live else { return }
+        if now - touched >= 180_000_000_000 { closePanel(); return }
+        if confirming && now >= decisionUntil {
+            cancelRequest()
+            notify("Confirmation expired. Choose a process again.")
+        }
+        if !confirming && now >= noticeUntil { idleMessage() }
+        guard window?.occlusionState.contains(.visible) == true else { return }
+        refresh()
+    }
+
+    private func refresh() {
+        guard live, !sampling, !confirming, !tracking, !paused || checking != nil else { return }
+        sampling = true
+        onSample()
+        let session = generation
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let snapshot = Footprints.sample()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.sampling = false
+                guard self.live, self.generation == session, !self.confirming, !self.tracking else { return }
+                guard let snapshot else {
+                    self.notify("Memory data unavailable. Retrying…")
+                    return
+                }
+                self.present(snapshot)
+            }
+        }
+    }
+
+    // Presentation is shared with offscreen qualification. A detached view
+    // cannot authorize an operation, start a timer or inspect application icons.
+    package func present(_ snapshot: Footprints) {
+        latest = snapshot
+        let missing = snapshot.unavailable > 0 ? " · \(snapshot.unavailable) unavailable" : ""
+        subtitle.stringValue = "\(snapshot.rows.count)\(snapshot.truncated ? "+" : "") processes · Physical footprint" + missing
+        if icons.count > 48 { icons.removeAll(keepingCapacity: true) }
+        table.reloadData()
+        if let id = checking {
+            verification += 1
+            if snapshot.rows.contains(where: { $0.id == id }) {
+                if verification >= 3 {
+                    notify("\(id.name) is still running.")
+                    checking = nil
+                }
+            } else {
+                // Missing from a snapshot is not proof of termination. ESRCH
+                // from a separate metadata lookup or a new lifetime is.
+                if Footprints.exited(id) {
+                    notify("\(id.name) ended.")
+                    checking = nil
+                } else if verification >= 3 {
+                    notify("Couldn’t verify exit of \(id.name).")
+                    checking = nil
+                }
+            }
+        }
+        if now >= noticeUntil { idleMessage() }
+        needsLayout = true
+    }
+
+    private func idleMessage() {
+        footer.stringValue = paused ? "Paused  ·  Resume to refresh the ranking." :
+            "Largest first  ·  Locked processes are read-only."
+    }
+
+    private func notify(_ text: String) {
+        footer.stringValue = text
+        noticeUntil = now + 6_000_000_000
+    }
+
+    private func toggle() {
+        guard live, !confirming else { return }
+        touched = now
+        paused.toggle()
+        pause.title = paused ? "Resume" : "Pause"
+        pause.needsDisplay = true
+        generation &+= 1
+        noticeUntil = 0
+        idleMessage()
+        if !paused { refresh() }
+    }
+
+    func review(_ row: MemoryRow) {
+        guard canAct, !confirming, row.controllable, latest.rows.contains(where: { $0.id == row.id }) else { return }
+        touched = now
+        guard let ticket = EndRequest(row) else {
+            notify("Can’t verify identity or access. Nothing sent.")
+            refresh()
+            return
+        }
+        generation &+= 1
+        pending = ticket
+        decisionUntil = now + 30_000_000_000
+        displayChoice(row, application: ticket.isApplication)
+    }
+
+    // Formatting alone does not create a ticket or authorize a live control.
+    package func displayChoice(_ row: MemoryRow, application: Bool) {
+        prompt.stringValue = "End \(row.id.name)?"
+        prompt.toolTip = row.id.name
+        caution.stringValue = "PID \(row.id.pid)  ·  \(row.size)  ·  Unsaved work may be lost."
+        graceful.title = application ? "Quit" : "Stop"
+        graceful.toolTip = application ? "Ask the application to quit" : "Request termination (SIGTERM)"
+        force.toolTip = "Stop immediately without saving (SIGKILL)"
+        showDecision(true)
+    }
+
+    private func showDecision(_ show: Bool) {
+        [cancel, graceful, force, prompt, caution].forEach { $0.isHidden = !show }
+        footer.isHidden = show
+        pause.isEnabled = !show
+        let visible = table.rows(in: table.visibleRect)
+        for offset in 0..<visible.length {
+            let index = visible.location + offset
+            (table.view(atColumn: 0, row: index, makeIfNecessary: false) as? FootprintCell)?.allowReview(!show)
+        }
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    private func cancelRequest() {
+        touched = now
+        pending = nil
+        showDecision(false)
+        refresh()
+    }
+
+    private func submit(_ choice: EndRequest.Choice) {
+        guard canAct, let request = pending else { return }
+        pending = nil
+        touched = now
+        showDecision(false)
+        switch request.submit(choice) {
+        case .submitted:
+            checking = request.row.id
+            verification = 0
+            notify("Request sent to \(request.row.id.name). Checking exit…")
+        case .changed: notify("That process changed. Nothing sent.")
+        case .denied: notify("macOS declined the request.")
+        case .expired, .alreadySent: notify("Confirmation expired. Choose a process again.")
+        }
+        refresh()
+    }
+
+    package func numberOfRows(in tableView: NSTableView) -> Int { latest.rows.count }
+    package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row index: Int) -> NSView? {
+        guard latest.rows.indices.contains(index) else { return nil }
+        let row = latest.rows[index]
+        let key = NSUserInterfaceItemIdentifier("footprint")
+        let cell = tableView.makeView(withIdentifier: key, owner: nil) as? FootprintCell ?? FootprintCell(frame: .zero)
+        cell.identifier = key
+        if live && icons[row.id] == nil && icons.count < 48,
+           let app = NSRunningApplication(processIdentifier: row.id.pid), app.activationPolicy == .regular,
+           let icon = app.icon { icons[row.id] = icon }
+        cell.configure(row, peak: latest.rows.first?.footprint ?? 1, icon: icons[row.id], parent: self)
+        cell.allowReview(!confirming)
+        return cell
+    }
+
+    override public func layout() {
+        super.layout()
+        let width = bounds.width
+        title.frame = CGRect(x: 18, y: 13, width: width - 155, height: 24)
+        subtitle.frame = CGRect(x: 18, y: 39, width: width - 26, height: 18)
+        dismiss.frame = CGRect(x: width - 44, y: 13, width: 26, height: 25)
+        pause.frame = CGRect(x: width - 121, y: 13, width: 69, height: 25)
+        heading.frame = CGRect(x: 18, y: 66, width: 145, height: 16)
+        metric.frame = CGRect(x: width - 192, y: 66, width: 101, height: 16)
+        let end = bounds.height - (confirming ? 128 : 36)
+        scroll.frame = CGRect(x: 0, y: 88, width: width, height: end - 88)
+        column.width = scroll.contentSize.width
+        footer.frame = CGRect(x: 18, y: end + 9, width: width - 36, height: 18)
+        prompt.frame = CGRect(x: 18, y: end + 15, width: width - 36, height: 19)
+        caution.frame = CGRect(x: 18, y: end + 41, width: width - 36, height: 18)
+        cancel.frame = CGRect(x: 18, y: end + 78, width: 76, height: 29)
+        graceful.frame = CGRect(x: width - 220, y: end + 78, width: 84, height: 29)
+        force.frame = CGRect(x: width - 126, y: end + 78, width: 108, height: 29)
+    }
+
+    override public func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
+        Palette.surface.setFill()
+        shape.fill()
+        Palette.track.setStroke()
+        shape.stroke()
+        Palette.track.setFill()
+        for y in [87, bounds.height - (confirming ? 128 : 36)] {
+            NSRect(x: 16, y: y, width: bounds.width - 32, height: 1).fill()
+        }
+    }
+}

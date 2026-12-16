@@ -25,6 +25,14 @@ enum Checks {
                 try panelChild(args[1])
                 return
             }
+            if args == ["--live-memory-cost"] {
+                try scanCost()
+                return
+            }
+            if args.count == 2, args[0] == "--memory-images" {
+                try memoryImage(URL(fileURLWithPath: args[1], isDirectory: true))
+                return
+            }
             if args.count == 2, args[0] == "--render" {
                 try render(to: URL(fileURLWithPath: args[1], isDirectory: true))
                 return
@@ -35,6 +43,7 @@ enum Checks {
             try labels()
             try hardware()
             try continuity()
+            try processes()
             try layout()
             try presentation()
             try supervision()

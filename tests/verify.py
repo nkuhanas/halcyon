@@ -22,9 +22,9 @@ targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["
 assert targets == {
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
-    "StatusBar": {"BarSession", "BarChild", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
-    "BarSession": {"BarChild"},
-    "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
+    "StatusBar": {"BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "SystemMeters", "WorkspaceReports"},
+    "BarSession": {"BarChild"}, "BarMemory": {"NativeBar"},
+    "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "SystemMeters", "WorkspaceReports"},
     "NativeBar": {"SystemMeters", "WorkspaceReports"},
     "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
     "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
@@ -98,11 +98,11 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "BarHardware", "BarChild", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
+             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
              "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
-             "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
+             "_proc_signal_with_audittoken", "_task_name_for_pid", "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
     assert name not in nm, f"unexpected production symbol {name}"
 assert "_posix_spawn" in nm
 vectors = json.loads((root / "tests/fixtures/aerospace-read-profile.json").read_text())

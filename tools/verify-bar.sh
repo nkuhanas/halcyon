@@ -21,6 +21,9 @@ for mode in debug release; do
     codesign --verify --strict "$bin/halcyon-bar"
     "$bin/halcyon-bar-check"
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
+    "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
+    test -s "$scratch/$mode/memory.png" && test -s "$scratch/$mode/confirm.png"
+    if cmp -s "$scratch/$mode/memory.png" "$scratch/$mode/confirm.png"; then exit 1; fi
 done
 diff -rq "$scratch/debug" "$scratch/release"
 
@@ -42,13 +45,14 @@ for mode in address thread; do
 done
 
 symbols="$(xcrun nm .build/release/halcyon-bar)"
-if grep -Eq 'BarTrial|SketchyBar|BarChecks|MeterChecks|WindowPlanner|NativeObservation|AeroSpaceReader|DelegationBroker|_socket$|_listen$|_bind$|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_IOPMAssertion|_CGConfigureDisplay' <<<"$symbols"; then
+if grep -Eq 'BarTrial|SketchyBar|BarChecks|MeterChecks|WindowPlanner|NativeObservation|AeroSpaceReader|DelegationBroker|_socket$|_listen$|_bind$|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_task_for_pid|_proc_terminate|_IOPMAssertion|_CGConfigureDisplay' <<<"$symbols"; then
     echo 'Unexpected status bar dependency' >&2
     exit 1
 fi
 for symbol in '_OBJC_CLASS_$_NSPanel' _CGWindowListCopyWindowInfo _socketpair \
               _SCDynamicStoreSetNotificationKeys _AudioObjectGetPropertyData _IOPSCopyPowerSourcesInfo \
-              _IORegistryEntryCreateCFProperty _host_statistics _statfs; do
+              _IORegistryEntryCreateCFProperty _host_statistics _statfs \
+              _proc_signal_with_audittoken _proc_pidpath_audittoken _task_name_for_pid; do
     grep -Fq " $symbol" <<<"$symbols" || { echo "Missing $symbol" >&2; exit 1; }
 done
 python3 -B tests/verify_bar.py

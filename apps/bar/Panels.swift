@@ -1,6 +1,7 @@
 import AppKit
 import BarChild
 import BarHardware
+import BarMemory
 import BarSession
 import NativeBar
 
@@ -12,6 +13,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     let feed = Feed()
     var surfaces: [Surface] = []
     var details: RailPanel?
+    var memorySamples: UInt64 = 0
     var actions = Actions()
     var phase: Phase = .warming
     var epoch: UInt64 = 1
@@ -123,8 +125,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     private func fence() {
         epoch &+= 1
         actions.invalidate()
-        details?.orderOut(nil)
-        details = nil
+        closeDetails()
         for surface in surfaces { surface.panel.ignoresMouseEvents = true }
     }
 
@@ -244,6 +245,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         health.unavailable = Module.allCases.filter { values[$0]?.available != true }.map(\.rawValue)
         health.updates = feed.updates
         health.workspaceSamples = feed.workspaceSamples
+        health.memorySamples = memorySamples
         if mode == .login {
             health.displayGuard = feed.awake.state.rawValue
             health.policyChecks = feed.awake.checks
@@ -281,12 +283,15 @@ final class Panels: NSObject, NSApplicationDelegate {
     func dispatch(_ target: Destination, kind: GestureKind, from view: RailView, epoch: UInt64) {
         guard phase == .active, self.epoch == epoch, !feed.paused, !changing,
               let source = surfaces.first(where: { $0.view === view }), !source.panel.ignoresMouseEvents else { return }
+        if target == .memory {
+            if case .primary = kind { toggleMemory(source) }
+            return
+        }
         if target == .about {
             toggleDetails(source)
             return
         }
-        details?.orderOut(nil)
-        details = nil
+        closeDetails()
         if case .workspace(let number) = target {
             let bank = feed.bank(source.display.id, BarChild.now)
             guard bank.canNavigate && bank.slots.contains(where: { $0.number == number }) else { return }

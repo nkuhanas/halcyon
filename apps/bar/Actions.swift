@@ -1,6 +1,7 @@
 import AppKit
 import BarChild
 import BarHardware
+import BarMemory
 import Foundation
 import NativeBar
 import Synchronization
@@ -97,9 +98,9 @@ extension Panels {
     // the owner can reach without knowing any command-line syntax.
     func toggleDetails(_ surface: Surface) {
         if let details {
-            details.orderOut(nil)
-            self.details = nil
-            return
+            let same = !(details.contentView is MemoryCard)
+            closeDetails()
+            if same { return }
         }
         let rect = surface.panel.frame
         let frame = CGRect(x: rect.maxX - 326, y: rect.minY - 164, width: 314, height: 158)
@@ -148,8 +149,31 @@ extension Panels {
         }
     }
 
-    @objc private func closeDetails() {
-        details?.orderOut(nil)
+    func toggleMemory(_ surface: Surface) {
+        if let details {
+            let same = details.contentView is MemoryCard && details.screen == surface.panel.screen
+            closeDetails()
+            if same { return }
+        }
+        guard let anchor = surface.view.scene?.pills.first(where: { $0.target == .memory })?.frame.midX else { return }
+        let frame = MemoryCard.frame(rail: surface.panel.frame, screen: surface.display.bounds, anchor: anchor)
+        let popup = RailPanel(frame: frame, detail: true)
+        let card = MemoryCard(size: frame.size, onSample: { [weak self] in self?.memorySamples &+= 1 }) { [weak self, weak popup] in
+            if self?.details === popup { self?.closeDetails() }
+        }
+        popup.contentView = card
+        popup.ignoresMouseEvents = false
+        details = popup
+        popup.orderFrontRegardless()
+        card.start()
+    }
+
+    @objc func closeDetails() {
+        guard let popup = details else { return }
         details = nil
+        popup.ignoresMouseEvents = true
+        (popup.contentView as? MemoryCard)?.stop()
+        popup.orderOut(nil)
+        popup.close()
     }
 }

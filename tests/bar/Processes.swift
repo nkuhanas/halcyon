@@ -1,0 +1,132 @@
+import AppKit
+import BarChild
+import BarMemory
+import Darwin
+import Foundation
+
+extension Checks {
+    private static func entry(_ pid: pid_t, _ label: String, _ mib: Int, canEnd: Bool = true) -> MemoryRow {
+        .init(id: .init(pid: pid, birth: 100, owner: getuid(), name: label),
+              footprint: UInt64(mib) * 1_048_576, controllable: canEnd)
+    }
+
+    static func processes() throws {
+        let rank = Footprints([entry(9, "A", 12), entry(8, "B", 12), entry(10, "C", 1280)])
+        try expect(rank.rows.map(\.id.pid) == [10, 8, 9], "footprint order and deterministic tie")
+        try expect(rank.rows[0].size == "1.25 GiB" && rank.rows[1].size == "12.0 MiB", "memory units")
+        for item in [entry(1, "test", 1), entry(getpid(), "test", 1), entry(getppid(), "test", 1),
+                     entry(200, "AeroSpace", 1), entry(200, "halcyon-bar", 1), entry(200, "caffeinate", 1)] {
+            try expect(!Footprints.permitted(item.id, real: getuid(), saved: getuid(), flags: 0), "protected target")
+        }
+        let mine = entry(400, "worker", 5)
+        try expect(!Footprints.permitted(mine.id, real: 0, saved: 0, flags: 0), "other owner")
+        try expect(!Footprints.permitted(mine.id, real: getuid(), saved: getuid(),
+                                         flags: UInt32(PROC_FLAG_SYSTEM)), "system service")
+        for display in [laptop, external] {
+            for anchor in [0, 110, display.bounds.width] {
+                let f = MemoryCard.frame(rail: display.rail, screen: display.bounds, anchor: anchor)
+                try expect(display.bounds.contains(f) && f.maxY < display.rail.minY, "panel placement")
+            }
+        }
+
+        for mode in [EndRequest.Choice.quit, .force] {
+            // Only a direct test child can enter this loop. Never look up an
+            // unrelated process by name or take a PID from the command line.
+            let pid = try BarChild.launch("/bin/sleep", ["8"])
+            var status: Int32 = 0
+            var reaped = false
+            defer {
+                if !reaped && waitpid(pid, &status, WNOHANG) == 0 {
+                    kill(pid, SIGKILL)
+                    while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+                }
+            }
+            usleep(25_000)
+            guard let row = Footprints.row(pid), row.controllable, row.id.name == "sleep" else {
+                throw Failure("cannot inspect disposable child")
+            }
+            let impostor = MemoryRow(id: .init(pid: pid, birth: row.id.birth + 1, owner: getuid(), name: row.id.name),
+                                     footprint: 1, controllable: true)
+            try expect(EndRequest(impostor) == nil, "recycled PID")
+            guard let stale = EndRequest(row, now: 1), let old = EndRequest(row),
+                  let request = EndRequest(row) else { throw Failure("test child identity binding") }
+            try expect(stale.submit(.force, now: 30_000_000_001) == .expired && waitpid(pid, &status, WNOHANG) == 0,
+                       "expired process action")
+            try expect(request.submit(mode) == .submitted, "scoped signal")
+            try expect(request.submit(mode) == .alreadySent, "duplicate dispatch")
+            for _ in 0..<200 {
+                if waitpid(pid, &status, WNOHANG) == pid { reaped = true; break }
+                usleep(5_000)
+            }
+            try expect(reaped && status & 127 == (mode == .force ? SIGKILL : SIGTERM), "wrong signal or timeout")
+            try expect(old.submit(.force) == .changed && EndRequest(row) == nil, "stale confirmation")
+        }
+        print("PASS · memory sort, units, protected processes, PID lifetime, expiry and reaped TERM/KILL test children")
+    }
+
+    // Opt-in aggregate qualification. No identifiers, row text, paths,
+    // application metadata, termination rights or live controls.
+    static func scanCost() throws {
+        var duration: [UInt64] = [], readable = [Int](), missing = [Int](), eligible = [Int]()
+        func micros() -> UInt64 {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            let u = usage.ru_utime, s = usage.ru_stime
+            return UInt64(u.tv_sec + s.tv_sec) * 1_000_000 + UInt64(u.tv_usec + s.tv_usec)
+        }
+        let start = micros()
+        for _ in 0..<100 {
+            let t = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+            guard let snapshot = Footprints.sample() else { throw Failure("cannot read process table") }
+            duration.append((clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t) / 1000)
+            readable.append(snapshot.rows.count)
+            eligible.append(snapshot.rows.filter(\.controllable).count)
+            missing.append(snapshot.unavailable)
+            try expect(!snapshot.truncated && snapshot.rows.contains(where: { $0.id.pid == getpid() && !$0.controllable }),
+                       "partial table or own process not protected")
+            try expect(zip(snapshot.rows, snapshot.rows.dropFirst()).allSatisfy { $0.footprint >= $1.footprint },
+                       "process ranking")
+        }
+        let elapsed = micros() - start
+        duration.sort()
+        let result: [String: UInt64] = [
+            "scans": UInt64(duration.count), "p50US": duration[49], "p95US": duration[94],
+            "p99US": duration[98], "maxUS": duration[99], "totalCPUUS": elapsed,
+            "minRows": UInt64(readable.min()!), "maxRows": UInt64(readable.max()!),
+            "minEligible": UInt64(eligible.min()!), "maxEligible": UInt64(eligible.max()!),
+            "minUnavailable": UInt64(missing.min()!), "maxUnavailable": UInt64(missing.max()!)
+        ]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        print(String(decoding: try encoder.encode(result), as: UTF8.self))
+    }
+
+    static func memoryImage(_ directory: URL) throws {
+        let app = NSApplication.shared
+        guard app.activationPolicy() != .regular || app.setActivationPolicy(.accessory) else {
+            throw Failure("offscreen policy")
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let list = Footprints([
+            entry(513, "Browser", 2412), entry(1045, "Editor", 1638),
+            entry(235, "WindowServer", 952, canEnd: false), entry(1793, "Terminal", 660),
+            entry(712, "Video player", 527), entry(2511, "Worker", 315),
+            entry(1502, "Chat", 211), entry(899, "Mail", 186), entry(923, "Calendar", 95),
+            entry(219, "System service", 89, canEnd: false), entry(133, "Audio", 20)
+        ])
+        let view = MemoryCard(size: .init(width: 446, height: 584), close: {})
+        view.present(list)
+        for filename in ["memory", "confirm"] {
+            if filename == "confirm" { view.displayChoice(list.rows[0], application: true) }
+            view.layoutSubtreeIfNeeded()
+            guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                throw Failure("memory bitmap")
+            }
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            guard let png = bitmap.representation(using: .png, properties: [:]) else { throw Failure("memory PNG") }
+            try png.write(to: directory.appendingPathComponent(filename + ".png"))
+        }
+        view.stop()
+        try expect(app.windows.allSatisfy { !$0.isVisible }, "visible surface")
+    }
+}
