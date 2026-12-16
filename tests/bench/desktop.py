@@ -52,7 +52,12 @@ def cohort():
 
 if __name__ == "__main__":
     needed(len(sys.argv) == 2 and Path(sys.argv[1]).name == "measure")
-    start = cohort()
-    rows = sub.check_output([sys.argv[1], "--desktop", *start], timeout=165)
-    needed(start == cohort() and len(rows.splitlines()) == 2)
+    try:
+        start = cohort()
+        rows = sub.check_output([sys.argv[1], "--desktop", *start], timeout=165, stderr=sub.PIPE)
+        needed(start == cohort() and len(rows.splitlines()) == 2)
+    except (sub.CalledProcessError, sub.TimeoutExpired, json.JSONDecodeError):
+        # Exception text contains the full argument vector, including local
+        # process identifiers. Never print it or publish a partial interval.
+        sys.exit("Desktop observation was interrupted. Discard this measurement.")
     sys.stdout.buffer.write(rows)
