@@ -11,6 +11,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from desktop_profiles import revision
 from personal_release import (CTL, WM, Failure, MacHost, checked, digest, private_dir, put,
                               require, run, shared_pin, signing_certificate, wait_for)
 
@@ -75,6 +76,13 @@ class Host(MacHost):
 
     def status(self, binary):
         return self.report(binary)
+
+    def check_profile(self, binary, root):
+        selected = revision(root)
+        require(selected, "Select a private profile first with tools/apps.sh profile install")
+        result = run(str(binary), "profile-check", codes=(0, 1))
+        require(result.returncode == 0 and result.stdout.strip() == selected.encode("ascii"),
+                "The new WM could not load the selected profile. Existing writer unchanged.")
 
     def stage(self, binary):
         self.verify(binary)
@@ -204,6 +212,7 @@ class Install:
             if certificate:
                 evidence["signer"] = digest(certificate)
                 self.host.check_signer(staged, evidence["signer"])
+            self.host.check_profile(staged / BINARY, self.root.parent)
             previous = checked(self.manifest).read_bytes() if self.manifest.exists() else None
             old = folder / "prior.app"
             if previous:

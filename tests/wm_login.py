@@ -40,6 +40,11 @@ class Fixtures:
         if pin != wm.digest(b"first") or (self.fail == "wrong-key" and app.parent.name.startswith(".halcyon-")):
             raise wm.Failure("certificate mismatch")
 
+    def check_profile(self, binary, root):
+        self.verify(binary)
+        if self.fail == "profile":
+            raise wm.Failure("profile preflight failed")
+
     def stage(self, binary):
         self.history.append("rehearse")
         if self.fail == "stage":
@@ -196,6 +201,19 @@ class LoginTests(unittest.TestCase):
         self.host.fail = None
         self.target.enable(relaunch=True)
         self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+
+    def test_profile_refusal_keeps_writer(self):
+        t = self.target
+        t.prepare(self.source, local_signing=True)
+        t.enable()
+        before = t.binary.read_bytes()
+        self.source.write_bytes(b"second")
+        self.host.fail = "profile"
+        with self.assertRaises(wm.Failure):
+            t.prepare(self.source, update=True)
+        self.assertNotIn("unload", self.host.history)
+        self.assertEqual(t.binary.read_bytes(), before)
+        self.assertTrue(self.host.registered)
 
     def test_native_to_native_update(self):
         t = self.target

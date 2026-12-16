@@ -42,13 +42,20 @@ class Apps:
             print("Profile valid · " + candidate.summary())
             return
         require(operation in ("install", "apply") and path == PROFILE, "Only the private profile can be installed")
+        if operation == "install" and not any(os.path.lexists(item) for item in (self.wm.agent, self.bar.native)):
+            # A fresh profile needs no login items or Applications directory.
+            profiles.install(tool, self.root, candidate, managed=False)
+        else:
+            self.select_profile(operation, tool, candidate)
+        mode = "active" if operation == "apply" else "selected for next launch"
+        print(f"Profile {mode} · " + candidate.summary())
+
+    def select_profile(self, operation, tool, candidate):
         with self.wm.lock(), self.bar.exclusive():
             if operation == "apply":
                 self.apply_profile(tool, candidate)
-                print("Profile active · " + candidate.summary())
                 return
             profiles.install(tool, self.root, candidate, managed=os.path.lexists(self.wm.agent))
-        print("Profile selected for next launch · " + candidate.summary())
 
     def apply_profile(self, tool, candidate):
         # No signing or app build. This command only refreshes an enrolled,
