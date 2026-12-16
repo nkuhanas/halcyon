@@ -1,0 +1,957 @@
+[
+  {
+    "changes": null,
+    "committed": null,
+    "costs": [
+      {
+        "cpuPercent": 5.510160207143209,
+        "elapsedMS": 19400,
+        "idleWakeupsPerSecond": 6.958609889722702,
+        "interruptsPerSecond": 137.3681137489704,
+        "name": "guard-and-writer",
+        "physicalBytes": {
+          "max": 64898296,
+          "median": 64079096,
+          "p95": 64390392
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 118390784,
+          "median": 118226944,
+          "p95": 118390784
+        },
+        "samples": 57
+      },
+      {
+        "cpuPercent": 0.0009033316844439951,
+        "elapsedMS": 19400,
+        "idleWakeupsPerSecond": 0,
+        "interruptsPerSecond": 0.1030906344586585,
+        "name": "compatibility-streams",
+        "physicalBytes": {
+          "max": 5522344,
+          "median": 5358504,
+          "p95": 5522344
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 22478848,
+          "median": 22315008,
+          "p95": 22478848
+        },
+        "samples": 57
+      },
+      {
+        "cpuPercent": 0.8637753705676517,
+        "elapsedMS": 19400,
+        "idleWakeupsPerSecond": 0.25772651971038557,
+        "interruptsPerSecond": 3.350444756235012,
+        "name": "suspended-incumbent",
+        "physicalBytes": {
+          "max": 76612496,
+          "median": 32261008,
+          "p95": 76612496
+        },
+        "processes": 1,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 44220416,
+          "median": 44187648,
+          "p95": 44204032
+        },
+        "samples": 57
+      }
+    ],
+    "freshTable": true,
+    "joined": 10,
+    "limitSeconds": 20,
+    "matchedFrames": 10,
+    "offMS": 20487,
+    "passed": false,
+    "restored": true,
+    "resumeMS": 217,
+    "sameFront": false,
+    "sameHomes": false,
+    "screens": 2,
+    "shortcuts": 56,
+    "source": "36feb32d5eb3177d84c29082a7e4ead9ec613881",
+    "writerIssue": "unverified"
+  },
+  {
+    "changes": 19,
+    "cleanup": {
+      "elapsedMS": 211,
+      "settledLate": 7,
+      "targets": 9,
+      "verified": 9
+    },
+    "committed": 6,
+    "costs": [
+      {
+        "cpuPercent": 1.9826394386930029,
+        "elapsedMS": 25600,
+        "idleWakeupsPerSecond": 5.507651860297503,
+        "interruptsPerSecond": 56.56085031000556,
+        "name": "guard-and-writer",
+        "physicalBytes": {
+          "max": 59000032,
+          "median": 57132232,
+          "p95": 58115296
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 103743488,
+          "median": 101171200,
+          "p95": 102875136
+        },
+        "samples": 74
+      },
+      {
+        "cpuPercent": 0.0015582234606762242,
+        "elapsedMS": 25600,
+        "idleWakeupsPerSecond": 0,
+        "interruptsPerSecond": 0.07812275549661454,
+        "name": "compatibility-streams",
+        "physicalBytes": {
+          "max": 5587856,
+          "median": 5391248,
+          "p95": 5587856
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 22560768,
+          "median": 22364160,
+          "p95": 22560768
+        },
+        "samples": 74
+      },
+      {
+        "cpuPercent": 0.713890854867517,
+        "elapsedMS": 26213,
+        "idleWakeupsPerSecond": 4.692248867896014,
+        "interruptsPerSecond": 16.022313207449802,
+        "name": "suspended-incumbent",
+        "physicalBytes": {
+          "max": 76841872,
+          "median": 30819216,
+          "p95": 68453264
+        },
+        "processes": 1,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 44007424,
+          "median": 43810816,
+          "p95": 44007424
+        },
+        "samples": 75
+      }
+    ],
+    "freshTable": true,
+    "input": {
+      "count": 5,
+      "omitted": 0,
+      "queueNS": {
+        "max": 668666,
+        "median": 208375,
+        "p95": 668666
+      },
+      "submittedNS": {
+        "max": 12778541,
+        "median": 8491458,
+        "p95": 12778541
+      },
+      "verifiedNS": {
+        "max": 55098208,
+        "median": 48753375,
+        "p95": 55098208
+      },
+      "withWrites": 5
+    },
+    "interrupted": false,
+    "joined": 9,
+    "limitSeconds": 60,
+    "matchedFrames": 7,
+    "offMS": 26732,
+    "passed": true,
+    "restored": true,
+    "resumeMS": 207,
+    "sameFront": false,
+    "sameHomes": false,
+    "sameMembership": true,
+    "sameSelectedSlot": false,
+    "sameVisibility": false,
+    "screens": 2,
+    "shortcuts": 56,
+    "source": "bdaa3c8d1e935331f4e890352cf6a6ad4d1639af",
+    "visibleSplits": 0
+  },
+  {
+    "changes": 80,
+    "cleanup": {
+      "elapsedMS": 304,
+      "settledLate": 12,
+      "targets": 14,
+      "verified": 14
+    },
+    "committed": 60,
+    "costs": [
+      {
+        "cpuPercent": 3.994711430598403,
+        "elapsedMS": 47401,
+        "idleWakeupsPerSecond": 2.658150358475907,
+        "interruptsPerSecond": 87.38141892704134,
+        "name": "guard-and-writer",
+        "physicalBytes": {
+          "max": 64505080,
+          "median": 57001160,
+          "p95": 64472312
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 119013376,
+          "median": 101023744,
+          "p95": 118931456
+        },
+        "samples": 136
+      },
+      {
+        "cpuPercent": 0.002435056058585618,
+        "elapsedMS": 47401,
+        "idleWakeupsPerSecond": 0,
+        "interruptsPerSecond": 0.08438574168804393,
+        "name": "compatibility-streams",
+        "physicalBytes": {
+          "max": 5505936,
+          "median": 5358480,
+          "p95": 5505936
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 22478848,
+          "median": 22331392,
+          "p95": 22478848
+        },
+        "samples": 136
+      },
+      {
+        "cpuPercent": 0.949495277302398,
+        "elapsedMS": 47969,
+        "idleWakeupsPerSecond": 0.917250197833539,
+        "interruptsPerSecond": 16.88574227829924,
+        "name": "suspended-incumbent",
+        "physicalBytes": {
+          "max": 76891024,
+          "median": 30901136,
+          "p95": 32523152
+        },
+        "processes": 1,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 44646400,
+          "median": 44302336,
+          "p95": 44646400
+        },
+        "samples": 137
+      }
+    ],
+    "endedBy": "button",
+    "freshTable": true,
+    "input": {
+      "count": 34,
+      "omitted": 0,
+      "queueNS": {
+        "max": 4737334,
+        "median": 156000,
+        "p95": 2503459
+      },
+      "submittedNS": {
+        "max": 23892209,
+        "median": 5882208,
+        "p95": 12292250
+      },
+      "verifiedNS": {
+        "max": 46223833,
+        "median": 29425417,
+        "p95": 45196834
+      },
+      "withWrites": 28
+    },
+    "interrupted": false,
+    "joined": 9,
+    "launches": {
+      "placed": 8,
+      "requested": 8,
+      "started": 8
+    },
+    "limitSeconds": 60,
+    "matchedFrames": 8,
+    "offMS": 48756,
+    "passed": true,
+    "restored": true,
+    "resumeMS": 353,
+    "sameFront": true,
+    "sameHomes": false,
+    "sameMembership": false,
+    "sameSelectedSlot": true,
+    "sameVisibility": true,
+    "screens": 2,
+    "shortcuts": 56,
+    "source": "adf46aa72298211a0e29d94255316acbfc00f364",
+    "visibleSplits": 6
+  },
+  {
+    "changes": 17,
+    "cleanup": {
+      "elapsedMS": 205,
+      "firstIssue": "authority",
+      "settledLate": 11,
+      "targets": 13,
+      "verified": 12
+    },
+    "committed": 12,
+    "costs": [
+      {
+        "cpuPercent": 5.731169576000082,
+        "elapsedMS": 7301,
+        "idleWakeupsPerSecond": 4.793295658010289,
+        "interruptsPerSecond": 101.34396534078896,
+        "name": "guard-and-writer",
+        "physicalBytes": {
+          "max": 64308448,
+          "median": 63112416,
+          "p95": 64177376
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 118243328,
+          "median": 116817920,
+          "p95": 118243328
+        },
+        "samples": 23
+      },
+      {
+        "cpuPercent": 0.0030911096731345757,
+        "elapsedMS": 7301,
+        "idleWakeupsPerSecond": 0,
+        "interruptsPerSecond": 0.4108545255043187,
+        "name": "compatibility-streams",
+        "physicalBytes": {
+          "max": 5538704,
+          "median": 5538704,
+          "p95": 5538704
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 22511616,
+          "median": 22511616,
+          "p95": 22511616
+        },
+        "samples": 23
+      },
+      {
+        "cpuPercent": 0.35635050405620056,
+        "elapsedMS": 7769,
+        "idleWakeupsPerSecond": 0.5148333793251153,
+        "interruptsPerSecond": 5.791875517407546,
+        "name": "suspended-incumbent",
+        "physicalBytes": {
+          "max": 76759952,
+          "median": 32408464,
+          "p95": 76759952
+        },
+        "processes": 1,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 45531136,
+          "median": 45531136,
+          "p95": 45531136
+        },
+        "samples": 24
+      }
+    ],
+    "endedBy": "failure",
+    "freshTable": false,
+    "input": {
+      "count": 3,
+      "omitted": 0,
+      "queueNS": {
+        "max": 371334,
+        "median": 229416,
+        "p95": 371334
+      },
+      "submittedNS": {
+        "max": 7479500,
+        "median": 7479500,
+        "p95": 7479500
+      },
+      "verifiedNS": {
+        "max": 33088250,
+        "median": 14679333,
+        "p95": 33088250
+      },
+      "withWrites": 1
+    },
+    "interrupted": false,
+    "joined": 9,
+    "launches": {
+      "placed": 4,
+      "requested": 4,
+      "started": 4
+    },
+    "limitSeconds": 60,
+    "matchedFrames": 8,
+    "offMS": 8435,
+    "passed": false,
+    "restored": true,
+    "resumeMS": 284,
+    "sameFront": true,
+    "sameHomes": true,
+    "sameMembership": true,
+    "sameSelectedSlot": true,
+    "sameVisibility": true,
+    "screens": 2,
+    "shortcuts": 56,
+    "source": "ecbff72cbe419e86c78387e55d6a39171601ac4c",
+    "tiling": {
+      "candidateToSubmitNS": {
+        "max": 160761083,
+        "median": 73156708,
+        "p95": 160761083
+      },
+      "candidateToVerifiedNS": {
+        "max": 192738583,
+        "median": 104104125,
+        "p95": 192738583
+      },
+      "launchToCallbackNS": {
+        "max": 87844417,
+        "median": 83222416,
+        "p95": 87844417
+      },
+      "launchToCandidateNS": {
+        "max": 317580250,
+        "median": 303485250,
+        "p95": 317580250
+      },
+      "omitted": 0,
+      "planNS": {
+        "max": 150708,
+        "median": 130084,
+        "p95": 150708
+      },
+      "receiptToLaunchNS": {
+        "max": 13272125,
+        "median": 12042459,
+        "p95": 13272125
+      },
+      "receiptToVerifiedNS": {
+        "max": 508266292,
+        "median": 416224250,
+        "p95": 508266292
+      },
+      "removals": 0,
+      "splits": 3,
+      "submitToVerifiedNS": {
+        "max": 31977500,
+        "median": 30947417,
+        "p95": 31977500
+      }
+    },
+    "visibleSplits": 3,
+    "writerIssue": "inventory"
+  },
+  {
+    "changes": 84,
+    "cleanup": {
+      "elapsedMS": 358,
+      "settledLate": 9,
+      "targets": 9,
+      "verified": 9
+    },
+    "committed": 96,
+    "costs": [
+      {
+        "cpuPercent": 6.121501978299301,
+        "elapsedMS": 55100,
+        "idleWakeupsPerSecond": 2.6496806388690985,
+        "interruptsPerSecond": 107.54799634204299,
+        "name": "guard-and-writer",
+        "physicalBytes": {
+          "max": 65570040,
+          "median": 64505080,
+          "p95": 65307896
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 118079488,
+          "median": 78626816,
+          "p95": 102645760
+        },
+        "samples": 163
+      },
+      {
+        "cpuPercent": 0.001021237198853153,
+        "elapsedMS": 55100,
+        "idleWakeupsPerSecond": 0,
+        "interruptsPerSecond": 0.09074303136792178,
+        "name": "compatibility-streams",
+        "physicalBytes": {
+          "max": 5587880,
+          "median": 5424040,
+          "p95": 5587880
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 22544384,
+          "median": 19267584,
+          "p95": 22544384
+        },
+        "samples": 163
+      },
+      {
+        "cpuPercent": 0.7871833801372264,
+        "elapsedMS": 55583,
+        "idleWakeupsPerSecond": 0.8995527340543681,
+        "interruptsPerSecond": 12.503783003355716,
+        "name": "suspended-incumbent",
+        "physicalBytes": {
+          "max": 76907408,
+          "median": 30868368,
+          "p95": 32555920
+        },
+        "processes": 1,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 42762240,
+          "median": 38731776,
+          "p95": 42762240
+        },
+        "samples": 164
+      }
+    ],
+    "endedBy": "button",
+    "freshTable": true,
+    "input": {
+      "count": 22,
+      "omitted": 0,
+      "queueNS": {
+        "max": 244076667,
+        "median": 180750,
+        "p95": 53478292
+      },
+      "submittedNS": {
+        "max": 137024333,
+        "median": 11634167,
+        "p95": 137024333
+      },
+      "verifiedNS": {
+        "max": 445220917,
+        "median": 20178834,
+        "p95": 352384209
+      },
+      "withWrites": 9
+    },
+    "interrupted": false,
+    "joined": 9,
+    "launches": {
+      "placed": 20,
+      "requested": 20,
+      "started": 20
+    },
+    "limitSeconds": 60,
+    "matchedFrames": 7,
+    "offMS": 56287,
+    "passed": true,
+    "restored": true,
+    "resumeMS": 263,
+    "sameFront": false,
+    "sameHomes": false,
+    "sameMembership": true,
+    "sameSelectedSlot": false,
+    "sameVisibility": false,
+    "screens": 2,
+    "shortcuts": 56,
+    "source": "82ecdf10c9369da2259e0ecfd641e4c4f70be860",
+    "tiling": {
+      "candidateToSubmitNS": {
+        "max": 168345500,
+        "median": 79004958,
+        "p95": 168345500
+      },
+      "candidateToVerifiedNS": {
+        "max": 201349958,
+        "median": 109792208,
+        "p95": 201349958
+      },
+      "launchToCallbackNS": {
+        "max": 88834250,
+        "median": 81110125,
+        "p95": 88834250
+      },
+      "launchToCandidateNS": {
+        "max": 312300458,
+        "median": 305228125,
+        "p95": 312300458
+      },
+      "missingToReflowNS": {
+        "max": 95315625,
+        "median": 59571375,
+        "p95": 95315625
+      },
+      "omitted": 0,
+      "planNS": {
+        "max": 181334,
+        "median": 121417,
+        "p95": 181334
+      },
+      "receiptToLaunchNS": {
+        "max": 16056208,
+        "median": 7492292,
+        "p95": 16056208
+      },
+      "receiptToVerifiedNS": {
+        "max": 514549250,
+        "median": 425083084,
+        "p95": 514549250
+      },
+      "removals": 18,
+      "retiredWindows": 20,
+      "splits": 18,
+      "submitToVerifiedNS": {
+        "max": 37845917,
+        "median": 32930292,
+        "p95": 37845917
+      }
+    },
+    "visibleSplits": 18
+  },
+  {
+    "changes": 21,
+    "cleanup": {
+      "elapsedMS": 277,
+      "settledLate": 8,
+      "targets": 10,
+      "verified": 10
+    },
+    "committed": 13,
+    "costs": [
+      {
+        "cpuPercent": 6.606873084318594,
+        "elapsedMS": 7800,
+        "idleWakeupsPerSecond": 4.3586545147592455,
+        "interruptsPerSecond": 101.27461960764128,
+        "name": "guard-and-writer",
+        "physicalBytes": {
+          "max": 56870112,
+          "median": 24675552,
+          "p95": 54133960
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 72433664,
+          "median": 68894720,
+          "p95": 72155136
+        },
+        "samples": 23
+      },
+      {
+        "cpuPercent": 0.008166832954581699,
+        "elapsedMS": 7800,
+        "idleWakeupsPerSecond": 0,
+        "interruptsPerSecond": 0.25639870614161914,
+        "name": "compatibility-streams",
+        "physicalBytes": {
+          "max": 5587856,
+          "median": 5587856,
+          "p95": 5587856
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 21512192,
+          "median": 18743296,
+          "p95": 21495808
+        },
+        "samples": 23
+      },
+      {
+        "cpuPercent": 1.1872397001481896,
+        "elapsedMS": 8223,
+        "idleWakeupsPerSecond": 0.6079819025674954,
+        "interruptsPerSecond": 6.2014154061884526,
+        "name": "suspended-incumbent",
+        "physicalBytes": {
+          "max": 76317584,
+          "median": 32080784,
+          "p95": 76317584
+        },
+        "processes": 1,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 39059456,
+          "median": 37175296,
+          "p95": 38977536
+        },
+        "samples": 24
+      }
+    ],
+    "endedBy": "failure",
+    "freshTable": true,
+    "hover": {
+      "alreadyFocused": 1,
+      "entryToFocusNS": {
+        "max": 45482084,
+        "median": 45482084,
+        "p95": 45482084
+      },
+      "omitted": 0,
+      "unconfirmed": 0,
+      "verified": 1,
+      "withheld": 0
+    },
+    "input": {
+      "count": 11,
+      "omitted": 0,
+      "queueNS": {
+        "max": 24278916,
+        "median": 179083,
+        "p95": 24278916
+      },
+      "submittedNS": {
+        "max": 96812542,
+        "median": 12295834,
+        "p95": 96812542
+      },
+      "verifiedNS": {
+        "max": 310894292,
+        "median": 32678666,
+        "p95": 310894292
+      },
+      "withWrites": 8
+    },
+    "interrupted": false,
+    "joined": 10,
+    "launches": {
+      "placed": 0,
+      "requested": 1,
+      "started": 1
+    },
+    "limitSeconds": 60,
+    "matchedFrames": 7,
+    "offMS": 9192,
+    "passed": false,
+    "restored": true,
+    "resumeMS": 352,
+    "sameFront": false,
+    "sameHomes": false,
+    "sameMembership": false,
+    "sameSelectedSlot": true,
+    "sameVisibility": true,
+    "screens": 2,
+    "shortcuts": 56,
+    "source": "e724ab391455e4a169a6184ef395fe7fecdd8748",
+    "visibleSplits": 0,
+    "writerIssue": "unverified"
+  },
+  {
+    "changes": 81,
+    "cleanup": {
+      "elapsedMS": 272,
+      "settledLate": 10,
+      "targets": 11,
+      "verified": 11
+    },
+    "committed": 72,
+    "costs": [
+      {
+        "cpuPercent": 5.530089742215838,
+        "elapsedMS": 52501,
+        "idleWakeupsPerSecond": 2.723723438999761,
+        "interruptsPerSecond": 128.5292710934992,
+        "name": "guard-and-writer",
+        "physicalBytes": {
+          "max": 54510792,
+          "median": 25806048,
+          "p95": 37618912
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 96321536,
+          "median": 67731456,
+          "p95": 75218944
+        },
+        "samples": 154
+      },
+      {
+        "cpuPercent": 0.0027165773322022028,
+        "elapsedMS": 52501,
+        "idleWakeupsPerSecond": 0,
+        "interruptsPerSecond": 0.07618797075413714,
+        "name": "compatibility-streams",
+        "physicalBytes": {
+          "max": 5538704,
+          "median": 5342096,
+          "p95": 5538704
+        },
+        "processes": 2,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 22511616,
+          "median": 17760256,
+          "p95": 19316736
+        },
+        "samples": 154
+      },
+      {
+        "cpuPercent": 0.8548359085731078,
+        "elapsedMS": 53007,
+        "idleWakeupsPerSecond": 0.3584416714354075,
+        "interruptsPerSecond": 16.39399013038785,
+        "name": "suspended-incumbent",
+        "physicalBytes": {
+          "max": 76678032,
+          "median": 30442384,
+          "p95": 32326544
+        },
+        "processes": 1,
+        "reapedCPUPercent": 0,
+        "residentBytes": {
+          "max": 43122688,
+          "median": 37502976,
+          "p95": 41615360
+        },
+        "samples": 155
+      }
+    ],
+    "endedBy": "failure",
+    "freshTable": true,
+    "hover": {
+      "alreadyFocused": 31,
+      "entryToFocusNS": {
+        "max": 61361750,
+        "median": 43507292,
+        "p95": 53024791
+      },
+      "omitted": 0,
+      "unconfirmed": 0,
+      "verified": 20,
+      "withheld": 0
+    },
+    "input": {
+      "count": 20,
+      "omitted": 0,
+      "queueNS": {
+        "max": 284750,
+        "median": 162916,
+        "p95": 278083
+      },
+      "submittedNS": {
+        "max": 21392583,
+        "median": 10366208,
+        "p95": 21392583
+      },
+      "verifiedNS": {
+        "max": 277801333,
+        "median": 34035875,
+        "p95": 140339083
+      },
+      "withWrites": 13
+    },
+    "interrupted": true,
+    "joined": 11,
+    "launches": {
+      "placed": 11,
+      "requested": 11,
+      "started": 11
+    },
+    "limitSeconds": 60,
+    "matchedFrames": 9,
+    "offMS": 53719,
+    "passed": false,
+    "restored": true,
+    "resumeMS": 265,
+    "sameFront": false,
+    "sameHomes": false,
+    "sameMembership": true,
+    "sameSelectedSlot": false,
+    "sameVisibility": false,
+    "screens": 2,
+    "shortcuts": 56,
+    "source": "e0dce2d8d213349ca33b22c074a00a0522c8b3aa",
+    "tiling": {
+      "candidateToMatchNS": {
+        "max": 103982083,
+        "median": 35644333,
+        "p95": 103982083
+      },
+      "candidateToSubmitNS": {
+        "max": 110059250,
+        "median": 40883083,
+        "p95": 110059250
+      },
+      "candidateToVerifiedNS": {
+        "max": 154469708,
+        "median": 72940416,
+        "p95": 154469708
+      },
+      "launchToCallbackNS": {
+        "max": 89023042,
+        "median": 78331709,
+        "p95": 89023042
+      },
+      "launchToCandidateNS": {
+        "max": 310901584,
+        "median": 302068584,
+        "p95": 310901584
+      },
+      "matchToSubmitNS": {
+        "max": 13718417,
+        "median": 5932958,
+        "p95": 13718417
+      },
+      "missingToReflowNS": {
+        "max": 132279750,
+        "median": 60552125,
+        "p95": 132279750
+      },
+      "omitted": 0,
+      "planNS": {
+        "max": 173458,
+        "median": 133875,
+        "p95": 173458
+      },
+      "receiptToLaunchNS": {
+        "max": 8097500,
+        "median": 5542708,
+        "p95": 8097500
+      },
+      "receiptToVerifiedNS": {
+        "max": 473315208,
+        "median": 378150125,
+        "p95": 473315208
+      },
+      "removals": 10,
+      "retiredWindows": 11,
+      "splits": 10,
+      "submitToVerifiedNS": {
+        "max": 44410458,
+        "median": 33558125,
+        "p95": 44410458
+      }
+    },
+    "visibleSplits": 10,
+    "writerIssue": "readback"
+  }
+]
