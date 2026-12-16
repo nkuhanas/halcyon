@@ -121,8 +121,19 @@ package struct OutlineState {
     private var observed: UInt64 = 0
     private var retryAt: UInt64 = 0
     private var attempts = 0
+    private var nextDragCheck: UInt64 = 0
 
     package init() {}
+
+    package var displayed: Bool { health.phase == .submitted || health.phase == .verified }
+
+    // A drag can be a selection within a window. Coalesce movement hints
+    // into the ordinary census without storing pointer coordinates.
+    package mutating func checkDrag(at now: UInt64) -> Bool {
+        guard displayed, now >= nextDragCheck else { return false }
+        nextDragCheck = now + 64 * Clock.ms
+        return true
+    }
 
     package static func admits(_ subject: FocusTarget, selected: ManagedWindow?, foreground: pid_t?,
                                 local: Bool, current: Bool, started: UInt64, now: UInt64) -> Bool {
@@ -131,7 +142,8 @@ package struct OutlineState {
     }
 
     package mutating func clear(enabled: Bool) -> Change {
-        let hide = health.phase == .submitted || health.phase == .verified
+        let hide = displayed
+        nextDragCheck = 0
         health.phase = enabled ? .idle : .disabled
         target = nil
         attempts = 0
@@ -143,7 +155,12 @@ package struct OutlineState {
         return clear(enabled: true)
     }
 
-    package mutating func update(_ subject: FocusTarget, verified: Bool, now: UInt64) -> Change {
+    package mutating func update(_ subject: FocusTarget, verified: Bool, now: UInt64,
+                                 pressed: Bool = false) -> Change {
+        // Only maintain an already displayed, identical lifetime and
+        // frame through a press. A genuine move withdraws the old strips.
+        // A different target has to qualify afresh after button release.
+        if pressed && target != subject { return clear(enabled: true) }
         observed = now
         if target != subject {
             target = subject

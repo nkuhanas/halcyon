@@ -4,6 +4,18 @@ import DesktopCore
 import OwnerDesktop
 import WindowPlanner
 
+// A pressed button fences adoption of another window. It does not
+// invalidate evidence for an outline already on the focused window.
+package enum FocusRead: Equatable {
+    case skip, inspect, reconcile
+
+    package init(shielded: Bool, pressed: Bool, panels: [UInt32]?) {
+        if !pressed && !shielded { self = .reconcile }
+        else if let panels, !pressed || !panels.isEmpty { self = .inspect }
+        else { self = .skip }
+    }
+}
+
 struct Census: Sendable {
     let update: Feedback?
     let followup: UInt64?
@@ -82,17 +94,18 @@ extension Executor {
             return Feedback(tx, "No matching window")
         }
         if let update = try discover(server, frames, tx, sequence, pointer) { return update }
-        let shield = Clock.now < focusShieldUntil
-        guard sequence == intent, (!shield || panels != nil), NSEvent.pressedMouseButtons == 0 else { return nil }
+        let focus = FocusRead(shielded: Clock.now < focusShieldUntil,
+                              pressed: NSEvent.pressedMouseButtons != 0, panels: panels)
+        guard sequence == intent, focus != .skip else { return nil }
         if let item = front(frames) {
-            // An explicit key shields the chosen slot from a late AX focus
-            // change. During the shield we may draw a match, never adopt it.
+            // A click or an explicit key can protect logical selection
+            // while the independent, passive outline read still runs.
             defer {
                 if let panels, !closes.contains(item.id), sequence == intent {
                     outline = OutlineObservation(item, tx, server, panels: panels)
                 }
             }
-            guard !shield else { return nil }
+            guard focus == .reconcile, NSEvent.pressedMouseButtons == 0 else { return nil }
             if !tx.desk.exposed(item.id) {
                 // Do not select a window just because an app retained focus
                 // after its slot was parked. Never infer a new home.

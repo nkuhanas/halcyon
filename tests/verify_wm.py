@@ -43,6 +43,15 @@ assert "surfaces.show(target.drawing, theme: themes.current, above: Int(target.w
 outline += (root / "apps/wm-session/OutlineSurfaces.swift").read_text()
 assert "edge.panel.order(.above, relativeTo: window)" in outline
 assert "ServerCut(atOrAbove: item.number)" in (session_path := root / "apps/wm-session/FocusOutline.swift").read_text()
+# A mouse hold gates focus mutation separately from border observation.
+controller = (session_path.parent / "Controller.swift").read_text()
+delivery = controller.split("let current = route == .normal", 1)[1].split("if submitted {", 1)[0]
+assert "pressedMouseButtons" not in delivery.split("let pressed", 1)[0]
+assert "pressed: pressed" in delivery and "checkDrag(at:" in controller
+assert "state.update(target, verified: observation.verified, now: now, pressed: pressed)" in outline
+reconcile = (session_path.parent / "Reconciliation.swift").read_text()
+assert reconcile.index("let focus = FocusRead(") < reconcile.index("outline = OutlineObservation(") < reconcile.index(
+    "guard focus == .reconcile, NSEvent.pressedMouseButtons == 0") < reconcile.index("try tx.notice(")
 assert ".optionOnScreenAboveWindow, .optionIncludingWindow" in (session_path.parent / "ServerCut.swift").read_text()
 assert not re.search(r"orderFront|becomeKey|makeKey|\.activate\(|AXUIElement|Timer\(|CGWindowList", outline)
 assert all(label not in binary.read_bytes() for label in (b"Open Ghostty", b"Browse with Yazi"))

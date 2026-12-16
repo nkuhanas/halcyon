@@ -129,10 +129,10 @@ private enum Probe {
               let plan = FocusOutline(frame: frame) else { throw Failure.launch }
         let pair = try rows(child.processIdentifier)
         guard pair.count == 2, pair[1].frame == frame, pair.allSatisfy({ !$0.ours }) else { throw Failure.pair }
-        for i in 0..<10 {
+        func confirm(_ theme: DesktopTheme) throws {
             try checkBounds()
             guard child.isRunning else { throw Failure.launch }
-            surfaces.show(plan, theme: i.isMultiple(of: 2) ? .storm : .mocha, above: Int(pair[1].id))
+            surfaces.show(plan, theme: theme, above: Int(pair[1].id))
             NSApp.updateWindows()
             CATransaction.flush()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.020))
@@ -146,11 +146,32 @@ private enum Probe {
             }
             guard !NSApp.isActive, start == NSWorkspace.shared.frontmostApplication?.processIdentifier
             else { throw Failure.attention }
+        }
+        for i in 0..<10 {
+            let theme: DesktopTheme = i.isMultiple(of: 2) ? .storm : .mocha
+            try confirm(theme)
+            // Model a click bringing the target in front of its outline.
+            // Move only our four test strips. No mouse event, AX action,
+            // foreign write, app activation or real desktop target.
+            let ids = surfaces.numbers
+            for number in ids {
+                guard let panel = NSApp.window(withWindowNumber: Int(number)) as? SurfacePanel,
+                      panel.role == .decoration else { throw Failure.invalid }
+                panel.order(.below, relativeTo: Int(pair[1].id))
+            }
+            NSApp.updateWindows()
+            CATransaction.flush()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.020))
+            let lowered = try rows(child.processIdentifier)
+            guard lowered.count == 6, lowered.prefix(2).map(\.id) == pair.map(\.id),
+                  lowered.suffix(4).allSatisfy({ $0.ours }) else { throw Failure.order }
+            try confirm(theme)
+            guard surfaces.numbers == ids else { throw Failure.invalid }
             surfaces.hide()
             CATransaction.flush()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.020))
             guard try rows(child.processIdentifier).map(\.id) == pair.map(\.id) else { throw Failure.cleanup }
         }
-        print("PASS · 10 detached WindowServer orders between two foreign test windows, 40 exact edges, no activation, all withdrawn")
+        print("PASS · 10 detached orders, 10 deliberate obscurations and repairs, 80 exact edges, no activation, all withdrawn")
     }
 }

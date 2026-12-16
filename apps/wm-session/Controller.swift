@@ -98,11 +98,16 @@ final class Controller {
                             self.hover.moved(at: Clock.now)
                             self.armWake()
                         } else if event.type == .leftMouseDragged {
-                            self.decoration?.dragged()
+                            // A selection drag need not move the window. Sample
+                            // actual geometry at a bounded rate until it changes.
+                            if self.decoration?.checkDrag(at: Clock.now) == true { self.changed() }
                         } else {
                             self.resetHover()
-                            if (self.railState?.hasFloatLayer == true || self.decoration?.enabled == true)
-                                && NSEvent.pressedMouseButtons == 0 {
+                            // macOS may lift the pressed window over a decoration.
+                            // Inspect on down as well as up. Never raise the app.
+                            let released = NSEvent.pressedMouseButtons == 0
+                            if self.decoration?.displayed == true ||
+                                (released && (self.railState?.hasFloatLayer == true || self.decoration?.enabled == true)) {
                                 self.changed()
                             }
                         }
@@ -417,12 +422,13 @@ final class Controller {
                 accept(cut.update, sequence: sequence, publication: route)
                 if let generation, let decoration, decoration.enabled, !closing, !rest.suspended {
                     let current = route == .normal && sequence == fences.inbox.intent && !landing.presented
-                        && !streaming && !requests.ready && NSEvent.pressedMouseButtons == 0
+                        && !streaming && !requests.ready
+                    let pressed = NSEvent.pressedMouseButtons != 0
                     let submitted = decoration.receive(cut.outline, selected: railState?.selection, current: current,
-                                                       since: now, generation: generation)
+                                                       pressed: pressed, since: now, generation: generation)
                     if submitted {
                         schedule.request(Clock.now + 35 * Clock.ms)
-                    } else if current, cut.update != nil, cut.outline == nil, railState?.selection != nil {
+                    } else if current, !pressed, cut.update != nil, cut.outline == nil, railState?.selection != nil {
                         // A new layout cannot use the census that preceded its writes.
                         schedule.request(Clock.now)
                     }

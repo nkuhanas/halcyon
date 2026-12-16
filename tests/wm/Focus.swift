@@ -60,6 +60,51 @@ func checkFocusDecoration() throws {
         check(!checked(panels + [1], stale: panel) && !checked(panels + [1], wrong: panel))
     }
 
+    // A click used to skip the observation and hide the decoration
+    // until release. With a live target it may only inspect and repair
+    // our own stacking. No focus adoption, floating raise or transfer.
+    for shield in [false, true] {
+        check(FocusRead(shielded: shield, pressed: true, panels: panels) == .inspect)
+        check(FocusRead(shielded: shield, pressed: true, panels: []) == .skip)
+        check(FocusRead(shielded: shield, pressed: true, panels: nil) == .skip)
+    }
+    check(FocusRead(shielded: false, pressed: false, panels: nil) == .reconcile)
+    check(FocusRead(shielded: true, pressed: false, panels: nil) == .skip)
+    check(FocusRead(shielded: true, pressed: false, panels: []) == .inspect)
+    var press = OutlineState()
+    check(!press.checkDrag(at: 0))
+    check(press.update(first, verified: false, now: 1, pressed: true) == .keep && !press.displayed)
+    check(press.update(first, verified: false, now: 2) == .present)
+    check(press.update(first, verified: true, now: 34 * ms) == .keep)
+    // Hold for longer than the expiry, then select text. Simulate
+    // one sample per 650 ms, including a window lifted over the border.
+    for i in 1...8 {
+        let time = UInt64(i * 650) * ms
+        check(press.expire(at: time) == .keep)
+        check(press.update(first, verified: true, now: time, pressed: true) == .keep)
+        check(press.displayed && press.target == first && press.health.submissions == 1)
+    }
+    var reads = 0
+    for t in 5300..<6300 {
+        let now = UInt64(t) * ms
+        if press.checkDrag(at: now) {
+            reads += 1
+            check(press.update(first, verified: true, now: now, pressed: true) == .keep)
+        }
+    }
+    check(reads == 16 && press.displayed && press.health.confirmations == 1)
+    check(press.update(first, verified: false, now: 6300 * ms, pressed: true) == .present)
+    check(press.update(first, verified: true, now: 6335 * ms, pressed: true) == .keep)
+    check(press.update(first, verified: true, now: 6400 * ms) == .keep)
+    check(press.health.submissions == 2 && press.health.confirmations == 2 && press.health.holds == 0)
+    guard let moved = target(a, Rect(20, 34, 680, 1006)) else { throw FailureAtFocus() }
+    check(press.update(moved, verified: false, now: 6500 * ms, pressed: true) == .hide)
+    check(press.update(moved, verified: false, now: 6800 * ms, pressed: true) == .keep)
+    check(!press.displayed && !press.checkDrag(at: 6900 * ms))
+    check(press.update(moved, verified: false, now: 7000 * ms) == .present)
+    check(press.expire(at: 8250 * ms) == .hide)
+    print("PASS · held focus, long press, text selection, compositor restacking, genuine move and release")
+
     var state = OutlineState()
     check(state.update(first, verified: false, now: 0) == .present)
     check(state.update(first, verified: false, now: 31 * ms) == .keep)

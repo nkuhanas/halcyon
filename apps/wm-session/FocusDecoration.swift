@@ -15,10 +15,11 @@ final class FocusDecoration {
     private(set) var generation: UInt64 = 0
 
     var enabled: Bool { preference.current == .on }
+    var displayed: Bool { state.displayed }
     var panels: [UInt32]? {
         guard enabled else { return nil }
         // Hidden panels never need a z-order audit.
-        return state.health.phase == .submitted || state.health.phase == .verified ? surfaces.numbers : []
+        return displayed ? surfaces.numbers : []
     }
     var health: OutlineHealth { state.health }
 
@@ -60,9 +61,7 @@ final class FocusDecoration {
         if state.clear(enabled: enabled) == .hide { surfaces.hide() }
     }
 
-    func dragged() {
-        if state.target != nil { clear() }
-    }
+    func checkDrag(at now: UInt64) -> Bool { state.checkDrag(at: now) }
 
     func expire(_ now: UInt64) {
         if state.expire(at: now) == .hide { surfaces.hide() }
@@ -71,7 +70,7 @@ final class FocusDecoration {
     // Return a single request to check order. The next normal census can
     // satisfy it. A mismatch never schedules more than one correction.
     func receive(_ observation: OutlineObservation?, selected: ManagedWindow?, current: Bool,
-                 since start: UInt64, generation: UInt64) -> Bool {
+                 pressed: Bool, since start: UInt64, generation: UInt64) -> Bool {
         guard generation == self.generation, enabled else { return false }
         let now = Clock.now
         guard current, let observation, let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated,
@@ -82,7 +81,7 @@ final class FocusDecoration {
             return false
         }
         let target = observation.target
-        switch state.update(target, verified: observation.verified, now: now) {
+        switch state.update(target, verified: observation.verified, now: now, pressed: pressed) {
         case .keep: return false
         case .hide: surfaces.hide(); return false
         case .present:
