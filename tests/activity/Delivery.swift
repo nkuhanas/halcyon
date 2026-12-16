@@ -74,6 +74,24 @@ extension Checks {
         try expect(delivered.count == then && failures == 0, "stale callback")
         print("PASS · process event, empty seed, delayed store creation, 50 hints, spoof, gap, replacement and cancellation")
 
+        let overlay = EventSignal(.captureSurface, isolated: id)
+        let other = EventSignal(.captureSurface, isolated: UUID())
+        var hints = 0
+        guard let observation = overlay.observe({ hints += 1 }) else { throw Check(name: "overlay signal") }
+        topic.publish()
+        other.publish()
+        let quiet = Date(timeIntervalSinceNow: 0.03)
+        try pump { Date() >= quiet }
+        try expect(hints == 0, "cross-topic invalidation")
+        overlay.publish()
+        try pump { hints == 1 }
+        observation.cancel()
+        overlay.publish()
+        let done = Date(timeIntervalSinceNow: 0.03)
+        try pump { Date() >= done }
+        try expect(hints == 1, "retired overlay invalidation")
+        print("PASS · surface topic isolation and callback retirement")
+
         let blocked = DispatchSemaphore(value: 0)
         let count = Mutex(0)
         var values = [Int]()

@@ -7,7 +7,7 @@ import notify
 /// Payload-free, per-user invalidations. These are hints, including when
 /// sent by another same-user app. They never encode a control or an identity.
 package struct EventSignal: Sendable {
-    package enum Topic: String, Sendable { case activity, appearance }
+    package enum Topic: String, Sendable { case activity, appearance, captureSurface }
     private let name: String
 
     package init(_ topic: Topic, isolated: UUID? = nil) {
@@ -15,6 +15,11 @@ package struct EventSignal: Sendable {
     }
 
     @discardableResult package func publish() -> Bool { notify_post(name) == NOTIFY_STATUS_OK }
+
+    @MainActor
+    package func observe(_ invalidate: @escaping @MainActor @Sendable () -> Void) -> EventToken? {
+        subscribe(on: .main) { MainActor.assumeIsolated { invalidate() } }
+    }
 
     package func subscribe(on queue: DispatchQueue, _ receive: @escaping @Sendable () -> Void) -> EventToken? {
         let subscription = EventToken()
@@ -76,11 +81,9 @@ package final class EventFeed<Cursor: Sendable, Update: Sendable> {
         stop()
         let active = generation
         self.receive = receive
-        token = signal.subscribe(on: .main) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.generation == active else { return }
-                self.refresh()
-            }
+        token = signal.observe { [weak self] in
+            guard let self, self.generation == active else { return }
+            self.refresh()
         }
         // Subscribe before seeding. Even registration failure gets a readable seed.
         refresh()

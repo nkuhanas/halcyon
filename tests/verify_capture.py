@@ -18,6 +18,10 @@ for item in ("CaptureChecks", "_posix_spawn", "_AXUIElement", "_RegisterEventHot
     assert item not in symbols, item
 controller = Path("apps/capture/Controller.swift").read_text()
 assert controller.count("CGRequestScreenCaptureAccess()") == 1
+yield_receipt = controller.split("private func yieldReceiptToNewCapture()")[1].split("func begin")[0]
+assert all(rule in yield_receipt for rule in ("phase == .receipt", "!island.held", "launchDate", "!$0.isTerminated",
+                                             "$0.processIdentifier != getpid()", "> birth", "quit()"))
+assert "postNotificationName" not in controller and "surfaceChanged.publish()" in controller
 assert "CGRequestScreenCaptureAccess()" in controller.split("case .allow where phase == .permission:")[1].split("case .settings")[0]
 assert all("CGRequestScreenCaptureAccess" not in p.read_text() for p in Path("apps/capture").glob("*.swift")
            if p.name != "Controller.swift")

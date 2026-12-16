@@ -39,9 +39,7 @@ package final class ThemeSelection {
     package func observe(_ update: @escaping (DesktopTheme) -> Void) {
         stop()
         changed = update
-        token = signal.subscribe(on: .main) { [weak self] in
-            MainActor.assumeIsolated { self?.refresh() }
-        }
+        token = signal.observe { [weak self] in self?.refresh() }
         // Subscribe first. A change during launch cannot be missed.
         refresh()
     }

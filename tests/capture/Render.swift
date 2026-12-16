@@ -19,8 +19,8 @@ enum Render {
         let items: [Card] = [
             .recording(kind: .video, elapsed: 61, detail: "2560 × 1406  ·  Mac audio on", expanded: false),
             .recording(kind: .gif, elapsed: 12, detail: "800 × 450  ·  15 fps  ·  60s limit", expanded: true),
-            .saved(title: "Screenshot saved and copied", detail: "1512 × 982  ·  Drag thumbnail to attach", preview: thumb, png: true),
-            .saved(title: "MP4 saved", detail: "2560 × 1406  ·  78.2s  ·  Drag thumbnail to attach", preview: thumb, png: false),
+            .saved(title: "Screenshot saved and copied", detail: "1512 × 982  ·  Drag to attach", preview: thumb, png: true),
+            .saved(title: "MP4 saved", detail: "2560 × 1406  ·  78.2s  ·  Drag to attach", preview: thumb, png: false),
             .launch, .permission(requested: false),
         ]
         for (i, card) in items.enumerated() {

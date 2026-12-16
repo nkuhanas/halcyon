@@ -5,11 +5,12 @@ import CaptureUI
 import DesktopProfile
 import HalcyonAppearance
 import HalcyonUI
+import HalcyonEvents
 
 @MainActor
 final class CaptureController: NSObject, NSApplicationDelegate {
     enum Phase { case menu, permission, selecting, preparing, starting, recording, stopping, exporting, receipt, done }
-    static let dismiss = Notification.Name("io.halcyon.capture.dismissTransientReceipt")
+    private let surfaceChanged = EventSignal(.captureSurface)
 
     private let scope = ViewScope()
     let folder: URL
@@ -56,7 +57,8 @@ final class CaptureController: NSObject, NSApplicationDelegate {
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let signals = DistributedNotificationCenter.default()
         signals.addObserver(self, selector: #selector(suspended), name: .init("com.apple.screenIsLocked"), object: nil)
-        signals.addObserver(self, selector: #selector(dismissReceipt), name: Self.dismiss, object: nil)
+        let watch = surfaceChanged.observe { [weak self] in self?.yieldReceiptToNewCapture() }
+        scope.onClose { watch?.cancel() }
         scope.onClose { [weak self] in
             guard let self else { return }
             self.island.action = nil
@@ -122,8 +124,15 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func dismissReceipt() {
-        if phase == .receipt && !island.held { quit() }
+    private func yieldReceiptToNewCapture() {
+        // A delayed self-signal, a forged hint or an older drag session cannot
+        // dismiss this result. No hint can authorize acquisition or a stop.
+        guard phase == .receipt, !island.held,
+              let birth = NSRunningApplication.current.launchDate,
+              NSRunningApplication.runningApplications(withBundleIdentifier: "io.halcyon.capture").contains(where: {
+                  $0.processIdentifier != getpid() && !$0.isTerminated && ($0.launchDate ?? birth) > birth
+              }) else { return }
+        quit()
     }
 
     func begin(_ kind: CaptureKind) {
@@ -141,8 +150,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
             cut = desktop
             panelLease = nil
             island.hide()
-            DistributedNotificationCenter.default().postNotificationName(Self.dismiss, object: nil,
-                                                                           userInfo: nil, deliverImmediately: true)
+            surfaceChanged.publish()
             if kind.records { gate?.watch { [weak self] in self?.stop() } }
             if kind == .full {
                 let surface = try Surface.under(NSEvent.mouseLocation, in: desktop.screens)
@@ -290,7 +298,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
 
     private func presentSaved(_ item: SavedCapture, _ title: String, screen: Surface?) {
         let note = item.png == nil ? String(format: "  ·  %.1fs", item.info.seconds) : ""
-        let description = item.info.pixels.description + note + "  ·  Drag thumbnail to attach"
+        let description = item.info.pixels.description + note + "  ·  Drag to attach"
         island.present(.saved(title: title, detail: description, preview: item.thumbnail, png: item.png != nil),
                        screen: screen, saved: item)
         dismissAfterReading()

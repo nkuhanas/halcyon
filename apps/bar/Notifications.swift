@@ -1,5 +1,6 @@
 import AppKit
 import HalcyonAppearance
+import HalcyonEvents
 import HalcyonNotifications
 import HalcyonUI
 import NativeBar
@@ -20,6 +21,10 @@ final class BarActivity {
         scope = session
         inbox.start { [weak self] in self?.canShow == true }
         session.onClose { [inbox] in inbox.stop() }
+        let surfaces = EventSignal(.captureSurface).observe { [weak self] in
+            if let self, self.banner != nil, !self.canShow { self.suppress() }
+        }
+        session.onClose { surfaces?.cancel() }
         session.bind({ [inbox] in inbox.banner }) { [weak self] _ in self?.redraw() }
     }
 

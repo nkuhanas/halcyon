@@ -43,7 +43,7 @@ let package = Package(
         .executableTarget(name: "ActivityChecks", dependencies: ["HalcyonEvents", "HalcyonActivity", "ActivityRead"], path: "tests/activity"),
         .target(name: "CaptureMedia", path: "packages/capture"),
         .target(name: "CaptureUI", dependencies: ["CaptureMedia", "HalcyonUI", "HalcyonAppearance"], path: "integrations/capture-ui"),
-        .executableTarget(name: "CaptureApp", dependencies: ["HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "DesktopProfile"],
+        .executableTarget(name: "CaptureApp", dependencies: ["HalcyonEvents", "HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "DesktopProfile"],
                           path: "apps/capture"),
         .executableTarget(name: "CaptureChecks", dependencies: ["CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "OfflineMetrics"],
                           path: "tests/capture"),
@@ -61,7 +61,7 @@ let package = Package(
             path: "packages/inventory"),
         .executableTarget(
             name: "StatusBar",
-            dependencies: ["HalcyonNotifications", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"],
+            dependencies: ["HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"],
             path: "apps/bar"),
         .target(name: "BarSession", dependencies: ["BarChild"], path: "integrations/bar-session",
             linkerSettings: [.linkedLibrary("bsm")]),
