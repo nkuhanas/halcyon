@@ -2,6 +2,7 @@ import AudioToolbox
 import BarChild
 import BarHardware
 import CoreAudio
+import CoreGraphics
 import Darwin
 import Foundation
 import IOKit.ps
@@ -34,10 +35,18 @@ final class Feed {
         var ticks: CPUTicks?
         var output: Output?
         var banks: Banks?
+        var version: Version?
+        var awake: Awake?
         var sampled: UInt64 = 0
     }
 
+    private struct Version: Equatable, Sendable {
+        let table, focus: UInt64
+    }
     private var prior: CPUTicks?
+    private var version: Version?
+    private(set) var awake = Awake()
+    private(set) var workspaceSamples: UInt64 = 0
     private var inputs: [UInt32] = []
     private var invalidated: UInt64?
     private var due: [Job: UInt64] = [:]
@@ -60,7 +69,7 @@ final class Feed {
     private(set) var updates: UInt64 = 0
     private(set) var paused = false
 
-    var complete: Bool { received.count == Job.allCases.count && reports != nil }
+    var complete: Bool { received.count == Job.allCases.count }
     func values(_ now: UInt64) -> [Module: Value] { metrics.read(at: now) }
     func bank(_ id: UInt32, _ now: UInt64) -> Bank {
         guard let reports, reported <= now else { return .unavailable }
@@ -73,6 +82,7 @@ final class Feed {
         invalidated = initial ? nil : BarChild.now
         prior = nil
         reports = nil
+        version = nil
         received.removeAll()
         due.removeAll()
         lastMinute = nil
@@ -146,16 +156,7 @@ final class Feed {
     // the old inode. Changes are batched before attempting the checked read.
     private func watchReports() {
         guard observing == nil else { return }
-        var bytes = [CChar](repeating: 0, count: Int(PATH_MAX))
-        let n = confstr(_CS_DARWIN_USER_TEMP_DIR, &bytes, bytes.count)
-        guard n > 1 && n <= bytes.count else { return }
-        let path = String(decoding: bytes.prefix(n - 1).map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            + "sketchybar-workspaces-\(getuid())"
-        let fd = open(path, O_EVTONLY | O_NOFOLLOW | O_CLOEXEC | O_DIRECTORY)
-        guard fd >= 0 else { return }
-        var meta = stat()
-        guard fstat(fd, &meta) == 0, meta.st_uid == getuid(), meta.st_mode & 0o777 == 0o700
-        else { close(fd); return }
+        guard let fd = try? Publication.openDirectory(create: true) else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd,
                                                                 eventMask: [.write, .delete, .rename], queue: .main)
         source.setCancelHandler { close(fd) }
@@ -205,9 +206,11 @@ final class Feed {
         guard !paused else { return }
         guard collecting.insert(job).inserted else { deferred.insert(job); return }
         let epoch = epoch
-        let prior = prior, inputs = inputs, barrier = invalidated
+        let prior = prior, inputs = inputs, barrier = invalidated, version = version
+        let maintenance = job == .sleep && owner?.mode == .login && owner?.phase == .active ? awake : nil
         DispatchQueue.global(qos: job == .reports || job == .audio ? .userInitiated : .utility).async {
-            let result = Self.sample(job, previous: prior, displays: inputs, barrier: barrier)
+            let result = Self.sample(job, previous: prior, displays: inputs, barrier: barrier,
+                                     known: version, maintenance: maintenance)
             DispatchQueue.main.async { [weak self] in self?.finish(job, epoch: epoch, result: result) }
         }
     }
@@ -222,7 +225,10 @@ final class Feed {
             if job == .audio { audio.listen(result.output?.device) }
             // Contradictory or missing evidence immediately withdraws the
             // targets. A fresh publish is required to arm them again.
-            if job == .reports {
+            if let maintenance = result.awake { awake = maintenance }
+            if job == .reports && (result.version == nil || version != result.version) {
+                version = result.version
+                if result.banks != nil { workspaceSamples &+= 1 }
                 reports = result.banks
                 reported = result.sampled
             }
@@ -232,8 +238,12 @@ final class Feed {
         if deferred.remove(job) != nil { refresh(job) }
     }
 
+    nonisolated static func builtIn(_ displays: [UInt32]) -> Int? {
+        displays.firstIndex { CGDisplayIsBuiltin($0) != 0 }.map { $0 + 1 }
+    }
+
     nonisolated private static func sample(_ job: Job, previous: CPUTicks?, displays: [UInt32],
-                                           barrier: UInt64?) -> Batch {
+                                           barrier: UInt64?, known: Version?, maintenance: Awake?) -> Batch {
         var result = Batch()
         result.sampled = BarChild.now
         switch job {
@@ -255,11 +265,28 @@ final class Feed {
             result.output = Audio.output()
             result.samples[.volume] = .volume(result.output)
         case .power: result.samples[.battery] = .battery(Sensors.battery())
-        case .sleep: result.samples[.sleep] = .sleep(disabled: Hardware.sleepDisabled())
+        case .sleep:
+            let disabled = Hardware.sleepDisabled()
+            result.samples[.sleep] = .sleep(disabled: disabled)
+            if var policy = maintenance {
+                policy.maintain(disabled: disabled, at: result.sampled)
+                result.awake = policy
+            }
         case .reports:
-            if let note = try? Publication.read() {
-                let maxAge = barrier.map { result.sampled > $0 ? result.sampled - $0 : 0 } ?? Banks.lifetime
-                result.banks = try? Banks(note, displays: displays, maxAge: maxAge)
+            // A missed rename has a bounded fallback. Re-reading an unchanged
+            // file must neither renew it nor enumerate WindowServer again.
+            if let report = try? Watcher(Publication.inputs()) {
+                let key = Version(table: report.tick, focus: report.focusTick)
+                let maxAge = barrier.map { result.sampled > $0 ? result.sampled - $0 : 0 } ?? Watcher.ttl
+                if known == key {
+                    result.version = key
+                } else if report.age < min(maxAge, Watcher.ttl),
+                          let note = try? report.project(screenCount: displays.count, builtIn: builtIn(displays),
+                                                         live: try? Watcher.windowOwners()),
+                          let banks = try? Banks(note, displays: displays, maxAge: maxAge) {
+                    result.banks = banks
+                    result.version = key
+                }
             }
         }
         return result

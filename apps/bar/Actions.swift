@@ -127,12 +127,13 @@ extension Panels {
         let workspace = bank.canNavigate ? (bank.occupancyFresh ? "Workspaces current" : "Counts unavailable")
             : "Workspace data stale"
         label("\(healthy)/10 readings   ·   \(workspace)", y: 73, color: text, size: 12)
-        label("SketchyBar is hidden for this session.", y: 55, color: text, size: 12)
-        let restore = NSButton(title: "Restore SketchyBar", target: self, action: #selector(requestStop))
-        restore.bezelStyle = .rounded
-        restore.refusesFirstResponder = true
-        restore.frame = CGRect(x: 12, y: 13, width: 170, height: 32)
-        content.addSubview(restore)
+        label(mode == .login ? "Starts at login  ·  Keep awake: " + feed.awake.state.rawValue : "Current login only",
+              y: 55, color: text, size: 12)
+        let stop = NSButton(title: mode == .login ? "Stop until next login" : "Stop bar", target: self, action: #selector(requestStop))
+        stop.bezelStyle = .rounded
+        stop.refusesFirstResponder = true
+        stop.frame = CGRect(x: 12, y: 13, width: 170, height: 32)
+        content.addSubview(stop)
         let dismiss = NSButton(title: "Close", target: self, action: #selector(closeDetails))
         dismiss.refusesFirstResponder = true
         dismiss.bezelStyle = .rounded

@@ -47,13 +47,14 @@ package enum Clients {
     private static let qualified = [
         "focus-workspace.sh": "dc16813a02b36355e4125d4e715ba5abaa30641f12a3537e19bc2467db7636dc",
         "workspace-intent.sh": "bcc3074185e8c2a2bcb9f69bf1751e7b3601f178eb5e7117edb7f06a292fd5f0",
-        "aerospace-client.sh": "69bfb09e88fe8239ce7a339deb6d98c7f9f8fb0cc5b17c48b2b18e0273563c8a",
-        "sleep-mode.sh": "f4571f33b811e24a974af5ccc98c414ec2a74d340c874cc71d721a2940208ca3"
+        "aerospace-client.sh": "d7164dde20f061a359769a4115f540b94dfacfecd18f58922be920d8de0515a1",
+        "sleep-mode.sh": "d7d8e97974f34ee6971da0b272d854fb338e5d8e6536f2201302f12afe9b1ac9"
     ]
 
     private static func verifiedDirectory() -> URL? {
-        let directory = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/sketchybar")
-            .resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("scripts")
+        let directory = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/aerospace/aerospace.toml")
+            .resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("scripts")
         for (name, digest) in qualified {
             let file = directory.appendingPathComponent(name)
             var st = stat()
@@ -66,6 +67,17 @@ package enum Clients {
     }
 
     package static var installed: Bool { verifiedDirectory() != nil }
+
+    // Login-only reconciliation is restricted to sync. The script takes
+    // the same lock as a gesture, re-reads the *current* policy and exits
+    // before any credential prompt. A command result does not prove repair.
+    static func reconcileDisplay(_ expected: Bool) -> Bool {
+        guard let directory = verifiedDirectory(), Hardware.sleepDisabled() == expected else { return false }
+        let script = directory.appendingPathComponent("sleep-mode.sh").path
+        guard let response = try? BarChild.capture("/bin/bash", ["--noprofile", "--norc", script, "sync"],
+                                                    timeout: 2_000_000_000, limit: 64) else { return false }
+        return response == Data((expected ? "off\n" : "on\n").utf8)
+    }
 
     // A zero exit means only that the existing helper returned. The next
     // independent report controls the badge. No optimistic paint or retry.

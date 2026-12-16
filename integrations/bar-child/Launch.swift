@@ -64,7 +64,8 @@ package enum BarChild {
         return pid
     }
 
-    package static func capture(_ path: String, _ arguments: [String], timeout: UInt64, limit: Int) throws -> Data {
+    package static func capture(_ path: String, _ arguments: [String], timeout: UInt64, limit: Int,
+                                emptyOnExit: UInt8? = nil) throws -> Data {
         guard (1...120_000_000_000).contains(timeout), (1...2_097_152).contains(limit)
         else { throw ChildError.invalid }
         var fds: [Int32] = [-1, -1]
@@ -80,14 +81,15 @@ package enum BarChild {
         let pid = try launch(path, arguments, output: fds[1])
         close(fds[1])
         fds[1] = -1
-        return try collect(pid: pid, source: source, deadline: deadline, limit: limit)
+        return try collect(pid: pid, source: source, deadline: deadline, limit: limit, emptyOnExit: emptyOnExit)
     }
 
     package static var now: UInt64 { clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) }
 
     // Only our own direct, unreaped CLI child may be stopped on error.
     // Never send a signal to the bar itself or to any process group.
-    package static func collect(pid: pid_t, source: Int32, deadline: UInt64, limit: Int) throws -> Data {
+    package static func collect(pid: pid_t, source: Int32, deadline: UInt64, limit: Int,
+                                emptyOnExit: UInt8? = nil) throws -> Data {
         guard pid > 1, source > STDERR_FILENO else { throw ChildError.failed }
         var reaped = false
         var status: Int32 = 0
@@ -121,6 +123,7 @@ package enum BarChild {
             let result = waitpid(pid, &status, WNOHANG)
             if result == pid {
                 reaped = true
+                if let emptyOnExit, emptyOnExit > 0, status == Int32(emptyOnExit) << 8 { return Data() }
                 guard status == 0 else { throw ChildError.failed }
                 return data
             }

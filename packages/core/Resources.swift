@@ -105,7 +105,7 @@ package enum Reason: String, Error, Codable, Sendable, CaseIterable {
     case unauthorized, unavailable, unsupported, busy, cancelled, superseded, revoked
     case noSession, alreadyRunning, protocolError, disconnected, contextChanged, resourceLimit
     case staleCursor, timedOutClient, providerSlow, interrupted, identityChanged
-    case indirectPublication, focusHint, incompleteInventory, untrustedPublication, providerExit
+    case indirectPublication, configuredAssignment, focusHint, incompleteInventory, untrustedPublication, providerExit
 }
 package enum Quality: String, Codable, Sendable {
     case verified, partial, conflicting, stale, unavailable

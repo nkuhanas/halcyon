@@ -11,6 +11,9 @@ umask 077
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/halcyon-check-rail.XXXXXXXX")"
 trap 'rm -r -- "$scratch"' EXIT
 tools/verify-meters.sh
+/bin/bash -n tools/bar.sh
+/bin/bash -n tools/bar-login.sh
+/usr/bin/python3 -IB tests/bar_login.py
 for mode in debug release; do
     tools/build.sh "$mode" halcyon-bar
     tools/build.sh "$mode" halcyon-bar-check
@@ -39,7 +42,7 @@ for mode in address thread; do
 done
 
 symbols="$(xcrun nm .build/release/halcyon-bar)"
-if grep -Eq 'BarChecks|MeterChecks|WindowPlanner|NativeObservation|AeroSpaceReader|DelegationBroker|_socket$|_listen$|_bind$|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_IOPMAssertion|_CGConfigureDisplay' <<<"$symbols"; then
+if grep -Eq 'BarTrial|SketchyBar|BarChecks|MeterChecks|WindowPlanner|NativeObservation|AeroSpaceReader|DelegationBroker|_socket$|_listen$|_bind$|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_IOPMAssertion|_CGConfigureDisplay' <<<"$symbols"; then
     echo 'Unexpected status bar dependency' >&2
     exit 1
 fi

@@ -2,12 +2,12 @@ import AppKit
 import BarChild
 import BarHardware
 import BarSession
-import BarTrial
 import NativeBar
 
 @MainActor
 final class Panels: NSObject, NSApplicationDelegate {
     let session: UUID
+    let mode: Lease.Mode
     let painter = Painter()
     let feed = Feed()
     var surfaces: [Surface] = []
@@ -31,12 +31,15 @@ final class Panels: NSObject, NSApplicationDelegate {
 
     enum Phase { case warming, ready, active, retiring }
 
-    init(session: UUID) { self.session = session }
+    init(session: UUID, mode: Lease.Mode) {
+        self.session = session
+        self.mode = mode
+    }
 
-    static func run(id: UUID) throws {
+    static func run(id: UUID, mode: Lease.Mode) throws {
         let app = NSApplication.shared
         guard app.setActivationPolicy(.accessory) else { throw SessionError.notReady }
-        let delegate = Panels(session: id)
+        let delegate = Panels(session: id, mode: mode)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
@@ -170,7 +173,8 @@ final class Panels: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.paint()
-                guard self.lastBanks.contains(where: \.canNavigate) else { self.fail() }
+                // At login the WM may not have published yet. Show the
+                // meters with navigation disarmed until fresh evidence arrives.
                 self.phase = .ready
                 self.report(.ready)
             } else { self.paint() }
@@ -202,6 +206,7 @@ final class Panels: NSObject, NSApplicationDelegate {
             guard !changing, !feed.paused else { fail() }
             phase = .active
             show()
+            feed.refresh(.sleep)
         case .quit: retire(recover: false)
         default: fail()
         }
@@ -238,6 +243,12 @@ final class Panels: NSObject, NSApplicationDelegate {
         let values = lastValues ?? [:]
         health.unavailable = Module.allCases.filter { values[$0]?.available != true }.map(\.rawValue)
         health.updates = feed.updates
+        health.workspaceSamples = feed.workspaceSamples
+        if mode == .login {
+            health.displayGuard = feed.awake.state.rawValue
+            health.policyChecks = feed.awake.checks
+            health.repairAttempts = feed.awake.attempts
+        }
         health.ownsFocus = NSApp.isActive || NSApp.mainWindow != nil || NSApp.keyWindow != nil
         health.draws = drawTime.count
         health.p95DrawUS = drawTime.p95US
@@ -306,9 +317,9 @@ final class Panels: NSObject, NSApplicationDelegate {
         surfaces.forEach { $0.retire() }
         feed.stop()
         // A normal stop is owned by the supervisor. On loss of that process
-        // the same recovery record lets this side restore the original bar.
+        // the same recovery record lets this side clear only its own lease.
         if recover {
-            try? Supervisor.recover(session, files: SessionFiles.local(), previous: Bar.bridge())
+            try? Supervisor.recover(session, files: SessionFiles.local())
         }
         exit(0)
     }

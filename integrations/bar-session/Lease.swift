@@ -4,10 +4,10 @@ import Foundation
 package enum SessionError: String, Error, CustomStringConvertible {
     case busy = "Another instance owns the bar. Check tools/bar.sh status."
     case storage = "Cannot validate the temporary bar session."
-    case incompatible = "The current bar or its original controls differ from the tested profile."
-    case notReady = "The new panels did not become ready. The original bar remains in place."
+    case incompatible = "Check the installed controls and stop any earlier trial with its original tool."
+    case notReady = "The native panels did not become ready."
     case failed = "The native handoff did not complete. Check tools/bar.sh status."
-    case recovery = "Automatic restoration could not be verified. Run tools/bar.sh stop to retry."
+    case recovery = "A previous session has not retired. Run tools/bar.sh stop to retry."
     case timeout = "Timed out waiting for the bar. Check tools/bar.sh status."
     case transport = "The private panel connection closed."
     case stopped = "Session stopped."
@@ -38,12 +38,19 @@ package struct Health: Codable, Equatable, Sendable {
     package var childCPUUS: UInt64 = 0
     package var controlFailures: Int = 0
     package var sleeping = false
+    package var displayGuard: String?
+    package var policyChecks: UInt64?
+    package var repairAttempts: UInt64?
+    package var workspaceSamples: UInt64?
 
     package init() {}
 }
 
 package struct Lease: Codable, Equatable, Sendable {
     package enum Phase: String, Codable, Sendable { case preparing, switching, active, restoring }
+    package enum Mode: String, Codable, Sendable { case login, manual }
+    // A missing mode identifies a legacy handoff. Never erase its recovery record.
+    package let mode: Mode?
     package let id: UUID
     package let start: UInt64
     package let end: UInt64?
@@ -55,7 +62,8 @@ package struct Lease: Codable, Equatable, Sendable {
     package var supervisorChildCPUUS: UInt64 = 0
     package var supervisorInterruptWakeups: UInt64 = 0
 
-    package init(id: UUID, minutes: Int, now: UInt64) {
+    package init(id: UUID, minutes: Int, now: UInt64, mode: Mode = .manual) {
+        self.mode = mode
         self.id = id
         self.start = now
         checked = now

@@ -151,9 +151,9 @@ func adapterCases() throws {
 }
 private func publicationCases() throws {
     let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let root = base.appendingPathComponent("sketchybar-workspaces-\(getuid())")
-    let snapshot = root.appendingPathComponent("snapshot.tsv")
-    let counts = root.appendingPathComponent("occupied.txt")
+    let root = base.appendingPathComponent(Publication.directory)
+    let snapshot = root.appendingPathComponent("windows.tsv")
+    let counts = root.appendingPathComponent("focus.tsv")
     let fm = FileManager.default
     try fm.createDirectory(
         at: base, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -161,29 +161,28 @@ private func publicationCases() throws {
     let fd = open(base.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
     guard fd >= 0 else { throw Failure.mismatch("fixture directory") }
     defer { close(fd) }
-    try rejected("missing directory") { _ = try Publication.read(beneath: fd) }
+    try rejected("missing directory") { _ = try Publication.inputs(beneath: fd) }
     try fm.createDirectory(
         at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    try rejected("missing placement") { _ = try Publication.read(beneath: fd) }
+    try rejected("missing placement") { _ = try Publication.inputs(beneath: fd) }
     try Data("123\n".utf8).write(to: snapshot)
     try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: snapshot.path)
-    let value = try Publication.read(beneath: fd)
-    try check(value.occupancy == nil && value.placements.data.count == 4, "independent publications")
+    let value = try Publication.inputs(beneath: fd)
+    try check(value.focus == nil && value.table.data.count == 4, "independent publications")
     try fm.createSymbolicLink(at: counts, withDestinationURL: snapshot)
-    let noCounts = try Publication.read(beneath: fd)
-    try check(noCounts.occupancy == nil, "symlink summary")
+    try rejected("symlink focus") { _ = try Publication.inputs(beneath: fd) }
     try fm.removeItem(at: counts)
     try fm.linkItem(at: snapshot, to: counts)
-    try rejected("hardlink placement") { _ = try Publication.read(beneath: fd) }
+    try rejected("hardlink placement") { _ = try Publication.inputs(beneath: fd) }
     try fm.removeItem(at: counts)
     try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: snapshot.path)
-    try rejected("public placement") { _ = try Publication.read(beneath: fd) }
+    try rejected("public placement") { _ = try Publication.inputs(beneath: fd) }
     try fm.removeItem(at: snapshot)
     guard mkfifo(snapshot.path, 0o600) == 0 else { throw Failure.mismatch("pipe fixture") }
-    try rejected("blocking file") { _ = try Publication.read(beneath: fd) }
+    try rejected("blocking file") { _ = try Publication.inputs(beneath: fd) }
     try fm.removeItem(at: snapshot)
     try fm.createSymbolicLink(at: snapshot, withDestinationURL: counts)
-    try rejected("link placement") { _ = try Publication.read(beneath: fd) }
+    try rejected("link placement") { _ = try Publication.inputs(beneath: fd) }
 }
 
 // All missing publications arrive before the original 5 s TTL. A missing read cannot

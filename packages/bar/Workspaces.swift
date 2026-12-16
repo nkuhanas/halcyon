@@ -41,9 +41,11 @@ package struct Banks: Sendable, Equatable {
     package let byDisplay: [UInt32: Bank]
     package let placementAge: UInt64
     package let countAge: UInt64?
+    private let expiration: UInt64
 
-    package init(_ note: Publication, displays: [UInt32], maxAge: UInt64 = lifetime) throws {
-        let maxAge = min(maxAge, Self.lifetime)
+    package init(_ note: Publication, displays: [UInt32], maxAge: UInt64 = .max) throws {
+        expiration = note.configured ? Watcher.ttl : Self.lifetime
+        let maxAge = min(maxAge, expiration)
         let count = displays.count
         guard (1...64).contains(count), !displays.contains(0), Set(displays).count == count
         else { throw RailIssue.invalidTopology }
@@ -73,7 +75,7 @@ package struct Banks: Sendable, Equatable {
             }
         }
         guard owners.count == 20 else { throw RailIssue.missingBank }
-        guard focus != nil else { throw RailIssue.conflict }
+        guard focus != nil || note.configured else { throw RailIssue.conflict }
         var taken: Set<Int>?
         if let counts = note.occupancy, counts.age < maxAge, let tokens = try? Publication.countTokens(counts.data) {
             let numbers = tokens.compactMap { value -> Int? in
@@ -109,8 +111,8 @@ package struct Banks: Sendable, Equatable {
 
     package func bank(_ id: UInt32, elapsed: UInt64) -> Bank {
         guard let bank = byDisplay[id] else { return .unavailable }
-        guard elapsed < Self.lifetime - placementAge else { return bank.stale }
-        guard let countAge, elapsed < Self.lifetime - countAge else {
+        guard elapsed < expiration - placementAge else { return bank.stale }
+        guard let countAge, elapsed < expiration - countAge else {
             let unknown = bank.slots.map { slot in
                 switch slot.style {
                 case .occupied, .empty: return Bank.Slot(slot.number, .unknown)

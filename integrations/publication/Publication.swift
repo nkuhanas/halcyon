@@ -3,8 +3,8 @@ import DesktopCore
 import Foundation
 private let sec: UInt64 = 1_000_000_000
 
-// The existing rail publishes these files independently by rename. Neither contains
-// a source epoch, a complete window list or the actual original observation time.
+// Projection for the R1 reader and the rail. Even a current projection is
+// indirect evidence and never grants membership or mutation authority.
 package struct Publication: Sendable {
     package struct File: Sendable {
         package let data: Data
@@ -17,12 +17,27 @@ package struct Publication: Sendable {
 
     package let placements: File
     package let occupancy: File?
-    package init(_ placements: File, counts: File?) {
+    package let configured: Bool
+    package init(_ placements: File, counts: File?, configured: Bool = false) {
+        self.configured = configured
         self.placements = placements
         occupancy = counts
     }
 
-    package static func read() throws -> Self {
+    package struct Inputs: Sendable {
+        package let table: File
+        package let focus: File?
+        package init(table: File, focus: File?) {
+            self.table = table
+            self.focus = focus
+        }
+    }
+
+    package static var directory: String { "aerospace-rail-\(getuid())" }
+
+    // Creation belongs exclusively to the explicit bar session. The CLI
+    // and its observer only open an existing, private directory.
+    package static func openDirectory(create: Bool = false) throws -> Int32 {
         // Use the OS per-user location. Do not trust a caller-supplied TMPDIR or cache path.
         var path = [CChar](repeating: 0, count: Int(PATH_MAX))
         let size = confstr(_CS_DARWIN_USER_TEMP_DIR, &path, path.count)
@@ -30,22 +45,31 @@ package struct Publication: Sendable {
         let base = Darwin.open(&path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_DIRECTORY)
         guard base >= 0 else { throw Reason.absent }
         defer { close(base) }
-        return try read(beneath: base)
+        return try openDirectory(beneath: base, create: create)
     }
 
-    package static func read(beneath base: Int32) throws -> Self {
+    package static func openDirectory(beneath base: Int32, create: Bool) throws -> Int32 {
         let uid = getuid()
-        let name = "sketchybar-workspaces-\(uid)"
+        let name = directory
         var meta = stat()
         func ownedDirectory(_ fd: Int32) -> Bool {
             fstat(fd, &meta) == 0 && meta.st_uid == uid && meta.st_mode & S_IFMT == S_IFDIR
                 && meta.st_mode & 0o7777 == 0o700
         }
         guard ownedDirectory(base) else { throw Reason.untrustedPublication }
+        if create, mkdirat(base, name, 0o700) != 0 && errno != EEXIST {
+            throw Reason.untrustedPublication
+        }
         let fd = openat(base, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw errno == ENOENT ? Reason.absent : Reason.untrustedPublication }
+        guard ownedDirectory(fd) else { close(fd); throw Reason.untrustedPublication }
+        return fd
+    }
+
+    package static func inputs(beneath base: Int32? = nil) throws -> Inputs {
+        let uid = getuid()
+        let fd = try base.map { try openDirectory(beneath: $0, create: false) } ?? openDirectory()
         defer { close(fd) }
-        guard ownedDirectory(fd) else { throw Reason.untrustedPublication }
 
         func readFile(_ name: String, maxBytes: Int) throws -> File {
             var before = stat()
@@ -79,9 +103,11 @@ package struct Publication: Sendable {
             guard written <= now else { throw Reason.outOfOrder }
             return File(bytes, age: now - written)
         }
-        let placement = try readFile("snapshot.tsv", maxBytes: 1_048_576)
-        let occupancy = try? readFile("occupied.txt", maxBytes: 131_072)
-        return Self(placement, counts: occupancy)
+        let table = try readFile("windows.tsv", maxBytes: 1_048_576)
+        let focus: File?
+        do { focus = try readFile("focus.tsv", maxBytes: 128) }
+        catch Reason.absent { focus = nil }
+        return Inputs(table: table, focus: focus)
     }
 }
 extension Publication {

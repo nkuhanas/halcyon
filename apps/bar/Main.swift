@@ -2,17 +2,14 @@ import AppKit
 import BarChild
 import BarHardware
 import BarSession
-import BarTrial
+import NativeBar
+import WorkspaceReports
 import Darwin
 import Foundation
 
 @main
 enum Bar {
     static let usage = "Usage: tools/bar.sh start [1..1440 minutes] | status [--json] | stop"
-
-    static func bridge() throws -> Presentation {
-        try Presentation(client: SketchyBar(), profile: Profile.local())
-    }
 
     @MainActor
     static func main() {
@@ -23,6 +20,10 @@ enum Bar {
         args.removeFirst()
         do {
             switch command {
+            case "login" where args.isEmpty && getppid() == 1:
+                try supervise(UUID(), 0, mode: .login)
+            case "preflight" where args.isEmpty:
+                try preflight()
             case "start":
                 guard args.count <= 1, let minutes = args.first.map(Int.init) ?? 0,
                       args.isEmpty || (1...1440).contains(minutes) else { print(usage); exit(64) }
@@ -40,7 +41,8 @@ enum Bar {
                 guard isSocket(STDIN_FILENO), isSocket(STDOUT_FILENO), let id = UUID(uuidString: args[0]),
                       let marker = try SessionFiles.local().lease(), marker.id == id, marker.phase == .preparing
                 else { throw SessionError.transport }
-                try Panels.run(id: id)
+                guard let mode = marker.mode else { throw SessionError.incompatible }
+                try Panels.run(id: id, mode: mode)
             default: print(usage); exit(64)
             }
         } catch {
@@ -61,6 +63,23 @@ enum Bar {
         guard let path = Bundle.main.executableURL?.resolvingSymlinksInPath().path, path.hasPrefix("/")
         else { throw SessionError.storage }
         return path
+    }
+
+    // Only the installer or an explicit bar session may create this directory.
+    // Never ask the WM for missing data or start the renderer from a read.
+    @MainActor
+    private static func preflight() throws {
+        guard Clients.installed else { throw SessionError.incompatible }
+        close(try Publication.openDirectory(create: true))
+        let ids = NSScreen.screens.compactMap { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 }
+        guard !ids.isEmpty, ids.count == NSScreen.screens.count,
+              let note = try? Watcher(Publication.inputs()),
+              let sampled = try? note.project(screenCount: ids.count, builtIn: Feed.builtIn(ids),
+                                               live: Watcher.windowOwners()),
+              let state = try? Banks(sampled, displays: ids) else { throw SessionError.notReady }
+        let banks = state.byDisplay.values.filter { $0.canNavigate && $0.occupancyFresh }.count
+        guard banks == min(2, ids.count) else { throw SessionError.notReady }
+        print("Ready · \(ids.count) displays · \(banks) live banks · owner commands verified")
     }
 
     private static func start(_ minutes: Int) throws {
@@ -86,12 +105,11 @@ enum Bar {
         guard let record = try files.lease(), record.id == id, record.phase == .active else { throw SessionError.failed }
     }
 
-    private static func supervise(_ id: UUID, _ minutes: Int) throws {
-        guard Clients.installed, let previous = try? bridge() else { throw SessionError.incompatible }
-        let session = Lease(id: id, minutes: minutes, now: BarChild.now)
-        let supervisor = try Supervisor(files: SessionFiles.local(), previous: previous, lease: session)
+    private static func supervise(_ id: UUID, _ minutes: Int, mode: Lease.Mode = .manual) throws {
+        let session = Lease(id: id, minutes: minutes, now: BarChild.now, mode: mode)
+        let supervisor = try Supervisor(files: SessionFiles.local(), lease: session)
         try supervisor.run(executable: executable(), arguments: ["_panels", id.uuidString]) {
-            try Channel.send(Data("ready".utf8), to: STDOUT_FILENO)
+            if mode == .manual { try Channel.send(Data("ready".utf8), to: STDOUT_FILENO) }
         }
     }
 
@@ -101,16 +119,17 @@ enum Bar {
             print("Halcyon bar is already stopped. No changes made.")
             return
         }
+        guard record.mode != nil else { throw SessionError.incompatible }
         try files.requestStop(record.id)
         let end = BarChild.now + 12_000_000_000
         repeat {
             guard try files.lease()?.id == record.id else {
-                print("Halcyon bar stopped. The original bar has control.")
+                print("Halcyon bar stopped.")
                 return
             }
             do {
-                try Supervisor.recover(record.id, files: SessionFiles.local(), previous: bridge())
-                print("Recovered the original bar and cleared the previous session.")
+                try Supervisor.recover(record.id, files: SessionFiles.local())
+                print("Cleared the previous bar session.")
                 return
             } catch SessionError.busy {
                 usleep(100_000)
@@ -129,8 +148,7 @@ enum Bar {
         let guardBytes: UInt64?
         let guardChildCPUUS: UInt64?
         let guardInterruptWakeups: UInt64?
-        let sketchyBarHidden: Bool?
-        let continuity: Bool?
+        let mode: Lease.Mode?
     }
 
     private static func status(json: Bool) throws {
@@ -140,15 +158,15 @@ enum Bar {
         if session != nil {
             do { try files.claim() } catch SessionError.busy { running = true }
         }
-        let previous = try? bridge().read()
         let now = BarChild.now
         let remaining = session?.end.map { $0 > now ? ($0 - now) / 1_000_000_000 : 0 }
         let age = session.map { now >= $0.checked ? (now - $0.checked) / 1_000_000_000 : UInt64.max }
         let health = session?.health
         let state: String
         if let session {
-            if !running { state = "recoveryRequired" }
-            else if session.phase == .active && (age ?? .max > 26 || previous?.handedOff != true) { state = "unconfirmed" }
+            if session.mode == nil { state = "earlierTrial" }
+            else if !running { state = "recoveryRequired" }
+            else if session.phase == .active && (age ?? .max > 26) { state = "unconfirmed" }
             else { state = session.phase.rawValue }
         } else { state = "stopped" }
         if json {
@@ -157,7 +175,7 @@ enum Bar {
                                 view: health, guardCPUUS: session?.supervisorCPUUS, guardBytes: session?.supervisorBytes,
                                 guardChildCPUUS: session?.supervisorChildCPUUS,
                                 guardInterruptWakeups: session?.supervisorInterruptWakeups,
-                                sketchyBarHidden: previous?.hidden, continuity: previous?.handedOff)
+                                mode: session?.mode)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             print(String(decoding: try encoder.encode(report), as: UTF8.self))
@@ -165,19 +183,19 @@ enum Bar {
         }
         if state == "stopped" {
             print("Halcyon bar is stopped.")
-            if previous?.original == true { print("SketchyBar is visible with its original scheduling.") }
             return
         }
         guard state == "active", let health else {
-            print("Halcyon bar · \(state). Use tools/bar.sh stop to restore the original bar.")
+            print("Halcyon bar · \(state). Check tools/bar-login.sh status.")
             return
         }
         print("Halcyon draws \(health.confirmed) of \(health.panels) bars · 34 pt · \(health.banks) workspace banks")
-        print("SketchyBar is hidden. Its workspace and sleep callbacks remain enabled.")
+        if let guardState = health.displayGuard { print("Keep-awake · " + guardState) }
         if !health.unavailable.isEmpty { print("Unavailable readings · " + health.unavailable.joined(separator: ", ")) }
         if health.freshCounts < health.banks { print("Some workspace counts are missing or stale.") }
         if health.controlFailures > 0 { print("Unconfirmed control requests · \(health.controlFailures)") }
-        let lifetime = remaining.map { "Up to \(($0 + 59) / 60) min remaining" } ?? "Current login only"
+        let lifetime = remaining.map { "Up to \(($0 + 59) / 60) min remaining" }
+            ?? (session?.mode == .login ? "Starts at login" : "Current login only")
         print("\(lifetime) · Click the clock for details or run tools/bar.sh stop")
     }
 }

@@ -22,8 +22,8 @@ targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["
 assert targets == {
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
-    "StatusBar": {"BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
-    "BarSession": {"BarTrial", "BarChild"},
+    "StatusBar": {"BarSession", "BarChild", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
+    "BarSession": {"BarChild"},
     "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
     "NativeBar": {"SystemMeters", "WorkspaceReports"},
     "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},

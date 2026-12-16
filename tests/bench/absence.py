@@ -15,7 +15,7 @@ from production import CLI, desktop_identity, independent_version, wait_for
 SANDBOX = Path("/usr/bin/sandbox-exec")
 DENY_TOOL = f'(version 1)(allow default)(deny file-read* (with no-log) (literal "{CLI}"))'
 DENY_CONSOLE = '(version 1)(allow default)(deny file-read-metadata (with no-log) (literal "/dev/console"))'
-DENY_RAIL = '(version 1)(allow default)(deny file-read* (with no-log) (regex #"/sketchybar-workspaces-[0-9]+(/|$)"))'
+DENY_RAIL = '(version 1)(allow default)(deny file-read* (with no-log) (regex #"/aerospace-rail-[0-9]+(/|$)"))'
 
 
 def command(profile, binary, action):

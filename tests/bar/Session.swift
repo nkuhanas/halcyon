@@ -67,25 +67,6 @@ private final class FakeBar: BarExchange {
     }
 }
 
-private final class Harness: Predecessor {
-    let fake = FakeBar()
-    var ownerStop: (() throws -> Void)?
-    var restoreAttempts = 0
-    var failures = 0
-    func preflight() throws { try fake.view().preflight() }
-    func withOriginalMeters(_ body: () throws -> Void) throws {
-        try ownerStop?()
-        try body()
-    }
-    func begin(_ claim: () throws -> Void) throws { try fake.view().begin(claim) }
-    func retained() throws -> Bool { try fake.view().retained() }
-    func restore() throws {
-        restoreAttempts += 1
-        if restoreAttempts <= failures { throw BarError.timeout }
-        try fake.view().restore()
-    }
-}
-
 extension Checks {
     static func panelChild(_ behavior: String) throws {
         guard isatty(STDIN_FILENO) == 0 else { throw Failure("fixture needs private descriptors") }
@@ -100,6 +81,7 @@ extension Checks {
             try Channel.send(Data("junk\n".utf8), to: STDOUT_FILENO)
             return
         }
+        health.ownsFocus = behavior == "steal"
         health.draws = 2
         health.confirmed = behavior == "missing" ? 1 : 2
         try Channel.report(Signal(.painted, health))
@@ -107,7 +89,7 @@ extension Checks {
         case "stall": usleep(5_000_000)
         case "crash": _exit(17)
         case "quit": try Channel.report(Signal(.leave))
-        case "stop", "retry", "recover":
+        case "stop", "orphan":
             while read(STDIN_FILENO, &byte, 1) == 1 && byte != Instruction.quit.rawValue {}
         default: return
         }
@@ -176,45 +158,38 @@ extension Checks {
                                                 attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: root) }
         let executable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
-        let modes = ["noFrame", "before", "handoffDeath", "malformed", "missing",
-                     "stall", "crash", "quit", "stop", "retry", "recover"]
+        let modes = ["noFrame", "steal", "handoffDeath", "malformed", "missing",
+                     "stall", "crash", "quit", "stop", "orphan"]
         for mode in modes {
-            let previous = Harness()
-            if mode == "retry" { previous.failures = 1 }
-            if mode == "recover" { previous.failures = 3 }
             let lease = Lease(id: UUID(), minutes: 1, now: BarChild.now)
             let owner = try SessionFiles(under: root.path)
-            if mode == "before" { previous.ownerStop = { try owner.requestStop(lease.id) } }
+            if mode == "orphan" {
+                let abandoned = try SessionFiles(under: root.path)
+                try abandoned.claim()
+                try abandoned.publish(Lease(id: UUID(), minutes: 0, now: BarChild.now, mode: .login))
+            }
             var acknowledged = false
             var error: Error?
             do {
                 let files = try SessionFiles(under: root.path)
-                let monitor = Supervisor(files: files, previous: previous, lease: lease, unresponsive: 900_000_000)
+                let monitor = Supervisor(files: files, lease: lease, unresponsive: 900_000_000)
                 try monitor.run(executable: executable, arguments: ["--panel-fixture", mode]) {
                     acknowledged = true
                     try expect(try owner.lease()?.phase == .active, "did not publish active status")
                     try refusal { try owner.claim() }
                     try owner.requestStop(UUID())
                     try expect(try !owner.stopping(lease.id), "cross-session stop")
-                    if ["stop", "retry", "recover"].contains(mode) { try owner.requestStop(lease.id) }
+                    if ["stop", "orphan"].contains(mode) { try owner.requestStop(lease.id) }
                 }
             } catch let failure { error = failure }
-            if ["noFrame", "before", "handoffDeath", "malformed", "missing"].contains(mode) {
+            if ["noFrame", "steal", "handoffDeath", "malformed", "missing"].contains(mode) {
                 try expect(!acknowledged, "early acknowledgement \(mode)")
             } else { try expect(acknowledged, "missing acknowledgement \(mode): \(String(describing: error))") }
-            if ["noFrame", "before"].contains(mode) {
-                try expect(previous.fake.writes.isEmpty, "hid original too early")
-            }
-            if mode == "recover" {
-                try expect(error as? SessionError == .recovery, "unverified recovery was reported as restored")
-                try expect(try owner.lease()?.phase == .restoring, "lost recovery record")
-                try Supervisor.recover(lease.id, files: owner, previous: previous)
-            } else if ["stop", "retry", "quit", "before"].contains(mode) {
+            if ["stop", "orphan", "quit"].contains(mode) {
                 try expect(error == nil, "clean exit failed for \(mode): \(String(describing: error))")
             } else { try expect(error != nil, "missed failure \(mode)") }
-            try expect(try owner.lease() == nil && previous.fake.view().read().original,
-                       "stranded owner or hidden original for \(mode)")
+            try expect(try owner.lease() == nil, "stranded owner for \(mode)")
         }
-        print("PASS · \(modes.count) real process lifecycles including crash, stall, explicit exit and failed handback")
+        print("PASS · \(modes.count) real process lifecycles including crash, stall, focus refusal and orphan recovery")
     }
 }

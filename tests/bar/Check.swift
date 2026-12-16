@@ -31,8 +31,10 @@ enum Checks {
             }
             guard args.isEmpty else { throw Failure("unknown fixture mode") }
             try banks()
+            try watcher()
             try labels()
             try hardware()
+            try continuity()
             try layout()
             try presentation()
             try supervision()

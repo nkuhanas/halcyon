@@ -5,6 +5,7 @@ import Darwin
 import DesktopCore
 import Foundation
 import LocalSystem
+import WorkspaceReports
 
 package protocol PlatformEvidence {
     func panels() throws -> [PanelSample]
@@ -39,22 +40,7 @@ struct Host: PlatformEvidence {
         }
     }
 
-    func windows() throws -> [UInt32: Int32] {
-        // WindowServer can list parked windows. Onscreen-only filtering would erase valid membership.
-        guard let rows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]],
-            !rows.isEmpty, rows.count <= 65_536
-        else { throw Reason.unconfirmedWindow }
-        var ids: [UInt32: Int32] = [:]
-        for row in rows {
-            if let id = row[kCGWindowNumber as String] as? UInt32,
-                let owner = row[kCGWindowOwnerPID as String] as? Int32
-            {
-                guard ids.updateValue(owner, forKey: id) == nil else { throw Reason.duplicateIdentity }
-            }
-        }
-        guard !ids.isEmpty else { throw Reason.unconfirmedWindow }
-        return ids
-    }
+    func windows() throws -> [UInt32: Int32] { try Watcher.windowOwners() }
 
     func incarnation(_ pid: Int32) throws -> UInt64 {
         var details = proc_bsdinfo()
@@ -140,7 +126,7 @@ extension Normalizer {
     }
 
     // Projections must remain usable when this independently published cache is absent.
-    // The rail may rewrite placement on a focus change without resampling assignment.
+    // An empty owner slot can have a configured destination with no observed window.
     package func reconcile(
         _ note: Publication, focus: FocusHint?, at now: Tick,
         platform: any PlatformEvidence, into r: inout Observation
@@ -163,7 +149,8 @@ extension Normalizer {
             rows.append(PlacementSample(key, display: display, visible: entry.visible))
             if entry.focused { current.append(key.id) }
         }
-        r.placement = .reported(rows, at: now, priorAge: note.placements.age, reason: .indirectPublication)
+        r.placement = .reported(rows, at: now, priorAge: note.placements.age,
+                                reason: note.configured ? .configuredAssignment : .indirectPublication)
         var leaves: [WindowSample] = []
         var age: Tick = 0
         if let focus, focus.received <= now, let hint = try? name(focus.workspace) {

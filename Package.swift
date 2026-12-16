@@ -29,9 +29,9 @@ let package = Package(
             path: "packages/inventory"),
         .executableTarget(
             name: "StatusBar",
-            dependencies: ["BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"],
+            dependencies: ["BarSession", "BarChild", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"],
             path: "apps/bar"),
-        .target(name: "BarSession", dependencies: ["BarTrial", "BarChild"], path: "integrations/bar-session"),
+        .target(name: "BarSession", dependencies: ["BarChild"], path: "integrations/bar-session"),
         .target(name: "BarChild", path: "integrations/bar-child"),
         .target(name: "BarHardware", dependencies: ["NativeBar", "BarChild"], path: "integrations/bar"),
         .executableTarget(name: "BarChecks", dependencies: ["BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"], path: "tests/bar"),

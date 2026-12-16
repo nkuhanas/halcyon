@@ -15,7 +15,7 @@ while True:
         linked.update(targets[name])
     if old == linked:
         break
-assert linked == {"StatusBar", "BarSession", "BarChild", "BarTrial", "BarHardware",
+assert linked == {"StatusBar", "BarSession", "BarChild", "BarHardware",
                   "NativeBar", "SystemMeters", "WorkspaceReports", "DesktopCore"}, linked
 
 # Review tripwires. Local click actions and native observation stay disjoint.
@@ -36,8 +36,14 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
                              r"SCStream|SCScreenshot\w*|dlopen|dlsym)\b|"
                              r"list-(windows|workspaces|monitors|apps)|--(reload|update|trigger)\b|"
                              r"addGlobalMonitor|addLocalMonitor|makeKeyAndOrderFront|\.activate\(", text), path
+        if group != "integrations/sketchybar":
+            assert "sketchybar" not in text.lower() and "BarTrial" not in text
         if path.name != "Actions.swift":
             assert not re.search(r"NSWorkspace\.shared\.open|Clients\.send\(|Audio\.change\(", text), path
-        if path.name != "Surface.swift":
+        if path.name == "WindowNumbers.swift":
+            assert text.count("CGWindowListCopyWindowInfo(") == 1
+            assert "CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID)" in text
+            assert set(re.findall(r"kCGWindow\w+", text)) == {"kCGWindowNumber", "kCGWindowOwnerPID"}
+        elif path.name != "Surface.swift":
             assert "CGWindowList" not in text, path
-print("PASS · native bar graph, owner controls, own-panel geometry, no live WM, capture or global input")
+print("PASS · native bar graph, owner controls, own-panel geometry, passive number/PID validation, no live WM, capture or global input")

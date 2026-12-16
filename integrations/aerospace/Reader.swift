@@ -1,3 +1,4 @@
+import WorkspaceReports
 import Darwin
 import DesktopCore
 import Foundation
@@ -211,7 +212,13 @@ private final class Worker {
         }
         r.windows = .incomplete(.incompleteInventory)
         do {
-            let note = try Publication.read()
+            let sample = try Watcher(Publication.inputs())
+            let order = try host.screenOrder()
+            let builtIn = r.displays.value?.first(where: \.builtIn)?.token
+            let note = try sample.project(screenCount: order.count,
+                                          builtIn: builtIn.flatMap { order.firstIndex(of: $0) }.map { $0 + 1 },
+                                          live: try? host.windows())
+            guard try host.screenOrder() == order else { throw Reason.inconsistentAssignment }
             try reader.reconcile(note, focus: subscription?.focus, at: monotonic(), platform: host, into: &r)
         } catch { r.placement = unavailable(error) }
         guard monotonic() < deadline else { throw Reason.timeout }
