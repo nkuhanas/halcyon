@@ -35,6 +35,25 @@ extension Checks {
         guard let a = painter.layout(laptop, values: sample(), bank: report.bank(55, elapsed: 1)),
               let b = painter.layout(laptop, values: sample(), bank: report.bank(7, elapsed: 1)),
               let slot = a.pills.first(where: { $0.key == .slot(4) }) else { throw Failure("slot") }
+        for (layout, start) in [(a, 1), (b, 11)] {
+            let modules: [Destination] = [.volume(11), .openVPN, .sleep(disabled: true), .about]
+            let required = Set(modules + (start..<(start + 10)).map(Destination.workspace))
+            var released = Set<Destination>()
+            for pill in layout.pills {
+                let point = CGPoint(x: pill.frame.midX, y: pill.frame.midY)
+                let held = Gesture(in: layout, at: point, generation: 15)
+                let target = held?.release(in: layout, at: point, generation: 15)
+                try expect(target == pill.target, "a local release disagreed with its visible control")
+                try expect(held?.release(in: layout, at: point, generation: 16) == nil, "stale local release")
+                if let target { released.insert(target) }
+            }
+            try expect(released == required, "missing rollback, hardware or navigation control")
+        }
+        guard let fallback = painter.layout(laptop, values: [:], bank: .unavailable) else {
+            throw Failure("missing fallback")
+        }
+        let safe = Set(fallback.pills.compactMap(\.target))
+        try expect(safe == [.volume(nil), .openVPN, .about], "lost rollback or armed an unknown target")
         let p = CGPoint(x: slot.frame.midX, y: 17)
         let press = Gesture(in: a, at: p, generation: 4)
         try expect(press?.release(in: a, at: p, generation: 4) == .workspace(4), "local release")

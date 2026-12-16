@@ -22,6 +22,13 @@ done
 diff -rq "$scratch/debug" "$scratch/release"
 
 export MACOSX_DEPLOYMENT_TARGET=26.0
+# The separate sampler requires an explicit live session. Compile and
+# exercise only the rejection path for a duplicated process identifier.
+xcrun swiftc -O -swift-version 6 -strict-concurrency=complete -warnings-as-errors \
+    tests/bench/BarCost.swift -o .build/check-bar-cost
+status=0
+.build/check-bar-cost --live "$$" "$$" || status=$?
+test "$status" = 64
 for mode in address thread; do
     directory=".build/qualified-$mode"
     xcrun swift build --disable-automatic-resolution --disable-dependency-cache \
