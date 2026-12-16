@@ -1,0 +1,113 @@
+{
+  "cleanup": {
+    "elapsedMS": 677,
+    "settledLate": 8,
+    "targets": 12,
+    "verified": 12
+  },
+  "endedBy": "failure",
+  "failure": "frameMismatch",
+  "frames": 301,
+  "hover": {
+    "alreadyFocused": 105,
+    "entryToFocusNS": {
+      "max": 520387250,
+      "median": 47879250,
+      "p95": 520387250
+    },
+    "omitted": 0,
+    "unconfirmed": 0,
+    "verified": 19,
+    "withheld": 1
+  },
+  "input": {
+    "count": 261,
+    "omitted": 0,
+    "queueNS": {
+      "max": 242908209,
+      "median": 150584,
+      "p95": 11695833
+    },
+    "submittedNS": {
+      "max": 360371375,
+      "median": 9709042,
+      "p95": 109344792
+    },
+    "verifiedNS": {
+      "max": 470760541,
+      "median": 36428542,
+      "p95": 246240292
+    },
+    "withWrites": 206
+  },
+  "interrupted": true,
+  "launches": {
+    "awaiting": "placement",
+    "placed": 7,
+    "requested": 8,
+    "started": 8
+  },
+  "tiling": {
+    "candidateToMatchNS": {
+      "max": 106416167,
+      "median": 64324000,
+      "p95": 106416167
+    },
+    "candidateToSubmitNS": {
+      "max": 113028750,
+      "median": 69918458,
+      "p95": 113028750
+    },
+    "candidateToVerifiedNS": {
+      "max": 150080042,
+      "median": 108084542,
+      "p95": 150080042
+    },
+    "launchToCallbackNS": {
+      "max": 96080417,
+      "median": 82032917,
+      "p95": 96080417
+    },
+    "launchToCandidateNS": {
+      "max": 319545417,
+      "median": 308932292,
+      "p95": 319545417
+    },
+    "matchToSubmitNS": {
+      "max": 8845167,
+      "median": 6612583,
+      "p95": 8845167
+    },
+    "missingToReflowNS": {
+      "max": 93923667,
+      "median": 81575291,
+      "p95": 93923667
+    },
+    "omitted": 0,
+    "planNS": {
+      "max": 242709,
+      "median": 121625,
+      "p95": 242709
+    },
+    "receiptToLaunchNS": {
+      "max": 17170375,
+      "median": 6311208,
+      "p95": 17170375
+    },
+    "receiptToVerifiedNS": {
+      "max": 464320167,
+      "median": 422610583,
+      "p95": 464320167
+    },
+    "removals": 6,
+    "retiredWindows": 7,
+    "splits": 6,
+    "submitToVerifiedNS": {
+      "max": 47291083,
+      "median": 35502333,
+      "p95": 47291083
+    }
+  },
+  "visibleSplits": 6,
+  "writes": 449
+}

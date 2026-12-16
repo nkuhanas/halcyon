@@ -5,6 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if (( $# )); then exit 64; fi
 bash -n tools/wm.sh
+bash -n tools/profile-desktop.sh
+status=0
+tools/profile-desktop.sh >/dev/null 2>&1 || status=$?
+test "$status" = 64
 /usr/bin/python3 -IB tests/wm_login.py
 export MACOSX_DEPLOYMENT_TARGET=26.0
 for mode in debug release; do
@@ -14,6 +18,7 @@ for mode in debug release; do
 done
 python3 -B tests/wm_performance.py --measure
 python3 -B tests/wm_interactive.py
+python3 -B tests/wm_resident.py
 for mode in address thread; do
     directory=".build/qualified-$mode"
     xcrun swift build --disable-automatic-resolution --disable-dependency-cache \

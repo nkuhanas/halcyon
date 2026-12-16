@@ -4,7 +4,13 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
-## Window manager · 2026-12-15
+## Native login WM · 2026-12-15 Pacific
+
+[Resident record and checks](wm/resident/README.md) · [D32](../deltas/HAL-DELTA-0011.md) · [Owner controls](../phases/WindowManager/README.md)
+
+Two one-minute samples on the M5 with two displays placed the WM and guardian at 23.63–23.64 MiB median physical footprint. The combined native bar and WM used 43.17–43.24 MiB. Compatibility processes still added about 39.4 MiB. The later automatic return followed a frame mismatch during placement. Keep this unsuccessful session in the series. Direct switch costs, mixed live costs and synthetic planner timings have separate denominators.
+
+## Timed window manager · 2026-12-15
 
 [Measurements, workloads and limitations](wm/README.md) · [D31](../deltas/HAL-DELTA-0010.md) · [Timed trial and rollback](../phases/WindowManager/README.md)
 

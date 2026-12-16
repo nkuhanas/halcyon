@@ -1,0 +1,22 @@
+{
+  "build": "Apple Swift 6.3.3, Swift 6, complete strict concurrency, SDK 26.5, SwiftPM release",
+  "commands": {
+    "cohort": "tools/profile-desktop.sh --live",
+    "return": "tools/wm.sh status --json (selected aggregate fields from login.latest)",
+    "switches": "python3 -B tests/bench/wm.py"
+  },
+  "dotfiles": "901f053e79656b92666714853c0fc0c9ed9cf7ab",
+  "first": "757dc1d4c8d592b01e831816ae0499382768e2e5",
+  "firstHashes": {
+    "installed": "561bee6453bf0fdb6710573c8547c0aff6bd4aa38ffaf2b9511a19975e529239",
+    "source": "f5b53ddcce85e2c71fff364ecbe67e76907b34834ed68b2237b0d5ab92f30146"
+  },
+  "loginBar": "22f23b18ecead7c1f1cacd275ff97556de182a527ce1e8c6b4c5d0542e5f20a9",
+  "machine": "Apple M5, 16 GiB, macOS 26.6.2",
+  "sampler": "756a58997db2c715e1ec59d6197f3eb2b67e7f5d",
+  "updated": "c06fd5c3d70e4c052e2711950184ee5d86c20ed6",
+  "updatedHashes": {
+    "installed": "7ec6269e5f7e65f0bc4db6b700aaca87545052a8c2492da4b24df0c9f3031c5b",
+    "source": "1df75e4df496d8f36cb994472857d3f842dd660ebac4348fedaa596219273ddf"
+  }
+}
