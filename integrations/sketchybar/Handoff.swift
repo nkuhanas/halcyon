@@ -144,3 +144,16 @@ package struct Handoff {
         guard after.allSatisfy({ profile.matches($0) }) else { throw BarError.mismatch }
     }
 }
+extension BarRequest {
+    static func presentation(_ change: Presentation.Step) -> Self {
+        let write: [String] = switch change {
+        case .read: []
+        case .hide: ["--set", "sleep", "updates=on", "--bar", "hidden=on"]
+        case .restore: ["--bar", "hidden=off", "--set", "sleep", "updates=when_shown"]
+        case .showOnly: ["--bar", "hidden=off"]
+        case .restoreSleep: ["--set", "sleep", "updates=when_shown"]
+        }
+        return Self(changes: write + ["--query", "bar", "--query", "sleep", "--query", "workspace.controller"],
+                    reading: [])
+    }
+}

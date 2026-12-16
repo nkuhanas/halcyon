@@ -22,7 +22,8 @@ targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["
 assert targets == {
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"NativeBar", "BarChild"},
-    "BarChecks": {"BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
+    "BarSession": {"BarTrial", "BarChild"},
+    "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "NativeBar", "SystemMeters", "WorkspaceReports"},
     "NativeBar": {"SystemMeters", "WorkspaceReports"},
     "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
     "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
@@ -89,6 +90,9 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
             assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", text)) <= {
                 "runningApplications", "notificationCenter"
             }, path
+        if path == root / "integrations/bar-session/Supervisor.swift":
+            assert "waitpid(child" in text
+            text = text.replace("kill(child, SIGKILL)", "")
         if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")

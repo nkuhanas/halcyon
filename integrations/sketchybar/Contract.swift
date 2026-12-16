@@ -126,16 +126,25 @@ package enum Replies {
     package static let limit = 64 * 1024
 
     package static func decode(_ data: Data, expecting names: [Meter]) throws -> [BarItem] {
-        guard !data.isEmpty, data.count <= limit, (1...5).contains(names.count) else { throw BarError.invalid }
-        var rows: [BarItem] = []
         let decoder = JSONDecoder()
+        return try frames(data, count: names.count).enumerated().map { index, frame in
+            guard let row = try? decoder.decode(BarItem.self, from: frame), row.name == names[index],
+                  row.scripting.script.utf8.count <= 2048, row.label.value.utf8.count <= 128
+            else { throw BarError.invalid }
+            return row
+        }
+    }
+
+    static func frames(_ data: Data, count: Int) throws -> [Data] {
+        guard !data.isEmpty, data.count <= limit, (1...5).contains(count) else { throw BarError.invalid }
+        var rows: [Data] = []
         var depth = 0, start = data.startIndex
         var quoted = false, escaped = false
         for index in data.indices {
             let byte = data[index]
             if depth == 0 {
                 if byte == 32 || byte == 9 || byte == 10 || byte == 13 { continue }
-                guard byte == 123, rows.count < names.count else { throw BarError.invalid }
+                guard byte == 123, rows.count < count else { throw BarError.invalid }
                 start = index
             }
             if escaped { escaped = false; continue }
@@ -146,13 +155,10 @@ package enum Replies {
             if byte == 125 || byte == 93 { depth -= 1 }
             guard (0...32).contains(depth) else { throw BarError.invalid }
             if depth == 0 {
-                guard let row = try? decoder.decode(BarItem.self, from: data[start...index]),
-                      row.name == names[rows.count], row.scripting.script.utf8.count <= 2048,
-                      row.label.value.utf8.count <= 128 else { throw BarError.invalid }
-                rows.append(row)
+                rows.append(data[start...index])
             }
         }
-        guard depth == 0 && rows.count == names.count else { throw BarError.invalid }
+        guard depth == 0 && rows.count == count else { throw BarError.invalid }
         return rows
     }
 }

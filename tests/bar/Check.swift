@@ -21,6 +21,10 @@ enum Checks {
     static func main() {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
+            if args.count == 2, args[0] == "--panel-fixture" {
+                try panelChild(args[1])
+                return
+            }
             if args.count == 2, args[0] == "--render" {
                 try render(to: URL(fileURLWithPath: args[1], isDirectory: true))
                 return
@@ -30,6 +34,8 @@ enum Checks {
             try labels()
             try hardware()
             try layout()
+            try presentation()
+            try supervision()
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
             exit(1)
