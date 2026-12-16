@@ -21,7 +21,8 @@ assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
     "WindowInventory": {"DesktopCore"},
-    "NativeObservation": {"WindowInventory", "DesktopCore"},
+    "SystemMeters": set(), "MeterChecks": {"SystemMeters"},
+    "NativeObservation": {"WindowInventory", "DesktopCore", "SystemMeters"},
     "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
     "ShadowPlanning": {"DesktopCore", "WindowInventory", "WindowPlanner"},
     "ShadowChecks": {"DesktopCore", "WindowInventory", "WindowPlanner", "ShadowPlanning", "OfflineMetrics"},
@@ -82,7 +83,7 @@ for group in ["apps/cli", "packages", "integrations"]:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
 for name in ["WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks",
+             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "SystemMeters", "MeterChecks",
              "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
              "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
              "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
