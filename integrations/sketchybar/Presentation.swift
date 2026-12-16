@@ -5,7 +5,7 @@ import SystemMeters
 // controller already updates when hidden. The sleep callback needs that same
 // scheduling policy during the trial so the existing assertion owner survives.
 package struct Presentation {
-    enum Step { case read, hide, restore, showOnly, restoreSleep }
+    enum Step { case read, hide, readBar, showOnly, readSleep, restoreSleep }
 
     private struct Bar: Decodable {
         let position, hidden, drawing: String
@@ -21,7 +21,6 @@ package struct Presentation {
         package let hidden: Bool
         package let sleepAlways: Bool
         package let qualified: Bool
-        fileprivate let originalSleep: Bool
         package var original: Bool { qualified && !hidden && !sleepAlways }
         package var handedOff: Bool { qualified && hidden && sleepAlways }
     }
@@ -43,19 +42,22 @@ package struct Presentation {
         else { throw BarError.invalid }
         let expected = ["cpu", "memory", "gpu", "disk", "volume", "network", "vpn", "clock", "battery", "sleep",
                         "workspace.controller"] + (1...20).reversed().map { "workspace.\($0)" }
-        let root = String(profile.plugins.dropLast("/plugins".count))
-        let validSleep = sleep.type == "item" && sleep.geometry.drawing == "on"
-            && sleep.scripting.script == profile.plugins + "/sleep.sh"
-            && sleep.scripting.click_script == "/bin/bash \"\(root)/../scripts/sleep-mode.sh\" toggle"
-            && sleep.scripting.update_freq == 5 && sleep.scripting.update_mask == 278_536
         let controller = worker.type == "item" && worker.geometry.drawing == "off"
             && worker.scripting.script == profile.plugins + "/workspaces.sh"
             && worker.scripting.click_script == "(null)" && worker.scripting.update_freq == 2
             && worker.scripting.updates == "on" && worker.scripting.update_mask == 655_372
-        let valid = validSleep && controller && bar.position == "top" && bar.height == 34 && bar.drawing == "on"
+        let valid = originalSleep(sleep) && controller && bar.position == "top" && bar.height == 34 && bar.drawing == "on"
             && bar.items == expected && ["when_shown", "on"].contains(sleep.scripting.updates)
         return State(hidden: bar.hidden == "on", sleepAlways: sleep.scripting.updates == "on",
-                     qualified: valid, originalSleep: validSleep)
+                     qualified: valid)
+    }
+
+    private func originalSleep(_ sleep: Plugin) -> Bool {
+        let root = String(profile.plugins.dropLast("/plugins".count))
+        return sleep.name == "sleep" && sleep.type == "item" && sleep.geometry.drawing == "on"
+            && sleep.scripting.script == profile.plugins + "/sleep.sh"
+            && sleep.scripting.click_script == "/bin/bash \"\(root)/../scripts/sleep-mode.sh\" toggle"
+            && sleep.scripting.update_freq == 5 && sleep.scripting.update_mask == 278_536
     }
 
     package func read() throws -> State { try exchange(.read) }
@@ -93,17 +95,26 @@ package struct Presentation {
         }
     }
 
-    // Caller has verified ownership of the recovery record. If a user reload
-    // or edit has intervened, do not reinstall items or rewrite their scripts.
+    // Restoration cannot depend on a multi-item query. A configuration
+    // reload may have removed either plugin. First give back the screen,
+    // then relinquish the timer only if its exact callback still exists.
     package func restore() throws {
-        let state = try read()
-        let restoreSleep = state.originalSleep && state.sleepAlways
-        if state.hidden {
-            _ = try exchange(restoreSleep ? .restore : .showOnly)
-        } else if restoreSleep {
-            _ = try exchange(.restoreSleep)
+        func fetch<T: Decodable>(_ type: T.Type, _ step: Step) throws -> T {
+            guard let value = try? JSONDecoder().decode(type, from: client.perform(.presentation(step)))
+            else { throw BarError.recovery }
+            return value
         }
-        let after = try read()
-        guard !after.hidden, !(after.originalSleep && after.sleepAlways) else { throw BarError.recovery }
+        var bar = try fetch(Bar.self, .readBar)
+        if bar.hidden == "on" {
+            _ = try fetch(Bar.self, .showOnly)
+            bar = try fetch(Bar.self, .readBar)
+        }
+        guard bar.hidden == "off" else { throw BarError.recovery }
+        guard bar.items.contains("sleep") else { return }
+        let sleep = try fetch(Plugin.self, .readSleep)
+        guard originalSleep(sleep), sleep.scripting.updates == "on" else { return }
+        _ = try fetch(Plugin.self, .restoreSleep)
+        let after = try fetch(Plugin.self, .readSleep)
+        guard !originalSleep(after) || after.scripting.updates != "on" else { throw BarError.recovery }
     }
 }

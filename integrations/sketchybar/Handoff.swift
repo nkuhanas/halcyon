@@ -146,14 +146,15 @@ package struct Handoff {
 }
 extension BarRequest {
     static func presentation(_ change: Presentation.Step) -> Self {
-        let write: [String] = switch change {
-        case .read: []
-        case .hide: ["--set", "sleep", "updates=on", "--bar", "hidden=on"]
-        case .restore: ["--bar", "hidden=off", "--set", "sleep", "updates=when_shown"]
-        case .showOnly: ["--bar", "hidden=off"]
-        case .restoreSleep: ["--set", "sleep", "updates=when_shown"]
+        let status = ["--query", "bar", "--query", "sleep", "--query", "workspace.controller"]
+        let args: [String] = switch change {
+        case .read: status
+        case .hide: ["--set", "sleep", "updates=on", "--bar", "hidden=on"] + status
+        case .readBar: ["--query", "bar"]
+        case .showOnly: ["--bar", "hidden=off", "--query", "bar"]
+        case .readSleep: ["--query", "sleep"]
+        case .restoreSleep: ["--set", "sleep", "updates=when_shown", "--query", "sleep"]
         }
-        return Self(changes: write + ["--query", "bar", "--query", "sleep", "--query", "workspace.controller"],
-                    reading: [])
+        return Self(changes: args, reading: [])
     }
 }

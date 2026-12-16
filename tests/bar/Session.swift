@@ -8,6 +8,7 @@ private final class FakeBar: BarExchange {
     var hidden = false
     var always = false
     var changed = false
+    var missing = Set<String>()
     var failAt: Int?
     var ignoreAt: Int?
     var writes: [String] = []
@@ -15,8 +16,12 @@ private final class FakeBar: BarExchange {
 
     func perform(_ request: BarRequest) throws -> Data {
         guard !unavailable else { throw BarError.timeout }
-        let suffix = ["--query", "bar", "--query", "sleep", "--query", "workspace.controller"]
-        guard request.arguments.suffix(suffix.count).elementsEqual(suffix) else { throw Failure("unexpected query") }
+        let vectors = [
+            ["--query", "bar", "--query", "sleep", "--query", "workspace.controller"],
+            ["--query", "bar"], ["--query", "sleep"]
+        ]
+        guard let suffix = vectors.first(where: { request.arguments.suffix($0.count).elementsEqual($0) }),
+              !suffix.contains(where: missing.contains) else { throw Failure("missing or unexpected item") }
         var args = request.arguments.dropLast(suffix.count)
         while let verb = args.popFirst(), let field = args.popFirst() {
             let key: String
@@ -39,8 +44,9 @@ private final class FakeBar: BarExchange {
                      "workspace.controller"] + (1...20).reversed().map { "workspace.\($0)" }
         let root = "/Users/test/.config/sketchybar"
         var replies = try JSONSerialization.data(withJSONObject: [
-            "height": 34, "drawing": "on", "position": "top", "hidden": hidden ? "on" : "off", "items": names
+            "height": 34, "drawing": "on", "position": "top", "hidden": hidden ? "on" : "off", "items": names.filter { !missing.contains($0) }
         ] as [String: Any])
+        if suffix == ["--query", "bar"] { return replies }
         for sleep in [true, false] {
             let script = sleep && changed ? "other" : root + "/plugins/" + (sleep ? "sleep.sh" : "workspaces.sh")
             let spec: [String: Any] = [
@@ -50,7 +56,9 @@ private final class FakeBar: BarExchange {
             ]
             let row: [String: Any] = ["name": sleep ? "sleep" : "workspace.controller", "type": "item",
                                       "geometry": ["drawing": sleep ? "on" : "off"], "scripting": spec]
-            replies.append(try JSONSerialization.data(withJSONObject: row))
+            let data = try JSONSerialization.data(withJSONObject: row)
+            if suffix == ["--query", "sleep"] { return data }
+            replies.append(data)
         }
         return replies
     }
@@ -149,7 +157,16 @@ extension Checks {
         changed.changed = true
         try view.restore()
         try expect(!changed.hidden && changed.always && changed.writes.last == "hidden=off", "overwrote external change")
-        print("PASS · original bar qualification, visibility and sleep continuity, eight fault cuts, independent restoration")
+        for name in ["sleep", "workspace.controller"] {
+            let vanishing = FakeBar(), bridge = try vanishing.view()
+            try bridge.begin {}
+            vanishing.missing.insert(name)
+            try refusal { _ = try bridge.read() }
+            try bridge.restore()
+            try expect(!vanishing.hidden && vanishing.always == (name == "sleep"),
+                       "rollback stranded on missing plugin or recreated deleted item")
+        }
+        print("PASS · visibility and sleep continuity, eight fault cuts, deleted plugins, independent restoration")
     }
 
     static func supervision() throws {
