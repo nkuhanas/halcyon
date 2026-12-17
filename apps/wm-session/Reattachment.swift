@@ -21,7 +21,7 @@ package struct ChangedFrame {
 
     static func confirm(_ window: NativeWindow, row: ServerCut.Row, checking: () throws -> Void) throws -> Self? {
         try checking()
-        guard row.frame == window.initial, RestartWindowNumber.read(window.element) == row.alias else { return nil }
+        guard row.frame == window.initial, ElementNumber.read(window.element) == row.alias else { return nil }
         let handles = try NativeWindow.windows(window.life, checking: checking)
         try checking()
         let server = try ServerCut()
@@ -29,7 +29,7 @@ package struct ChangedFrame {
         let again = try NativeWindow(row, server, window.id.id.session, generation: window.id.id.generation,
                                      life: window.life, handles: handles, checking: checking)
         try checking()
-        let number = RestartWindowNumber.read(again.element)
+        let number = ElementNumber.read(again.element)
         try checking()
         guard window.life.current, window.id == again.id else { return nil }
         return Self(window.id, frame: row.frame, first: row.alias, second: number, repeated: again.initial,
@@ -85,15 +85,53 @@ package struct Reattachment {
         })
         guard let matches = match(rows: candidates, handles: handles.map(\.1), number: { index in
             guard Clock.now < deadline else { return nil }
-            return RestartWindowNumber.read(handles[index].0)
+            return ElementNumber.read(handles[index].0)
         }) else { throw WMFailure.ambiguous }
         return matches
     }
 }
 
+// A new arrival has no saved home. Even when another AX window is not
+// readable we can ask for this exact number on each overlapping handle.
+// Refuse rounded targets, duplicate numbers or an ambiguous private read.
+package struct NewWindowNumber {
+    let alias: UInt32
+    let frame: Rect
+
+    package init?(_ alias: UInt32, frame: Rect) {
+        guard alias != 0, frame.valid else { return nil }
+        self.alias = alias
+        self.frame = frame
+    }
+
+    package func index(_ frames: [Rect], number: (Int) throws -> UInt32?) rethrows -> Int? {
+        guard frames.count <= OwnerDesk.limit else { return nil }
+        var found: Int?
+        var seen = Set<UInt32>()
+        for index in frames.indices where frames[index].matches(frame) {
+            guard let value = try number(index), value != 0, seen.insert(value).inserted else { return nil }
+            if value == alias, frames[index] == frame { found = index }
+        }
+        return found
+    }
+
+    package func confirms(_ first: Int?, _ next: Int?, same: (Int, Int) -> Bool) -> Bool {
+        guard let first, let next else { return false }
+        return same(first, next)
+    }
+
+    func identify(_ handles: [(AXUIElement, Rect)], checking: () throws -> Void) throws -> Int {
+        guard let result = try index(handles.map(\.1), number: { index in
+            try checking()
+            return ElementNumber.read(handles[index].0)
+        }) else { throw WMFailure.ambiguous }
+        return result
+    }
+}
+
 // Private, read-only, optional. Resolve from the loaded frameworks only.
 // Never use a WindowServer number as a substitute for a valid AX element.
-private enum RestartWindowNumber {
+private enum ElementNumber {
     private typealias Read = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
     private static let lookup: Read? = {
         guard let process = dlopen(nil, RTLD_LAZY | RTLD_LOCAL) else { return nil }

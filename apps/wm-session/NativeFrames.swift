@@ -11,6 +11,7 @@ final class Fences: Sendable {
     let suspended = Atomic<Bool>(false)
     let inbox = OwnerInbox()
     let generation = Atomic<UInt64>(0)
+    let inventoryEpoch = Atomic<UInt64>(0)
     let pointer = Atomic<UInt64>(0)
     let landingLaunch = Mutex<LandingLaunch?>(nil)
 
@@ -94,6 +95,10 @@ final class NativeFrames: FramePort {
             }
             signals[item.life]?.watch(item)
         }
+    }
+
+    func activation(of pid: pid_t) -> UInt64 {
+        signals.first(where: { $0.key.pid == pid })?.value.activation ?? 0
     }
 
     func retire(_ id: ManagedWindow) {

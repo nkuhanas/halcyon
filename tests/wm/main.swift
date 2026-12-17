@@ -46,6 +46,7 @@ do {
     try checkConstrainedArrival()
     try checkSiblingFit()
     try checkWindowJoin()
+    try checkFreshWindows()
     try checkFloatingOrder()
     try checkUtilityPanel()
     try checkParkedSplit()

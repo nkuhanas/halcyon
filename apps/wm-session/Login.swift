@@ -340,6 +340,13 @@ extension WindowSession {
                         print("Cursor · \(n.cursorMatched ?? 0) matched · \(n.cursorUnconfirmed ?? 0) unconfirmed · \(n.cursorWithheld ?? 0) withheld")
                     }
                 }
+                if let a = record.latest?.launches.discovery {
+                    print("Outside shortcuts · \(a.placed) placed · \(a.background) without focus · \(a.numbered) exact number joins")
+                    if let ns = a.verifiedNS {
+                        print(String(format: "First observed to verified · %.1f ms median · %.1f ms p95 · %d samples",
+                                     Double(ns.median) / 1e6, Double(ns.p95) / 1e6, a.samples))
+                    }
+                }
                 if let cost = record.costs.first {
                     print(String(format: "WM + guard · %.2f%% CPU · %.2f MiB median physical memory",
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))

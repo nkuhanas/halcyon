@@ -47,6 +47,9 @@ actor Executor {
     var homeRetries = HomeRetries()
     var generation: UInt64 = 0
     var known = Set<UInt32>()
+    var freshWindows = FreshWindows()
+    var lastDiscovery: pid_t?
+    var discovery = DiscoveryCosts()
     var admissions: AdmissionHolds
     var departures = Departures()
     var launching: LaunchOrigin?
@@ -63,7 +66,7 @@ actor Executor {
         let newFloat: WorkspaceFloatOrigin?
     }
     var pendingCandidates: [UInt32: PendingCandidate] = [:]
-    var deferredCandidates: [UInt32: (pid: pid_t, activation: UInt64)] = [:]
+    var deferredCandidates: [UInt32: DeferredWindow] = [:]
     var launchProbe = WindowProbe()
     var closes = CloseWatch()
     var closeFocus: CloseFocus?
@@ -208,6 +211,7 @@ actor Executor {
     func sample(outline: OutlineHealth?, observedStream: Bool) -> WriterReceipt? {
         guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
         launches.input = fences.inbox.launchInput
+        launches.discovery = discovery.summary
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
                              input: timings.report, stream: observedStream, launches: launches, tiling: tiling.report,
                              hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery,
@@ -236,6 +240,7 @@ actor Executor {
         }
         if launching == nil && arrival == nil { launches.awaiting = nil }
         launches.input = fences.inbox.launchInput
+        launches.discovery = discovery.summary
         let receipt = WriterReceipt(writes: writes, frames: frames, visibleSplits: splits, input: timings.report,
                                     stream: observedStream, interrupted: interrupted,
                                     failure: failure,

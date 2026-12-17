@@ -14,6 +14,7 @@ final class NativeWindow {
     let life: Lifetime
     let element: AXUIElement
     let initial: Rect
+    let numberMatched: Bool
     private let application: NSRunningApplication?
     let bundle: String?
     private(set) lazy var workspaceClient = WorkspaceClient.accepts(application)
@@ -54,7 +55,20 @@ final class NativeWindow {
         return WindowTraits.ordinary(items)
     }
 
+    struct Inventory {
+        let handles: [(AXUIElement, Rect)]
+        let complete: Bool
+    }
+
     static func windows(_ life: Lifetime, checking: () throws -> Void = {}) throws -> [(AXUIElement, Rect)] {
+        let result = try inventory(life, checking: checking)
+        guard result.complete else { throw TrialError.inventory }
+        return result.handles
+    }
+
+    // A transient auxiliary window can lack a frame. Never use an incomplete
+    // list for a geometry join. A new surface can still prove its own identity.
+    static func inventory(_ life: Lifetime, checking: () throws -> Void) throws -> Inventory {
         try checking()
         guard trusted else { throw TrialError.access }
         let app = AXUIElementCreateApplication(life.pid)
@@ -67,12 +81,16 @@ final class NativeWindow {
               life.current else {
             throw TrialError.inventory
         }
-        return try windows.map { window in
+        var readable: [(AXUIElement, Rect)] = []
+        for window in windows {
             try checking()
-            guard AXUIElementSetMessagingTimeout(window, 0.075) == .success, let rect = frame(window)
-            else { throw TrialError.inventory }
-            return (window, rect)
+            if AXUIElementSetMessagingTimeout(window, 0.075) == .success, let rect = frame(window) {
+                readable.append((window, rect))
+            }
         }
+        try checking()
+        guard life.current else { throw WMFailure.identityChanged }
+        return Inventory(handles: readable, complete: readable.count == windows.count)
     }
 
     private static func joined(_ row: ServerCut.Row, _ server: ServerCut,
@@ -119,6 +137,35 @@ final class NativeWindow {
         try self.init(joined: row, session, generation: generation, life: life, handle: handle, frame: frame)
     }
 
+    // The public match always wins. Only a recent birth can fall back to
+    // two exact per-handle number reads. No extension to restart, resume,
+    // the stream path or ordinary frame dispatch.
+    static func discover(_ row: ServerCut.Row, _ server: ServerCut, _ session: SessionID, generation: UInt64,
+                         life: Lifetime, list: Inventory, retained: [NativeWindow], fresh: FreshWindows.Origin?,
+                         checking: () throws -> Void) throws -> NativeWindow {
+        if list.complete {
+            do {
+                return try NativeWindow(row, server, session, generation: generation, life: life,
+                                        handles: list.handles, retained: retained, checking: checking)
+            } catch WMFailure.ambiguous {}
+        }
+        guard let fresh, fresh.pid == life.pid, fresh.birth == life.birth, fresh.alias == row.alias,
+              fresh.live(at: Clock.now), let match = NewWindowNumber(row.alias, frame: row.frame),
+              row.pid == life.pid, row.onScreen, row.layer == 0 else { throw WMFailure.ambiguous }
+        try checking()
+        let first = try match.identify(list.handles, checking: checking)
+        let next = try inventory(life, checking: checking)
+        let second = try match.identify(next.handles, checking: checking)
+        try checking()
+        guard match.confirms(first, second, same: { CFEqual(list.handles[$0].0, next.handles[$1].0) }),
+              !retained.contains(where: { CFEqual($0.element, next.handles[second].0) }),
+              try ServerCut(single: row.alias).rows[row.alias] == row, life.current, fresh.live(at: Clock.now)
+        else { throw WMFailure.ambiguous }
+        try checking()
+        return try NativeWindow(joined: row, session, generation: generation, life: life,
+                                handle: next.handles[second].0, frame: next.handles[second].1, numberMatched: true)
+    }
+
     // Restart only. No frame or focus effects. AX order may change across
     // the two enumerations, but each number must resolve to the same element.
     static func reattach(_ group: Reattachment, generations: [UInt32: UInt64], in session: SessionID,
@@ -145,12 +192,13 @@ final class NativeWindow {
     }
 
     private init(joined row: ServerCut.Row, _ session: SessionID, generation: UInt64, life: Lifetime,
-                 handle: AXUIElement, frame: Rect) throws {
+                 handle: AXUIElement, frame: Rect, numberMatched: Bool = false) throws {
         guard Self.ordinary(handle), Self.writable(handle, kAXSizeAttribute), Self.writable(handle, kAXPositionAttribute)
         else { throw WMFailure.unsupported }
         self.life = life
         element = handle
         initial = frame
+        self.numberMatched = numberMatched
         number = row.alias
         application = NSRunningApplication(processIdentifier: row.pid)
         bundle = application?.bundleIdentifier

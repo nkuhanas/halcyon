@@ -157,7 +157,7 @@ for path in session.glob("*.swift"):
         assert source.count("dlopen(nil, RTLD_LAZY | RTLD_LOCAL)") == 1
         assert not re.search(r"AXUIElement(?:Set|Perform)|CGWarp|@_silgen_name", source)
     else:
-        assert not re.search(r"_AXUIElementGetWindow|dlsym\(|dlopen\(|RestartWindowNumber", source), path
+        assert not re.search(r"_AXUIElementGetWindow|dlsym\(|dlopen\(|RestartWindowNumber|ElementNumber\b", source), path
     if path.name == "NativeLedger.swift":
         assert source.index("catch WMFailure.ambiguous") < source.index("NativeWindow.reattach(")
         assert "home.observed.frame == row.frame" in source and "home.birth == life.birth" in source

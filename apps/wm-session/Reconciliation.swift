@@ -69,6 +69,15 @@ extension Executor {
         }
         streamFit.reset()
         let server = try ServerCut()
+        if order.resident && !stream {
+            let revision = fences.inventoryEpoch.load(ordering: .acquiring)
+            freshWindows.observe(server.rows.mapValues(\.pid), desk: tx.desk, at: Clock.now,
+                                 generation: revision) { alias, pid in
+                guard pid != getpid(), server.rows[alias]?.layer == 0, tx.mayDiscover(alias),
+                      !known.contains(alias), frames.suspended[alias] == nil else { return nil }
+                return (try? Lifetime(pid))?.birth
+            }
+        }
         let evidence = frames.losses(server, pending: departures.pending)
         switch try departures.inspect(evidence, now: Clock.now) {
         case .stable: break
@@ -175,7 +184,8 @@ extension Executor {
 
     private func deferCandidate(_ row: ServerCut.Row, epoch: UInt64) {
         if deferredCandidates.count < OwnerDesk.limit {
-            deferredCandidates[row.alias] = (row.pid, epoch)
+            deferredCandidates[row.alias] = DeferredWindow(pid: row.pid, activation: epoch,
+                                                            focus: port?.activation(of: row.pid) ?? 0)
         } else {
             known.insert(row.alias)
         }
@@ -194,8 +204,8 @@ extension Executor {
         // appears. Retry a missed join once the app actually returns. This
         // does no AX work on dormant candidates or on a repeated idle cut.
         deferredCandidates = deferredCandidates.filter {
-            server.rows[$0.key]?.pid == $0.value.pid &&
-                ($0.value.pid != active || $0.value.activation == epoch)
+            $0.value.remains(owner: server.rows[$0.key]?.pid, active: active, activation: epoch,
+                             focus: frames.activation)
         }
         let appeared = server.order.filter { row in
             row.pid != getpid() && row.manageable && !known.contains(row.alias)
@@ -229,7 +239,9 @@ extension Executor {
                 return false
             }
             if let ticket = arrival, UInt64(row.pid) == ticket.process { return true }
-            if row.pid != active && pending.sibling == nil &&
+            let newborn = freshWindows.origin(row.alias, pid: row.pid)
+            if let newborn { requestCut(newborn.next(after: now)) }
+            if row.pid != active && newborn == nil && pending.sibling == nil &&
                 !(order.resident && row.workspaceFloat && pending.newFloat != nil) {
                 return order.resident && now - first >= 150 * Clock.ms &&
                     ProfileSnapshot.installed?.profile.home(for:
@@ -250,25 +262,51 @@ extension Executor {
             launchProbe.candidate(at: seen)
             launches.awaiting = .accessibleWindow
         }
+        guard sequence == intent else { return nil }
+        // Share the initial AX inventory per process. Slow apps yield
+        // between calls to owner input and to the other pending processes.
+        let until = Clock.now + 130 * Clock.ms
+        let retained = Array(frames.windows.values)
         var additions: [NativeWindow] = []
-        for pid in Set(eligible.map(\.pid)).sorted() {
+        let processes = DiscoveryOrder.processes(Set(eligible.map(\.pid)), after: lastDiscovery,
+                                                  ticket: arrival.flatMap { pid_t(exactly: $0.process) })
+        func check() throws {
+            guard sequence == intent, Clock.now < until else { throw WMFailure.stale }
+        }
+        for pid in processes {
+            guard sequence == intent, Clock.now < until else { break }
+            lastDiscovery = pid
             guard let application = NSRunningApplication(processIdentifier: pid),
                   application.activationPolicy == .regular, !application.isHidden,
-                  let life = try? Lifetime(pid), let handles = try? NativeWindow.windows(life) else { continue }
+                  let life = try? Lifetime(pid) else { continue }
+            guard let list = try? NativeWindow.inventory(life, checking: check) else {
+                discovery.readMisses += 1
+                continue
+            }
             for row in eligible where row.pid == pid {
+                guard sequence == intent, Clock.now < until else { break }
                 generation += 1
-                if let item = try? NativeWindow(row, server, topology.session, generation: generation,
-                                                life: life, handles: handles,
-                                                retained: Array(frames.windows.values)) {
+                do {
+                    let item = try NativeWindow.discover(row, server, topology.session, generation: generation,
+                                                         life: life, list: list, retained: retained,
+                                                         fresh: freshWindows.origin(row.alias, pid: pid), checking: check)
                     guard admissions.admits(item.id) else {
-                        // Suppress this candidate only. Other apps, new
-                        // windows, and owner commands keep their lanes.
+                        // A hold follows the exact lifetime across reconnects.
                         deferCandidate(row, epoch: epoch)
                         continue
                     }
                     additions.append(item)
-                }
+                } catch WMFailure.ambiguous { discovery.ambiguousReads += 1 }
+                catch WMFailure.unsupported { continue }
+                catch { discovery.readMisses += 1 }
             }
+        }
+        guard sequence == intent else { return nil }
+        if Clock.now >= until {
+            discovery.budgetYields += 1
+            // Never claim that a launch matched a unique window from a
+            // partial batch. A later cut can establish attribution.
+            if arrival != nil { return nil }
         }
 
         if let ticket = arrival {
@@ -322,46 +360,55 @@ extension Executor {
                     return Feedback(tx, "Placed on \(origin)", land: !exposed && item.ownsFocus())
                 }
             } catch WMFailure.ambiguous {
-                for item in additions where item.id.process == ticket.process { known.insert(item.number) }
+                // Ambiguous attribution cancels the launch ticket. It must
+                // not blacklist independently identifiable new windows.
                 retireLaunch()
+                requestCut(Clock.now)
                 return Feedback(tx, "Launch ambiguous")
             }
         }
 
-        var candidate = additions.first(where: { $0.ownsFocus() })
-        if candidate == nil && order.resident {
-            candidate = additions.first(where: { ProfileSnapshot.installed?.profile.home(for: $0.bundle) != nil })
-        }
-        func newFloatSlot(_ item: NativeWindow) -> Int? {
+        guard sequence == intent, !additions.isEmpty else { return nil }
+        let visibleFloats = additions.compactMap { item -> (ManagedWindow, Int)? in
             guard order.resident, let hint = pendingCandidates[item.number]?.newFloat,
                   server.rows[item.number]?.workspaceFloat == true, item.workspaceClient,
-                  ProfileSnapshot.installed?.profile.floats(item.bundle) == true else { return nil }
-            return hint.destination(item.initial, birth: item.life.birth, desk: tx.desk)
+                  ProfileSnapshot.installed?.profile.floats(item.bundle) == true,
+                  let slot = hint.destination(item.initial, birth: item.life.birth, desk: tx.desk)
+            else { return nil }
+            return (item.id, slot)
         }
-        // Hover can already have returned focus to a tile. A unique new
-        // cooperating float can join without taking keyboard focus back.
-        if candidate == nil && arrival == nil {
-            let floats = additions.filter { newFloatSlot($0) != nil }
-            if floats.count == 1 { candidate = floats.first }
-        }
-        func origin(of item: NativeWindow) -> SiblingOrigin? {
+        let siblings = additions.compactMap { item -> (ManagedWindow, SiblingOrigin)? in
             guard let hint = pendingCandidates[item.number]?.sibling,
                   hint.accepts(item.id, frame: item.initial, on: tx.desk) else { return nil }
-            return hint
+            return (item.id, hint)
         }
-        if candidate == nil && order.resident && arrival == nil {
-            let siblings = additions.filter { origin(of: $0) != nil }
-            if siblings.count == 1 { candidate = siblings.first }
+        let choices = additions.compactMap { item -> ArrivalChoice? in
+            let focused = item.ownsFocus()
+            let free = order.resident && arrival == nil
+            let float = (focused || (free && visibleFloats.count == 1))
+                ? visibleFloats.first(where: { $0.0 == item.id })?.1 : nil
+            let sibling = (focused || (free && siblings.count == 1))
+                ? siblings.first(where: { $0.0 == item.id })?.1 : nil
+            let origin = order.resident && !item.isStream && server.rows[item.number]?.layer == 0
+                ? freshWindows.origin(item.number, pid: item.life.pid) : nil
+            let routed = (focused || order.resident) ? ProfileSnapshot.installed?.profile.home(for: item.bundle) : nil
+            return ArrivalChoice(window: item.id, focused: focused, home: routed, utility: float, sibling: sibling,
+                                 origin: origin, desk: tx.desk, pointer: pointer, now: Clock.now)
         }
-        guard sequence == intent, let item = candidate else { return nil }
-        let sibling = origin(of: item)
-        let destination = ProfileSnapshot.installed?.profile.home(for: item.bundle)
-            ?? newFloatSlot(item) ?? sibling?.slot ?? tx.desk.selected
-        let hint = Placement(anchor: sibling?.anchor.id ?? tx.desk.selection?.id,
-                             pointer: destination == tx.desk.selected ? pointer : nil)
-        guard try adopt(item, in: destination, nextTo: hint, frames, tx) != nil else {
+        guard let choice = choices.min(by: { $0.precedes($1) }),
+              let item = additions.first(where: { $0.id == choice.window }), sequence == intent else { return nil }
+        // Independently catch a vanished, animating or recycled surface
+        // before making room for it. A failed read leaves the probe alive.
+        guard let verified = try? item.read(ServerCut(single: item.number)),
+              verified.matches(item.initial), sequence == intent else { return nil }
+        let destination = choice.slot
+        let seen = pendingCandidates[item.number]?.first
+        guard try adopt(item, in: destination, nextTo: choice.hint, frames, tx) != nil else {
             return Feedback(tx, "Reserved for stream")
         }
+        discovery.committed(first: seen, verified: Clock.now, background: choice.background,
+                            numbered: item.numberMatched)
+        if choices.count > 1 { requestCut(Clock.now) }
         if tx.desk.exposed(item.id), item.ownsFocus(),
            CursorFocus.accepts(item.id, in: tx.desk, pointer: pointer, enabled: pointerOwnsFocus) {
             _ = try tx.notice(item.id, current: { sequence == intent })
@@ -401,6 +448,7 @@ extension Executor {
             throw error
         }
         known.insert(item.number)
+        freshWindows.remove(item.number)
         pendingCandidates[item.number] = nil
         return outcome
     }

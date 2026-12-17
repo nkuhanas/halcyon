@@ -49,6 +49,7 @@ package struct LaunchCounts: Codable, Sendable, Equatable {
         case process, surface, accessibleWindow, stableFrame, placement
     }
     package var awaiting: Waiting?
+    package var discovery: DiscoveryCosts.Summary?
     package var input: OwnerInbox.LaunchInput?
     package enum Withheld: String, Sendable, Codable {
         case previousLaunch, destination, focus, expired, superseded, stream, unavailable, closing

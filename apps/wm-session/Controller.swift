@@ -18,6 +18,7 @@ final class Controller {
     private var rest = SessionRest()
     private var started: UInt64?
     private var schedule = ObservationSchedule()
+    private var applications = ApplicationProbe()
     private var wake: Timer?
     private var scheduledAt: UInt64?
     private var notices: Task<Void, Never>?
@@ -152,8 +153,9 @@ final class Controller {
             center.addObserver(self, selector: #selector(resumeSession), name: name, object: nil)
         }
         center.addObserver(self, selector: #selector(activated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
-        for name in [NSWorkspace.didLaunchApplicationNotification,
-                     NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didHideApplicationNotification,
+        center.addObserver(self, selector: #selector(launched(_:)), name: NSWorkspace.didLaunchApplicationNotification,
+                           object: nil)
+        for name in [NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didHideApplicationNotification,
                      NSWorkspace.didUnhideApplicationNotification] {
             center.addObserver(self, selector: #selector(changed), name: name, object: nil)
         }
@@ -169,12 +171,22 @@ final class Controller {
         if role == .stream { observedStream = true }
         if streaming != (role == .stream) {
             streaming = role == .stream
+            fences.inventoryEpoch.wrappingAdd(1, ordering: .acquiringAndReleasing)
             cursorIntent = nil
             decoration?.clear()
             resetHover()
             schedule.request(Clock.now)
         }
         return role
+    }
+
+    @objc private func launched(_ note: Notification) {
+        if order.resident, active, !closing, !rest.suspended, !streaming,
+           let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+           app.activationPolicy == .regular {
+            applications.launched(at: Clock.now)
+        }
+        changed()
     }
 
     @objc private func activated() {
@@ -221,6 +233,8 @@ final class Controller {
         guard order.resident, active else { finish(.topology, hard: true); return }
         guard !closing else { return }
         rest.sleep()
+        applications = ApplicationProbe()
+        fences.inventoryEpoch.wrappingAdd(1, ordering: .acquiringAndReleasing)
         cursorIntent = nil
         decoration?.clear()
         fences.suspended.store(true, ordering: .releasing)
@@ -455,6 +469,7 @@ final class Controller {
         }
         guard schedule.ready(now) else { return }
         schedule.begin(now)
+        if let next = applications.next(after: now) { schedule.request(next) }
         wake?.invalidate()
         wake = nil
         scheduledAt = nil

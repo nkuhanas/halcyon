@@ -6,17 +6,33 @@ import Synchronization
 // the main actor. Removing the callback before teardown makes a late
 // notification harmless, including when the OS recycles a process ID.
 final class WindowSignals {
-    private static let routes = Mutex<[ObjectIdentifier: AsyncStream<Void>.Continuation]>([:])
+    private struct Route {
+        let sink: AsyncStream<Void>.Continuation
+        var changed: UInt64 = 0
+    }
+    private static let routes = Mutex<[ObjectIdentifier: Route]>([:])
     private let observer: AXObserver
+
+    // Revisit a deferred window if its own app changes AX focus without
+    // changing the foreground process. Moves and resizes never rearm it.
+    var activation: UInt64 {
+        Self.routes.withLock { $0[ObjectIdentifier(observer)]?.changed ?? 0 }
+    }
 
     init?(_ life: Lifetime, sink: AsyncStream<Void>.Continuation) {
         var source: AXObserver?
-        guard life.current, AXObserverCreate(life.pid, { observer, _, _, _ in
-            let destination = WindowSignals.routes.withLock { $0[ObjectIdentifier(observer)] }
+        guard life.current, AXObserverCreate(life.pid, { observer, _, name, _ in
+            let changed = CFEqual(name, kAXFocusedWindowChangedNotification as CFString)
+                || CFEqual(name, kAXWindowCreatedNotification as CFString)
+            let key = ObjectIdentifier(observer)
+            let destination = WindowSignals.routes.withLock { routes in
+                if changed { routes[key]?.changed &+= 1 }
+                return routes[key]?.sink
+            }
             destination?.yield(())
         }, &source) == .success, let source else { return nil }
         observer = source
-        Self.routes.withLock { $0[ObjectIdentifier(source)] = sink }
+        Self.routes.withLock { $0[ObjectIdentifier(source)] = Route(sink: sink) }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(source), .commonModes)
         let app = AXUIElementCreateApplication(life.pid)
         guard AXUIElementSetMessagingTimeout(app, 0.025) == .success, life.current else { return }
