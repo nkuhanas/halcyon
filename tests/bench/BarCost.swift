@@ -63,11 +63,15 @@ private struct Window: Encodable {
 private func verify(_ pids: [pid_t]) {
     let ids = pids.prefix(2).map { identity($0, executable: "halcyon-bar") }
     guard ids[0].path == ids[1].path, ids[0].parent == pids[1] || ids[1].parent == pids[0] else { fail() }
-    if pids.count == 4 || pids.count == 5 || pids.count == 10 {
+    if [4, 5, 7, 10].contains(pids.count) {
         let wm = identity(pids[2], executable: "halcyon-wm")
         let worker = identity(pids[3], executable: "halcyon-wm")
         guard wm.parent == 1, worker.parent == pids[2], worker.path == wm.path else { fail() }
-        if pids.count == 5, let pointer {
+        if pids.count == 7 {
+            _ = identity(pids[5], executable: "Karabiner-Console-User-Server")
+            _ = identity(pids[6], executable: "Karabiner-Core-Service")
+        }
+        if let pointer {
             _ = identity(pids[4], executable: pointer)
         }
         if pids.count == 10 {
@@ -129,14 +133,15 @@ private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Wind
     }
     if pids.count >= 4 {
         var components = ["bar": group(0..<2), "wm": group(2..<4)]
-        if pids.count == 5 { components["pointer"] = group(4..<5) }
+        if pointer != nil { components["pointer"] = group(4..<5) }
+        if pids.count == 7 { components["keyboardUser"] = group(5..<7) }
         if pids.count == 10 {
             components["modeStreams"] = group(4..<6)
             components["standby"] = group(6..<7)
             components["watcher"] = group(7..<10)
         }
-        let retired = pids.count == 10 || pointer == "LinearMouse"
-        return Window(native: group(0..<(retired ? 4 : pids.count)), predecessor: retired ? group(4..<pids.count) : nil,
+        let boundary = pids.count == 7 ? 5 : (pids.count == 10 || pointer == "LinearMouse" ? 4 : pids.count)
+        return Window(native: group(0..<boundary), predecessor: boundary < pids.count ? group(boundary..<pids.count) : nil,
                       combined: group(0..<pids.count), components: components)
     }
     let native = group(0..<2)
@@ -146,9 +151,10 @@ private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Wind
 
 let args = Array(CommandLine.arguments.dropFirst())
 let cohort = args.first == "--cohort"
-let pointer = ["--input": "halcyon-input", "--linearmouse": "LinearMouse"][args.first ?? ""]
+let pointer = ["--karabiner": "halcyon-input", "--keyboard": "halcyon-input",
+               "--input": "halcyon-input", "--linearmouse": "LinearMouse"][args.first ?? ""]
 let desktop = args.first == "--desktop" || pointer != nil
-guard (desktop && (pointer != nil ? args.count == 6 : [5, 11].contains(args.count))) || (cohort && [3, 4].contains(args.count)) ||
+guard (desktop && (pointer != nil ? args.count == (args.first == "--karabiner" ? 8 : 6) : [5, 11].contains(args.count))) || (cohort && [3, 4].contains(args.count)) ||
     (args.first == "--live" && args.count == 3) else { exit(64) }
 let pids = args.dropFirst().compactMap { pid_t($0) }
 guard Set(pids).count == args.count - 1 else { exit(64) }

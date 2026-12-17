@@ -48,6 +48,16 @@ def cohort(pointer=None):
         chosen, absent = ("LinearMouse", "halcyon-input") if pointer == "--linearmouse" else ("halcyon-input", "LinearMouse")
         needed(not members(absent))
         result.append(one(chosen))
+        if pointer in ("--karabiner", "--keyboard"):
+            for name in ("Karabiner-Console-User-Server", "Karabiner-Core-Service"):
+                # pgrep truncates long Darwin process names. Match the full
+                # executable path, then independently verify it in the sampler.
+                ids = sub.run(["/usr/bin/pgrep", "-U", str(os.getuid()), "-f", r"^/.*/" + name + r"( |$)"],
+                              text=True, capture_output=True, timeout=3)
+                needed(ids.returncode in (0, 1))
+                users = ids.stdout.split()
+                needed(len(users) == (1 if pointer == "--karabiner" else 0))
+                result += users
     elif wm["incumbent"] == "disabled":
         watch = one("bash", "1", r"dwindle-watch\.sh")
         shell = one("bash", watch, r"dwindle-watch\.sh")
@@ -60,7 +70,7 @@ def cohort(pointer=None):
 
 if __name__ == "__main__":
     pointer = sys.argv[2] if len(sys.argv) == 3 else None
-    needed(len(sys.argv) in (2, 3) and pointer in (None, "--linearmouse", "--input")
+    needed(len(sys.argv) in (2, 3) and pointer in (None, "--linearmouse", "--input", "--karabiner", "--keyboard")
            and Path(sys.argv[1]).name == "measure")
     try:
         start = cohort(pointer)
