@@ -1,0 +1,15 @@
+{"max":292,"median":125,"n":5000,"operation":"two-assertion-policy","p95":167,"p99":167,"unit":"ns","warmup":24}
+{"max":3208,"median":1500,"n":2000,"operation":"tunnel-projection","p95":1584,"p99":1625,"unit":"ns","warmup":24}
+{"max":26875,"median":9458,"n":1000,"operation":"history-insert-project","p95":10375,"p99":10625,"unit":"ns","warmup":24}
+{"max":535125,"median":449750,"n":200,"operation":"eight-private-file-urls","p95":469250,"p99":479791,"unit":"ns","warmup":24}
+{"max":63750,"median":20208,"n":1000,"operation":"socketpair-status","p95":21042,"p99":23375,"unit":"ns","warmup":24}
+{"max":334,"median":166,"n":5000,"operation":"two-assertion-policy","p95":167,"p99":250,"unit":"ns","warmup":24}
+{"max":9792,"median":1459,"n":2000,"operation":"tunnel-projection","p95":1542,"p99":1625,"unit":"ns","warmup":24}
+{"max":28792,"median":9292,"n":1000,"operation":"history-insert-project","p95":9750,"p99":10334,"unit":"ns","warmup":24}
+{"max":480334,"median":451833,"n":200,"operation":"eight-private-file-urls","p95":468417,"p99":477583,"unit":"ns","warmup":24}
+{"max":57208,"median":20416,"n":1000,"operation":"socketpair-status","p95":21208,"p99":24667,"unit":"ns","warmup":24}
+{"max":334,"median":125,"n":5000,"operation":"two-assertion-policy","p95":167,"p99":167,"unit":"ns","warmup":24}
+{"max":2958,"median":1541,"n":2000,"operation":"tunnel-projection","p95":1625,"p99":1708,"unit":"ns","warmup":24}
+{"max":27417,"median":9291,"n":1000,"operation":"history-insert-project","p95":10292,"p99":10792,"unit":"ns","warmup":24}
+{"max":497583,"median":452708,"n":200,"operation":"eight-private-file-urls","p95":469208,"p99":481042,"unit":"ns","warmup":24}
+{"max":53042,"median":20292,"n":1000,"operation":"socketpair-status","p95":21084,"p99":24834,"unit":"ns","warmup":24}

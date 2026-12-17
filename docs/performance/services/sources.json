@@ -1,0 +1,48 @@
+{
+  "collected": "2026-12-17",
+  "platform": "Apple M5 MacBook Pro, 16 GiB, macOS 26.6.2, arm64, Apple Swift 6.3.3, macOS 26.5 SDK, Swift 6 complete concurrency, release",
+  "stepMS": 250,
+  "samples": 241,
+  "revisions": {
+    "baseline": "560390ae5c3f97cbc249676db42e2d5ffd3dbce2",
+    "implementation": "ac7a8129b20e02ab09fb630a79d6fd86086953a1",
+    "heldCollector": "5d29b858701d05f9d657e1e14adc41d7f969a36e",
+    "installedCheckout": "26dfb6845850fc80e17124583f2e73cca0ec1fc6",
+    "publisherComparison": "2320415d8cced5fea1cd066e1a6c985e8f5531ed",
+    "companionBefore": "7b8a6402218fa1db3e644d3b09beaec4b312ae11",
+    "companionAfter": "8fb44c217d14b22503c221da4aac2f5fb0cf808a"
+  },
+  "oldAndNew": {
+    "displays": 2,
+    "clipboardHistory": "off",
+    "mode": "Unscripted desktop, same active login. Keep the user's selected sleep policy. No idle, battery or visible-frame claim.",
+    "before": {
+      "bar": "61eb6e60c923",
+      "wm": "09704e87b000",
+      "input": "df627407809f",
+      "settings": "86ac47a6b8d3"
+    },
+    "after": {
+      "bar": "42fffe225f54",
+      "wm": "0f6f332a7559",
+      "input": "c5c55fa018e3",
+      "settings": "aa91da39f436"
+    }
+  },
+  "cohorts": {
+    "before-normal": "--keyboard",
+    "before-held-build": "--legacy-awake",
+    "before-held": "--legacy-awake",
+    "after-held": "--native-awake"
+  },
+  "command": "tools/profile-desktop.sh --live OPTION",
+  "conditions": {
+    "before-normal": "Earlier normal-sleep cohort sampled at baseline. Six native processes. Separate context only.",
+    "before-held-build": "Earlier display helper counted with two resident owners and native WM during compilation. Separate context only.",
+    "before-held": "Seven processes, helper held, no qualification build during measurement.",
+    "after-held": "Six processes, both native holds confirmed, no legacy job or qualification build."
+  },
+  "status": "python3 -IB tests/bench/services.py --live-status",
+  "isolated": "Three runs of .build/release/halcyon-services-check benchmark",
+  "publishers": "Feed the exact companionBefore macos/yazi/copy-files-to-clipboard.applescript to python3 -IB tests/bench/private_copy.py --private-boards. Four warmups, 40 alternating pairs in ns. No picker arming, IPC, or regular pasteboard access."
+}

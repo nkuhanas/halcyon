@@ -4,6 +4,10 @@
 
 Click the clock, then **Halcyon Settings…**. The new pages use the current desktop palette. Closing Settings leaves the bar and Input in charge. None of these pages installs a login item.
 
+[Power](power.png) · [Timer panel](timer.png) · [Clipboard](clipboard.png) · [System](system.png)
+
+These offscreen renders use fixture data. In particular the example clipboard is populated, while the installed default is off.
+
 ## Power · ⌘7
 
 | What you need | Control | What survives |
@@ -14,7 +18,7 @@ Click the clock, then **Halcyon Settings…**. The new pages use the current des
 | End a temporary hold | **End timer** in either panel | The global sleep setting stays unchanged |
 | Change the persistent policy | Left-click the sun or moon, **Caps+I** or use the global control in Power | A system-wide setting that can survive reboot |
 
-A temporary hold prevents idle sleep. It grants no right to override closing the lid, choosing Sleep, a depleted battery or thermal protection. Use normal sleep before putting the Mac away. **Until stopped** still ends with the bar. A closed lid reading reports the sensor, without predicting clamshell behavior. Adapter watts describe reported capacity, not consumption.
+Timers are available when normal sleep is on. A temporary hold prevents idle sleep. It grants no right to override closing the lid, choosing Sleep, a depleted battery or thermal protection. Use normal sleep before putting the Mac away. **Until stopped** still ends with the bar. A closed lid reading reports the sensor, without predicting clamshell behavior. Adapter watts describe reported capacity, not consumption.
 
 The [feed](../../../apps/bar/Feed.swift) watches the power source and coalesces battery samples every 30 seconds, regardless of display count. The [policy](../../../integrations/machine/Power.swift) checks the global setting, lid and its own assertions every five seconds. A Mac timer holds the user-idle system assertion. A display timer or enabled persistent policy holds both system and display. The process records each returned ID, checks its name, type and level, and treats unavailable readback differently from a lost or recycled ID. Failed creation backs off for at least 15 seconds. Timed assertions have a kernel timeout plus a local expiry. Release is limited to verified IDs. No guest job or similarly named process is stopped.
 

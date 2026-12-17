@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Power, Clipboard and System · 2026-12-17 Pacific
+
+[Matched measurements and caveats](services/README.md) · [Verifier](../../tests/services_cost.py)
+
+The retired display job used 2.047 MiB. Whole desktop physical footprint averaged 65.57 MiB before and 51.24 MiB just after the updates with sleep prevention active. The difference includes process restarts. Summed RSS increased. In 40 paired private-board runs the median time to publish eight file URLs fell from 150.9 to 8.1 ms. Login execution and the live clipboard path were outside that workload.
+
 ## Native keyboard · 2026-12-17 Pacific
 
 [Measurements, workload and reproduction](keyboard/README.md) · [Verifier](../../tests/keyboard_cost.py)
