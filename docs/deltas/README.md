@@ -30,5 +30,6 @@
 | [HAL-DELTA-0025 · D46](HAL-DELTA-0025.md) | Starting point `7d2a77f26015564e4d9f06007afeeac5a29950a7` | Rooftops, flat colored rail, Storm active and one horizontal Capture selector |
 | [HAL-DELTA-0026 · D47](HAL-DELTA-0026.md) | Starting point `fc299fa28c3b8dc34cb8eddb6b2a4cbe4c724164` | Move per-device pointer behavior to Halcyon Input and expose preferences in Settings |
 | [HAL-DELTA-0027 · D48](HAL-DELTA-0027.md) | Report after `fb220b11bffe78ec65856e768965c6fdc36a8ea9` | Keep Halcyon floats visible from first appearance, independent of keyboard focus, and protect window picking |
+| [HAL-DELTA-0028 · D49](HAL-DELTA-0028.md) | Starting point `ed1edaec57fbae9d5a9e736be5ba2c780e7bdf12` | On-demand Files, Yazi routing and shared themes. System reveals verified. Ordinary folder default still resolves Finder. |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

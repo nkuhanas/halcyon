@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Files and Yazi · 2026-12-16 and 17 Pacific
+
+[Terminal and desktop measurements](files/README.md) · [Recompute](../../tests/files_cost.py)
+
+In 24 alternating pairs, the signed theme entry added 13.52 ms at the median and used 752 KiB less physical footprint at the median paired sample. No persistent Files process remains. A separate signed workspace test took 50.20 ms to reuse the current folder and 63.12 ms to open a different one in a new tab. Finder still receives some system opens.
+
 ## Input and Settings · 2026-12-16 Pacific
 
 [Pointer and desktop comparison](input/README.md) · [Recompute](../../tests/input_cost.py)

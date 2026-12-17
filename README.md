@@ -4,7 +4,7 @@ Halcyon is a native Swift desktop suite and agent control plane for macOS. The r
 
 ## Change your desktop
 
-Click the **clock → Halcyon Settings…** for mouse and trackpad tuning, appearance, workspace information and recent activity. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
+Click the **clock → Halcyon Settings…** for mouse and trackpad tuning, appearance, workspace information, recent activity and file handling. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
 
 For profile defaults and bindings, edit `profiles/local/profile.json`. This checkout ignores `profiles/local/`. A new checkout includes only [an example](profiles/example.json). Login apps read a checked private snapshot.
 
@@ -20,6 +20,14 @@ tools/apps.sh update all              # build, sign, verify and update installed
 Click the **clock** or use **Theme** in a simulator or shadow window. [Rooftops](docs/design/rooftops/README.md) uses a flat rail with Poimandres Storm, Ivory and Catppuccin Mocha. The palette applies across open Halcyon surfaces for that profile. The choice persists across launches. No theme action changes macOS appearance, app contents or wallpaper.
 
 [Shared signing](docs/deltas/HAL-DELTA-0015.md) · [Product and profile](docs/deltas/HAL-DELTA-0016.md) · [Replacement costs](docs/performance/README.md)
+
+## Files and Yazi
+
+Press **Caps+E** for a new Yazi window. Use **Clock → Halcyon Settings → Files** to open a folder, manage file types or choose workspace reuse. Click **Yazi** on a saved capture to reveal it. Local managed sessions follow the active Halcyon palette. The original standalone Yazi configuration stays in place.
+
+On the qualified Mac, **Show in Finder** through the system viewer and `open -R` reached Yazi. Plain folder opens still reached Finder. Check the two routes independently with `tools/apps.sh files status`. For a direct folder request use `open -a "Halcyon Files" "$PWD"`.
+
+[Files guide](docs/phases/Files/README.md) · [Decision and evidence](docs/deltas/HAL-DELTA-0028.md) · [Measured startup cost](docs/performance/files/README.md)
 
 ## Activity and Capture
 

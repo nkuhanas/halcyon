@@ -1,5 +1,7 @@
 # Phase register
 
+**Files and Yazi** · [Use, verify and maintain](Files/README.md) · [D49](../deltas/HAL-DELTA-0028.md) · [Startup and memory](../performance/files/README.md)
+
 **Shared UI and Capture** · [Controls, local log and qualification](SuiteUI/README.md) · [HAL-ADR-0002](../decisions/HAL-ADR-0002.md) · [Measured costs](../performance/ui-capture/README.md). D38–D40 add on-demand media capture, redacted activity, transient alerts and the common Swift presentation layer.
 
 **Shared suite** · [Local profile](../../profiles/README.md) · [D36 signing and maintenance](../deltas/HAL-DELTA-0015.md) · [D37 reusable apps and appearance](../deltas/HAL-DELTA-0016.md). Use the same runtime and independent fixtures for each profile.
