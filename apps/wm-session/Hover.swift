@@ -1,4 +1,5 @@
 import AppKit
+import DesktopCore
 import OwnerDesktop
 import WindowPlanner
 
@@ -117,21 +118,26 @@ package struct HoverCosts {
 extension Executor {
     // Hover has its own admission. Discovery, a redundant foreground
     // notification or a settling workspace must not consume the gesture.
-    func follow(_ hover: Hover, sequence: UInt64, pointer: UInt64) async throws -> (Feedback?, UInt64?) {
+    func follow(_ hover: Hover, sequence: UInt64, pointer: UInt64,
+                afterClose: DisplayID? = nil) async throws -> (Feedback?, UInt64?) {
         let (frames, tx) = try primary()
         guard let item = frames.windows[hover.window], tx.desk.exposed(item.id),
               departures.pending.isEmpty, !closes.contains(item.id),
               ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: false),
               hover.fresh(at: Clock.now), sequence == intent else {
-            hoverCosts.hold()
+            if afterClose != nil { closes.focused(verified: false, submitted: false) }
+            else { hoverCosts.hold() }
             return (nil, nil)
         }
-        if Clock.now < focusShieldUntil { return (nil, focusShieldUntil) }
+        if afterClose == nil && Clock.now < focusShieldUntil { return (nil, focusShieldUntil) }
         let before = foreground
         // Re-hit-test on the main actor *after* any slow AX validation,
         // and again between raising the window and activating its app.
         func authorize() async throws {
-            let hit = await Hover.hit()
+            let hit = await MainActor.run {
+                if let afterClose, topology.pointer()?.display != afterClose { return UInt64(0) }
+                return Hover.hit()
+            }
             try frames.grant.check(item)
             guard hover.permits(hit: hit, at: Clock.now, intentUnchanged: sequence == intent,
                                 pointerUnchanged: pointer == fences.pointer.load(ordering: .acquiring),
@@ -139,7 +145,7 @@ extension Executor {
                   foreground == before || foreground == item.life.pid else { throw WMFailure.focusChanged }
         }
         if item.ownsFocus() {
-            hoverCosts.current()
+            if afterClose == nil { hoverCosts.current() }
         } else {
             var dispatched = false
             do {
@@ -153,10 +159,12 @@ extension Executor {
                 }
                 guard try verifyFocus(item, in: frames, sequence: sequence) else { throw WMFailure.noReadback }
                 let now = Clock.now
-                hoverCosts.confirm(now - hover.entered)
+                if afterClose != nil { closes.focused(verified: true, submitted: true) }
+                else { hoverCosts.confirm(now - hover.entered) }
                 focusShieldUntil = 0
             } catch is WMFailure {
-                if dispatched { hoverCosts.miss() } else { hoverCosts.hold() }
+                if afterClose != nil { closes.focused(verified: false, submitted: dispatched) }
+                else if dispatched { hoverCosts.miss() } else { hoverCosts.hold() }
                 return (nil, nil)
             }
         }

@@ -24,10 +24,14 @@ struct Census: Sendable {
 }
 
 extension Executor {
-    func observe(sequence: UInt64, pointer: PointerSample?, panels: [UInt32]?) throws -> Census {
+    func observe(sequence: UInt64, pointer: PointerSample?, panels: [UInt32]?) async throws -> Census {
         recheckAt = nil
         var outline: OutlineObservation?
-        let update = try reconcile(sequence: sequence, pointer: pointer, panels: panels, outline: &outline)
+        var update = try reconcile(sequence: sequence, pointer: pointer, panels: panels, outline: &outline)
+        if closeFocus != nil, let restored = try await keepCursorFocus(sequence) {
+            update = restored
+            outline = nil
+        }
         requestCut(closes.next(after: Clock.now))
         guard ForegroundGuard.current == .local else {
             floatOrder.interrupt()
@@ -73,9 +77,11 @@ extension Executor {
             requestCut(until)
             return nil
         case .retire(let lost, let since):
-            return try detach(lost, pausing: [], since: since, frames, tx, observingStream: stream)
+            return try detach(lost, pausing: [], since: since, frames, tx, observingStream: stream,
+                              sequence: sequence, pointer: pointer)
         case .suspend(let hidden, let lost, let since):
-            return try detach(lost, pausing: hidden, since: since, frames, tx, observingStream: stream)
+            return try detach(lost, pausing: hidden, since: since, frames, tx, observingStream: stream,
+                              sequence: sequence, pointer: pointer)
         }
         if stream { return nil }
         if !frames.suspended.isEmpty, let feedback = try revisit(server, frames, tx, sequence: sequence) {
@@ -115,6 +121,8 @@ extension Executor {
             }
             if item.isStream { return nil }
             if tx.desk.selection != item.id {
+                guard CursorFocus.accepts(item.id, in: tx.desk, pointer: pointer, enabled: pointerOwnsFocus)
+                else { return nil }
                 guard try tx.notice(item.id, current: { sequence == intent }) else { return nil }
                 return Feedback(tx, "Workspace \(tx.desk.selected)")
             }
@@ -123,13 +131,15 @@ extension Executor {
     }
 
     private func detach(_ lost: Set<ManagedWindow>, pausing: Set<ManagedWindow>, since: UInt64,
-                        _ frames: NativeFrames, _ tx: Transactions, observingStream: Bool) throws -> Feedback? {
+                        _ frames: NativeFrames, _ tx: Transactions, observingStream: Bool,
+                        sequence: UInt64, pointer: PointerSample?) throws -> Feedback? {
         let all = lost.union(pausing)
         let hold = try pausing.map { id -> SuspendedWindow in
             guard let handle = frames.windows[id] else { throw WMFailure.identityChanged }
             return SuspendedWindow(home: try SuspendedHome(id, in: tx.desk), handle: handle)
         }
         let oldSelection = tx.desk.selection
+        let closedSelection = oldSelection.map { all.contains($0) && !closes.superseded($0, by: sequence) } ?? false
         let removal: Outcome
         do {
             removal = try tx.apply(.departed(all), observeOnly: observingStream)
@@ -147,7 +157,14 @@ extension Executor {
         for id in all { closes.departed(id, hidden: pausing.contains(id)) }
         departures = Departures()
         let removedFront = all.contains { Int32($0.process) == foreground || $0 == oldSelection }
-        return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront)
+        let pinned = pointerOwnsFocus && tx.desk.screens.count > 1
+        let local = !pinned || CursorFocus.ownsSelection(pointer, in: tx.desk)
+        closeFocus = nil
+        if pinned, closedSelection, !observingStream, sequence == intent {
+            closeFocus = CloseFocus(after: tx.desk, pointer: pointer, sequence: sequence, now: Clock.now)
+        }
+        return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront && local,
+                        landingDisplay: pinned ? pointer?.display : nil)
     }
 
     private func observeStream(_ frames: NativeFrames, _ tx: Transactions, _ sequence: UInt64) -> Feedback? {
@@ -351,7 +368,8 @@ extension Executor {
         guard try adopt(item, in: destination, nextTo: hint, frames, tx) != nil else {
             return Feedback(tx, "Reserved for stream")
         }
-        if tx.desk.exposed(item.id), item.ownsFocus() {
+        if tx.desk.exposed(item.id), item.ownsFocus(),
+           CursorFocus.accepts(item.id, in: tx.desk, pointer: pointer, enabled: pointerOwnsFocus) {
             _ = try tx.notice(item.id, current: { sequence == intent })
         }
         return Feedback(tx, "Placed on \(destination)", land: !tx.desk.exposed(item.id) && item.ownsFocus())

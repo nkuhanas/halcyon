@@ -8,8 +8,11 @@ private struct Superseded: Error {}
 struct Feedback: Sendable {
     let rail: RailState
     let land: Int?
+    let landingDisplay: DisplayID?
     let navigationVerified: Bool
-    init(_ tx: Transactions, _ status: String, land: Bool = false, navigationVerified: Bool = false) {
+    init(_ tx: Transactions, _ status: String, land: Bool = false,
+         landingDisplay: DisplayID? = nil, navigationVerified: Bool = false) {
+        self.landingDisplay = landingDisplay
         self.navigationVerified = navigationVerified
         rail = RailState(tx.desk, status)
         self.land = land ? tx.desk.selected : nil
@@ -123,7 +126,7 @@ extension Executor {
                 // retirement evidence and never press the button a second time.
                 reply = false
             }
-            closes.sent(target.id, in: slot, reply: reply, now: Clock.now)
+            closes.sent(target.id, in: slot, reply: reply, now: Clock.now, sequence: sample.sequence)
             fences.invalidations.continuation.yield(())
             return Feedback(tx, reply ? "Close requested" : "Checking close")
         case .launch(let destination):

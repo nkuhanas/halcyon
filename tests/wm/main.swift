@@ -51,6 +51,7 @@ do {
     try checkHover()
     try checkFocusDecoration()
     try checkDepartures()
+    try checkCloseFocus()
     try checkCloseLaunch()
     try checkContinuity()
     try checkRecovery()

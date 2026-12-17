@@ -351,6 +351,9 @@ final class Controller {
         guard sequence == fences.inbox.intent || reply.navigationVerified else { return }
         if let n = reply.land {
             guard publication == .normal else { return }
+            if let display = reply.landingDisplay {
+                guard topology.pointer()?.display == display, NSEvent.pressedMouseButtons == 0 else { return }
+            }
             // A late response cannot pull attention away from a stream.
             guard let role = foreground() else { return }
             if role == .stream {

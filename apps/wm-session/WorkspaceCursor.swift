@@ -21,8 +21,7 @@ package struct WorkspaceCursor: Sendable {
               target.panel.id != source.panel.id, target.panel.number != source.panel.number,
               source.bounds.intersection(target.bounds) == 0 else { return nil }
         let a = source.bounds, b = target.bounds, factor = source.panel.scale
-        guard (a.x * factor ..< a.right * factor).contains(point.x),
-              (a.y * factor ..< a.bottom * factor).contains(point.y) else { return nil }
+        guard source.contains(point) else { return nil }
 
         // Round to the closest global point, keeping the far edge exclusive.
         func axis(_ offset: Int, _ span: Int, _ length: Int) -> Int {

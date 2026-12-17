@@ -350,6 +350,9 @@ extension WindowSession {
             }
             if let c = record?.latest?.closes {
                 print("Closes · \(c.sent) requested · \(c.removed) gone · \(c.hidden) hidden · \(c.pending) pending · \(c.unresolved) unconfirmed · \(c.noReply) without reply")
+                if c.focusReturned != nil || c.focusWithheld != nil || c.focusUnconfirmed != nil {
+                    print("Focus after close · \(c.focusReturned ?? 0) verified · \(c.focusWithheld ?? 0) withheld · \(c.focusUnconfirmed ?? 0) unconfirmed")
+                }
             }
             if let f = record?.latest?.refusals, let issue = f.last {
                 print("Requests held · \(f.count) · most recent \(issue.rawValue)")

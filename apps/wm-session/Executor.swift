@@ -1,6 +1,7 @@
 import AppKit
 import BarSession
 import DesktopCore
+import DesktopProfile
 import OwnerDesktop
 import WindowPlanner
 
@@ -64,6 +65,8 @@ actor Executor {
     var deferredCandidates: [UInt32: (pid: pid_t, activation: UInt64)] = [:]
     var launchProbe = WindowProbe()
     var closes = CloseWatch()
+    var closeFocus: CloseFocus?
+    let pointerOwnsFocus = ProfileSnapshot.installed?.profile.focusFollowsPointer == true
     var refusals = Refusals()
     var recheckAt: UInt64?
     var focusShieldUntil: UInt64 = 0

@@ -53,6 +53,12 @@ assert "state.update(target, verified: observation.verified, now: now," in outli
 reconcile = (session_path.parent / "Reconciliation.swift").read_text()
 assert reconcile.index("let focus = FocusRead(") < reconcile.index("outline = OutlineObservation(") < reconcile.index(
     "guard focus == .reconcile, NSEvent.pressedMouseButtons == 0") < reconcile.index("try tx.notice(")
+assert reconcile.index("guard CursorFocus.accepts(") < reconcile.index("try tx.notice(")
+assert "closeFocus = CloseFocus(after:" in reconcile and "try await keepCursorFocus(sequence)" in reconcile
+close_focus = (session_path.parent / "CloseFocus.swift").read_text()
+assert "try await follow(" in close_focus and "afterClose: pending.display" in close_focus
+assert not re.search(r"CGWarp|AXUIElement|activate\(|\.raise\(|Timer\(", close_focus)
+assert "topology.pointer()?.display == display" in controller
 assert ".optionOnScreenAboveWindow, .optionIncludingWindow" in (session_path.parent / "ServerCut.swift").read_text()
 assert not re.search(r"orderFront|becomeKey|makeKey|\.activate\(|AXUIElement|Timer\(|CGWindowList", outline)
 assert all(label not in binary.read_bytes() for label in (b"Open Ghostty", b"Browse with Yazi"))

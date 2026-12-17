@@ -12,10 +12,14 @@ package struct CloseWatch {
         package fileprivate(set) var hidden = 0
         package fileprivate(set) var unresolved = 0
         package fileprivate(set) var pending = 0
+        package fileprivate(set) var focusReturned: Int?
+        package fileprivate(set) var focusWithheld: Int?
+        package fileprivate(set) var focusUnconfirmed: Int?
     }
 
     private struct Request {
         let slot: Int
+        let sequence: UInt64?
         var probe = WindowProbe()
     }
     private var requests: [ManagedWindow: Request] = [:]
@@ -25,11 +29,22 @@ package struct CloseWatch {
     package func contains(_ id: ManagedWindow) -> Bool { requests[id] != nil }
     package func affects(_ slot: Int) -> Bool { requests.values.contains { $0.slot == slot } }
 
+    package func superseded(_ id: ManagedWindow, by sequence: UInt64) -> Bool {
+        requests[id]?.sequence.map { $0 != sequence } ?? false
+    }
+
+    package mutating func focused(verified: Bool, submitted: Bool) {
+        if verified { counts.focusReturned = (counts.focusReturned ?? 0) + 1 }
+        else if submitted { counts.focusUnconfirmed = (counts.focusUnconfirmed ?? 0) + 1 }
+        else { counts.focusWithheld = (counts.focusWithheld ?? 0) + 1 }
+    }
+
     // Bounded by admitted windows. Only an explicit new intent can send
     // another press once this request finishes or the probe budget runs out.
-    package mutating func sent(_ id: ManagedWindow, in slot: Int, reply: Bool, now: UInt64) {
+    package mutating func sent(_ id: ManagedWindow, in slot: Int, reply: Bool, now: UInt64,
+                               sequence: UInt64? = nil) {
         guard requests[id] == nil else { return }
-        var request = Request(slot: slot)
+        var request = Request(slot: slot, sequence: sequence)
         request.probe.restart(at: now)
         requests[id] = request
         counts.sent += 1
