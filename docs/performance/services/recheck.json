@@ -1,0 +1,19 @@
+{
+  "collected": "2026-12-17",
+  "source": "3441b2286bec594c6dec649c8de37544016b7112",
+  "change": "Input consent reset and clipboard clear boundary. Only Input restarted after the first measurements.",
+  "sameHostAs": "sources.json",
+  "installed": {
+    "bar": "42fffe225f54",
+    "wm": "0f6f332a7559",
+    "input": "a2d78de33da1",
+    "settings": "aa91da39f436"
+  },
+  "clipboardHistory": "off",
+  "displayCount": 2,
+  "cohort": "--native-awake",
+  "samples": 241,
+  "stepMS": 250,
+  "command": "tools/profile-desktop.sh --live --native-awake",
+  "status": "python3 -IB tests/bench/services.py --live-status"
+}

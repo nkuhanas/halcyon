@@ -36,6 +36,19 @@ The [earlier normal sleep sample](before-normal.jsonl) measured 64.277 MiB acros
 
 Swift finished sooner in 40 of 40 [paired publisher tests](private-copy.jsonl). Both launched a new executable, wrote the same eight synthetic paths with Unicode and spaces, counted the resulting items and released a unique board. The [comparison](../../../tests/bench/private_copy.py) accepts the hash of one reviewed AppleScript, substitutes the private board and removes its keyboard invocation. Swift reads a NUL stream and exercises the same native publisher as Input. Neither side measures browser interaction, Yazi expansion, actual clipboard access, picker arming or authenticated IPC. The [signed trials](signed.jsonl) measure separate status commands. Their time cannot be added to the private timings to reconstruct a physical keypress.
 
+## Installed recheck
+
+After the [clipboard privacy correction](../../deltas/HAL-DELTA-0031.md#privacy-recheck), only Input was updated. Its [installed build](recheck.json) was checked with the same active hold, two displays and history off. Two new [one-minute intervals](recheck-held.jsonl) ran without a concurrent build. These samples stand separately from the first comparison.
+
+| Group | Physical MiB | Peak physical MiB | RSS MiB | CPU % | Reaped CPU % | Interrupt wakes/s | Package idle wakes/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All six | 51.035 | 53.222 | 144.523 | 4.2685 | 0.5376 | 30.8344 | 2.3281 |
+| Bar pair | 20.704 | 22.985 | 51.227 | 0.4850 | 0.5376 | 2.3280 | 0.5291 |
+| Input pair | 15.298 | 15.439 | 46.336 | 0.0002 | 0 | 0.0163 | 0 |
+| WM pair | 15.032 | 15.048 | 46.984 | 3.7833 | 0 | 28.4901 | 1.7990 |
+
+The [signed status recheck](recheck-signed.jsonl) measured 24.925 / 28.602 / 29.015 ms for Input and 21.034 / 24.022 / 24.942 ms for Settings (median / p95 / maximum, 40 retained calls each). Both endpoints again rejected the unenrolled local process. No live clipboard contents were requested. CPU and memory changes between these short windows include ordinary variation in desktop use.
+
 ## Method
 
 The unit of comparison is the active login desktop. The before cohort contains the native WM pair, bar pair, Input pair and, when sleep prevention is enabled, the single labeled display helper. The after cohort contains the three native pairs. Input includes its key mapping guardian. Never add the guardian twice. Each pair of windows has 241 observations per window at a requested spacing of 250 ms, approximately two minutes total. A new PID, changed process birth, inactive input owner, missing rail or changed display hold invalidates a held comparison.

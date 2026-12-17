@@ -16,14 +16,26 @@ COHORT = {"before-normal": "--keyboard", "before-held-build": "--legacy-awake",
 
 
 def archive():
-    names = sorted(["sources.json"] + [f"{prefix}.jsonl" for prefix in
-                                       (*COHORT, "signed", "private-copy", "isolated")])
+    files = (*COHORT, "signed", "private-copy", "isolated", "recheck-signed", "recheck-held")
+    names = sorted(["sources.json", "recheck.json"] + [f"{prefix}.jsonl" for prefix in files])
     lines = [hashlib.sha256((ROOT / name).read_bytes()).hexdigest() + "  " + name for name in names]
     require((ROOT / "SHA256SUMS").read_text().splitlines() == lines, "service archive changed")
     info = json.loads((ROOT / "sources.json").read_bytes())
-    require(all(re.fullmatch("[0-9a-f]{40}", sha) for sha in info["revisions"].values()), "source")
+    require(set(info["revisions"]) == {"baseline", "implementation", "heldCollector", "installedCheckout",
+                                       "publisherComparison", "companionBefore", "companionAfter"}
+            and all(re.fullmatch("[0-9a-f]{40}", sha) for sha in info["revisions"].values()), "source")
     require(info["cohorts"] == COHORT and info["samples"] == 241 and info["stepMS"] == 250, "workload")
-    require(info["oldAndNew"]["clipboardHistory"] == "off", "inconsistent privacy mode")
+    again = json.loads((ROOT / "recheck.json").read_bytes())
+    require(re.fullmatch("[0-9a-f]{40}", again["source"])
+            and again["cohort"] == COHORT["after-held"] and again["samples"] == info["samples"]
+            and again["stepMS"] == info["stepMS"] and again["status"] == info["status"]
+            and again["command"] == info["command"].replace("OPTION", again["cohort"]), "recheck conditions")
+    require(info["oldAndNew"]["clipboardHistory"] == again["clipboardHistory"] == "off"
+            and info["oldAndNew"]["displays"] == again["displayCount"] == 2, "different desktop")
+    earlier, latest = info["oldAndNew"]["after"], again["installed"]
+    require(set(earlier) == set(latest) == {"input", "bar", "wm", "settings"}
+            and all(re.fullmatch("[0-9a-f]{12}", build) for build in latest.values())
+            and {name for name in earlier if earlier[name] != latest[name]} == {"input"}, "changed products")
 
 
 def read(name, count):
@@ -32,9 +44,9 @@ def read(name, count):
     return rows
 
 
-def desktop(name):
+def desktop(name, flag):
     intervals = read(name, 2)
-    old = COHORT[name] == "--legacy-awake"
+    old = flag == "--legacy-awake"
     components = {"input", "mappingGuard", "wm", "bar"} | ({"displayGuard"} if old else set())
     for item in intervals:
         parts = item["components"]
@@ -90,9 +102,12 @@ def publishers():
 
 if __name__ == "__main__":
     archive()
-    for group in COHORT:
-        desktop(group)
-    timings("signed", {"signed-input": 40, "signed-settings": 40}, 1, 4)
+    for group, flag in COHORT.items():
+        desktop(group, flag)
+    desktop("recheck-held", COHORT["after-held"])
+    for name in ("signed", "recheck-signed"):
+        print(name)
+        timings(name, {"signed-input": 40, "signed-settings": 40}, 1, 4)
     timings("isolated", {"two-assertion-policy": 5000, "tunnel-projection": 2000,
                          "history-insert-project": 1000, "eight-private-file-urls": 200,
                          "socketpair-status": 1000}, 3, 24)

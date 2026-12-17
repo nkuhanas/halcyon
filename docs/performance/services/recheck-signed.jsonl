@@ -1,0 +1,2 @@
+{"max": 29014875, "median": 24925208, "n": 40, "operation": "signed-input", "p95": 28601916, "unit": "ns", "warmup": 4}
+{"max": 24942000, "median": 21034458, "n": 40, "operation": "signed-settings", "p95": 24021667, "unit": "ns", "warmup": 4}
