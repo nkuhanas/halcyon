@@ -34,9 +34,20 @@ final class Session: NSObject {
         return (true, notes)
     }
 
-    init(_ snapshot: ProfileSnapshot) throws {
+    init(_ snapshot: ProfileSnapshot, checking: Bool) throws {
         let p = snapshot.profile
-        let reading = try Self.read(snapshot)
+        let reading: DeviceReading
+        let unavailable: Bool
+        do {
+            reading = try Self.read(snapshot)
+            unavailable = false
+        } catch {
+            // Preserve access to the rest of Settings, but never save
+            // defaults over an unreadable private preference file.
+            if checking { throw error }
+            reading = DeviceReading(input: try PointerPreferences(profile: p.id, rules: p.pointers ?? []), status: nil)
+            unavailable = true
+        }
         revision = snapshot.revision
         appearance = ThemeSelection(profile: p.id, base: p.theme)
         outline = OutlineSelection(profile: p.id)
@@ -44,6 +55,7 @@ final class Session: NSObject {
                             banks: p.banks, focusFollowsPointer: p.focusFollowsPointer,
                             cursorFollowsWorkspace: p.cursorFollowsWorkspace == true, shortcuts: p.bindings.count)
         model.status = reading.status
+        if unavailable { model.unavailable(profileChanged: false) }
         model.selected = reading.status?.states.firstIndex(where: { $0 != .offline }) ?? 0
         readings = EventFeed(EventSignal(.pointerStatus)) { _ in
             let active = try ProfileSnapshot.current()
@@ -78,6 +90,7 @@ final class Session: NSObject {
             model.appearanceMessage = outline.choose($0 ? .on : .off) ? nil : "Couldn’t save the outline setting."
         }
         model.onReload = { [weak self] in self?.refresh() }
+        model.onRetry = { EventSignal(.pointerPreferences).publish() }
         model.onSave = { [weak self] in self?.save($0) }
         model.onAccess = {
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
@@ -96,10 +109,7 @@ final class Session: NSObject {
                     model.replace(reading.input)
                 }
             case .failure(let error):
-                model.status = nil
-                model.conflict = true
-                model.message = (error as? PointerFailure) == .conflict
-                    ? "Profile changed. Reopen Settings." : "Couldn’t verify the saved settings."
+                model.unavailable(profileChanged: (error as? PointerFailure) == .conflict)
             }
         }
         journal.start { [weak self] next in

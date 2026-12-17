@@ -56,6 +56,7 @@ package final class Preferences {
     @ObservationIgnored package var onOutline: ((Bool) -> Void)?
     @ObservationIgnored package var onReload: (() -> Void)?
     @ObservationIgnored package var onAccess: (() -> Void)?
+    @ObservationIgnored package var onRetry: (() -> Bool)?
 
     package init(input: PointerPreferences, theme: DesktopTheme, outlined: Bool, banks: [[Int]],
                  focusFollowsPointer: Bool, cursorFollowsWorkspace: Bool, shortcuts: Int) {
@@ -110,6 +111,28 @@ package final class Preferences {
         message = nil
     }
 
+    /// Check the saved profile again after a late grant or an interrupted
+    /// driver operation. A draft must never become an implicit submission.
+    package var canRetry: Bool {
+        guard !conflict, !saving, !dirty, let status else { return false }
+        switch status.wheel {
+        case .interrupted, .needsAccess, .unavailable, .unsupported: return true
+        case .ready, .inactive: return state(selected) == .unconfirmed || state(selected) == .refused
+        case .conflict, .paused: return false
+        }
+    }
+
+    package func retry() {
+        guard canRetry, let onRetry else { return }
+        message = onRetry() ? "Requested a fresh check." : "Input wasn’t notified."
+    }
+
+    package func unavailable(profileChanged: Bool) {
+        status = nil
+        conflict = true
+        message = profileChanged ? "Profile changed. Reopen Settings." : "Couldn’t verify the saved settings."
+    }
+
     var serviceOK: Bool { ready && (status?.wheel == .ready || status?.wheel == .inactive) }
 
     var serviceLabel: String {
@@ -123,6 +146,7 @@ package final class Preferences {
     }
 
     var deviceMessage: String {
+        if conflict && status == nil { return "Device edits are paused until the saved settings can be read." }
         guard let status else { return "Input is offline. Saved changes wait for the next start." }
         switch status.wheel {
         case .conflict: return "Another mouse utility is running. Input is paused."

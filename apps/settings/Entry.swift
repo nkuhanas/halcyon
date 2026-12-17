@@ -19,7 +19,7 @@ enum SettingsMain {
             let fd = try lease()
             defer { close(fd) }
             let snapshot = try ProfileSnapshot.current()
-            let session = try Session(snapshot)
+            let session = try Session(snapshot, checking: args == ["--check"])
             if args == ["--check"] {
                 print("Settings · profile valid · \(session.model.saved.values.count) device rules")
                 return

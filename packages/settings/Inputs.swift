@@ -14,6 +14,10 @@ struct Inputs: View {
             HStack {
                 PageHeading(title: "Mouse & trackpad")
                 Spacer()
+                if model.canRetry {
+                    Button("Retry Input") { model.retry() }.buttonStyle(Press(ink: ink))
+                        .help("Ask Input to reapply the saved rules and check wheel access")
+                }
                 if model.status?.wheel == .needsAccess {
                     Button("Accessibility…") { model.onAccess?() }.buttonStyle(Press(ink: ink))
                 }
@@ -92,7 +96,7 @@ struct Inputs: View {
         let (label, color) = switch device {
         case .offline: ("Disconnected", ink.subtle)
         case .verified: ("Connected", ink.good)
-        case .ambiguous: ("Two matches", ink.warning)
+        case .ambiguous: ("Ambiguous", ink.warning)
         case .unconfirmed: ("Unconfirmed", ink.warning)
         case .refused: ("Check settings", ink.warning)
         case .paused: ("Paused", ink.warning)

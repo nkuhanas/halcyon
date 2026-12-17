@@ -55,6 +55,22 @@ func settingsState() throws {
     check(m.saving && submissions == [m.draft] && m.draft.values[0] == m.saved.values[0], "one atomic draft")
     m.replace(submissions[0])
     check(!m.dirty && !m.saving && m.saved.values[1].speed == 30 && m.theme == .ivory, "commit")
+    var retries = 0
+    m.onRetry = { retries += 1; return true }
+    m.status = PointerStatus(profile: "qualification", settings: "", states: [.verified, .offline, .verified],
+                             wheel: .needsAccess)
+    m.retry()
+    m.edit(0) { $0.speed = 22 }
+    m.retry()
+    check(retries == 1 && submissions.count == 1, "retry cannot apply a draft")
+    m.unavailable(profileChanged: false)
+    m.retry()
+    m.submit()
+    check(m.conflict && m.dirty && !m.canRetry && !m.canSave && m.theme == .ivory,
+          "an unreadable store fences device changes without losing the editor")
+    m.revert()
+    m.replace(submissions[0])
+    check(!m.conflict && m.draft == m.saved, "editor resumes after readback")
     print("PASS · settings draft, invalid edits, conflict, pending save and live state retention")
 }
 
