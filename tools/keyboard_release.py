@@ -1,0 +1,96 @@
+"""Keyboard maintenance for the signed Input login app. No vendor lifecycle."""
+import json
+import re
+import subprocess
+
+from desktop_profiles import read_file, unique
+from personal_release import INPUT, digest, put, require, run, wait_for
+
+
+def command(app, mode, directory):
+    with app.exclusive():
+        app.verify()
+        executable = str(app.app / app.binary)
+
+        def status():
+            result = run(executable, "--keyboard-status", codes=(0, 3))
+            return json.loads(result.stdout) if result.returncode == 0 else {}
+
+        def inspect():
+            return json.loads(run(executable, "--keyboard-inspect").stdout)
+
+        if mode == "status":
+            view = inspect()
+            report = status()
+            print(f"Keyboard · {report.get('mode', 'offline')} · WM "
+                  + ("connected" if report.get("connected") else "disconnected"))
+            print(f"Hardware · {view['eligible']} eligible · {view['external']} external · "
+                  f"{view['occupied']} with mappings · legacy owner {'present' if view['incumbent'] else 'absent'}")
+            if report:
+                print(f"Requests · {report['admitted']} admitted · {report['refused']} refused · "
+                      f"{report['uncertain']} uncertain · {report['utilityFailures']} utility failures")
+            return
+        if mode == "bypass":
+            run(executable, "--keyboard-bypass")
+            wait_for(lambda: status().get("mode") in (None, "bypass", "inactive", "suspended"), 5,
+                     "Bypass requested. Check keyboard status.")
+            print("Keyboard mappings disabled. The pointer service remains independent.")
+            return
+        require(mode in ("check", "install", "apply", "enable"), "Unknown keyboard operation")
+        source = read_file(directory / "keyboard.json", 262144)
+        keyboard = json.loads(source, object_pairs_hook=unique)
+
+        def submit(name):
+            try:
+                result = subprocess.run([executable, "--keyboard-" + name], input=source,
+                                        timeout=6, capture_output=True)
+            except subprocess.TimeoutExpired:
+                require(False, "Keyboard validation timed out")
+            require(result.returncode == 0, "Keyboard profile or active desktop mismatch")
+            return json.loads(result.stdout)
+
+        helpers = submit("check")
+        files = {}
+        for name, pin in helpers.items():
+            require(re.fullmatch("[a-z-]+[.](?:applescript|sh|js)", name), "Unexpected helper")
+            data = read_file(directory / "hooks" / name, 32768)
+            require(digest(data) == pin, "Unqualified keyboard helper: " + name)
+            files[name] = data
+        size = sum(len(r["keys"]) for r in keyboard["rules"])
+        print(f"Keyboard · {size} positions · {len(keyboard['rules'])} ordered groups · {len(files)} pinned helpers")
+        if mode == "check":
+            return
+        if mode in ("install", "apply"):
+            if mode == "install":
+                require(inspect()["enabled"] == 0, "Use keyboard apply to replace an enabled map")
+            for name, data in files.items():
+                put(app.root / name, data)
+            require(submit("install") == helpers, "Staged helpers differ")
+            if mode == "apply" and inspect()["enabled"]:
+                def applied():
+                    state = status()
+                    return state.get("mode") == "ready" and state["revision"].startswith(digest(source))
+                wait_for(applied, 6, "The current keyboard has not acknowledged the new map")
+            return
+        require(app.registered() and app.host.loaded(INPUT) and app.ready(), "Start the existing Input login app first")
+        device = inspect()
+        require(not device["incumbent"], "Quit Karabiner-Elements first. No second remapper will run.")
+        require(device["eligible"] > 0 and (not device["occupied"] or device["enabled"]), "Check physical service mappings")
+        access = app.assess()
+        require(access.get("keyboard") and access["access"] and access["sender"], "Input preflight unavailable")
+        # Require the exact staged map, even when it has never been activated.
+        root = app.root.parent
+        active = read_file(root / "Profiles/active", 64, mode=0o600).decode()
+        require(re.fullmatch("[0-9a-f]{64}", active), "Bad selected profile")
+        profile = json.loads(read_file(root / "Profiles" / active / "profile.json", 32768, mode=0o600))
+        require(re.fullmatch("[a-z][a-z0-9-]{0,47}", profile["id"]), "Profile ID")
+        staged = read_file(app.root / ("keyboard-" + profile["id"] + ".json"), 262144, mode=0o600)
+        require(staged == source, "Install the checked keyboard map first")
+        run(executable, "--keyboard-enable")
+
+        def ready():
+            view = status()
+            return (view.get("mode") == "ready" and view["connected"] and view["profile"] == active
+                    and view["revision"].startswith(digest(source)))
+        wait_for(ready, 8, "Keyboard not confirmed. Inspect keyboard status. Use keyboard bypass for ordinary keys.")
+        print("Halcyon Keyboard · direct WM link ready · both Shifts + Escape for ordinary keys")

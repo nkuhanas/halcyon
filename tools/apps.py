@@ -14,6 +14,7 @@ import capture_release as capture
 import desktop_profiles as profiles
 import files_release as files
 import input_release as pointer
+import keyboard_release as keyboard
 import wm_login as wm
 from personal_release import (BAR, WM, INPUT, SETTINGS, PRODUCTS, Failure, enroll_signer,
                               require, run, shared_pin, signing_certificate, wait_for)
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "profiles/local/profile.json"
 USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install {capture|input|settings|files} | "
          "files {status|theme|folder-default|browse /folder|reveal /file} | "
+         "keyboard {check|install|apply|status|enable|bypass} | "
          "input {check|verify|enable} | {update|repair} {bar|wm|capture|input|settings|files|all} | "
          "profile {check [FILE]|install|apply}")
 
@@ -271,6 +273,8 @@ def main(args):
         apps.enroll()
     elif len(args) >= 2 and args[0] == "files":
         apps.files.command(args[1:])
+    elif len(args) == 2 and args[0] == "keyboard":
+        keyboard.command(apps.input, args[1], PROFILE.parent)
     elif args == ["input", "verify"]:
         with apps.input.exclusive():
             apps.input.verify()
@@ -281,7 +285,8 @@ def main(args):
             r = apps.input.assess()
             print("Input · Accessibility " + ("allowed" if r["access"] else "needed")
                   + " · device lookup " + ("available" if r["sender"] else "unavailable")
-                  + " · scroll filter " + ("allowed" if r["tap"] else "unavailable"))
+                  + " · scroll filter " + ("allowed" if r["tap"] else "unavailable")
+                  + " · keyboard filter " + ("allowed" if r.get("keyboard") else "unavailable"))
     elif args == ["input", "enable"]:
         profiles.current(build("profile"), apps.root)
         apps.input.enable()

@@ -4,7 +4,7 @@ import PointerPolicy
 
 /// Private, read-only identity adapter. Never guess from the last device,
 /// the mouse position, scroll precision, acceleration or timing.
-private struct Sender {
+struct Sender {
     typealias Copy = @convention(c) (CGEvent) -> Unmanaged<CFTypeRef>?
     typealias Identify = @convention(c) (CFTypeRef) -> UInt64
     let copyEvent: Copy

@@ -23,6 +23,9 @@ do {
         try checkEngine()
         try checkBounds()
         try checkWire()
+        try checkPreferences()
+        try checkMappings()
+        checkQuartz()
     } else if CommandLine.arguments.dropFirst() == ["benchmark"] {
         try benchmark(compiled(), target: key("7"))
     } else if CommandLine.arguments.dropFirst() == ["check"] {

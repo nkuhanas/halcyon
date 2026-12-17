@@ -3,6 +3,7 @@ import ApplicationServices
 import DesktopProfile
 import Foundation
 import PointerPolicy
+import KeyboardSession
 
 @MainActor
 package enum InputMain {
@@ -27,7 +28,7 @@ package enum InputMain {
         do {
             switch args {
             case ["--help"]:
-                print("Halcyon Input\n--inspect    read-only device coverage\n--status     last local receipt\n--verify     compare configured tuning with the active driver")
+                print("Halcyon Input\n--inspect    read-only device coverage\n--status     last local receipt\n--verify     compare configured tuning with the active driver\n--keyboard-status    keyboard health and aggregate command counts\n--keyboard-bypass    return to ordinary keys")
             case ["--inspect"]:
                 let inventory = try Hardware().inventory
                 let types: [PointerDevice.Kind] = [.usbMouse, .bluetoothMouse, .builtInTrackpad]
@@ -54,12 +55,14 @@ package enum InputMain {
                 // Launched via Launch Services in its own TCC context. No
                 // accessibility request, scheduled tap or property setters.
                 let result = ["access": AXIsProcessTrusted(), "sender": ScrollFilter().supported,
-                              "tap": ScrollFilter.preflight()]
+                              "tap": ScrollFilter.preflight(), "keyboard": KeyboardEntry.assess()]
                 let url = PointerStore.installed.folder.appendingPathComponent("access-" + token.uuidString + ".json")
                 try JSONEncoder().encode(result).write(to: url, options: .atomic)
             case [], ["--login"]:
                 guard installed, try ProfileSnapshot.current().profile.pointers != nil else { exit(77) }
                 try Service().run()
+            case let arguments where arguments.count == 1 && installedBundle:
+                try KeyboardEntry.run(arguments[0])
             default: exit(64)
             }
         } catch {

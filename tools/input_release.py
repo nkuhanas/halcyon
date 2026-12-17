@@ -90,7 +90,7 @@ class Input(App):
             run("/usr/bin/open", "-gjn", str(self.app), "--args", "--assess", receipt, timeout=8)
             wait_for(path.is_file, 5, "Input did not return its permission check")
             report = json.loads(checked(path, limit=256).read_bytes())
-            require(set(report) == {"access", "sender", "tap"} and all(type(x) is bool for x in report.values()),
+            require(set(report) in ({"access", "sender", "tap"}, {"access", "sender", "tap", "keyboard"}) and all(type(x) is bool for x in report.values()),
                     "Invalid Input readiness result")
             return report
         finally:

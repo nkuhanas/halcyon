@@ -7,7 +7,10 @@ import notify
 /// Payload-free, per-user invalidations. These are hints, including when
 /// sent by another same-user app. They never encode a control or an identity.
 package struct EventSignal: Sendable {
-    package enum Topic: String, Sendable { case activity, appearance, captureSurface, pointerPreferences, pointerStatus }
+    package enum Topic: String, Sendable {
+        case activity, appearance, captureSurface, pointerPreferences, pointerStatus
+        case keyPreferences, keyStatus, inputOwnership, fileSelection
+    }
     private let name: String
 
     package init(_ topic: Topic, isolated: UUID? = nil) {

@@ -47,7 +47,7 @@ package struct PointerStore: Sendable {
 
     package init(folder: URL) { self.folder = folder }
 
-    private func file(_ id: String) throws -> URL {
+    func file(_ id: String) throws -> URL {
         guard id.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
               id.last?.isNewline != true else { throw PointerFailure.invalid }
         return folder.appendingPathComponent("preferences-" + id + ".json")
@@ -93,30 +93,30 @@ package struct PointerStore: Sendable {
               st.st_mode & S_IFMT == S_IFDIR, st.st_mode & 0o077 == 0 else { throw PointerFailure.storage }
     }
 
-    private func safe(_ fd: Int32) throws -> Int {
+    private func safe(_ fd: Int32, limit: Int = 32_768) throws -> Int {
         var st = stat()
         guard fstat(fd, &st) == 0, st.st_uid == getuid(), st.st_nlink == 1,
               st.st_mode & S_IFMT == S_IFREG, st.st_mode & 0o7777 == 0o600,
-              (0...32768).contains(st.st_size) else { throw PointerFailure.storage }
+              (0...limit).contains(Int(st.st_size)) else { throw PointerFailure.storage }
         return Int(st.st_size)
     }
 
-    private func bytes(_ file: URL) throws -> Data? {
+    func bytes(_ file: URL, limit: Int = 32_768) throws -> Data? {
         try validate()
         let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         if fd < 0, errno == ENOENT { return nil }
         guard fd >= 0 else { throw PointerFailure.storage }
         defer { close(fd) }
-        let size = try safe(fd)
+        let size = try safe(fd, limit: limit)
         var data = Data(count: size)
         guard size > 0, data.withUnsafeMutableBytes({ Darwin.read(fd, $0.baseAddress, size) }) == size
         else { throw PointerFailure.storage }
         return data
     }
 
-    private func write(_ data: Data, to url: URL) throws {
+    func write(_ data: Data, to url: URL, limit: Int = 32_768) throws {
         try validate()
-        guard (1...32768).contains(data.count) else { throw PointerFailure.invalid }
+        guard (1...limit).contains(data.count) else { throw PointerFailure.invalid }
         let tmp = folder.appendingPathComponent("." + UUID().uuidString)
         let fd = open(tmp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw PointerFailure.storage }
@@ -125,7 +125,7 @@ package struct PointerStore: Sendable {
               rename(tmp.path, url.path) == 0 else { throw PointerFailure.storage }
     }
 
-    private func lock(_ name: String) throws -> Int32 {
+    func lock(_ name: String) throws -> Int32 {
         try validate()
         let fd = open(folder.appendingPathComponent(name).path, O_CREAT | O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw PointerFailure.storage }

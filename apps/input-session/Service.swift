@@ -3,6 +3,7 @@ import DesktopProfile
 import HalcyonActivity
 import HalcyonEvents
 import PointerPolicy
+import KeyboardSession
 import Synchronization
 
 private struct Evaluation: Sendable {
@@ -17,6 +18,7 @@ final class Service: NSObject {
     private let store = PointerStore.installed
     private let wheel = ScrollFilter()
     private let devices = Attachments()
+    private let keyboard = KeyboardService(sender: Sender().map { device in { device.service($0) } })
     private let queue = DispatchQueue(label: "io.halcyon.input.attachments", qos: .userInitiated)
     private let generation = Mutex<UInt64>(0)
     private var token: EventToken?
@@ -43,6 +45,7 @@ final class Service: NSObject {
         Activity.start(.input)
         defer { Activity.finish() }
         signal(SIGTERM, SIG_IGN)
+        signal(SIGPIPE, SIG_IGN)
         let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         stop.setEventHandler { [weak self] in self?.shutdown() }
         terminate = stop
@@ -61,6 +64,7 @@ final class Service: NSObject {
             token?.cancel()
             pending?.cancel()
             settling?.cancel()
+            keyboard.stop()
             devices.stop()
             wheel.stop()
             stop.cancel()
@@ -69,6 +73,7 @@ final class Service: NSObject {
             Activity.record(.error, .failed, .inventory)
             throw PointerFailure.invalid
         }
+        keyboard.start()
         attachmentChanged()
         process.run()
     }
@@ -88,6 +93,7 @@ final class Service: NSObject {
 
     private func shutdown() {
         stopping = true
+        keyboard.stop()
         generation.withLock { $0 &+= 1 }
         wheel.stop()
         token?.cancel()
@@ -99,6 +105,7 @@ final class Service: NSObject {
     }
 
     private func attachmentChanged() {
+        keyboard.attachment(active: local && awake)
         retries = 0
         wheel.stop()
         settling?.cancel()

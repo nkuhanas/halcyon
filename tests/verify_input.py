@@ -43,6 +43,29 @@ assert 'IOHIDEventSystemClientCreate' in source and "guard !matches.isEmpty" in 
 assert "if builtIn { return pad" in source and 'case "USB"' in source
 assert "Self.identify(handle) == target" in source and 'Self.conflict' in source
 assert "profiles/local" not in source and "linearmouse.json" not in source
+keyboard = swift("apps/keyboard-session")
+engine = swift("packages/keyboard")
+assert "KeyboardService(sender:" in source and "keyboard.attachment(active:" in source
+assert "KeyboardEntry.run(arguments[0])" in source and "installedBundle" in source
+assert keyboard.count("eventsOfInterest: mask") == keyboard.count("eventsOfInterest: Self.mask") == 1
+assert "IsSecureEventInputEnabled()" in keyboard and "AXIsProcessTrusted()" in keyboard
+assert keyboard.count("IOHIDServiceClientSetProperty(") == 1 and 'try mapping(info) == previous' in keyboard
+assert "profile.keyboardEnrolled" in (root / "apps/wm-session/KeyboardServer.swift").read_text()
+assert "KeyChannel.accept" in (root / "apps/wm-session/KeyboardServer.swift").read_text()
+assert "snapshot.keyboardEnrolled" in keyboard and "Incumbent.active()" in keyboard
+assert "KeyFilter.preflight()" in keyboard and "lease.release(hardware)" in keyboard
+assert "IOHIDServiceClientConformsTo(handle, 1, 6)" in keyboard
+assert '["--key-guardian"]' in keyboard
+assert not re.search(r"CGEventPost|\.post\(|[Uu]nicodeString|[Kk]eyboardGetUnicode|keyState\(|"
+                     r"IOHIDDeviceOpen|IOHIDManager|NSAppleScript|shell_command|\.characters|"
+                     r"CGRequest|disableSecure|DisableSecure|AXUIElement|\.mouseMoved|URLSession", keyboard)
+assert not re.search(r"AppKit|NSWorkspace|FileManager|CGEvent|IOHID|NotificationCenter|Process\(|"
+                     r"NSPasteboard|NSAppleScript|/Users/|Karabiner|shell_command|\.post\(", engine)
+assert "getIntegerValueField(.keyboardEventKeycode)" in keyboard
+assert not any(s.startswith("_CGEventKeyboardGetUnicodeString") for s in writer)
+for arg in ("--keyboard-enable", "--key-guardian", "--keyboard-bypass", "--stream-start", "--arm-files"):
+    assert subprocess.run([root / ".build" / sys.argv[1] / "halcyon-input", arg],
+                          stdin=subprocess.DEVNULL, timeout=4).returncode == 64
 ui = swift("packages/settings")
 assert not re.search(r"ProfileSnapshot\.current|FileManager|NSWorkspace|Journal\.local|CGEvent|IOHID|\.post\(", ui)
 host = swift("apps/settings")
@@ -50,4 +73,4 @@ assert "io.halcyon.settings" in host and "LOCK_SH | LOCK_NB" in host
 assert "journal.stop()" in host and "readings.stop()" in host
 assert "NSAppleScript" not in host and "Process()" not in host
 assert not re.search(r"IOHID|CGEvent|NSWorkspace|NSApplication|ApplicationServices|import AppKit", swift("packages/input"))
-print("PASS · wheel-only writer, no global settings, key events or injection, isolated native Settings")
+print("PASS · isolated wheel and keyboard filters, no raw text capture or event posting, Settings has no device writer")

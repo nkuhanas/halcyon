@@ -28,7 +28,7 @@ package struct PointerStatus: Codable, Sendable, Equatable {
         self.interruptions = interruptions
     }
 
-    static func birth(of pid: pid_t) -> UInt64 {
+    package static func birth(of pid: pid_t) -> UInt64 {
         var process = proc_bsdinfo()
         let count = Int32(MemoryLayout.size(ofValue: process))
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &process, count) == count, process.pbi_uid == getuid()

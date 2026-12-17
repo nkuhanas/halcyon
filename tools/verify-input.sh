@@ -8,14 +8,16 @@ scratch="$(mktemp -d "${TMPDIR:-/tmp}/halcyon-input.XXXXXXXX")"
 trap 'rm -r -- "$scratch"' EXIT
 export MACOSX_DEPLOYMENT_TARGET=26.0
 /usr/bin/python3 -IB tests/input_release.py
+/usr/bin/python3 -IB tests/keyboard_migration.py
 for mode in debug release; do
-    for product in input settings profile input-check; do
+    for product in input settings profile input-check keyboard-check; do
         tools/build.sh "$mode" "halcyon-$product"
     done
     bin=".build/$mode"
     "$bin/halcyon-input" --help
     "$bin/halcyon-settings" --help
     "$bin/halcyon-input-check"
+    "$bin/halcyon-keyboard-check"
     mkdir "$scratch/$mode"
     "$bin/halcyon-input-check" render "$scratch/$mode"
     # The full profile suite also checks the WM and bar executables in verify-wm.sh.
@@ -26,13 +28,16 @@ for mode in debug release; do
 done
 diff -rq "$scratch/debug" "$scratch/release"
 .build/release/halcyon-input-check benchmark
+.build/release/halcyon-keyboard-check benchmark
 for mode in address thread; do
     directory=".build/qualified-$mode"
-    xcrun swift build --disable-automatic-resolution --disable-dependency-cache \
+    for product in halcyon-input-check halcyon-keyboard-check; do
+        xcrun swift build --disable-automatic-resolution --disable-dependency-cache \
         --scratch-path "$directory" --sanitize "$mode" -c debug \
         -Xswiftc -warnings-as-errors -Xswiftc -strict-concurrency=complete \
-        --product halcyon-input-check
-    "$directory/debug/halcyon-input-check"
+        --product "$product"
+        "$directory/debug/$product"
+    done
 done
 python3 -B tests/input_cost.py
 git diff --check
