@@ -17,6 +17,20 @@ final class FolderDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Activity.start(.files)
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(receiveReveal(_:reply:)),
+            forEventClass: AEEventClass(kAEMiscStandards), andEventID: AEEventID(kAEMakeObjectsVisible))
+    }
+
+    // Accepted only on this bundle's Apple event port. No outbound Apple
+    // events or interception of requests explicitly addressed to Finder.
+    @objc private func receiveReveal(_ request: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        received = true
+        guard let direct = request.paramDescriptor(forKeyword: keyDirectObject),
+              let urls = RevealEvent.urls(direct), enqueue(urls, reveal: true) else {
+            reply.setParam(NSAppleEventDescriptor(int32: Int32(errAEEventNotHandled)), forKeyword: keyErrorNumber)
+            Activity.record(.warning, .requestHeld, .refused)
+            return
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

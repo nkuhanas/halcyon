@@ -8,6 +8,8 @@ package final class FilePreferences {
     package var installed = false
     package var folders = "Checking…"
     package var handlesFolders = false
+    package var revealsInYazi = false
+    package var externalViewer = false
     package var reuse = true
     package var busy = false
     package var kind: String?
@@ -21,7 +23,7 @@ package final class FilePreferences {
         return candidates[selected] != current
     }
 
-    package enum Action { case refresh, folders(Bool), reuse(Bool), choose, apply, downloads, finder }
+    package enum Action { case refresh, folders(Bool), viewer(Bool), reuse(Bool), choose, apply, browse, downloads, finder }
     @ObservationIgnored package var send: ((Action) -> Void)?
 
     package func changed(_ message: String?, problem: Bool = false) {
@@ -38,19 +40,19 @@ struct FilesPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack {
                 PageHeading(title: "Files")
                 Spacer()
                 Button { files.send?(.downloads) } label: {
-                    Label("Open Downloads", systemImage: "arrow.down.to.line")
-                }
-                .buttonStyle(Press(ink: ink, primary: true))
-                .help("Browse Downloads in Yazi")
-                .disabled(!files.installed)
+                    Label("Downloads", systemImage: "arrow.down.to.line")
+                }.buttonStyle(Press(ink: ink)).disabled(!files.installed).help("Browse Downloads in Yazi")
+                Button { files.send?(.browse) } label: {
+                    Label("Open Folder…", systemImage: "folder")
+                }.buttonStyle(Press(ink: ink, primary: true)).disabled(!files.installed).help("Choose a folder to open in Yazi")
             }
             Text("FOLDERS").captionInk(ink)
-            VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 12) {
                     Image(systemName: "folder").font(.system(size: 21)).foregroundStyle(ink.accent)
                         .accessibilityHidden(true)
@@ -66,6 +68,18 @@ struct FilesPage: View {
                 Rectangle().fill(ink.line.opacity(0.6)).frame(height: 1)
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
+                        Text("Route “Show in Finder” to Yazi").font(.system(size: 13.5, weight: .medium))
+                        hint(files.externalViewer ? "Another file viewer is configured." : "For apps that use the Mac’s default file viewer.")
+                    }
+                    Spacer()
+                    Toggle("Route Show in Finder to Yazi", isOn: Binding(
+                        get: { files.revealsInYazi }, set: { files.send?(.viewer($0)) }
+                    )).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .disabled(files.externalViewer || (!files.installed && !files.revealsInYazi))
+                }
+                Rectangle().fill(ink.line.opacity(0.6)).frame(height: 1)
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text("Reuse Yazi on this workspace").font(.system(size: 13.5, weight: .medium))
                         hint(note)
                     }
@@ -74,7 +88,7 @@ struct FilesPage: View {
                         get: { files.reuse }, set: { files.send?(.reuse($0)) }
                     )).labelsHidden().toggleStyle(.switch).controlSize(.small)
                 }
-            }.padding(15).engraved(ink)
+            }.padding(13).engraved(ink)
 
             Text("FILE TYPES").captionInk(ink)
             VStack(alignment: .leading, spacing: 12) {
@@ -101,7 +115,7 @@ struct FilesPage: View {
                             .buttonStyle(Press(ink: ink, primary: true)).disabled(!files.canApply)
                     }
                 }
-            }.padding(15).engraved(ink)
+            }.padding(13).engraved(ink)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Text(files.message ?? "Open and Save dialogs stay native.")

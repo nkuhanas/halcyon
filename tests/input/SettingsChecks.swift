@@ -99,8 +99,9 @@ func renderSettings(_ folder: URL) throws {
             for (sizeIndex, size) in [SettingsSheet.initial, SettingsSheet.minimum].enumerated() {
                 if page == .files {
                     m.files.installed = true
-                    m.files.handlesFolders = true
-                    m.files.folders = "Yazi via Halcyon Files"
+                    m.files.handlesFolders = sizeIndex == 0
+                    m.files.folders = m.files.handlesFolders ? "Yazi via Halcyon Files" : "Finder"
+                    m.files.revealsInYazi = true
                     if sizeIndex == 1 {
                         m.files.kind = "PDF document  ·  .pdf"
                         m.files.current = "Preview"

@@ -45,7 +45,12 @@ for name in ("_AXUIElement", "_CGEvent", "_SCStream", "_CGRequestScreenCapture",
 assert "_posix_spawn" in symbols and "_execv" in symbols
 source = "\n".join(p.read_text() for folder in ["files", "files-session", "file-defaults", "files-link"]
                    for p in Path("apps", folder).glob("*.swift"))
-assert not re.search(r"NSFileViewer|NSAppleScript|LSSetDefault|/bin/(ba|z)?sh|\.writeObjects\(|CGEventPost|\.clearContents\(", source)
+assert not re.search(r"NSAppleScript|LSSetDefault|LSHandlers|/bin/(ba|z)?sh|\.writeObjects\(|CGEventPost|\.clearContents\(", source)
+assert source.count('"NSFileViewer"') == 1 and "CFPreferencesSetValue" not in source
+settings = Path("apps/settings/FilesSettings.swift").read_text()
+assert settings.count("CFPreferencesSetValue(") == 1 and "case .viewer(let enabled):" in settings
+assert "current == .system && FileDefaults.installed" in settings and "current == .halcyon" in settings
+assert "RevealEvent.urls(direct)" in source and "kAEMakeObjectsVisible" in source
 assert "NSPasteboard.general.changeCount" in source and "board.name != .general" in source
 assert "receiver.paletteOnly" in source and "where !entry.paletteOnly" in source
 assert "NSWorkspace.shared.open([url], withApplicationAt: app" in source
@@ -61,6 +66,8 @@ for palette, accent, blue in (("poimandres-storm", "#5de4c7", "#89ddff"), ("ivor
     assert theme["tabs"]["active"]["bg"] == theme["indicator"]["current"]["bg"] == accent
     assert theme["mgr"]["cwd"]["fg"] == accent and theme["mode"]["normal_main"]["bg"] == blue
     assert theme["indicator"]["current"]["fg"] != accent
+    assert theme["status"]["perm_type"]["fg"] == blue and theme["git"]["staged"]["fg"] == accent
+    assert theme["git"]["deleted"] == theme["status"]["perm_write"]
     assert theme["app"]["overall"]["bg"] == ("#e1ddc9" if palette == "ivory" else "reset")
     assert not theme.get("flavor") and len(theme["filetype"]["rules"]) >= 9
 print("PASS · signed executable, folder-only default boundary, isolated UI clients and three generated Yazi palettes")

@@ -21,6 +21,11 @@ enum Offline {
         try routing()
         try targets(root)
         try palettes(root)
+        try require(FileDefaults.Viewer(preference: nil) == .system &&
+                    FileDefaults.Viewer(preference: "com.apple.finder") == .system &&
+                    FileDefaults.Viewer(preference: "io.halcyon.files") == .halcyon &&
+                    FileDefaults.Viewer(preference: "org.other.app") == .other &&
+                    FileDefaults.Viewer(preference: 2) == .other, "unknown viewer is never overwritten")
         try require(FileDefaults.allowed(.pdf) && FileDefaults.allowed(.png), "specific documents")
         for type in [UTType.item, .image, .audio, .data, .content, .folder, .package, .archive, .application,
                      .symbolicLink, .aliasFile, .executable, .shellScript, .url, .text] {
@@ -115,6 +120,16 @@ enum Offline {
         let folder = try FileTarget(directory)
         let item = directory.appendingPathComponent("word $HOME #1, d'Art.txt")
         try Data("first".utf8).write(to: item)
+        let direct = NSAppleEventDescriptor(fileURL: item)
+        let batch = NSAppleEventDescriptor.list()
+        try require(RevealEvent.urls(direct) == [item] && RevealEvent.urls(batch) == nil, "direct file event")
+        batch.insert(direct, at: 1)
+        try require(RevealEvent.urls(batch) == [item], "list file event")
+        batch.insert(NSAppleEventDescriptor(string: "file:///tmp"), at: 2)
+        try require(RevealEvent.urls(batch) == nil, "refuse a mixed batch without executing its prefix")
+        let many = NSAppleEventDescriptor.list()
+        for i in 1...9 { many.insert(direct, at: i) }
+        try require(RevealEvent.urls(many) == nil, "bounded event")
         let file = try FileTarget(item, reveal: true)
         try require(folder.name == nil && file.name == item.lastPathComponent && file.current(), "literal file")
         try rejects("wrong kind") { _ = try FileTarget(item, reveal: false) }

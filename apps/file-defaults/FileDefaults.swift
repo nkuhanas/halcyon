@@ -3,8 +3,8 @@ import DesktopProfile
 import UniformTypeIdentifiers
 
 /// The folder association belongs to the OS. The reuse preference belongs
-/// only to the active profile. Neither is an inferred permission to change
-/// any file type, replace the file viewer or access an unregistered terminal.
+/// only to the active profile. The user's viewer preference is independent
+/// of the Launch Services binding for ordinary folders.
 package enum FileDefaults {
     package static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     package static var bundle: URL { DesktopTerminal.filesBundle(home: home) }
@@ -23,6 +23,30 @@ package enum FileDefaults {
         return CFPreferencesAppSynchronize(domain as CFString) && reuse(profile) == value
     }
 
+    // NSFileViewer is a compatibility preference. Its value says nothing
+    // about Finder-specific Apple events or Launch Services open requests.
+    package enum Viewer: String {
+        case system, halcyon, other
+
+        package init(preference: Any?) {
+            switch preference as? String {
+            case DesktopTerminal.filesID: self = .halcyon
+            case "com.apple.finder": self = .system
+            case nil where preference == nil: self = .system
+            default: self = .other
+            }
+        }
+    }
+
+    package static let viewerKey = "NSFileViewer"
+    package static var viewer: Viewer {
+        let domain = kCFPreferencesAnyApplication
+        guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        else { return .other }
+        return Viewer(preference: CFPreferencesCopyValue(viewerKey as CFString, domain,
+            kCFPreferencesCurrentUser, kCFPreferencesAnyHost))
+    }
+
     @MainActor
     package static func handler(_ type: UTType) -> URL? {
         NSWorkspace.shared.urlForApplication(toOpen: type)?.standardizedFileURL
@@ -39,7 +63,9 @@ package enum FileDefaults {
         let app = useYazi ? bundle : URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app", isDirectory: true)
         guard !useYazi || installed else { throw Failure.unavailable }
         try await NSWorkspace.shared.setDefaultApplication(at: app, toOpen: UTType.folder)
-        guard handler(.folder) == app.standardizedFileURL else { throw Failure.unconfirmed }
+        guard handler(.folder) == app.standardizedFileURL,
+              NSWorkspace.shared.urlForApplication(toOpen: home)?.standardizedFileURL == app.standardizedFileURL
+        else { throw Failure.unconfirmed }
     }
 
     package enum Failure: Error { case unavailable, unconfirmed }

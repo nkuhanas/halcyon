@@ -86,15 +86,18 @@ enum FilesMain {
             let supported = (try? YaziClient.checkTools()) != nil
             let enabled = FileDefaults.handlesFolders(sample: FileDefaults.home)
             let reuse = FileDefaults.reuse(profile.id)
+            let viewer = FileDefaults.viewer
             if json {
                 let state: [String: Any] = ["schema": 1, "tools": supported, "folders": enabled,
-                    "installed": FileDefaults.installed, "reuse": reuse, "theme": theme.rawValue]
+                    "installed": FileDefaults.installed, "reuse": reuse, "theme": theme.rawValue,
+                    "viewerPreference": viewer.rawValue]
                 if let data = try? JSONSerialization.data(withJSONObject: state, options: .sortedKeys) {
                     print(String(decoding: data, as: UTF8.self))
                 }
             } else {
                 print("Halcyon Files · " + (supported ? "Yazi and ya \(YaziClient.version)" : "tools unavailable"))
                 print("Folders · " + (enabled ? "Halcyon Files" : "another handler"))
+                print("Reveal preference · " + (viewer == .halcyon ? "Halcyon Files" : viewer == .system ? "Finder" : "other"))
                 print((reuse ? "Reuse on this workspace" : "New windows") + " · " + theme.name)
             }
             if !supported { exit(69) }
@@ -125,7 +128,9 @@ enum FilesMain {
                     print("Folder default verified · Halcyon Files")
                     exit(0)
                 } catch {
-                    print("Folder default not confirmed. Check Settings → Files.")
+                    let osError = error as NSError
+                    let code = (osError.userInfo[NSUnderlyingErrorKey] as? NSError)?.code ?? osError.code
+                    print("Folder default not confirmed (\(code)). Check Settings → Files.")
                     exit(1)
                 }
             }

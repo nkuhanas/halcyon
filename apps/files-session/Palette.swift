@@ -117,6 +117,15 @@ package enum YaziPalette {
         action = { fg = "\(blue)" }
         hovered = { fg = "\(text)", bg = "\(hover)" }
 
+        [git]
+        ignored = { fg = "\(dim)" }
+        untracked = { fg = "\(link)" }
+        unstaged = { fg = "\(yellow)" }
+        staged = { fg = "\(green)" }
+        added = { fg = "\(green)" }
+        deleted = { fg = "\(red)" }
+        updated = { fg = "\(yellow)" }
+
         [filetype]
         rules = [
           { mime = "vfs/{absent,stale}", fg = "\(dim)" },

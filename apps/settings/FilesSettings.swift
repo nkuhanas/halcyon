@@ -26,7 +26,11 @@ final class FilesSettings {
         guard !model.busy else { return }
         model.installed = FileDefaults.installed
         model.handlesFolders = FileDefaults.handlesFolders(sample: FileDefaults.home)
-        model.folders = model.handlesFolders ? "Yazi via Halcyon Files" : Self.name(FileDefaults.handler(.folder))
+        model.folders = model.handlesFolders ? "Yazi via Halcyon Files"
+            : Self.name(NSWorkspace.shared.urlForApplication(toOpen: FileDefaults.home))
+        let viewer = FileDefaults.viewer
+        model.revealsInYazi = viewer == .halcyon
+        model.externalViewer = viewer == .other
         model.reuse = FileDefaults.reuse(profile)
         if let type { describe(type, keepingSelection: true) }
     }
@@ -54,6 +58,19 @@ final class FilesSettings {
         if apps.isEmpty { model.changed("No installed app declares this type.", problem: true) }
     }
 
+    // Only an explicit switch here may update this one global key. Refuse
+    // a concurrent change or a third-party viewer we cannot restore.
+    private func setViewer(_ enabled: Bool) throws {
+        let current = FileDefaults.viewer
+        guard enabled ? (current == .system && FileDefaults.installed) : current == .halcyon
+        else { throw FileDefaults.Failure.unavailable }
+        let key = FileDefaults.viewerKey as CFString
+        let value: CFString? = enabled ? DesktopTerminal.filesID as CFString : nil
+        CFPreferencesSetValue(key, value, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        guard CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost),
+              FileDefaults.viewer == (enabled ? .halcyon : .system) else { throw FileDefaults.Failure.unconfirmed }
+    }
+
     private func handle(_ action: FilePreferences.Action) {
         guard !model.busy else { return }
         if case .refresh = action { refresh(); return }
@@ -71,6 +88,17 @@ final class FilesSettings {
                 case .folders(let enabled):
                     try await FileDefaults.chooseFolders(useYazi: enabled)
                     model.changed("Folder default updated.")
+                case .viewer(let enabled):
+                    try setViewer(enabled)
+                    model.changed("Viewer preference saved. Some apps need to reopen.")
+                case .browse:
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true
+                    panel.canChooseFiles = false
+                    panel.allowsMultipleSelection = false
+                    panel.prompt = "Open in Yazi"
+                    guard await panel.begin() == .OK, let url = panel.url else { return }
+                    try await FilesLink.show(url)
                 case .reuse(let enabled):
                     guard FileDefaults.setReuse(enabled, profile: profile) else { throw FileDefaults.Failure.unconfirmed }
                     model.changed("Saved for this profile.")
@@ -103,7 +131,8 @@ final class FilesSettings {
                 }
             } catch {
                 switch action {
-                case .finder, .downloads: model.changed("Couldn’t open the folder.", problem: true)
+                case .folders: model.changed("macOS kept the folder app. You can still use Open Folder.", problem: true)
+                case .finder, .downloads, .browse: model.changed("Couldn’t open the folder.", problem: true)
                 default: model.changed("macOS didn’t confirm the change.", problem: true)
                 }
             }
