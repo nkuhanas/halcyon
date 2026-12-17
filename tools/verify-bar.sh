@@ -39,7 +39,7 @@ for mode in debug release; do
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
     "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
     (cd "$scratch/$mode" && shasum -a 256 -c "$references/bar.sha256")
-    for f in themes memory confirm built-in external activity-menu; do
+    for f in themes power memory confirm built-in external activity-menu; do
         for theme in ivory catppuccin-mocha; do
             if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/$theme/$f.png"; then exit 1; fi
         done
@@ -68,11 +68,12 @@ for mode in address thread; do
 done
 
 symbols="$(xcrun nm .build/release/halcyon-bar)"
-if grep -Eq 'BarTrial|SketchyBar|BarChecks|MeterChecks|WindowPlanner|NativeObservation|AeroSpaceReader|DelegationBroker|_listen$|_bind$|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_task_for_pid|_proc_terminate|_IOPMAssertion|_CGConfigureDisplay' <<<"$symbols"; then
+if grep -Eq 'BarTrial|SketchyBar|BarChecks|MeterChecks|WindowPlanner|NativeObservation|AeroSpaceReader|DelegationBroker|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_task_for_pid|_proc_terminate|_IOPMAssertionDeclare|_IOPMAssertionSet|_CGConfigureDisplay' <<<"$symbols"; then
     echo 'Unexpected status bar dependency' >&2
     exit 1
 fi
 for symbol in '_OBJC_CLASS_$_NSPanel' _CGWindowListCopyWindowInfo _socketpair _socket _connect _SecCodeCheckValidity \
+              _listen _bind _IOPMAssertionCreateWithDescription _IOPMAssertionRelease _IOPMAssertionCopyProperties \
               _SCDynamicStoreSetNotificationKeys _AudioObjectGetPropertyData _IOPSCopyPowerSourcesInfo \
               _IORegistryEntryCreateCFProperty _host_statistics _statfs \
               _proc_signal_with_audittoken _proc_pidpath_audittoken _task_name_for_pid; do

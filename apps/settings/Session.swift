@@ -17,6 +17,7 @@ final class Session: NSObject {
     private let revision: String
     private let files: FilesSettings
     private let keyboard: KeyboardSettings
+    private let services: ServiceSettings
 
     private struct DeviceReading: Sendable {
         let input: PointerPreferences
@@ -58,6 +59,7 @@ final class Session: NSObject {
         model = Preferences(input: reading.input, theme: appearance.current, outlined: outline.current == .on,
                             banks: p.banks, focusFollowsPointer: p.focusFollowsPointer,
                             cursorFollowsWorkspace: p.cursorFollowsWorkspace == true, shortcuts: p.bindings.count)
+        services = ServiceSettings(model.services, revision: snapshot.revision)
         keyboard = KeyboardSettings(model.keyboard, snapshot)
         files = FilesSettings(model.files, profile: p.id, revision: snapshot.revision)
         model.status = reading.status
@@ -85,6 +87,7 @@ final class Session: NSObject {
     }
 
     func start() {
+        services.start()
         files.start()
         appearance.observe { [weak self] in self?.model.theme = $0 }
         outline.observe { [weak self] in self?.model.outlined = $0 == .on }
@@ -134,9 +137,15 @@ final class Session: NSObject {
             name: NSWorkspace.didTerminateApplicationNotification, object: nil)
     }
 
+    func visible(_ visible: Bool) {
+        services.visibility(visible, page: model.section)
+    }
+
     @objc private func stopped(_ note: Notification) {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        if app?.bundleIdentifier == "io.halcyon.bar" { services.disconnected(clipboard: false) }
         if app?.bundleIdentifier == "io.halcyon.input" {
+            services.disconnected(clipboard: true)
             model.status = nil
             model.keyboard.report = nil
             readings.refresh()
@@ -173,6 +182,7 @@ final class Session: NSObject {
         appearance.refresh()
         outline.refresh()
         if model.section == .files { files.refresh() }
+        services.refresh()
         keyboard.refresh()
         readings.refresh()
         journal.refresh()
@@ -180,6 +190,7 @@ final class Session: NSObject {
 
     func stop() {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        services.stop()
         keyboard.stop()
         readings.stop()
         journal.stop()

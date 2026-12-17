@@ -59,7 +59,6 @@ func checkProfile() throws {
     for url in [active, file] { check(chmod(url.path, 0o600) == 0) }
     let snapshot = try ProfileSnapshot.load(root)
     check(snapshot.profile == profile && snapshot.revision == digest)
-    for role in ProfileSnapshot.Helper.allCases { refuses { _ = try snapshot.helper(role) } }
     check(chmod(file.path, 0o644) == 0)
     refuses { _ = try ProfileSnapshot.load(root) }
     check(chmod(file.path, 0o600) == 0)

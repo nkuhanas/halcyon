@@ -1,4 +1,5 @@
 """Maintenance of the owner's enrolled apps. No agent or IPC entry point."""
+import contextlib
 import os
 from pathlib import Path
 import plistlib
@@ -25,7 +26,7 @@ USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install
          "files {status|theme|folder-default|browse /folder|reveal /file} | "
          "keyboard {check|install|apply|status|enable|bypass} | "
          "input {check|verify|enable} | {update|repair} {bar|wm|capture|input|settings|files|all} | "
-         "profile {check [FILE]|install|apply}")
+         "system {check [FILE]|install|status} | profile {check [FILE]|install|apply}")
 
 
 def build(name):
@@ -265,6 +266,16 @@ def main(args):
         apps.profile(args[1])
     elif len(args) == 3 and args[:2] == ["profile", "check"]:
         apps.profile("check", Path(args[2]))
+    elif args == ["system", "status"]:
+        apps.input.verify()
+        print(run(str(apps.input.app / apps.input.binary), "--suite-status").stdout.decode().strip())
+    elif args in (["system", "install"], ["system", "check"]) or (len(args) == 3 and args[:2] == ["system", "check"]):
+        stage = args[1] == "install"
+        source = Path(args[2]) if len(args) == 3 else PROFILE.parent / "system.json"
+        with apps.bar.exclusive() if stage else contextlib.nullcontext():
+            count, network = profiles.system(build("profile"), source, apps.root if stage else None)
+        mode = "staged for next bar start · this login skipped" if stage else "valid"
+        print(f"System · {mode} · {count} login apps · network policy {'configured' if network else 'off'}")
     elif args == ["signing-check"]:
         pin = shared_pin(apps.root)
         require(pin, "No shared signing pin")

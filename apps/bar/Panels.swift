@@ -6,6 +6,8 @@ import BarMemory
 import BarSession
 import DesktopProfile
 import NativeBar
+import MachineServices
+import SuiteModel
 import HalcyonAppearance
 
 @MainActor
@@ -69,6 +71,19 @@ final class Panels: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         first = BarChild.now
         feed.owner = self
+        feed.machine.available = { [weak self] in
+            guard let self else { return false }
+            return phase == .active && mode == .login && !locked && !changing && !feed.paused && lastVerified > 0
+        }
+        feed.machine.refresh = { [weak self] all in
+            self?.feed.refresh(.sleep)
+            if all {
+                self?.feed.refresh(.power)
+                self?.feed.refresh(.network)
+                self?.feed.refresh(.exit)
+            }
+        }
+        feed.machine.changed = { [weak self] in self?.refreshPower() }
         actions.owner = self
         observeDesktop()
         themes.observe { [weak self] next in self?.applyTheme(next) }
@@ -164,6 +179,7 @@ final class Panels: NSObject, NSApplicationDelegate {
 
     private func fence() {
         epoch &+= 1
+        feed.machine.invalidate()
         actions.invalidate()
         closeDetails()
         activity.stop()
@@ -291,6 +307,7 @@ final class Panels: NSObject, NSApplicationDelegate {
             lastVerified = seen
             surfaces.forEach { $0.panel.ignoresMouseEvents = false }
             report(.painted)
+            if mode == .login, let profile = ProfileSnapshot.installed { feed.machine.start(profile) }
             if !locked { activity.start(self) }
         } else if BarChild.now - activeSince < 1_400_000_000 {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(65)) { [weak self] in
@@ -353,6 +370,10 @@ final class Panels: NSObject, NSApplicationDelegate {
     func dispatch(_ target: Destination, kind: GestureKind, from view: RailView, epoch: UInt64) {
         guard phase == .active, self.epoch == epoch, !feed.paused, !changing,
               let source = surfaces.first(where: { $0.view === view }), !source.panel.ignoresMouseEvents else { return }
+        if case .sleep = target, case .secondary = kind, mode == .login, !locked {
+            togglePower(source)
+            return
+        }
         if target == .memory {
             if case .primary = kind { toggleMemory(source) }
             return

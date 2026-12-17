@@ -230,37 +230,4 @@ extension PointerStore {
         if active { try write(JSONEncoder().encode(owner), to: streamFile) }
         else if unlink(streamFile.path) != 0 && errno != ENOENT { throw PointerFailure.storage }
     }
-
-    package func armSelection(change: Int) throws {
-        guard change >= 0 else { throw PointerFailure.invalid }
-        try write(Data(String(change).utf8), to: folder.appendingPathComponent("file-selection"))
-    }
-
-    package func consumeSelection() -> Int? {
-        let file = folder.appendingPathComponent("file-selection")
-        guard let data = try? bytes(file, limit: 24), unlink(file.path) == 0 else { return nil }
-        return Int(String(decoding: data, as: UTF8.self))
-    }
-}
-
-/// Byte-pinned migration helpers. Only referenced after an explicit chord.
-/// The profile cannot supply paths, script text or command arguments.
-package enum KeyHelper: String, CaseIterable {
-    case restart = "restart-mac.sh"
-    case picker = "chooser.applescript"
-    case row = "click-open-panel-row.js"
-
-    package var digest: String {
-        switch self {
-        case .restart: "04a98a4f97fd712d323b3e77dc5fdbb3fa09e91dd20145d754931774f1e24ad3"
-        case .picker: "0d2313f2911c09b199f994a9c8e16f30a5168773c71c803bfc59edcb6ae7c113"
-        case .row: "86784dcfeb8203905428168a64017f8034d59773352a06e30013a872049c72ee"
-        }
-    }
-
-    package func location(in store: PointerStore) throws -> String {
-        let file = store.folder.appendingPathComponent(rawValue)
-        guard let bytes = try store.bytes(file), ProfileSnapshot.digest(bytes) == digest else { throw KeyIssue.action }
-        return file.path
-    }
 }

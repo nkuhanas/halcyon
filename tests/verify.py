@@ -24,13 +24,22 @@ assert targets == {
     "FileSession": {"DesktopCore", "AppWorkflows", "HalcyonAppearance", "DesktopProfile", "BarChild", "FileDefaults"},
     "FilesApp": {"FileSession", "FileDefaults", "DesktopProfile", "HalcyonActivity", "HalcyonAppearance"},
     "FilesChecks": {"FileSession", "FileDefaults", "DesktopProfile", "HalcyonAppearance", "AppWorkflows", "OfflineMetrics"},
-    "PointerPolicy": {"DesktopProfile"},
-    "PointerSession": {"DesktopProfile", "PointerPolicy", "HalcyonEvents", "HalcyonActivity"},
+    "SuiteModel": set(), "SuiteLink": {"SuiteModel", "BarSession", "DesktopProfile"},
+    "MachineServices": {"BarSession", "SuiteModel", "SuiteLink", "BarHardware", "BarChild", "DesktopProfile",
+                        "HalcyonActivity", "HalcyonEvents"},
+    "ClipboardServices": {"SuiteModel", "SuiteLink", "HalcyonActivity", "HalcyonEvents"},
+    "ServiceChecks": {"BarSession", "MachineServices", "ClipboardServices", "SuiteLink", "SuiteModel", "DesktopProfile"},
+    "KeyboardLink": {"BarSession"}, "KeyboardPolicy": set(),
+    "KeyboardSession": {"DesktopProfile", "KeyboardPolicy", "KeyboardLink", "PointerPolicy", "SuiteLink", "SuiteModel",
+                        "ClipboardServices", "HalcyonEvents", "HalcyonActivity"},
+    "KeyboardChecks": {"KeyboardSession", "KeyboardPolicy", "PointerPolicy", "KeyboardLink", "DesktopProfile"},
+    "PointerPolicy": {"DesktopProfile", "KeyboardPolicy"},
+    "PointerSession": {"KeyboardSession", "SuiteLink", "SuiteModel", "ClipboardServices", "DesktopProfile", "PointerPolicy", "HalcyonEvents", "HalcyonActivity"},
     "InputApp": {"PointerSession"},
-    "SettingsUI": {"DesktopProfile", "PointerPolicy", "HalcyonAppearance", "HalcyonUI"},
-    "SettingsApp": {"FileDefaults", "FilesLink", "DesktopProfile", "PointerPolicy", "SettingsUI", "HalcyonActivity", "HalcyonAppearance",
+    "SettingsUI": {"SuiteModel", "KeyboardPolicy", "DesktopProfile", "PointerPolicy", "HalcyonAppearance", "HalcyonUI"},
+    "SettingsApp": {"SuiteLink", "SuiteModel", "KeyboardPolicy", "FileDefaults", "FilesLink", "DesktopProfile", "PointerPolicy", "SettingsUI", "HalcyonActivity", "HalcyonAppearance",
                     "HalcyonUI", "HalcyonEvents", "HalcyonNotifications"},
-    "InputChecks": {"DesktopProfile", "PointerPolicy", "PointerSession", "SettingsUI", "HalcyonAppearance",
+    "InputChecks": {"SuiteModel", "KeyboardPolicy", "DesktopProfile", "PointerPolicy", "PointerSession", "SettingsUI", "HalcyonAppearance",
                     "HalcyonUI", "HalcyonEvents"},
     "HalcyonEvents": set(), "HalcyonActivity": {"HalcyonEvents"}, "ActivityRead": {"HalcyonActivity"},
     "ActivityTool": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"}, "ActivityChecks": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"},
@@ -39,18 +48,18 @@ assert targets == {
     "CaptureChecks": {"CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "OfflineMetrics"},
     "DesktopProfile": set(), "ProfileTool": {"DesktopProfile", "OwnerDesktop"},
     "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
-    "WindowSession": {"HalcyonActivity", "HalcyonAppearance", "HalcyonUI", "DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
+    "WindowSession": {"KeyboardLink", "HalcyonActivity", "HalcyonAppearance", "HalcyonUI", "DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner", "WorkspaceReports", "BarChild", "BarSession"},
     "WindowManager": {"WindowSession"},
     "WindowManagerChecks": {"DesktopProfile", "OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},
-    "BarChild": set(), "BarHardware": {"DesktopProfile", "NativeBar", "BarChild"},
-    "StatusBar": {"FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
+    "BarChild": set(), "BarHardware": {"SuiteModel", "DesktopProfile", "NativeBar", "BarChild"},
+    "StatusBar": {"MachineServices", "SuiteModel", "FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
-    "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
+    "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
     "HalcyonNotifications": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents"},
     "DesktopUIChecks": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications", "OfflineMetrics"},
     "HalcyonUI": {"HalcyonAppearance"},
-    "HalcyonAppearance": {"HalcyonEvents"}, "NativeBar": {"SystemMeters", "HalcyonUI", "HalcyonAppearance"},
+    "HalcyonAppearance": {"HalcyonEvents"}, "NativeBar": {"SuiteModel", "SystemMeters", "HalcyonUI", "HalcyonAppearance"},
     "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
     "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
     "NativeObservation": {"WindowInventory", "DesktopCore", "SystemMeters"},
@@ -109,9 +118,16 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
                              r"selector: #selector\(update\),\s*"
                              r"name: NSWorkspace\.accessibilityDisplayOptionsDidChangeNotification,\s*"
                              r"object: nil\)", text), path
+        elif path == root / "integrations/machine/Startup.swift":
+            assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", text)) == {
+                "notificationCenter", "urlForApplication", "openApplication"
+            }
+            assert "options.activates = false" in text and "options.promptsUserIfNeeded = false" in text
+        elif path.parent == root / "integrations/clipboard":
+            assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", text)) <= {"frontmostApplication"}
         elif path != root / "integrations/native/NativeSources.swift":
             assert "NSWorkspace" not in text, path
-        if path != root / "integrations/native/Accessibility.swift":
+        if path not in {root / "integrations/native/Accessibility.swift", root / "integrations/clipboard/OpenPanel.swift"}:
             assert "AXUIElement" not in text, path
         if path.parent == root / "integrations/native":
             # The single-value reader is limited to the focused window of an
@@ -136,7 +152,8 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
         if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["FilesLink", "FileSession", "FileDefaults", "FilesApp", "FilesChecks", "PointerPolicy", "PointerSession", "SettingsUI", "InputApp", "SettingsApp", "_CGEventTapCreate",
+for name in ["SuiteModel", "SuiteLink", "MachineServices", "ClipboardServices", "ServiceChecks",
+             "KeyboardSession", "KeyboardPolicy", "KeyboardLink", "FilesLink", "FileSession", "FileDefaults", "FilesApp", "FilesChecks", "PointerPolicy", "PointerSession", "SettingsUI", "InputApp", "SettingsApp", "_CGEventTapCreate",
              "HalcyonNotifications", "DesktopUIChecks", "HalcyonUI", "HalcyonEvents", "HalcyonActivity", "CaptureMedia", "CaptureUI", "CaptureApp", "_CGRequestScreenCaptureAccess", "DesktopProfile", "ProfileTool", "OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
              "_AXUIElementSetAttributeValue", "WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
              "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "HalcyonAppearance", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",

@@ -1,12 +1,14 @@
 import AppKit
-import BarChild
+import Carbon
+import SuiteLink
+import SuiteModel
 import DesktopProfile
 import HalcyonActivity
 import KeyboardLink
 import KeyboardPolicy
 import PointerPolicy
 
-/// All subprocesses are fixed compatibility adapters. Dispatch never waits
+/// Dispatch never waits
 /// for an app launch, Open panel or a confirmation inside the event tap.
 @MainActor final class KeyboardUtilities {
     var failed: (() -> Void)?
@@ -15,7 +17,7 @@ import PointerPolicy
 
     func cancel() { generation &+= 1 }
 
-    func request(_ action: KeyAction, front: pid_t, stamp: UInt64, selection: Int?) {
+    func request(_ action: KeyAction, front: pid_t, stamp: UInt64) {
         guard pending.count < 6, pending.insert(action.name).inserted else { failed?(); return }
         let current = generation
         DispatchQueue.main.async { [weak self] in
@@ -38,10 +40,6 @@ import PointerPolicy
             case .utility(.launchOBS):
                 self.open(URL(fileURLWithPath: "/Applications/OBS.app"), action, args: [], background: false)
             case .utility(let utility):
-                if utility == .pasteFiles && selection != NSPasteboard.general.changeCount {
-                    self.complete(action, success: false)
-                    return
-                }
                 DispatchQueue.global(qos: .userInitiated).async {
                     let result = Self.apply(utility, front: front, stamp: stamp)
                     DispatchQueue.main.async { self.complete(action, success: result) }
@@ -70,30 +68,31 @@ import PointerPolicy
     }
 
     nonisolated private static func apply(_ utility: KeyAction.Utility, front: pid_t, stamp: UInt64) -> Bool {
-        do {
-            let store = PointerStore.installed
-            let path: String
-            let arguments: [String]
-            switch utility {
-            case .launchOBS: return false
-            case .toggleCaps: return HIDKeyboards.toggleLock()
-            case .toggleSleep:
-                let script = try ProfileSnapshot.current().helper(.sleepMode)
-                path = "/bin/bash"
-                arguments = ["--noprofile", "--norc", script.path, "toggle"]
-            case .confirmRestart:
-                // This adapter requires a separate confirmation with Cancel
-                // as the default. There is no direct restart operation.
-                path = "/bin/bash"
-                arguments = try ["--noprofile", "--norc", KeyHelper.restart.location(in: store)]
-            case .pasteFiles:
-                path = "/usr/bin/osascript"
-                arguments = try [KeyHelper.picker.location(in: store), KeyHelper.row.location(in: store)]
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
+              KeyChannel.now - stamp < 300_000_000 else { return false }
+        switch utility {
+        case .launchOBS, .pasteFiles: return false
+        case .toggleCaps: return HIDKeyboards.toggleLock()
+        case .toggleSleep:
+            guard let snapshot = ProfileSnapshot.installed,
+                  snapshot.profile.integrations.contains(.sleepMode) else { return false }
+            return (try? ServiceClient.machine(.keyboardToggle, revision: snapshot.revision))?.power.change == .working
+        case .confirmRestart:
+            // A timeout, Return, Escape or missing response cancels. No
+            // credential, force-quit option or restart command in the profile.
+            var response: CFOptionFlags = 0
+            let error = CFUserNotificationDisplayAlert(45, CFOptionFlags(kCFUserNotificationCautionAlertLevel),
+                nil, nil, nil, "Restart this Mac?" as CFString,
+                "Save your work first. Restarting ends local terminal jobs." as CFString,
+                "Cancel" as CFString, "Restart" as CFString, nil, &response)
+            guard error == 0, response == CFOptionFlags(kCFUserNotificationAlternateResponse) else {
+                return error == 0
             }
-            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
-                  KeyChannel.now - stamp < 300_000_000 else { return false }
-            _ = try BarChild.capture(path, arguments, timeout: 120_000_000_000, limit: 4096)
-            return true
-        } catch { return false }
+            let recipient = NSAppleEventDescriptor(bundleIdentifier: "com.apple.loginwindow")
+            let request = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass),
+                eventID: AEEventID(kAERestart), targetDescriptor: recipient,
+                returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+            return (try? request.sendEvent(options: [.noReply, .neverInteract], timeout: 3)) != nil
+        }
     }
 }

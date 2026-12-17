@@ -3,6 +3,7 @@ import HalcyonUI
 import BarChild
 import BarMemory
 import NativeBar
+import SuiteModel
 import HalcyonAppearance
 import Darwin
 import Foundation
@@ -131,6 +132,33 @@ extension Checks {
         menu.cacheDisplay(in: menu.bounds, to: image)
         guard let png = image.representation(using: .png, properties: [:]) else { throw Failure("settings PNG") }
         try png.write(to: directory.appendingPathComponent("themes.png"))
+        var sent: [MachineAction] = []
+        let power = PowerCard(theme: theme, display: 55, request: { sent.append($0) }, close: {})
+        var sample = PowerReading()
+        sample.disabled = false
+        sample.sampled = 1
+        sample.state = .normal
+        sample.supply = .adapter
+        sample.lidClosed = false
+        sample.percent = 76
+        sample.charging = true
+        power.refresh(sample, at: 10)
+        power.layoutSubtreeIfNeeded()
+        guard let surface = power.bitmapImageRepForCachingDisplay(in: power.bounds) else { throw Failure("power") }
+        power.cacheDisplay(in: power.bounds, to: surface)
+        guard let bytes = surface.representation(using: .png, properties: [:]) else { throw Failure("power PNG") }
+        try bytes.write(to: directory.appendingPathComponent("power.png"))
+        let powerButtons = power.subviews.compactMap { $0 as? PanelButton }
+        powerButtons.first { $0.title == "Mac" }?.performClick(nil)
+        powerButtons.first { $0.title == "Mac + display" }?.performClick(nil)
+        let hold = Hold(kind: .system, duration: .hour, now: 1)
+        sample.hold = hold
+        sample.state = .held
+        sample.systemHeld = true
+        power.refresh(sample, at: 2)
+        powerButtons.first { $0.title == "End timer" }?.performClick(nil)
+        try expect(sent == [.keepAwake(.system, .hour), .keepAwake(.display, .hour), .endHold(hold.id)],
+                   "power powerButtons")
         var history = 0, settings = 0
         var outlineRequests: [OutlineMode] = []
         let current = BarDetails(theme: theme, summary: "Halcyon WM  ·  2 displays  ·  10/10 readings",

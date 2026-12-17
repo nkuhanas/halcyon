@@ -305,6 +305,13 @@ package struct KeyPlan: Sendable {
         return ApplicationMatch(bits: bits)
     }
 
+    package func permitsPicker(_ app: ApplicationMatch) -> Bool {
+        byKey.values.contains { rules in
+            rules.contains { $0.behavior == .invoke(.utility(.pasteFiles))
+                && $0.only & app.bits != 0 && $0.outside & app.bits == 0 }
+        }
+    }
+
     func resolve(_ key: PhysicalKey, flags: KeyFlags, layers: UInt8, app: ApplicationMatch) -> CompiledBinding? {
         let list = byKey[key] ?? (key.isButton || key == .media ? [] : fallback)
         return list.first { $0.matches(layers, flags, app) }

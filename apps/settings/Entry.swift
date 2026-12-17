@@ -4,6 +4,7 @@ import DesktopProfile
 import HalcyonActivity
 import PointerPolicy
 import SettingsUI
+import SuiteLink
 import SwiftUI
 
 @main
@@ -15,11 +16,20 @@ enum SettingsMain {
             print("Halcyon Settings\nOpen the installed app to manage your local profile.")
             return
         }
-        guard args.isEmpty || args == ["--check"] else { exit(EX_USAGE) }
+        guard args.isEmpty || args == ["--check"] || args == ["--check-services"] else { exit(EX_USAGE) }
         do {
             let fd = try lease()
             defer { close(fd) }
             let snapshot = try ProfileSnapshot.current()
+            if args == ["--check-services"] {
+                // Diagnostic caller has no UI event loop and asks only for
+                // status. Never request previews or print paths or app labels.
+                let state = try ServiceClient.machine(.status, revision: snapshot.revision)
+                let board = try ServiceClient.clipboard(.status, revision: snapshot.revision)
+                guard board.recent.isEmpty else { exit(EX_PROTOCOL) }
+                print("Settings · power \(state.power.state.rawValue) · clipboard \(board.mode.rawValue) · \(state.system.apps.count) login apps")
+                return
+            }
             let session = try Session(snapshot, checking: args == ["--check"])
             if args == ["--check"] {
                 print("Settings · profile valid · \(session.model.saved.values.count) device rules")
@@ -105,6 +115,11 @@ private final class PanelController: NSObject, NSApplicationDelegate, NSWindowDe
         session.start()
         panel.makeKeyAndOrderFront(nil)
         Activity.record(.info, .ready)
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let panel else { return }
+        session.visible(panel.occlusionState.contains(.visible))
     }
 
     func applicationDidBecomeActive(_ notification: Notification) { session.refresh() }

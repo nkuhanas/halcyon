@@ -1,5 +1,6 @@
 import AppKit
 import DesktopProfile
+import ClipboardServices
 import HalcyonActivity
 import HalcyonEvents
 import PointerPolicy
@@ -18,6 +19,7 @@ final class Service: NSObject {
     private let store = PointerStore.installed
     private let wheel = ScrollFilter()
     private let devices = Attachments()
+    private let clipboard = ClipboardOwner()
     private let keyboard = KeyboardService(sender: Sender().map { device in { device.service($0) } })
     private let queue = DispatchQueue(label: "io.halcyon.input.attachments", qos: .userInitiated)
     private let generation = Mutex<UInt64>(0)
@@ -64,6 +66,7 @@ final class Service: NSObject {
             token?.cancel()
             pending?.cancel()
             settling?.cancel()
+            clipboard.stop()
             keyboard.stop()
             devices.stop()
             wheel.stop()
@@ -74,6 +77,9 @@ final class Service: NSObject {
             throw PointerFailure.invalid
         }
         keyboard.start()
+        clipboard.selection = { [weak self] in self?.keyboard.selection($0) }
+        keyboard.pickerResult = { [weak self] in self?.clipboard.pickerResult($0) }
+        clipboard.bind(try? ProfileSnapshot.current().revision)
         attachmentChanged()
         process.run()
     }
@@ -93,6 +99,7 @@ final class Service: NSObject {
 
     private func shutdown() {
         stopping = true
+        clipboard.stop()
         keyboard.stop()
         generation.withLock { $0 &+= 1 }
         wheel.stop()
@@ -105,6 +112,7 @@ final class Service: NSObject {
     }
 
     private func attachmentChanged() {
+        clipboard.session(active: local, awake: awake)
         keyboard.attachment(active: local && awake)
         retries = 0
         wheel.stop()
@@ -153,11 +161,15 @@ final class Service: NSObject {
         busy = true
         let stamp = generation.withLock { $0 }
         queue.async { [self] in
-            let result = try? self.read(stamp)
+            let snapshot = try? ProfileSnapshot.current()
+            let result = snapshot.flatMap { try? self.read(stamp, snapshot: $0) }
             DispatchQueue.main.async { [self] in
                 busy = false
                 if dirty { dirty = false; evaluate(); return }
                 guard !stopping, stamp == generation.withLock({ $0 }), local, awake, !Self.conflict else { return }
+                // A profile change is a privacy boundary even when the
+                // Input process itself stays alive.
+                clipboard.bind(snapshot?.revision)
                 guard let result else {
                     wheel.stop()
                     publish(.unavailable)
@@ -169,8 +181,7 @@ final class Service: NSObject {
         }
     }
 
-    nonisolated private func read(_ stamp: UInt64) throws -> Evaluation {
-        let snapshot = try ProfileSnapshot.current()
+    nonisolated private func read(_ stamp: UInt64, snapshot: ProfileSnapshot) throws -> Evaluation {
         guard let rules = snapshot.profile.pointers else { throw PointerFailure.invalid }
         let preferences = try store.read(snapshot.profile.id, defaults: rules)
         let hardware = try Hardware()

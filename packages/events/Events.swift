@@ -9,7 +9,8 @@ import notify
 package struct EventSignal: Sendable {
     package enum Topic: String, Sendable {
         case activity, appearance, captureSurface, pointerPreferences, pointerStatus
-        case keyPreferences, keyStatus, inputOwnership, fileSelection
+        case keyPreferences, keyStatus, inputOwnership
+        case machineStatus, clipboardStatus
     }
     private let name: String
 

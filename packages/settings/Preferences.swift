@@ -6,6 +6,7 @@ import PointerPolicy
 
 package enum Section: String, CaseIterable {
     case input = "Input", keyboard = "Keyboard", appearance = "Appearance", desktop = "Workspaces", activity = "Activity", files = "Files"
+    case power = "Power", clipboard = "Clipboard", system = "System"
     // Keep the existing navigation shortcuts when adding a page.
     var number: Int {
         switch self {
@@ -15,6 +16,9 @@ package enum Section: String, CaseIterable {
         case .activity: 4
         case .files: 5
         case .keyboard: 6
+        case .power: 7
+        case .clipboard: 8
+        case .system: 9
         }
     }
     var icon: String {
@@ -25,6 +29,9 @@ package enum Section: String, CaseIterable {
         case .desktop: "rectangle.split.2x1"
         case .activity: "waveform.path.ecg"
         case .files: "folder"
+        case .power: "bolt"
+        case .clipboard: "clipboard"
+        case .system: "network"
         }
     }
 }
@@ -47,7 +54,10 @@ package struct ActivityNote: Identifiable, Equatable {
 /// handles explicit local actions. Device observations never overwrite an edit.
 @MainActor @Observable
 package final class Preferences {
-    package var section: Section = .input
+    package var section: Section = .input {
+        didSet { if oldValue != section { services.visit?(section) } }
+    }
+    package let services = ServicePages()
     package var theme: DesktopTheme
     package var outlined: Bool
     package let banks: [[Int]]

@@ -1,5 +1,4 @@
 import AppKit
-import BarChild
 import BarSession
 import Darwin
 import DesktopCore
@@ -51,7 +50,6 @@ struct SessionHealth: Codable {
     var lastInterruption: TrialError?
     var lastActiveInterruption: TrialError?
     var lastWorkerFrameIssue: TrialError?
-    var startupWithheld: Bool?
 
     // One health sample, no identities, titles, coordinates or keystrokes. An
     // interrupted write leaves the previous record, whose age stays visible.
@@ -99,12 +97,6 @@ enum LoginWM {
         getppid() == 1 && getuid() != 0 && getuid() == geteuid()
             && (try? Lifetime(getpid()).executable()) == executable
             && Bundle.main.bundleIdentifier == "io.halcyon.wm"
-    }
-
-    static func startupFile() throws -> PinnedFile {
-        guard let snapshot = ProfileSnapshot.installed else { throw TrialError.lease }
-        _ = try snapshot.helper(.network)
-        return try PinnedFile(snapshot.helper(.login).path, sha: ProfileSnapshot.Helper.login.pin(for: snapshot.profile))
     }
 
     private static func needsStartup() throws -> Bool {
@@ -212,8 +204,6 @@ enum LoginWM {
             authority = Migration(inc, mode: mode)
         }
         record.independent = seed == nil
-        let coldStart = seed == nil && !started && authority is IndependentStart
-            && snapshot.profile.integrations.contains(.loginApps) && (try? needsStartup()) == true
         let writer = try WindowSession.worker()
         let guardian = Guardian(locks, authority, writer)
         record.phase = .starting
@@ -260,21 +250,6 @@ enum LoginWM {
                 record.latest = nil
                 record.costs = []
                 started = true
-                if coldStart {
-                    record.startupWithheld = (try? startupFile()) == nil
-                    // One cold login only. Keep the Tailscale startup
-                    // wait off the watchdog and reap the exact child.
-                    DispatchQueue.global(qos: .utility).async {
-                        guard let file = try? startupFile(),
-                              let child = try? BarChild.launch(file.path, ["halcyon"]) else {
-                            Activity.record(.warning, .applicationStart, .unavailable)
-                            return
-                        }
-                        var code: Int32 = 0
-                        while waitpid(child, &code, 0) < 0 && errno == EINTR {}
-                        if code != 0 { Activity.record(.warning, .applicationStart, .failed) }
-                    }
-                }
                 counters = meters()
                 counters.forEach { $0.read() }
                 lastSample = now
@@ -358,7 +333,6 @@ extension WindowSession {
                                  cost.cpuPercent, Double(cost.physicalBytes.median) / 1_048_576))
                 }
             } else if let problem = record?.problem { print("Last login attempt · " + problem.rawValue) }
-            if record?.startupWithheld == true { print("Background startup hook unavailable") }
             if let n = record?.rebinds, let issue = record?.lastInterruption {
                 print("Native rechecks · \(n) · most recent \(issue.rawValue)")
                 if let cause = record?.lastActiveInterruption, cause != issue {

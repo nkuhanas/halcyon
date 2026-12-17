@@ -69,6 +69,8 @@ package enum QuartzKeys {
     private(set) var engine: Keyboard
     var app: ApplicationMatch = .other
     var action: ((KeyAction) -> Void)?
+    var filePaste: (() -> Bool)?
+    var disarmed: (() -> Void)?
     var stopRequested: ((Bool) -> Void)?
 
     init(_ plan: KeyPlan, sender: @escaping (CGEvent) -> UInt64?) {
@@ -182,7 +184,13 @@ package enum QuartzKeys {
             default: return true
             }
         }
+        let armed = engine.armed
         let result = engine.input(key, phase, source: source, device: device, flags: raw, app: app)
+        if result == .invoke(.utility(.pasteFiles)) {
+            let panel = filePaste?() == true
+            return QuartzKeys.apply(engine.filePaste(key, source: source, panel: panel), to: event)
+        }
+        if armed && !engine.armed { disarmed?() }
         if case .bypass = result { interrupt(true) }
         if case .invoke(let route) = result { action?(route) }
         return QuartzKeys.apply(result, to: event)

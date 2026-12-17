@@ -141,12 +141,23 @@ package enum RailEndpoint {
         } catch { close(fd); throw error }
     }
 
-    package enum Peer {
-        case bar, writer, input
+    package enum Peer: Sendable {
+        case bar, writer, input, settings
+
+        fileprivate var identifier: String {
+            switch self {
+            case .bar: "io.halcyon.bar"
+            case .input: "io.halcyon.input"
+            case .writer: "io.halcyon.wm"
+            case .settings: "io.halcyon.settings"
+            }
+        }
 
         func accepts(_ executable: String) -> Bool {
             let home = FileManager.default.homeDirectoryForCurrentUser
             switch self {
+            case .settings:
+                return executable == home.appendingPathComponent("Applications/Halcyon Settings.app/Contents/MacOS/halcyon-settings").path
             case .input:
                 return executable == home.appendingPathComponent("Applications/Halcyon Input.app/Contents/MacOS/halcyon-input").path
             case .writer:
@@ -195,7 +206,7 @@ package enum RailEndpoint {
             guard SecCodeCopySelf([], &current) == errSecSuccess, let current,
                   let ours = signer(current), let theirs = signer(code),
                   ours.certificate == theirs.certificate,
-                  theirs.identifier == (peer == .input ? "io.halcyon.input" : "io.halcyon.wm")
+                  theirs.identifier == peer.identifier
             else { throw SessionError.transport }
         }
     }

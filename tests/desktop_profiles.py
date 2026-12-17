@@ -44,7 +44,7 @@ class Profiles(unittest.TestCase):
                                     input=EXAMPLE.read_bytes(), cwd=self.root, check=True)
         self.assertEqual(dict(s.split("\t") for s in translated.stdout.decode().splitlines()), self.example["bindings"])
         a = self.read()
-        self.assertEqual((a.shortcuts, len(a.hooks)), (12, 0))
+        self.assertEqual(a.shortcuts, 12)
         self.publish()
         path = self.install / "Profiles"
         active = path / "active"
@@ -125,7 +125,7 @@ class Profiles(unittest.TestCase):
                      dict(bindings={"cmd-s": "workspace.1"}), dict(bindings={"ctrl-alt-f13": "/bin/sh"}),
                      dict(bindings={"ctrl-alt-f13": "app.firefox"}), dict(firefoxProfile="../"),
                      dict(theme="bogus"), dict(bar={"left": ["cpu"], "right": ["cpu"]}),
-                     dict(bar={"left": ["vpn"], "right": []}), dict(integrations=["loginApps"]),
+                     dict(bar={"left": ["vpn"], "right": []}), dict(integrations=["loginApps", "loginApps"]),
                      dict(integrations=["tailscale", "tailscale"]), dict(integrations=["script"])]:
             with self.subTest(case=case), self.assertRaises(release.Failure):
                 self.update(**case)
@@ -135,6 +135,43 @@ class Profiles(unittest.TestCase):
             with self.assertRaises(release.Failure):
                 self.read()
 
+    def test_system_profile(self):
+        # Validator reads just this data. Production staging also checks
+        # the installed profile and asks macOS for the GUI login token.
+        source = ROOT / "profiles/system.example.json"
+        body = json.loads(source.read_bytes())
+        self.assertEqual(profiles.system(TOOL, source), (2, True))
+        base = dict(body)
+        del base["network"]
+        self.file.write_text(json.dumps(base))
+        self.assertEqual(profiles.system(TOOL, self.file), (2, False))
+
+        item = body["apps"][0]
+        for invalid in [
+            dict(body, apps=[]), dict(body, apps=[item, item]), dict(body, apps=[item]*9),
+            dict(body, apps=[dict(item, hidden=1)]), dict(body, apps=[dict(item, label=":::::")]),
+            dict(body, apps=[dict(item, bundle="io.halcyon.input")]),
+            dict(body, apps=[dict(item, arguments=["--foreground"])]), dict(body, version=1.0),
+            dict(body, profile="../sample"), dict(body, command="/bin/false"),
+            dict(body, network=dict(body["network"], allowLAN=0)),
+            dict(body, network=dict(body["network"], exitNode="invalid; echo"))]:
+            self.file.write_text(json.dumps(invalid))
+            with self.assertRaises(release.Failure):
+                profiles.system(TOOL, self.file)
+        for data in (b'{"version":1,' + source.read_bytes()[1:], bytes(32769), b'{}', b'[]', b'null', b''):
+            self.file.write_bytes(data)
+            with self.assertRaises(release.Failure):
+                profiles.system(TOOL, self.file)
+        self.file.write_bytes(source.read_bytes())
+        response = json.dumps(dict(plan=body, skipLogin="00000000-0000-0000-0000-000000000000-7")).encode()
+        with patch.object(profiles.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, response)):
+            profiles.system(TOOL, self.file, self.install)
+            profiles.system(TOOL, self.file, self.install)
+        target = self.install / "System" / (body["profile"] + ".json")
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(target.read_bytes(), response)
+        self.assertFalse((self.install / "Profiles").exists())
+
     def test_no_code_from_profile(self):
         self.update(integrations=["sleepMode"])
         folder = self.root / "hooks"
@@ -142,13 +179,13 @@ class Profiles(unittest.TestCase):
         script = folder / "sleep-mode.sh"
         script.write_text("#!/bin/sh\nexit 13\n")
         script.chmod(0o700)
-        with self.assertRaises(release.Failure):
-            self.publish()
-        self.assertFalse(self.install.exists())
+        self.publish()
+        staged = self.install / "Profiles" / profiles.revision(self.install)
+        self.assertEqual([p.name for p in staged.iterdir()], ["profile.json"])
         script.unlink()
         script.symlink_to(EXAMPLE)
-        with self.assertRaises(release.Failure):
-            self.publish()
+        self.publish()
+        self.assertFalse((staged / script.name).exists())
         self.file.unlink()
         self.file.symlink_to(EXAMPLE)
         with self.assertRaises(release.Failure):

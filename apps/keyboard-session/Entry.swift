@@ -11,14 +11,6 @@ import PointerPolicy
         print(String(decoding: try encoder.encode(item), as: UTF8.self))
     }
 
-    private static func required(_ map: KeyboardMap) -> [KeyHelper] {
-        let actions = Set(map.rules.map(\.emit))
-        var result: [KeyHelper] = []
-        if actions.contains("confirmRestart") { result.append(.restart) }
-        if actions.contains("pasteFiles") { result += [.picker, .row] }
-        return result
-    }
-
     package static func assess() -> Bool { KeyFilter.preflight() }
 
     /// This CLI can install a checked layout and signal a running service.
@@ -39,32 +31,24 @@ import PointerPolicy
         case "--keyboard-check", "--keyboard-install":
             let data = FileHandle.standardInput.readData(ofLength: KeyboardMap.byteLimit + 1)
             let candidate = try KeyboardPreferences(data, profile: profile.id, routes: routes)
-            let hooks = required(candidate.current)
             if argument == "--keyboard-install" {
-                for hook in hooks { _ = try hook.location(in: store) }
                 _ = try store.installKeyboard(data, id: profile.id, routes: routes)
                 EventSignal(.keyPreferences).publish()
             }
-            try output(Dictionary(uniqueKeysWithValues: hooks.map { ($0.rawValue, $0.digest) }))
+            try output(["positions": candidate.current.positions])
         case "--keyboard-enable", "--keyboard-bypass":
             let enable = argument == "--keyboard-enable"
             if enable {
                 guard !Incumbent.active(), store.status() != nil,
-                      let prefs = try store.keyboard(profile.id, routes: routes) else { throw KeyIssue.profile }
-                for hook in required(prefs.current) { _ = try hook.location(in: store) }
+                      try store.keyboard(profile.id, routes: routes) != nil else { throw KeyIssue.profile }
             }
             try store.enrollKeyboard(profile.id, routes: routes, enabled: enable)
             EventSignal(.keyPreferences).publish()
-        case "--stream-start", "--stream-end", "--arm-files":
+        case "--stream-start", "--stream-end":
             let starting = argument != "--stream-end"
             if starting {
                 guard snapshot.keyboardEnrolled, let state = store.keyboardStatus(),
                       state.profile == snapshot.revision, state.mode == .ready else { exit(3) }
-            }
-            if argument == "--arm-files" {
-                try store.armSelection(change: NSPasteboard.general.changeCount)
-                EventSignal(.fileSelection).publish()
-                return
             }
             let owner = StreamOwner(parent: getppid())
             try store.stream(owner, active: starting)

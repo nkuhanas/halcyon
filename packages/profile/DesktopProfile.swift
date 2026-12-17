@@ -57,8 +57,7 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
         let supported = ["cpu", "memory", "gpu", "disk", "volume", "network", "vpn", "sleep", "battery", "clock"]
         guard !items.isEmpty, Set(items).isSubset(of: supported), Set(items).count == items.count,
               !items.contains("vpn") || profile.integrations.contains(.tailscale),
-              !items.contains("sleep") || profile.integrations.contains(.sleepMode),
-              !profile.integrations.contains(.loginApps) || profile.integrations.contains(.tailscale)
+              !items.contains("sleep") || profile.integrations.contains(.sleepMode)
         else { throw Issue.bar }
         if let name = profile.firefoxProfile {
             guard !name.isEmpty, name.count <= 128,
@@ -112,46 +111,11 @@ package struct ProfileSnapshot: Sendable {
         return Self(profile: try .decode(bytes), revision: revision, directory: folder)
     }
 
-    // Closed, version-pinned migration adapters. No profile-supplied scripts.
-    package enum Helper: String, CaseIterable {
-        case sleepMode = "sleep-mode.sh"
-        case login = "desktop-startup.sh"
-        case network = "start-tailscale.sh"
-
-        package func pin(for profile: DesktopProfile) -> String {
-            // V1 readers must still be able to validate pre-cutover snapshots.
-            // Native input has its own login job. Its hook never opens another writer.
-            if self == .login, profile.pointers != nil {
-                return "af213c8095609e61dcd72d87928fa8c3fd47fdd6e30bad3d833bee14e8e9cd4d"
-            }
-            return pin
-        }
-
-        package var pin: String {
-            switch self {
-            case .sleepMode: "d7d8e97974f34ee6971da0b272d854fb338e5d8e6536f2201302f12afe9b1ac9"
-            case .login: "190c024d9524bd639fa2670e8967f0e095aeb58b1b991eec611e4710c07fdc4e"
-            case .network: "a348a7627b660560b3fe6a23a1a4d92a816aed929648a0513697d1df0a1395c7"
-            }
-        }
-        package func enabled(in profile: DesktopProfile) -> Bool {
-            profile.integrations.contains(self == .sleepMode ? .sleepMode : .loginApps)
-        }
-    }
-
-    package func helper(_ role: Helper) throws -> URL {
-        guard role.enabled(in: profile) else { throw DesktopProfile.Issue.integrations }
-        let url = directory.appendingPathComponent(role.rawValue)
-        guard access(url.path, X_OK) == 0, Self.digest(try Self.read(url, limit: 65_536)) == role.pin(for: profile)
-        else { throw DesktopProfile.Issue.storage }
-        return url
-    }
-
     package static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func read(_ url: URL, limit: Int) throws -> Data {
+    static func read(_ url: URL, limit: Int) throws -> Data {
         guard url.resolvingSymlinksInPath().path == url.path else { throw DesktopProfile.Issue.storage }
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw DesktopProfile.Issue.storage }

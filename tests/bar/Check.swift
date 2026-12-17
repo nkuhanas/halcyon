@@ -62,7 +62,6 @@ enum Checks {
             try watcher()
             try labels()
             try hardware()
-            try continuity()
             try processes()
             try layout()
             try presentation()

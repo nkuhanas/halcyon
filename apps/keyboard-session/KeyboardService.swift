@@ -1,5 +1,7 @@
 import AppKit
 import DesktopProfile
+import ClipboardServices
+import SuiteModel
 import HalcyonActivity
 import HalcyonEvents
 import KeyboardLink
@@ -52,7 +54,8 @@ private struct Configuration: Sendable {
     private var front: pid_t = 0
     private var owner: StreamOwner?
     private var ownerExit: DispatchSourceProcess?
-    private var clipboard: Int?
+    private let picker = Picker()
+    package var pickerResult: ((ServiceResult) -> Void)?
     private var changes: UInt64 = 0
 
     package init(sender: ((CGEvent) -> UInt64?)?) {
@@ -71,12 +74,13 @@ private struct Configuration: Sendable {
             Activity.record(.warning, .controlFailed, .unavailable)
             publish()
         }
-        for topic in [EventSignal.Topic.keyPreferences, .pointerPreferences, .inputOwnership, .fileSelection] {
+        picker.report = { [weak self] in self?.pickerResult?($0) }
+        picker.expired = { [weak self] in self?.filter?.arm(false) }
+        for topic in [EventSignal.Topic.keyPreferences, .pointerPreferences, .inputOwnership] {
             if let item = EventSignal(topic).observe({ [weak self] in
                 guard let self else { return }
                 switch topic {
                 case .inputOwnership: syncStream()
-                case .fileSelection: selection()
                 default:
                     if topic == .keyPreferences { bypassed = false }
                     retries = 0
@@ -130,7 +134,9 @@ private struct Configuration: Sendable {
         let prefix = NSHomeDirectory() + "/"
         let path = app?.executableURL?.path
         let relative = path?.hasPrefix(prefix) == true ? path.map { String($0.dropFirst(prefix.count)) } : nil
-        filter?.app = current?.plan.match(bundle: app?.bundleIdentifier, homeRelativePath: relative) ?? .other
+        let match = current?.plan.match(bundle: app?.bundleIdentifier, homeRelativePath: relative) ?? .other
+        filter?.app = match
+        picker.follow(front: front, eligible: current?.plan.permitsPicker(match) == true)
     }
 
     private func refresh(after milliseconds: Int = 20) {
@@ -189,6 +195,8 @@ private struct Configuration: Sendable {
         }
         let filter = KeyFilter(value.plan, sender: sender)
         filter.action = { [weak self] action in self?.perform(action) }
+        filter.filePaste = { [weak self] in self?.picker.consume() == true }
+        filter.disarmed = { [weak self] in self?.picker.cancel() }
         filter.stopRequested = { [weak self] emergency in self?.interrupt(emergency) }
         guard filter.install() else { filter.stop(); tearDown(.access); return }
         self.filter = filter
@@ -236,7 +244,7 @@ private struct Configuration: Sendable {
         ownerExit?.cancel()
         ownerExit = nil
         owner = nil
-        clipboard = nil
+        picker.cancel()
         current = nil
         wm.stop()
         latencies = AdmissionWindow()
@@ -290,21 +298,15 @@ extension KeyboardService {
             }
             publish()
         case .utility, .capture:
-            utilities.request(action, front: front, stamp: stamp, selection: clipboard)
-            if action == .utility(.pasteFiles) { clipboard = nil }
+            utilities.request(action, front: front, stamp: stamp)
         }
     }
 
-    private func selection() {
-        guard let filter else { return }
-        let stamp = generation
-        lane.async { [store] in
-            let ticket = store.consumeSelection()
-            DispatchQueue.main.async { [weak self, weak filter] in
-                guard let self, let filter, generation == stamp else { return }
-                clipboard = ticket
-                filter.arm(ticket != nil && ticket == NSPasteboard.general.changeCount)
-            }
+    package func selection(_ ticket: FileTicket?) {
+        picker.stage(ticket)
+        filter?.arm(ticket != nil)
+        if let filter, let current {
+            picker.follow(front: front, eligible: current.plan.permitsPicker(filter.app))
         }
     }
 

@@ -44,11 +44,21 @@ writer = imports("input")
 settings = imports("settings")
 for binary in writer, settings:
     assert not any(symbol.startswith(("_CGEventPost", "_IOHIDManager", "_IOHIDDeviceOpen",
-                                     "_IOHIDEventSystemClientSet", "_AXUIElementPerform", "_AXUIElementSet",
+                                     "_IOHIDEventSystemClientSet",
                                      "_CGWarp", "_CGRequest", "_CGRegisterScreen", "_CGDisplayCreateImage",
                                      "_AXIsProcessTrustedWithOptions", "_CGEventCreateKeyboard")) for symbol in binary)
 assert {"_CGEventTapCreate", "_IOHIDServiceClientSetProperty", "_AXIsProcessTrusted"} <= writer
 assert not any(symbol.startswith(("_CGEventTap", "_IOHID", "_AXUIElement")) for symbol in settings)
+picker = (root / "integrations/clipboard/OpenPanel.swift").read_text()
+assert {"_AXUIElementPerformAction", "_AXUIElementSetAttributeValue"} <= writer
+assert picker.count("AXUIElementSetAttributeValue(") == 2
+assert 'AXUIElementSetAttributeValue(field, "AXValue"' in picker
+assert 'AXUIElementSetAttributeValue(list, "AXSelectedRows"' in picker
+assert picker.count("AXUIElementPerformAction(") == 3
+assert 'read(value, "AXIdentifier") as? String == "open-panel"' in picker and 'current(target)' in picker
+for adapter in (root / "integrations/clipboard").glob("*.swift"):
+    if adapter.name != "OpenPanel.swift":
+        assert not re.search(r"AXUIElement|CGEvent", adapter.read_text())
 source = swift("apps/input-session")
 assert "eventsOfInterest:" in source and source.count("eventsOfInterest:") == source.count(
     "eventsOfInterest: CGEventMask(1) << CGEventType.scrollWheel.rawValue")
@@ -83,6 +93,9 @@ assert not any(s.startswith("_CGEventKeyboardGetUnicodeString") for s in writer)
 for arg in ("--keyboard-enable", "--key-guardian", "--keyboard-bypass", "--stream-start", "--arm-files"):
     assert subprocess.run([root / ".build" / sys.argv[1] / "halcyon-input", arg],
                           stdin=subprocess.DEVNULL, timeout=4).returncode == 64
+for arg in ("--copy-files", "--suite-status"):
+    assert subprocess.run([root / ".build" / sys.argv[1] / "halcyon-input", arg],
+                          stdin=subprocess.DEVNULL, timeout=4).returncode == 77
 ui = swift("packages/settings")
 assert not re.search(r"ProfileSnapshot\.current|FileManager|NSWorkspace|Journal\.local|CGEvent|IOHID|\.post\(", ui)
 host = swift("apps/settings")

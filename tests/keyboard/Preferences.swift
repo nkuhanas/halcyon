@@ -52,8 +52,6 @@ func checkPreferences() throws {
         catch PointerFailure.conflict {}
         do { try store.stream(StreamOwner(parent: -1), active: true); require(false, "invalid stream") }
         catch PointerFailure.conflict {}
-        try store.armSelection(change: 300)
-        require(store.consumeSelection() == 300 && store.consumeSelection() == nil, "file token consumed once")
         status.streamTicket = newer.ticket
         try store.publishKeyboard(status)
         require(store.keyboardStatus() == status, "aggregate status")

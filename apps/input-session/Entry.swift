@@ -1,6 +1,9 @@
 import AppKit
 import ApplicationServices
 import DesktopProfile
+import ClipboardServices
+import SuiteLink
+import SuiteModel
 import Foundation
 import PointerPolicy
 import KeyboardSession
@@ -11,6 +14,12 @@ package enum InputMain {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         print(String(decoding: try encoder.encode(result), as: UTF8.self))
+    }
+
+    private struct Summary: Encodable {
+        let power: PowerReading
+        let system: SystemReading
+        let clipboard: ClipboardReading
     }
 
     private static var installed: Bool { installedBundle && getppid() == 1 }
@@ -28,7 +37,21 @@ package enum InputMain {
         do {
             switch args {
             case ["--help"]:
-                print("Halcyon Input\n--inspect    read-only device coverage\n--status     last local receipt\n--verify     compare configured tuning with the active driver\n--keyboard-status    keyboard health and aggregate command counts\n--keyboard-bypass    return to ordinary keys")
+                print("Halcyon Input\n--inspect    read-only device coverage\n--status     last local receipt\n--verify     compare configured tuning with the active driver\n--keyboard-status    keyboard health and aggregate command counts\n--keyboard-bypass    return to ordinary keys\n--suite-status    read-only power, system and clipboard health\n--copy-files    publish NUL-separated absolute paths from stdin")
+            case ["--suite-status"]:
+                guard installedBundle else { exit(77) }
+                let revision = try ProfileSnapshot.current().revision
+                let machine = try ServiceClient.machine(.status, revision: revision)
+                let shelf = try ServiceClient.clipboard(.status, revision: revision)
+                // Status never requests history or the names of startup apps.
+                try printJSON(Summary(power: machine.power, system: machine.system, clipboard: shelf))
+            case ["--copy-files"]:
+                guard installedBundle else { exit(77) }
+                guard isatty(STDIN_FILENO) == 0, let paths = Board.paths(try Board.readPaths(STDIN_FILENO)) else {
+                    exit(64)
+                }
+                let receipt = try ServiceClient.clipboard(.files(paths), revision: ProfileSnapshot.current().revision)
+                guard receipt.fileResult == .confirmed else { exit(3) }
             case ["--inspect"]:
                 let inventory = try Hardware().inventory
                 let types: [PointerDevice.Kind] = [.usbMouse, .bluetoothMouse, .builtInTrackpad]

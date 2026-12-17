@@ -27,6 +27,9 @@ package struct SettingsSheet: View {
                     case .desktop: DesktopPage(model: model, ink: ink)
                     case .activity: ActivityPage(model: model, ink: ink)
                     case .files: FilesPage(files: model.files, ink: ink)
+                    case .power: PowerPage(model: model.services, ink: ink)
+                    case .clipboard: ClipboardPage(model: model.services, ink: ink)
+                    case .system: SystemPage(model: model.services, ink: ink)
                     }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 20)
@@ -62,7 +65,7 @@ package struct SettingsSheet: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(Section.allCases, id: \.self) { page in
                 let active = model.section == page
                 Button {
@@ -81,7 +84,7 @@ package struct SettingsSheet: View {
                             Circle().fill(ink.warning).frame(width: 6, height: 6).accessibilityLabel("Unsaved")
                         }
                     }
-                    .padding(.leading, 13).padding(.trailing, 10).frame(height: 38)
+                    .padding(.leading, 13).padding(.trailing, 10).frame(height: 36)
                     .foregroundStyle(active ? ink.accent : ink.text)
                     .background(active ? ink.face.opacity(0.60) : .clear)
                     .overlay(alignment: .leading) {

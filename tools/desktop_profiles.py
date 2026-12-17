@@ -67,7 +67,6 @@ class Candidate:
     data: bytes
     banks: list
     shortcuts: int
-    hooks: dict
 
     @property
     def revision(self):
@@ -75,7 +74,7 @@ class Candidate:
 
     def summary(self):
         return (f"{self.revision[:12]} · {sum(map(len, self.banks))} slots · "
-                f"{self.shortcuts} shortcuts · {len(self.hooks)} pinned helpers")
+                f"{self.shortcuts} shortcuts")
 
 
 def validate(validator, file, *, installed=False):
@@ -89,15 +88,7 @@ def validate(validator, file, *, installed=False):
         reason = result.stderr.decode("utf-8", "replace").strip()
         raise Failure(reason if re.fullmatch("Invalid profile · [a-z]+", reason) else "Invalid profile")
     summary = json.loads(result.stdout)
-    folder = file.parent if installed else file.parent / "hooks"
-    hooks = {}
-    for name, pin in summary["hooks"].items():
-        # Names and pins come from the checked tool, never the profile.
-        require(re.fullmatch("[a-z-]+[.]sh", name), "Unexpected helper role")
-        data_for_hook = read_file(folder / name, 65536, mode=0o700 if installed else None)
-        require(digest(data_for_hook) == pin, "Unqualified helper: " + name)
-        hooks[name] = data_for_hook
-    return Candidate(data, parsed["banks"], summary["shortcuts"], hooks)
+    return Candidate(data, parsed["banks"], summary["shortcuts"])
 
 
 def current(validator, root):
@@ -125,8 +116,6 @@ def install(validator, root, candidate, *, managed):
         with tempfile.TemporaryDirectory(dir=base, prefix=".stage-") as name:
             stage = Path(name)
             put(stage / "profile.json", candidate.data)
-            for hook, payload in candidate.hooks.items():
-                put(stage / hook, payload, 0o700)
             require(candidate == validate(validator, stage / "profile.json", installed=True),
                     "Staged profile differs")
             os.rename(stage, folder)
@@ -136,3 +125,32 @@ def install(validator, root, candidate, *, managed):
     if prior != candidate.revision:
         put(base / "active", candidate.revision.encode("ascii"))
     require(current(validator, root) == candidate, "Profile selection failed")
+
+
+def system(validator, source, root=None):
+    """Stage data only. Swift binds the installation to the active profile
+    and records a login suppression token. Never print host or application data."""
+    data = read_file(source, 32768)
+    try:
+        plan = json.loads(data, object_pairs_hook=unique)
+        require(type(plan) is dict and type(plan["version"]) is int
+                and type(plan["apps"]) is list and all(type(item["hidden"]) is bool for item in plan["apps"])
+                and ("network" not in plan or (type(plan["network"]["acceptRoutes"]) is bool
+                                               and type(plan["network"]["allowLAN"]) is bool)),
+                "System profile fields have incorrect types")
+        result = subprocess.run([validator, "stage-system" if root else "system"], input=data,
+                                capture_output=True, timeout=8)
+        require(result.returncode == 0, "Invalid system plan or incompatible active desktop")
+        if root:
+            envelope = json.loads(result.stdout, object_pairs_hook=unique)
+            require(envelope["plan"] == plan and re.fullmatch("[a-z][a-z0-9-]{0,47}", plan["profile"])
+                    and re.fullmatch(r"[A-F0-9-]{36}-[0-9]{1,10}", envelope["skipLogin"]),
+                    "Unexpected staged plan")
+            private_dir(root)
+            private_dir(root / "System")
+            target = root / "System" / (plan["profile"] + ".json")
+            put(target, result.stdout)
+            require(read_file(target, 35000, mode=0o600) == result.stdout, "System installation incomplete")
+        return len(plan["apps"]), "network" in plan
+    except (ValueError, KeyError, TypeError, RecursionError, subprocess.TimeoutExpired) as error:
+        raise Failure("Invalid system plan") from error

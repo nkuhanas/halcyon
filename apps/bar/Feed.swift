@@ -7,6 +7,8 @@ import Darwin
 import Foundation
 import IOKit.ps
 import NativeBar
+import MachineServices
+import SuiteModel
 import SystemConfiguration
 import SystemMeters
 
@@ -20,19 +22,25 @@ final class Feed {
 
     init(modules: Set<Module>) {
         self.modules = modules
-        jobs = Job.required(modules, maintainsSleep: Clients.hasSleep)
+        let base = Job.required(modules, maintainsSleep: Clients.hasSleep)
+        jobs = Clients.hasSleep ? base.union([.power]) : base
     }
 
     private struct Batch: Sendable {
         var samples: [Module: Value] = [:]
         var ticks: CPUTicks?
         var output: Output?
-        var awake: Awake?
+        var battery: Battery?
+        var awake: PowerReading?
+        var request: Hold?
+        var network: SystemReading.Network?
+        var tunnel: TunnelSample?
         var sampled: UInt64 = 0
     }
 
     private var prior: CPUTicks?
-    private(set) var awake = Awake()
+    let machine = Machine()
+    var awake: PowerReading { machine.power }
     private(set) var workspaceSamples: UInt64 = 0
     private var inputs: [UInt32] = []
     private var due: [Job: UInt64] = [:]
@@ -158,6 +166,7 @@ final class Feed {
         if let power { CFRunLoopSourceInvalidate(power) }
         power = nil
         audio.stop()
+        machine.stop()
     }
 
     // A tunnel can stay up across a physical link change. Listen for the
@@ -211,13 +220,18 @@ final class Feed {
     }
 
     func refresh(_ job: Job) {
-        guard !paused, jobs.contains(job) else { return }
+        // Settings may request a one-off reading even if the owner omitted
+        // that module. Only visible modules and power policy are scheduled.
+        let demand = owner?.mode == .login && (job == .network || job == .exit && Clients.hasVPN)
+        guard !paused, jobs.contains(job) || demand else { return }
         guard collecting.insert(job).inserted else { deferred.insert(job); return }
         let epoch = epoch
         let prior = prior, modules = modules
-        let maintenance = job == .sleep && owner?.mode == .login && owner?.phase == .active ? awake : nil
+        let live = owner?.mode == .login && owner?.phase == .active
+        let maintenance = job == .sleep && Clients.hasSleep && live ? machine.driver : nil
+        let hold = machine.desired
         DispatchQueue.global(qos: job == .audio ? .userInitiated : .utility).async {
-            let result = Self.sample(job, modules: modules, previous: prior, maintenance: maintenance)
+            let result = Self.sample(job, modules: modules, previous: prior, maintenance: maintenance, hold: hold)
             DispatchQueue.main.async { [weak self] in self?.finish(job, epoch: epoch, result: result) }
         }
     }
@@ -225,12 +239,25 @@ final class Feed {
     private func finish(_ job: Job, epoch: UInt64, result: Batch) {
         collecting.remove(job)
         guard !paused else { return }
-        if self.epoch == epoch {
-            received.insert(job)
+        if self.epoch == epoch, result.awake == nil || result.request == machine.desired {
+            if jobs.contains(job) { received.insert(job) }
             updates &+= 1
             if job == .quick { prior = result.ticks }
             if job == .audio { audio.listen(result.output?.device) }
-            if let maintenance = result.awake { awake = maintenance }
+            if let reading = result.awake { machine.observe(reading, requested: result.request) }
+            if owner?.mode == .login {
+                if job == .power {
+                    let source: PowerReading.Supply = switch result.battery?.supply {
+                    case .internalBattery: .battery
+                    case .adapter: .adapter
+                    case .unknown, nil: .unknown
+                    }
+                    machine.battery(percent: result.battery?.percent, supply: source, charging: result.battery?.charging,
+                                    watts: result.battery?.adapterWatts, at: result.sampled)
+                }
+                if let network = result.network { machine.link(network, at: result.sampled) }
+                if let tunnel = result.tunnel { machine.tunnel(tunnel, at: result.sampled) }
+            }
             for (key, value) in result.samples { metrics.set(key, value, at: result.sampled) }
             owner?.updated()
         }
@@ -238,7 +265,7 @@ final class Feed {
     }
 
     nonisolated private static func sample(_ job: Job, modules: Set<Module>, previous: CPUTicks?,
-                                           maintenance: Awake?) -> Batch {
+                                           maintenance: NativePower?, hold: Hold?) -> Batch {
         var result = Batch()
         result.sampled = BarChild.now
         switch job {
@@ -256,18 +283,33 @@ final class Feed {
             result.samples[.cpu] = .cpu(usage)
         case .disk: result.samples[.disk] = .disk(Sensors.disk())
         case .gpu: result.samples[.gpu] = .gpu(Hardware.gpu())
-        case .network: result.samples[.network] = .network(Hardware.carrier())
-        case .exit: result.samples[.vpn] = .vpn(Clients.exitNode())
+        case .network:
+            let carrier = Hardware.carrier()
+            result.samples[.network] = .network(carrier)
+            result.network = switch carrier {
+            case .ethernet: .ethernet
+            case .wifi: .wifi
+            case .offline: .offline
+            case nil: .unknown
+            }
+        case .exit:
+            let tunnel = Clients.exitNode()
+            result.samples[.vpn] = .vpn(ExitState(tunnel))
+            result.tunnel = tunnel
         case .audio:
             result.output = Audio.output()
             result.samples[.volume] = .volume(result.output)
-        case .power: result.samples[.battery] = .battery(Sensors.battery())
+        case .power:
+            result.battery = Sensors.battery()
+            result.samples[.battery] = .battery(result.battery)
         case .sleep:
-            let disabled = Hardware.sleepDisabled()
-            result.samples[.sleep] = .sleep(disabled: disabled)
-            if var policy = maintenance {
-                policy.maintain(disabled: disabled, at: result.sampled)
-                result.awake = policy
+            if let maintenance {
+                let reading = maintenance.sample(hold: hold)
+                result.request = hold
+                result.awake = reading
+                result.samples[.sleep] = .sleep(disabled: reading.disabled, timer: reading.hold == nil ? nil : reading.timer(at: result.sampled))
+            } else {
+                result.samples[.sleep] = .sleep(disabled: Hardware.sleepDisabled())
             }
         }
         return result

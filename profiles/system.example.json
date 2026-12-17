@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "profile": "sample",
+  "apps": [
+    { "bundle": "com.example.notes", "label": "Notes", "hidden": false },
+    { "bundle": "com.example.sync", "label": "Sync", "hidden": true }
+  ],
+  "network": {
+    "exitNode": "work.example.invalid",
+    "acceptRoutes": true,
+    "allowLAN": false
+  }
+}

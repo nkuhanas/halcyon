@@ -1,4 +1,5 @@
 import Foundation
+import SuiteModel
 import SystemMeters
 import HalcyonAppearance
 
@@ -137,22 +138,14 @@ package enum Carrier: String, Sendable {
 package enum ExitState: Sendable {
     case online, starting, absent, unknown
 
-    private struct Report: Decodable {
-        struct Node: Decodable { let Online: Bool? }
-        let BackendState: String
-        let ExitNodeStatus: Node?
-    }
+    package init(_ data: Data) { self.init(TunnelSample(data)) }
 
-    // Status output can include a private peer inventory. Decode only the
-    // backend and selected exit, never store or return the original response.
-    package init(_ data: Data) {
-        guard data.count <= 2_097_152, let report = try? JSONDecoder().decode(Report.self, from: data)
-        else { self = .unknown; return }
-        switch report.BackendState {
-        case "Running": self = report.ExitNodeStatus?.Online == true ? .online : .absent
-        case "Starting": self = .starting
-        case "Stopped", "NeedsLogin", "NeedsMachineAuth", "NoState": self = .absent
-        default: self = .unknown
+    package init(_ sample: TunnelSample) {
+        if sample.starting { self = .starting; return }
+        switch sample.state {
+        case .exitOnline: self = .online
+        case .exitOffline, .connected, .offline: self = .absent
+        case .unknown: self = .unknown
         }
     }
 }
@@ -239,10 +232,14 @@ package struct Value: Equatable, Sendable {
         case .unknown: return Self("", Ink.dim, "Exit status unavailable" + action, target: .openVPN, available: false)
         }
     }
-    package static func sleep(disabled: Bool?) -> Self {
+    package static func sleep(disabled: Bool?, timer: String? = nil) -> Self {
         guard let disabled else { return .missing(.sleep) }
+        if let timer {
+            return Self("◷", Ink.peach, timer + " · Right-click to end timer · Click to toggle system sleep",
+                        target: .sleep(disabled: disabled))
+        }
         return Self(disabled ? "☀" : "☾", disabled ? Ink.peach : Ink.subtle,
-                    (disabled ? "Keep awake" : "Normal sleep") + " · Click to toggle with macOS authorization",
+                    (disabled ? "Keep awake" : "Normal sleep") + " · Click to toggle with macOS authorization · Right-click for timers",
                     target: .sleep(disabled: disabled))
     }
 }

@@ -4,7 +4,7 @@ import re
 import subprocess
 
 from desktop_profiles import read_file, unique
-from personal_release import INPUT, digest, put, require, run, wait_for
+from personal_release import INPUT, digest, require, run, wait_for
 
 
 def command(app, mode, directory):
@@ -55,23 +55,16 @@ def command(app, mode, directory):
             require(result.returncode == 0, "Keyboard profile or active desktop mismatch")
             return json.loads(result.stdout)
 
-        helpers = submit("check")
-        files = {}
-        for name, pin in helpers.items():
-            require(re.fullmatch("[a-z-]+[.](?:applescript|sh|js)", name), "Unexpected helper")
-            data = read_file(directory / "hooks" / name, 32768)
-            require(digest(data) == pin, "Unqualified keyboard helper: " + name)
-            files[name] = data
+        summary = submit("check")
         size = sum(len(r["keys"]) for r in keyboard["rules"])
-        print(f"Keyboard · {size} positions · {len(keyboard['rules'])} ordered groups · {len(files)} pinned helpers")
+        require(summary == {"positions": size}, "Unexpected keyboard revision. Update Input first.")
+        print(f"Keyboard · {size} positions · {len(keyboard['rules'])} ordered groups · native utilities")
         if mode == "check":
             return
         if mode in ("install", "apply"):
             if mode == "install":
                 require(inspect()["enabled"] == 0, "Use keyboard apply to replace an enabled map")
-            for name, data in files.items():
-                put(app.root / name, data)
-            require(submit("install") == helpers, "Staged helpers differ")
+            require(submit("install") == summary, "Keyboard summary changed")
             if mode == "apply" and inspect()["enabled"]:
                 def applied():
                     state = status()

@@ -15,7 +15,7 @@ while True:
         linked.update(targets[name])
     if old == linked:
         break
-assert linked == {"FilesLink", "HalcyonNotifications", "DesktopProfile", "StatusBar", "HalcyonEvents", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
+assert linked == {"SuiteModel", "SuiteLink", "MachineServices", "FilesLink", "HalcyonNotifications", "DesktopProfile", "StatusBar", "HalcyonEvents", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
                   "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"}, linked
 
 legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
@@ -27,7 +27,7 @@ for entry in package["targets"]:
         for source in (root / entry["path"]).glob("*.swift"):
             assert not legacy.search(source.read_bytes()), source
 clients = (root / "integrations/bar/Clients.swift").read_text()
-assert clients.count("helper(.sleepMode)") == 3
+assert "helper(" not in clients and "osascript" not in clients
 assert not re.search("code/dotfiles|/projects/halcyon|arch-hyprland", clients)
 assert "socket" not in clients and "Publication" not in clients
 assert "NativeRail.Selection(" in (root / "apps/bar/Feed.swift").read_text()
@@ -38,7 +38,7 @@ assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", owner)) == {"open", "openAp
 assert "Sound-Settings.extension" in owner and "Clients.tailscale" in owner
 assert owner.count('appendingPathComponent("Applications/Halcyon Settings.app")') == 1
 assert 'bundleIdentifier == "io.halcyon.settings"' in owner and 'self.details === card' in owner
-assert owner.count("Clients.toggleSleep(") == 1 and owner.count("Audio.change(") == 1
+assert owner.count("machine.accept(.setSleepDisabled") == 1 and owner.count("Audio.change(") == 1
 surface = (root / "apps/bar/Surface.swift").read_text()
 assert surface.count("CGWindowListCopyWindowInfo(") == 1
 assert "CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber))" in surface
@@ -90,4 +90,4 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
             assert set(re.findall(r"kCGWindow\w+", text)) == {"kCGWindowNumber", "kCGWindowOwnerPID"}
         elif path.name != "Surface.swift":
             assert "CGWindowList" not in text, path
-print("PASS · native bar graph, owner controls, own-panel geometry, authenticated native rail only, no vendor reports, capture or global input")
+print("PASS · native bar graph, owner controls, own-panel geometry, authenticated native rail and machine controls, no vendor reports, capture or global input")

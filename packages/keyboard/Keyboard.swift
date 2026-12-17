@@ -23,6 +23,7 @@ package struct Keyboard: Sendable {
         let flags: KeyFlags
         let modifier: KeyFlags
         let layer: UInt8
+        var fileKey: PhysicalKey?
 
         // Only an ordinary translation may be abandoned by a distinct
         // non-repeat press. A duplicated action edge must never dispatch twice.
@@ -54,6 +55,18 @@ package struct Keyboard: Sendable {
             switches |= Layer.stream.bit
             if remote { switches |= Layer.remote.bit }
         }
+    }
+
+    /// Resolve a file-paste invocation against preflight, latching both
+    /// edges of the same physical gesture. Never synthesize another event.
+    package mutating func filePaste(_ key: PhysicalKey, source: UInt64, panel: Bool) -> KeyDelivery {
+        let press = Press(source: source, key: key)
+        guard held[press]?.behavior == .invoke(.utility(.pasteFiles)), held[press]?.fileKey == nil,
+              let output = PhysicalKey(panel ? "g" : "v") else { return .consume }
+        let flags: KeyFlags = panel ? [.leftCommand, .leftShift] : .leftCommand
+        held[press] = Held(behavior: .invoke(.utility(.pasteFiles)), flags: flags, modifier: [],
+                           layer: 0, fileKey: output)
+        return .replace(output, flags)
     }
 
     package mutating func files(armed: Bool) {
@@ -105,6 +118,9 @@ package struct Keyboard: Sendable {
                 held.removeValue(forKey: press)
                 if !key.modifier.isEmpty || !prior.modifier.isEmpty || prior.layer != 0 { reconcile() }
             } else if !prior.modifier.isEmpty || prior.layer != 0 { return .consume }
+            if let fileKey = prior.fileKey {
+                return phase == .up ? .replace(fileKey, prior.flags) : .consume
+            }
             switch prior.behavior {
             case .forward:
                 return .forward(key.modifier.isEmpty ? prior.flags : visible(raw))

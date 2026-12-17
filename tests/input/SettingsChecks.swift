@@ -3,6 +3,7 @@ import DesktopProfile
 import HalcyonAppearance
 import PointerPolicy
 import SettingsUI
+import SuiteModel
 import SwiftUI
 
 @MainActor
@@ -125,6 +126,45 @@ func renderSettings(_ folder: URL) throws {
         for (index, page) in SettingsUI.Section.allCases.enumerated() {
             m.section = page
             for (sizeIndex, size) in [SettingsSheet.initial, SettingsSheet.minimum].enumerated() {
+                if page == .power || page == .system {
+                    m.services.now = 2_000_000_000
+                    var reading = MachineReading()
+                    reading.power.sampled = m.services.now
+                    reading.power.disabled = false
+                    reading.power.lidClosed = false
+                    reading.power.percent = 76
+                    reading.power.supply = .adapter
+                    reading.power.charging = true
+                    reading.power.state = sizeIndex == 0 ? .normal : .held
+                    if sizeIndex != 0 {
+                        reading.power.systemHeld = true
+                        reading.power.hold = Hold(kind: .system, duration: .hour, now: m.services.now)
+                    }
+                    reading.system.planID = UUID()
+                    reading.system.apps = [
+                        LoginItem(label: "Notes", running: false),
+                        LoginItem(label: "Sync", running: true)
+                    ]
+                    reading.system.network = .wifi
+                    reading.system.tunnel = .exitOnline
+                    reading.system.networkSample = m.services.now
+                    reading.system.tunnelSample = m.services.now
+                    reading.system.loginEnabled = true
+                    reading.system.configured = true
+                    reading.system.canRestore = true
+                    m.services.machine = reading
+                }
+                if page == .clipboard {
+                    var state = ClipboardReading()
+                    if sizeIndex == 0 {
+                        state.mode = .active
+                        state.recent = [ClipPreview(id: UUID(), label: "Project notes", count: 0),
+                                        ClipPreview(id: UUID(), label: "garden.png", count: 3),
+                                        ClipPreview(id: UUID(), label: "Rain on glass", count: 0)]
+                        state.count = state.recent.count
+                    }
+                    m.services.clipboard = state
+                }
                 if page == .files {
                     m.files.installed = true
                     m.files.handlesFolders = sizeIndex == 0

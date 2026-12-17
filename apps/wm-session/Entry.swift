@@ -27,7 +27,6 @@ package enum WindowSession {
                 guard let snapshot = ProfileSnapshot.installed, !Shortcut.installed.isEmpty else {
                     throw TrialError.incompatible
                 }
-                if snapshot.profile.integrations.contains(.loginApps) { _ = try LoginWM.startupFile() }
                 print(snapshot.revision)
                 return 0
             }

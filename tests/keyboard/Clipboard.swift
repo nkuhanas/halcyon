@@ -36,6 +36,21 @@ func checkClipboard() throws {
             }
         }
 
+        require(plan.permitsPicker(browser) && !plan.permitsPicker(terminal), "picker application scope")
+        for open in [true, false] {
+            engine.files(armed: true)
+            event(role, .down, raw, .consume)
+            event("v", .down, raw, .invoke(.utility(.pasteFiles)), in: browser)
+            let target: KeyDelivery = .replace(key(open ? "g" : "v"), open ? [.leftCommand, .leftShift] : .leftCommand)
+            require(engine.filePaste(key("v"), source: 999, panel: open) == .consume, "foreign source")
+            require(engine.filePaste(key("v"), source: 1, panel: open) == target, "physical paste edge")
+            require(engine.filePaste(key("v"), source: 1, panel: !open) == .consume, "already delivered")
+            event("v", .repeated, raw, .consume, in: terminal)
+            event(role, .up, [], .consume)
+            event("v", .up, [], target, in: terminal)
+            require(!engine.armed && engine.heldCount == 0, "armed once and paired")
+        }
+
         // A physical new press is distinct from a repeat. A missed release
         // must never carry an earlier app's editing chord into ordinary typing.
         event(role, .down, raw, .consume)

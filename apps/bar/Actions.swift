@@ -7,17 +7,17 @@ import BarHardware
 import BarMemory
 import Foundation
 import NativeBar
+import MachineServices
+import SuiteModel
 import Synchronization
 
-// No inbound action socket, command-line dispatch, binding, event tap or keyboard
-// monitor. Only the view's matching down/up pair or local wheel may enter.
+// Local, matched down/up pairs or wheel events. Power shares the login owner with Settings and Input.
 @MainActor
 final class Actions {
     weak var owner: Panels?
     private let generation = Mutex<UInt64>(0)
     private var adjusting = false
     private var pending: (UInt32, Int)?
-    private var changingSleep = false
     private(set) var failures = 0
 
     func invalidate() {
@@ -39,9 +39,8 @@ final class Actions {
         case let (.volume(device?), .primary): adjust(.toggle, device)
         case let (.volume(device?), .wheel(steps)): adjust(.steps(steps), device)
         case let (.sleep(disabled), .primary):
-            guard Clients.hasSleep, !changingSleep else { return }
-            changingSleep = true
-            toggleSleep(disabled)
+            guard Clients.hasSleep, owner?.feed.machine.accept(.setSleepDisabled(expected: disabled)) == true
+            else { failures += 1; return }
         default: break
         }
     }
@@ -71,18 +70,6 @@ final class Actions {
         }
     }
 
-    private func toggleSleep(_ disabled: Bool) {
-        let ticket = generation.withLock { $0 }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            let accepted = self.generation.withLock { $0 == ticket } && Clients.toggleSleep(ifDisabled: disabled)
-            DispatchQueue.main.async {
-                if !accepted { self.failures += 1 }
-                self.changingSleep = false
-                self.owner?.feed.refresh(.sleep)
-            }
-        }
-    }
 }
 
 extension Panels {
@@ -107,7 +94,8 @@ extension Panels {
 
     func updateSettings(_ content: BarDetails, bank: Bank, readings: Int) {
         let policy: String = switch feed.awake.state {
-        case .held: "Display kept awake"
+        case .held: feed.awake.displayHeld ? "Display kept awake" : "System kept awake"
+        case .unmanaged: "Sleep unmanaged"
         case .normal: "Sleep allowed"
         case .checking: "Checking sleep"
         case .unconfirmed: "Sleep unconfirmed"
@@ -119,7 +107,9 @@ extension Panels {
 
     func refreshDetailsTheme() {
         guard let details else { return }
-        if let card = details.contentView as? ActivityCard {
+        if let card = details.contentView as? PowerCard {
+            showPower(in: details, display: card.display)
+        } else if let card = details.contentView as? ActivityCard {
             card.apply(painter.theme)
         } else if let memory = details.contentView as? MemoryCard {
             memory.apply(PanelPalette(painter.theme))
@@ -208,5 +198,38 @@ extension Panels {
         (popup.contentView as? ActivityCard)?.stop()
         popup.orderOut(nil)
         popup.close()
+    }
+}
+
+extension Panels {
+    func togglePower(_ surface: Surface) {
+        let same = (details?.contentView as? PowerCard)?.display == surface.display.id
+        closeDetails()
+        guard !same, let frame = SurfacePlacement.belowRail(surface.panel.frame, in: surface.display.bounds,
+                                                            size: PowerCard.size) else { return }
+        activity.suppress()
+        let card = SurfacePanel(frame: frame, role: .popover)
+        details = card
+        surface.view.openPanel = .module(.sleep)
+        showPower(in: card, display: surface.display.id)
+        card.ignoresMouseEvents = false
+        card.orderFrontRegardless()
+    }
+
+    func refreshPower() {
+        (details?.contentView as? PowerCard)?.refresh(feed.awake, at: BarChild.now)
+    }
+
+    private func showPower(in panel: SurfacePanel, display: UInt32) {
+        let generation = epoch
+        let content = PowerCard(theme: painter.theme, display: display, request: { [weak self, weak panel] request in
+            guard let self, let panel, self.details === panel, self.epoch == generation,
+                  panel.contentView is PowerCard else { return }
+            if !self.feed.machine.accept(request) { NSSound.beep() }
+        }, close: { [weak self, weak panel] in
+            if self?.details === panel { self?.closeDetails() }
+        })
+        panel.contentView = content
+        refreshPower()
     }
 }
