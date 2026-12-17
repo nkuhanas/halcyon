@@ -1,0 +1,70 @@
+import AppKit
+import ApplicationServices
+import DesktopProfile
+import Foundation
+import PointerPolicy
+
+@MainActor
+package enum InputMain {
+    private static func printJSON(_ result: some Encodable) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        print(String(decoding: try encoder.encode(result), as: UTF8.self))
+    }
+
+    private static var installed: Bool { installedBundle && getppid() == 1 }
+
+    private static var installedBundle: Bool {
+        let app = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications/Halcyon Input.app")
+        return getuid() != 0 && getuid() == geteuid()
+            && Bundle.main.bundleIdentifier == "io.halcyon.input"
+            && Bundle.main.bundleURL.path == app.path && app.resolvingSymlinksInPath().path == app.path
+    }
+
+    package static func run() {
+        let args = Array(CommandLine.arguments.dropFirst())
+        do {
+            switch args {
+            case ["--help"]:
+                print("Halcyon Input\n--inspect    read-only device coverage\n--status     last local receipt\n--verify     compare configured tuning with the active driver")
+            case ["--inspect"]:
+                let inventory = try Hardware().inventory
+                let types: [PointerDevice.Kind] = [.usbMouse, .bluetoothMouse, .builtInTrackpad]
+                let counts = Dictionary(uniqueKeysWithValues: types.map { kind in
+                    (kind.rawValue, inventory.filter { $0.device.kind == kind }.count)
+                })
+                try printJSON(counts)
+            case ["--verify"]:
+                guard installedBundle else { exit(77) }
+                let profile = try ProfileSnapshot.current().profile
+                let settings = try PointerStore.installed.read(profile.id, defaults: profile.pointers ?? [])
+                try printJSON(Hardware().inspect(settings))
+            case ["--status"]:
+                guard let report = PointerStore.installed.status() else { exit(3) }
+                try printJSON(report)
+            case let args where args.count == 2 && args.first == "--assess":
+                guard installed, let token = UUID(uuidString: args[1]), token.uuidString == args[1] else { exit(77) }
+                _ = umask(0o077)
+                // A tiny process may exit before Launch Services has even
+                // acknowledged it. Complete the app handshake before replying.
+                let app = NSApplication.shared
+                app.setActivationPolicy(.prohibited)
+                app.finishLaunching()
+                // Launched via Launch Services in its own TCC context. No
+                // accessibility request, scheduled tap or property setters.
+                let result = ["access": AXIsProcessTrusted(), "sender": ScrollFilter().supported,
+                              "tap": ScrollFilter.preflight()]
+                let url = PointerStore.installed.folder.appendingPathComponent("access-" + token.uuidString + ".json")
+                try JSONEncoder().encode(result).write(to: url, options: .atomic)
+            case [], ["--login"]:
+                guard installed, try ProfileSnapshot.current().profile.pointers != nil else { exit(77) }
+                try Service().run()
+            default: exit(64)
+            }
+        } catch {
+            FileHandle.standardError.write(Data("Halcyon Input could not confirm its local state.\n".utf8))
+            exit(1)
+        }
+    }
+}

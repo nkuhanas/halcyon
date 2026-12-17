@@ -57,6 +57,27 @@ class Profiles(unittest.TestCase):
         self.file.unlink()
         self.assertEqual(a, profiles.current(TOOL, self.install))
 
+    def test_pointer_profile_contract(self):
+        device = dict(kind="usbMouse", vendor=2, product=3)
+        setting = dict(speed=32, acceleration=0, reverseVertical=True)
+        rule = dict(device=device, name="Desk mouse", tuning=setting)
+        pad = dict(device=dict(kind="builtInTrackpad", vendor=0, product=0),
+                   name="Trackpad", tuning=dict(acceleration=100, reverseVertical=False))
+        self.update(pointers=[rule, pad])
+        self.publish()
+        self.assertEqual(self.read(), profiles.current(TOOL, self.install))
+        for changes in ([rule, rule], [dict(rule, name="")], [dict(rule, name="bad\nrule")],
+                        [dict(rule, device=dict(device, kind="any"))],
+                        [dict(rule, device=dict(device, vendor=False))],
+                        [dict(pad, tuning=setting)], [dict(rule, tuning=dict(setting, speed=0))],
+                        [dict(rule, tuning=dict(setting, speed=True))],
+                        [dict(rule, tuning=dict(setting, reverseVertical=1))],
+                        [dict(rule, tuning=dict(setting, acceleration=301))], None):
+            with self.subTest(changes=changes):
+                self.update(pointers=changes)
+                with self.assertRaises(profiles.Failure):
+                    self.read()
+
     def test_ivory_profile(self):
         self.update(theme="ivory")
         self.publish()

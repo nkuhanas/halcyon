@@ -12,13 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bar_login as bar
 import capture_release as capture
 import desktop_profiles as profiles
+import input_release as pointer
 import wm_login as wm
-from personal_release import (BAR, WM, PRODUCTS, Failure, enroll_signer,
+from personal_release import (BAR, WM, INPUT, SETTINGS, PRODUCTS, Failure, enroll_signer,
                               require, run, shared_pin, signing_certificate, wait_for)
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "profiles/local/profile.json"
-USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install capture | {update|repair} {bar|wm|capture|all} | "
+USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install {capture|input|settings} | "
+         "input {check|verify|enable} | {update|repair} {bar|wm|capture|input|settings|all} | "
          "profile {check [FILE]|install|apply}")
 
 
@@ -35,6 +37,8 @@ class Apps:
         self.wm = wm.Install(home, wm.Host())
         self.bar = bar.Install(home, bar.Mac())
         self.capture = capture.Install(home, capture.CaptureHost())
+        self.input = pointer.Input(home, pointer.Host(INPUT))
+        self.settings = pointer.Settings(home, pointer.Host(SETTINGS))
         self.root = self.bar.root.parent
 
     def profile(self, operation, path=PROFILE):
@@ -53,6 +57,9 @@ class Apps:
         print(f"Profile {mode} · " + candidate.summary())
 
     def select_profile(self, operation, tool, candidate):
+        if self.input.registered():
+            require("pointers" in profiles.document(candidate.data),
+                    "An enrolled Input service requires a pointer profile (use an empty list for none)")
         with self.wm.lock(), self.bar.exclusive():
             if operation == "apply":
                 self.apply_profile(tool, candidate)
@@ -96,6 +103,8 @@ class Apps:
         require(after["active"] and after["login"].get("profileRevision") == candidate.revision
                 and after["login"]["shortcuts"] == candidate.shortcuts,
                 "The WM did not confirm the profile")
+        if self.input.registered() and self.input.host.loaded(INPUT):
+            self.input.refresh()
 
     def status(self):
         pin = shared_pin(self.root)
@@ -146,6 +155,18 @@ class Apps:
             except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
                 print(f"capture · verification failed · {error}")
                 failures.append("capture")
+        for name, bundle in [("input", self.input), ("settings", self.settings)]:
+            if not bundle.enrolled():
+                continue
+            try:
+                record = bundle.verify()
+                mode = self.input.summary() if name == "input" else "on demand"
+                print(f"{name} · signed · {record['installed'][:12]} · {mode}")
+                if name == "input" and self.input.registered() and not self.input.ready():
+                    failures.append(name)
+            except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
+                print(f"{name} · verification failed · {error}")
+                failures.append(name)
         require(not failures, "Check " + " and ".join(failures) + " before updating")
 
     def signing_check(self, expected):
@@ -192,8 +213,9 @@ class Apps:
         selected = (scope,)
         if scope == "all":
             selected = ("bar", "wm")
-            if self.capture.enrolled():
-                selected = ("capture", *selected)
+            for name in ("capture", "settings", "input"):
+                if getattr(self, name).enrolled():
+                    selected = (name, *selected)
         require(shared_pin(self.root), "First enroll the existing signed WM with tools/apps.sh enroll")
         # Build every selected target before interrupting either. Upgrade one
         # at a time so a verified bar is available for the WM health check.
@@ -201,9 +223,10 @@ class Apps:
         if sources:
             profiles.current(build("profile"), self.root)
         for name in selected:
-            if name == "capture":
-                record = self.capture.maintain(operation, sources.get(name))
-                print(f"capture · on demand · verified {record['installed'][:12]}")
+            if name in ("capture", "input", "settings"):
+                record = getattr(self, name).maintain(operation, sources.get(name))
+                mode = self.input.summary() if name == "input" else "on demand"
+                print(f"{name} · {mode} · verified {record['installed'][:12]}")
                 continue
             if name == "bar":
                 with self.bar.exclusive():
@@ -243,8 +266,23 @@ def main(args):
         apps.signing_check(pin)
     elif args == ["enroll"]:
         apps.enroll()
-    elif args == ["install", "capture"]:
-        apps.maintain("install", "capture")
+    elif args == ["input", "verify"]:
+        with apps.input.exclusive():
+            apps.input.verify()
+            result = run(str(apps.input.app / apps.input.binary), "--verify")
+            print(result.stdout.decode().strip())
+    elif args == ["input", "check"]:
+        with apps.input.exclusive():
+            r = apps.input.assess()
+            print("Input · Accessibility " + ("allowed" if r["access"] else "needed")
+                  + " · device lookup " + ("available" if r["sender"] else "unavailable")
+                  + " · scroll filter " + ("allowed" if r["tap"] else "unavailable"))
+    elif args == ["input", "enable"]:
+        profiles.current(build("profile"), apps.root)
+        apps.input.enable()
+        print(apps.input.summary())
+    elif len(args) == 2 and args[0] == "install" and args[1] in ("capture", "input", "settings"):
+        apps.maintain(*args)
     elif len(args) == 2 and args[0] in ("repair", "update") and args[1] in (*PRODUCTS, "all"):
         apps.maintain(*args)
     else:

@@ -103,7 +103,7 @@ enum LoginWM {
     static func startupFile() throws -> PinnedFile {
         guard let snapshot = ProfileSnapshot.installed else { throw TrialError.lease }
         _ = try snapshot.helper(.network)
-        return try PinnedFile(snapshot.helper(.login).path, sha: ProfileSnapshot.Helper.login.pin)
+        return try PinnedFile(snapshot.helper(.login).path, sha: ProfileSnapshot.Helper.login.pin(for: snapshot.profile))
     }
 
     private static func needsStartup() throws -> Bool {

@@ -3,7 +3,7 @@ import Foundation
 /// A controlled vocabulary at the write boundary, including failure paths.
 /// Never persist an Error description, title, filename, argument or arbitrary message.
 package enum Product: String, Codable, CaseIterable, Sendable {
-    case wm, bar, capture, preview, shadow, observer, profile, activity
+    case wm, bar, capture, preview, shadow, observer, profile, activity, input, settings
 }
 
 package enum Severity: String, Codable, CaseIterable, Sendable {

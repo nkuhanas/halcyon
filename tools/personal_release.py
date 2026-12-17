@@ -17,7 +17,9 @@ LOCAL = "Halcyon WM Local Development"
 WM = "io.halcyon.wm"
 BAR = "io.halcyon.bar"
 CAPTURE = "io.halcyon.capture"
-PRODUCTS = {"wm": WM, "bar": BAR, "capture": CAPTURE}
+INPUT = "io.halcyon.input"
+SETTINGS = "io.halcyon.settings"
+PRODUCTS = {"wm": WM, "bar": BAR, "capture": CAPTURE, "input": INPUT, "settings": SETTINGS}
 
 
 class Failure(Exception):

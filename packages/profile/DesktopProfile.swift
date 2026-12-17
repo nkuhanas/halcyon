@@ -24,6 +24,7 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
     package let ghosttyConfig: TerminalConfig
     package let firefoxProfile: String?
     package let integrations: [Integration]
+    package let pointers: [PointerRule]?
 
     package enum Issue: String, Error {
         case document, version, identifier, theme, bar, banks, rules, integrations, browser, transport, action, storage
@@ -36,6 +37,7 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
               let normalized = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? NSDictionary,
               original == normalized else { throw Issue.document }
         guard profile.version == 1 else { throw Issue.version }
+        guard PointerRule.valid(profile.pointers ?? []) else { throw Issue.rules }
         guard profile.id.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
               profile.id.last?.isNewline != true else { throw Issue.identifier }
         guard ["poimandres-storm", "ivory", "catppuccin-mocha"].contains(profile.theme) else { throw Issue.theme }
@@ -92,11 +94,13 @@ package struct ProfileSnapshot: Sendable {
     package let revision: String
     package let directory: URL
 
-    package static let installed: Self? = {
+    package static let installed: Self? = try? current()
+
+    package static func current() throws -> Self {
         let base = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Halcyon/Profiles")
-        return try? load(base)
-    }()
+        return try load(base)
+    }
 
     package static func load(_ base: URL) throws -> Self {
         let revision = String(decoding: try read(base.appendingPathComponent("active"), limit: 64), as: UTF8.self)
@@ -114,6 +118,15 @@ package struct ProfileSnapshot: Sendable {
         case login = "desktop-startup.sh"
         case network = "start-tailscale.sh"
 
+        package func pin(for profile: DesktopProfile) -> String {
+            // V1 readers must still be able to validate pre-cutover snapshots.
+            // Native input has its own login job. Its hook never opens another writer.
+            if self == .login, profile.pointers != nil {
+                return "af213c8095609e61dcd72d87928fa8c3fd47fdd6e30bad3d833bee14e8e9cd4d"
+            }
+            return pin
+        }
+
         package var pin: String {
             switch self {
             case .sleepMode: "d7d8e97974f34ee6971da0b272d854fb338e5d8e6536f2201302f12afe9b1ac9"
@@ -129,7 +142,7 @@ package struct ProfileSnapshot: Sendable {
     package func helper(_ role: Helper) throws -> URL {
         guard role.enabled(in: profile) else { throw DesktopProfile.Issue.integrations }
         let url = directory.appendingPathComponent(role.rawValue)
-        guard access(url.path, X_OK) == 0, Self.digest(try Self.read(url, limit: 65_536)) == role.pin
+        guard access(url.path, X_OK) == 0, Self.digest(try Self.read(url, limit: 65_536)) == role.pin(for: profile)
         else { throw DesktopProfile.Issue.storage }
         return url
     }

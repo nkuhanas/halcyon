@@ -18,6 +18,7 @@ package final class BarDetails: NSView {
     package init(theme: DesktopTheme, summary: String = "", workspace: String = "", policy: String = "", login: Bool,
                  displayID: UInt32? = nil, activity: (() -> Void)? = nil,
                  outline: OutlineMode = .standard, setOutline: ((OutlineMode) -> Void)? = nil,
+                 openSettings: (() -> Void)? = nil,
                  choose: @escaping (DesktopTheme) -> Void, stop: @escaping () -> Void, close: @escaping () -> Void) {
         let style = PanelPalette(theme)
         palette = style
@@ -75,8 +76,14 @@ package final class BarDetails: NSView {
         button.actionBlock = stop
         let width: CGFloat = login ? 157 : 88
         add(button, w - 17 - width, bounds.height - 42, width, 29)
-        add(style.label(login ? "Starts at login" : "Current login only", 12, tint: style.muted),
-            17, bounds.height - 37, w - 48 - width, 18)
+        if let openSettings {
+            let settings = PanelButton("Halcyon Settings…", style)
+            settings.actionBlock = openSettings
+            add(settings, 17, bounds.height - 42, 151, 29)
+        } else {
+            add(style.label(login ? "Starts at login" : "Current login only", 12, tint: style.muted),
+                17, bounds.height - 37, w - 48 - width, 18)
+        }
     }
 
     package func refresh(outline: OutlineMode) {

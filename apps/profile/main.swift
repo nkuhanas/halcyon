@@ -19,7 +19,7 @@ do {
         guard Command.named(value, slots: slots) != nil else { throw DesktopProfile.Issue.action }
     }
     let enabled = ProfileSnapshot.Helper.allCases.filter { $0.enabled(in: profile) }
-    let hooks = Dictionary(uniqueKeysWithValues: enabled.map { ($0.rawValue, $0.pin) })
+    let hooks = Dictionary(uniqueKeysWithValues: enabled.map { ($0.rawValue, $0.pin(for: profile)) })
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
     let result = Summary(shortcuts: profile.bindings.count, hooks: hooks)

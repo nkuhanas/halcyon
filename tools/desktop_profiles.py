@@ -31,6 +31,13 @@ def document(data):
                 and type(profile["applicationHomes"]) is dict
                 and all(type(n) is int for n in profile["applicationHomes"].values()),
                 "Profile fields have incorrect types")
+        if "pointers" in profile:
+            require(type(profile["pointers"]) is list, "Invalid pointer rules")
+            for rule in profile["pointers"]:
+                device, tuning = rule["device"], rule["tuning"]
+                require(type(device["vendor"]) is int and type(device["product"]) is int
+                        and type(tuning["acceleration"]) is int and type(tuning["reverseVertical"]) is bool
+                        and ("speed" not in tuning or type(tuning["speed"]) is int), "Invalid pointer setting")
         return profile
     except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise Failure("Invalid profile document") from error

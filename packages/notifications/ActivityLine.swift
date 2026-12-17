@@ -25,9 +25,11 @@ package struct ActivityLine: Equatable, Sendable {
         }
     }
 
-    var product: String {
+    package var product: String {
         switch item.app {
         case .wm: "Window Manager"
+        case .input: "Input"
+        case .settings: "Settings"
         case .bar: "Bar"
         case .capture: "Capture"
         case .preview: "Preview"
@@ -55,6 +57,8 @@ package struct ActivityLine: Equatable, Sendable {
         case .wm, .shadow: return "macwindow.on.rectangle"
         case .capture: return "viewfinder"
         case .bar: return "menubar.rectangle"
+        case .input: return "computermouse"
+        case .settings: return "gearshape"
         default: return "info.circle"
         }
     }
@@ -77,7 +81,9 @@ package struct ActivityLine: Equatable, Sendable {
         case .requestHeld: return "Request withheld"
         case .launchWithheld: return "Launch withheld"
         case .placementHeld: return "Placement on hold"
-        case .adjusted: return "Layout adjusted"
+        case .adjusted:
+            if item.app == .settings { return "Pointer preferences saved" }
+            return item.app == .input ? "Pointer settings updated" : "Layout adjusted"
         case .restored: return "Previous layout restored"
         case .checkpoint: return repaired ? "Workspace saving restored" : "Workspace state couldn’t be saved"
         case .floatingOrder: return "Floating order unconfirmed"

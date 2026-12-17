@@ -36,6 +36,8 @@ assert "NativeRail.Selection(" in (root / "apps/bar/Feed.swift").read_text()
 owner = (root / "apps/bar/Actions.swift").read_text()
 assert set(re.findall(r"NSWorkspace\.shared\.(\w+)", owner)) == {"open", "openApplication"}
 assert "Sound-Settings.extension" in owner and "Clients.tailscale" in owner
+assert owner.count('appendingPathComponent("Applications/Halcyon Settings.app")') == 1
+assert 'bundleIdentifier == "io.halcyon.settings"' in owner and 'self.details === card' in owner
 assert owner.count("Clients.toggleSleep(") == 1 and owner.count("Audio.change(") == 1
 surface = (root / "apps/bar/Surface.swift").read_text()
 assert surface.count("CGWindowListCopyWindowInfo(") == 1

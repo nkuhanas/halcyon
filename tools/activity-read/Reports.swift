@@ -8,6 +8,8 @@ package enum CrashReports {
     private static let names: [String: Product] = [
         "halcyon-wm": .wm, "Halcyon WM": .wm, "halcyon-bar": .bar, "Halcyon Bar": .bar,
         "halcyon-capture": .capture, "Halcyon Capture": .capture,
+        "halcyon-input": .input, "Halcyon Input": .input,
+        "halcyon-settings": .settings, "Halcyon Settings": .settings,
         "halcyon-preview": .preview, "halcyon-shadow": .shadow, "halcyon-profile": .profile,
         "halcyon": .observer, "halcyon-activity": .activity
     ]

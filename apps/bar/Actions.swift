@@ -128,6 +128,14 @@ extension Panels {
         }
     }
 
+    private var settingsApp: URL? {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Applications/Halcyon Settings.app")
+        guard url.resolvingSymlinksInPath().path == url.path,
+              Bundle(url: url)?.bundleIdentifier == "io.halcyon.settings" else { return nil }
+        return url
+    }
+
     private func showSettings(in card: SurfacePanel, for surface: Surface) {
         outlines.refresh()
         let content = BarDetails(
@@ -139,6 +147,14 @@ extension Panels {
             outline: outlines.current, setOutline: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, card.contentView is BarDetails else { return }
                 if !self.outlines.choose(next) { NSSound.beep() }
+            },
+            openSettings: settingsApp == nil ? nil : { [weak self, weak card] in
+                guard let self, let card, self.details === card, card.contentView is BarDetails,
+                      let url = self.settingsApp else { return }
+                self.closeDetails()
+                NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
+                    if error != nil { DispatchQueue.main.async { NSSound.beep() } }
+                }
             },
             choose: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, self.painter.theme != next else { return }

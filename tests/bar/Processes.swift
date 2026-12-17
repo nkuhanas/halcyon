@@ -131,7 +131,7 @@ extension Checks {
         menu.cacheDisplay(in: menu.bounds, to: image)
         guard let png = image.representation(using: .png, properties: [:]) else { throw Failure("settings PNG") }
         try png.write(to: directory.appendingPathComponent("themes.png"))
-        var history = 0
+        var history = 0, settings = 0
         var outlineRequests: [OutlineMode] = []
         let current = BarDetails(theme: theme, summary: "Halcyon WM  ·  2 displays  ·  10/10 readings",
                                  workspace: "Workspace counts current", policy: "Display kept awake",
@@ -142,6 +142,17 @@ extension Checks {
         else { throw Failure("activity entry") }
         try expect(controls.allSatisfy { $0 === link || !$0.frame.intersects(link.frame) }, "activity hit target")
         try expect(link.sendAction(callback, to: link.target) && history == 1, "owner activity action")
+        // Retain the qualified standalone render above. When enrolled,
+        // the installed Settings app gets an independent clock target.
+        let integrated = BarDetails(theme: theme, login: true, activity: { history += 1 },
+                                    setOutline: { outlineRequests.append($0) },
+                                    openSettings: { settings += 1 }, choose: { _ in }, stop: {}, close: {})
+        integrated.layoutSubtreeIfNeeded()
+        let integratedControls = integrated.subviews.compactMap { $0 as? NSButton }
+        guard let open = integratedControls.first(where: { $0.title == "Halcyon Settings…" }), let action = open.action
+        else { throw Failure("settings entry") }
+        try expect(integratedControls.allSatisfy { $0 === open || !$0.frame.intersects(open.frame) }, "settings hit target")
+        try expect(open.sendAction(action, to: open.target) && settings == 1 && history == 1, "settings only")
         func renderSettings() throws -> Data {
             current.layoutSubtreeIfNeeded()
             // Draw each transparent corner over a fresh, empty destination.

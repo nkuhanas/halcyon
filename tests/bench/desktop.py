@@ -30,7 +30,7 @@ def one(*args):
     return group[0]
 
 
-def cohort():
+def cohort(pointer=None):
     wm = json.loads(sub.check_output(["tools/wm.sh", "status", "--json"], timeout=4))
     bar = json.loads(sub.check_output(["tools/bar.sh", "status", "--json"], timeout=4))
     view = bar.get("view") or {}
@@ -43,7 +43,12 @@ def cohort():
     worker = one("halcyon-wm", guard)
     supervisor = one("halcyon-bar", "1")
     result = [supervisor, one("halcyon-bar", supervisor), guard, worker]
-    if wm["incumbent"] == "disabled":
+    if pointer:
+        needed(wm["incumbent"] == "absent")
+        chosen, absent = ("LinearMouse", "halcyon-input") if pointer == "--linearmouse" else ("halcyon-input", "LinearMouse")
+        needed(not members(absent))
+        result.append(one(chosen))
+    elif wm["incumbent"] == "disabled":
         watch = one("bash", "1", r"dwindle-watch\.sh")
         shell = one("bash", watch, r"dwindle-watch\.sh")
         result += [one("aerospace", guard), one("aerospace", worker), one("AeroSpace", "1"),
@@ -54,11 +59,13 @@ def cohort():
 
 
 if __name__ == "__main__":
-    needed(len(sys.argv) == 2 and Path(sys.argv[1]).name == "measure")
+    pointer = sys.argv[2] if len(sys.argv) == 3 else None
+    needed(len(sys.argv) in (2, 3) and pointer in (None, "--linearmouse", "--input")
+           and Path(sys.argv[1]).name == "measure")
     try:
-        start = cohort()
-        rows = sub.check_output([sys.argv[1], "--desktop", *start], timeout=165, stderr=sub.PIPE)
-        needed(start == cohort() and len(rows.splitlines()) == 2)
+        start = cohort(pointer)
+        rows = sub.check_output([sys.argv[1], pointer or "--desktop", *start], timeout=165, stderr=sub.PIPE)
+        needed(start == cohort(pointer) and len(rows.splitlines()) == 2)
     except (sub.CalledProcessError, sub.TimeoutExpired, json.JSONDecodeError):
         # Exception text contains the full argument vector, including local
         # process identifiers. Never print it or publish a partial interval.
