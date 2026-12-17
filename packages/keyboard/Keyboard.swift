@@ -1,0 +1,143 @@
+/// The only externally observable outcomes of a single physical transition.
+/// A replacement modifies the current event. It does not generate a sequence.
+package enum KeyDelivery: Equatable, Sendable {
+    case forward(KeyFlags)
+    case replace(PhysicalKey, KeyFlags)
+    case consume
+    case invoke(KeyAction)
+    case bypass
+}
+
+package enum KeyPhase: Sendable { case down, up, repeated, drag }
+
+/// State belongs to one serial input lane. No timers, application lookups,
+/// transport or configuration reads. Only depressed positions survive a call.
+package struct Keyboard: Sendable {
+    private struct Press: Hashable, Sendable {
+        let source: UInt64
+        let key: PhysicalKey
+    }
+
+    private struct Held: Sendable {
+        let behavior: Behavior
+        let flags: KeyFlags
+        let modifier: KeyFlags
+        let layer: UInt8
+    }
+
+    package let plan: KeyPlan
+    private var held: [Press: Held] = [:]
+    private var physical: KeyFlags = []
+    private var outgoing: KeyFlags = []
+    private var layers: UInt8 = 0
+    private var switches: UInt8 = 0
+    package private(set) var suspended = false
+
+    package init(_ plan: KeyPlan) { self.plan = plan }
+    package var heldCount: Int { held.count }
+    package var remote: Bool { switches & Layer.remote.bit != 0 }
+    package var streaming: Bool { switches & Layer.stream.bit != 0 }
+    package var armed: Bool { switches & Layer.files.bit != 0 }
+
+    package mutating func stream(active: Bool, remote: Bool) {
+        switches &= ~(Layer.stream.bit | Layer.remote.bit)
+        if active {
+            switches |= Layer.stream.bit
+            if remote { switches |= Layer.remote.bit }
+        }
+    }
+
+    package mutating func files(armed: Bool) {
+        if armed { switches |= Layer.files.bit }
+        else { switches &= ~Layer.files.bit }
+    }
+
+    /// Never infer a release from an app change. Drain the same translation
+    /// even if the receiving app, selected layer or stream owner has changed.
+    package mutating func detach(_ source: UInt64) {
+        held = held.filter { $0.key.source != source }
+        reconcile()
+    }
+
+    package mutating func reset() {
+        held.removeAll(keepingCapacity: true)
+        reconcile()
+    }
+
+    private mutating func reconcile() {
+        physical = []
+        outgoing = []
+        layers = 0
+        for (press, value) in held {
+            physical.formUnion(press.key.modifier)
+            outgoing.formUnion(value.modifier)
+            layers |= value.layer
+        }
+    }
+
+    package func visible(_ flags: KeyFlags) -> KeyFlags {
+        flags.subtracting(physical).union(outgoing)
+    }
+
+    package mutating func input(_ key: PhysicalKey, _ phase: KeyPhase, source: UInt64, device: KeyDevice? = nil,
+                                flags raw: KeyFlags, app: ApplicationMatch = .other) -> KeyDelivery {
+        if suspended { return .forward(raw) }
+        let press = Press(source: source, key: key)
+        if phase == .down && key == .escape && raw.isSuperset(of: .shifts) {
+            reset()
+            suspended = true
+            return .bypass
+        }
+        if let prior = held[press] {
+            if phase == .up {
+                held.removeValue(forKey: press)
+                if !key.modifier.isEmpty || !prior.modifier.isEmpty || prior.layer != 0 { reconcile() }
+            } else if !prior.modifier.isEmpty || prior.layer != 0 { return .consume }
+            switch prior.behavior {
+            case .forward:
+                return .forward(key.modifier.isEmpty ? prior.flags : visible(raw))
+            case .translate(let replacement):
+                return .replace(replacement, prior.modifier.isEmpty ? prior.flags : visible(raw))
+            case .suppress, .hold, .invoke: return .consume
+            }
+        }
+        // Never manufacture an action from a repeat, unmatched up or drag.
+        guard phase == .down else { return .forward(visible(raw)) }
+        guard held.count < 64 else {
+            reset()
+            suspended = true
+            return .bypass
+        }
+        let normalized = plan.normalize(key, device: device)
+        let flags = visible(raw.subtracting(key.modifier))
+        let rule = plan.resolve(normalized, flags: flags, layers: layers | switches, app: app)
+        var behavior = rule?.behavior ?? .forward
+        if behavior == .forward, normalized != key { behavior = .translate(normalized) }
+        if rule?.disarm == true { files(armed: false) }
+        let extras = rule?.extras(flags) ?? flags
+        var modifier: KeyFlags = [], layer: UInt8 = 0
+        switch behavior {
+        case .forward: modifier = key.modifier
+        case .translate(let result): modifier = result.modifier
+        case .hold(let role): layer = role.bit
+        case .invoke(.stream(let remote)): stream(active: true, remote: remote)
+        case .suppress, .invoke: break
+        }
+
+        // Ordinary typing does not create durable state or a per-key task.
+        // Keep a latch for layered presses, transported actions and gestures.
+        if behavior != .forward || !key.modifier.isEmpty || extras != raw || key.isButton || rule?.add.isEmpty == false {
+            held[press] = Held(behavior: behavior, flags: extras, modifier: modifier, layer: layer)
+            physical.formUnion(key.modifier)
+            outgoing.formUnion(modifier)
+            layers |= layer
+        }
+
+        switch behavior {
+        case .forward: return .forward(extras.union(modifier))
+        case .translate(let result): return .replace(result, extras.union(modifier))
+        case .suppress, .hold: return .consume
+        case .invoke(let action): return .invoke(action)
+        }
+    }
+}
