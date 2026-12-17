@@ -33,9 +33,21 @@ The application support directory `~/Library/Application Support/Halcyon/Profile
 | `ghosttyConfig`, `firefoxProfile` | `application` uses the terminal defaults. `xdg` explicitly selects `~/.config/ghostty/config.ghostty`. The Firefox route requires a unique selector name. Only its own selector database is used. |
 | `theme` | `poimandres-storm`, `ivory` or `catppuccin-mocha`. The runtime choice is scoped to the profile ID and base palette. |
 | `bar.left`, `bar.right` | Ordered unique module names among `cpu`, `memory`, `gpu`, `disk`, `volume`, `network`, `vpn`, `sleep`, `battery` and `clock`. The workspace rail stays bound to the WM's authenticated page. |
-| `integrations` | `tailscale` permits the VPN module. `sleepMode` enables the sleep module and existing login assertion maintenance even when hidden. `loginApps` selects the original one-shot startup hook including Tailscale, so it also needs `tailscale`. |
+| `integrations` | `tailscale` permits the VPN module. `sleepMode` enables native sleep policy and assertion maintenance even with a hidden module. `loginApps` enables an optional data-only System plan. |
 
-The optional migration hooks are byte-pinned copies in `profiles/local/hooks/`. The sleep adapter checks `sleep-mode.sh`, and login checks `desktop-startup.sh` and `start-tailscale.sh`. Only those qualified bytes are allowed. A profile cannot supply executable paths or commands. A clean profile can omit all three. Their behavior still depends on the named third-party tools. The native login invocation never runs the former Finder automation. Forward ports should extract reusable behavior into typed adapters and leave choices in the profile.
+## System
+
+Keep background app and network choices in `profiles/local/system.json`. Start with the structure of the [public fixture](system.example.json). Its names and domain are deliberately inert. Match `profile` to your active desktop ID. List one to eight unique app labels and bundle IDs. Set `hidden` to a boolean. Omit `network` entirely for local apps only. A network plan requires `tailscale` in the desktop profile, a lowercase exit DNS name and explicit booleans for accepted routes and LAN access. The plan accepts no executable path, arbitrary argument or credential.
+
+```sh
+tools/apps.sh system check profiles/system.example.json  # offline validation
+tools/apps.sh system check                               # validate the private source
+tools/apps.sh system install                             # bind to selected profile, skip this login
+tools/apps.sh update bar                                 # load it into the enrolled bar
+tools/apps.sh system status                              # read aggregate state, no previews
+```
+
+The checked plan is private to the user and profile ID. Staging records the current boot and login. The next bar start reads it. Only a new login runs the enabled actions automatically. Changing the plan requires staging it again. Turning off login actions in **Settings → System** persists for that profile, without disabling the bar or changing an active connection. See [migration, recovery and verification](../docs/phases/Services/README.md).
 
 ## Keyboard
 
@@ -76,7 +88,7 @@ tools/build.sh release halcyon-keyboard-check
 python3 -IB tools/keyboard_compare.py "$SOURCE/karabiner/karabiner.json" profiles/local/profile.json "$stage/keyboard.json" .build/release/halcyon-keyboard-check
 ```
 
-Review the result before copying it to the ignored source. Existing installations need no reimport. The legacy `confirmRestart` mapping requires `scripts/restart-mac.sh`. The `pasteFiles` action requires `yazi/click-open-panel-row.js` and the former `yazi/paste-file-picker.applescript` saved as `chooser.applescript`. In that copy replace the hardcoded `property rowClickScript` line with `property rowClickScript : missing value`. Replace `on run` with `on run arguments` followed by `    set rowClickScript to item 1 of arguments`. Keep all three in the private `hooks/` directory. [Keyboard check](../tools/keyboard_release.py) verifies the [pinned bytes](../packages/input/KeyPreferences.swift) before installation. The separate sleep toggle uses the existing profile's sleep helper. Avoid these actions in profiles that omit those integrations.
+Review the result before copying it to the ignored source. Existing installations need no reimport. The native `confirmRestart` action asks first, with Cancel selected. `pasteFiles` uses a one-use ticket from the installed Input client. `toggleSleep` requires `sleepMode` in the active desktop profile and a running bar. Old private hook copies are inert. The installer no longer publishes them.
 
 [Live evidence and limitations](../docs/deltas/HAL-DELTA-0030.md) · [Cost comparison](../docs/performance/keyboard/README.md)
 
@@ -108,7 +120,7 @@ The pointer service acts on an exact **kind + vendor ID + product ID**. List you
 
 ### Installation on an enrolled desktop
 
-The native pointer profile uses the login hook without the old mouse utility. When migrating a profile with `loginApps`, update the private, byte-pinned startup copy along with `pointers`. Keyboard enrollment is separate. Check and apply the edited profile first. Keep a private copy of earlier settings. Quit the previous pointer utility and remove its startup entry before enabling Input. These commands never terminate a third-party app.
+The native pointer service has its own login registration. Keyboard enrollment is separate. Check and apply the edited profile first. Keep a private copy of earlier settings. Quit the previous pointer utility and remove its startup entry before enabling Input. These commands never terminate a third-party app.
 
 ```sh
 tools/apps.sh install settings   # first installation only

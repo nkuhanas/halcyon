@@ -4,7 +4,7 @@ Halcyon is a native Swift desktop suite and agent control plane for macOS. The r
 
 ## Change your desktop
 
-Click the **clock → Halcyon Settings…** for [keyboard shortcuts](profiles/README.md#keyboard), mouse and trackpad tuning, appearance, workspace information, recent activity and file handling. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
+Click the **clock → Halcyon Settings…** for [keyboard shortcuts](profiles/README.md#keyboard), mouse and trackpad tuning, appearance, workspace information, recent activity, file handling, power, clipboard and login apps. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
 
 In **Keyboard**, pick two actions to swap all their shortcuts, then **Apply changes**. **Both Shift keys + Esc** restores ordinary Mac keys without turning off the pointer service. Resume with `tools/apps.sh keyboard enable`. See the [native cutover](docs/deltas/HAL-DELTA-0030.md) and [measured costs](docs/performance/keyboard/README.md).
 
@@ -14,7 +14,8 @@ For desktop defaults and allowed routes, edit `profiles/local/profile.json`. Phy
 tools/apps.sh status                  # signed apps, live profile and health
 tools/apps.sh input verify            # check attached devices against the active driver
 tools/apps.sh keyboard status         # keyboard health, WM admission and timing
-tools/apps.sh keyboard check          # validate the physical map and needed helpers
+tools/apps.sh keyboard check          # validate the physical map and native actions
+tools/apps.sh system status           # read power, network and clipboard health
 tools/apps.sh profile check           # validate edits without switching
 tools/apps.sh profile apply           # refresh enrolled apps after an edit
 tools/apps.sh repair all              # reuse installed apps
@@ -24,6 +25,14 @@ tools/apps.sh update all              # build, sign, verify and update installed
 Click the **clock** or use **Theme** in a simulator or shadow window. [Rooftops](docs/design/rooftops/README.md) uses a flat rail with Poimandres Storm, Ivory and Catppuccin Mocha. The palette applies across open Halcyon surfaces for that profile. The choice persists across launches. No theme action changes macOS appearance, app contents or wallpaper.
 
 [Shared signing](docs/deltas/HAL-DELTA-0015.md) · [Product and profile](docs/deltas/HAL-DELTA-0016.md) · [Replacement costs](docs/performance/README.md)
+
+## Power, Clipboard and System
+
+- **Right-click the sun or moon** for an hour of awake time. Use **Power** (⌘7 in Settings) for other durations. Left-click or **Caps+I** changes the system-wide sleep setting, which can persist after shutdown.
+- **Clipboard** (⌘8) lets you enable local history until Input quits. History starts off. Yazi **y** still works with history off. A confirmed file copy can arm one browser **Fn+V**.
+- **System** (⌘9) shows the network and the apps in the [private startup plan](profiles/README.md#system). Check the configured exit, open a missing app or turn off next-login actions there.
+
+[Control and privacy guide](docs/phases/Services/README.md) · [Decision D52](docs/deltas/HAL-DELTA-0031.md)
 
 ## Files and Yazi
 

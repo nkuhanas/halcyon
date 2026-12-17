@@ -82,7 +82,7 @@ class Host(MacHost):
                             "Keep the existing grant for same-certificate updates. Only for a changed identity, "
                             "remove the old Halcyon WM row with − and add ~/Applications/Halcyon WM.app with +. "
                             "Enable it and run tools/wm.sh login-check again.")
-                    require(code == 0, "Login check did not pass. Check unlocked desktop, local focus and startup hook.")
+                    require(code == 0, "Login check did not pass. Check unlocked desktop, local focus and profile.")
                     return
                 time.sleep(.15)
             raise Failure("The login check did not finish")
