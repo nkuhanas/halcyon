@@ -16,7 +16,7 @@ POLICY = ("fixture", "full-map")
 
 
 def archive():
-    names = sorted(["sources.json"] + [f"{p}.jsonl" for p in POLICY] +
+    names = sorted(["sources.json", "admission.jsonl"] + [f"{p}.jsonl" for p in POLICY] +
                    [f"{p}-{group}.jsonl" for p in PHASES for group in ("desktop", "services")])
     sums = [hashlib.sha256((ROOT / k).read_bytes()).hexdigest() + "  " + k for k in names]
     require(sums == (ROOT / "SHA256SUMS").read_text().splitlines(), "keyboard evidence changed")
@@ -34,6 +34,26 @@ def rows(name, expected):
     data = [json.loads(line) for line in (ROOT / f"{name}.jsonl").read_text().splitlines()]
     require(len(data) == expected, "missing trial")
     return data
+
+
+def admission():
+    # The second snapshot extends the first. Neither is a second test run.
+    last_count = last_max = 0
+    counters = ("admitted", "pending", "refused", "uncertain", "interrupted", "utilityFailures")
+    for record in rows("admission", 2):
+        require(set(record) == {"admission", *counters} and
+                all(type(record[k]) is int and record[k] >= 0 for k in counters), "admission fields")
+        timing = record["admission"]
+        require(set(timing) == {"count", "p50US", "p95US", "maxUS"} and
+                all(type(value) is int for value in timing.values()), "bounded timings")
+        require(20 <= timing["count"] == record["admitted"] < 100 and
+                timing["count"] > last_count, "wrong sample size")
+        require(0 <= timing["p50US"] <= timing["p95US"] <= timing["maxUS"] and
+                timing["maxUS"] >= last_max, "timing order")
+        require(not any(record[k] for k in counters[1:]), "unsettled or failed delivery")
+        last_count, last_max = timing["count"], timing["maxUS"]
+        print("updated · cumulative WM admissions and round trip µs p50/p95/max",
+              last_count, timing["p50US"], timing["p95US"], last_max)
 
 
 def services(phase):
@@ -109,6 +129,7 @@ if __name__ == "__main__":
         services(name)
     old, new = result["before"], result["updated"]
     print(f"Login input components {old:.2f} → {new:.2f} MiB · {old-new:.2f} MiB reduction ({100*(1-new/old):.1f}%)")
+    admission()
     for label in POLICY:
         policy(label)
     print("PASS · accounting and archive integrity. No energy, user-perceived latency or numerical gate verdict.")

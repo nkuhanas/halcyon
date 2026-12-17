@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Native keyboard · 2026-12-17 Pacific
+
+[Measurements, workload and reproduction](keyboard/README.md) · [Verifier](../../tests/keyboard_cost.py)
+
+The pointer service plus Karabiner login pair used 74.16 MiB. Halcyon Input with its mapping guardian used 14.67 MiB. The measured WM, bar and input group went from 114.40 to 57.79 MiB while package idle wakes rose from 3.80 to 4.85/s. Separately, all three protected vendor services disappeared. The refreshed keyboard recorded 48 direct WM admissions at 1.14 ms median and 3.65 ms p95. These intervals measure the trip to WM intake and back. Physical key latency and visible effects require separate evidence.
+
 ## Cross-display sends and new windows · 2026-12-17 Pacific
 
 [Measurements, workloads and limits](arrivals/README.md) · [Recompute](../../tests/arrivals_cost.py)

@@ -44,5 +44,11 @@
   "desktopCommand": "tools/profile-desktop.sh --live OPTION",
   "serviceCommand": "python3 -IB tests/bench/keyboard_services.py --live",
   "serviceCollector": "27109a0bba5916bda14494f68345645822ce1b04",
-  "barImage": "61eb6e60c923"
+  "barImage": "61eb6e60c923",
+  "admission": {
+    "run": "updated",
+    "kind": "Two cumulative owner session samples, during and after the first clean verification",
+    "command": "tools/apps.sh keyboard status",
+    "clock": "CLOCK_MONOTONIC_RAW in the Input process, integer microseconds"
+  }
 }

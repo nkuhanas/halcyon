@@ -1,0 +1,2 @@
+{"admission":{"count":35,"maxUS":3591,"p50US":1075,"p95US":2877},"admitted":35,"interrupted":0,"pending":0,"refused":0,"uncertain":0,"utilityFailures":0}
+{"admission":{"count":48,"maxUS":5639,"p50US":1140,"p95US":3652},"admitted":48,"interrupted":0,"pending":0,"refused":0,"uncertain":0,"utilityFailures":0}
