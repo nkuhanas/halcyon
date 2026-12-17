@@ -38,6 +38,7 @@ do {
     try checkLaunch()
     try checkTransactions()
     try checkNavigation()
+    try checkSendFollow()
     try checkWorkspaceCursor()
     try checkStreamFit()
     try checkSettlement()

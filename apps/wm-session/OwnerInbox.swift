@@ -7,7 +7,7 @@ package struct Sample: Sendable {
     package let sequence: UInt64
     let at: UInt64
     let pointer: PointerSample?
-    let focus: FocusStamp
+    package let focus: FocusStamp
     let home: Int?
     let revision: UInt64?
 
@@ -49,10 +49,10 @@ package struct Sample: Sendable {
     }
 }
 
-// The Cocoa thread alone offers and consumes the single pending slot.
-// The AX lane reads the sequence without waiting for the main actor. An
-// absolute selection can overtake older work. Relative actions never inherit
-// another window's focus stamp, and are never coalesced into a different edit.
+// The Cocoa thread offers and consumes work. Absolute selections replace
+// each other. A send is a separate edit to the original focused lifetime,
+// so retain at most one in front of the latest selection. Neither key can
+// lend its focus stamp or attention to the other.
 package final class OwnerInbox: Sendable {
     package struct Counts: Codable, Equatable, Sendable {
         package fileprivate(set) var received = 0
@@ -84,6 +84,8 @@ package final class OwnerInbox: Sendable {
 
     private struct State {
         var launches = LaunchInput()
+        var transfer: Sample?
+        var lastEdit: UInt64?
         var pending: Sample?
         var waiting = false
         var counts = Counts()
@@ -96,7 +98,7 @@ package final class OwnerInbox: Sendable {
     package var intent: UInt64 { latest.load(ordering: .acquiring) }
     package var counts: Counts { state.withLock { $0.counts } }
     package var launchInput: LaunchInput? { state.withLock { $0.launches.received == 0 ? nil : $0.launches } }
-    package var ready: Bool { state.withLock { $0.pending != nil && !$0.waiting } }
+    package var ready: Bool { state.withLock { $0.transfer != nil || ($0.pending != nil && !$0.waiting) } }
     package var waiting: Bool { state.withLock { $0.waiting } }
 
     package func awaitingNavigation(_ sequence: UInt64) -> Bool {
@@ -107,6 +109,18 @@ package final class OwnerInbox: Sendable {
         sequence >= destination.load(ordering: .acquiring)
     }
 
+    // Only an uninterrupted run of selection keys may follow a move.
+    // A clear, a different edit or expiry invalidates the original request.
+    // This exemption never applies to focus, the rail, or a pointer transfer.
+    package func permitsEdit(_ sample: Sample, at now: UInt64) -> Bool {
+        guard sample.fresh(at: now) else { return false }
+        guard case .send = sample.command else { return sample.sequence == intent }
+        return state.withLock { state in
+            state.lastEdit == sample.sequence &&
+                (sample.sequence == intent || state.pending?.destination != nil)
+        }
+    }
+
     @discardableResult
     package func offer(_ command: Command, at now: UInt64, pointer: PointerSample?, focus: FocusStamp,
                        home: Int? = nil, revision: UInt64? = nil, foreground: ForegroundGuard = .local) -> Bool {
@@ -114,7 +128,7 @@ package final class OwnerInbox: Sendable {
         return state.withLock { state in
             if case .launch = command {
                 state.launches.received += 1
-                if state.pending != nil { state.launches.busy += 1 }
+                if state.pending != nil || state.transfer != nil { state.launches.busy += 1 }
             }
             if case .workspace = command {
                 state.counts.received += 1
@@ -124,13 +138,15 @@ package final class OwnerInbox: Sendable {
                 if case .launch = state.pending?.command { state.launches.displaced += 1 }
                 if state.pending?.destination != nil { state.counts.coalesced += 1 }
                 destination.store(intent + 1, ordering: .releasing)
-            } else if state.pending != nil { return false }
+            } else if state.pending != nil || state.transfer != nil { return false }
             let sequence = latest.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
-            state.pending = Sample(command: command, sequence: sequence, at: now, pointer: pointer,
-                                   // A rail selection can predate a stream taking
-                                   // focus. Even selecting the same local workspace
-                                   // must be able to give the keyboard back to it.
-                                   focus: focus, home: home, revision: foreground == .local ? revision : nil)
+            // A rail selection can predate a stream taking focus. Even
+            // selecting the same local workspace must return the keyboard.
+            let sample = Sample(command: command, sequence: sequence, at: now, pointer: pointer,
+                                focus: focus, home: home, revision: foreground == .local ? revision : nil)
+            if sample.destination == nil { state.lastEdit = sequence }
+            if case .send = command { state.transfer = sample }
+            else { state.pending = sample }
             state.waiting = false
             return true
         }
@@ -138,6 +154,10 @@ package final class OwnerInbox: Sendable {
 
     package func take() -> Sample? {
         state.withLock { state in
+            if let move = state.transfer {
+                state.transfer = nil
+                return move
+            }
             guard !state.waiting else { return nil }
             defer { state.pending = nil }
             return state.pending
@@ -227,6 +247,8 @@ package final class OwnerInbox: Sendable {
     package func clear() {
         state.withLock { state in
             if state.pending?.destination != nil { state.counts.withheld += 1 }
+            state.transfer = nil
+            state.lastEdit = nil
             state.pending = nil
             state.waiting = false
             destination.store(latest.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue, ordering: .releasing)

@@ -237,12 +237,12 @@ package struct OwnerDesk: Sendable {
             } else if !p.visible {
                 if Screen.parked(from, on: screens) {
                     desired = from
-                } else if p.floating, !panel.presents(from),
+                } else if !panel.presents(from),
                           let source = screens.first(where: { $0.presents(from) }),
                           let corner = try? source.park(from, avoiding: screens) {
-                    // Crossing to a smaller display can resize a utility
-                    // even on a position-only request. Park at the source
-                    // and transfer the frame only when the home is shown.
+                    // A cross-display position change can resize even a tiled
+                    // window. Hide it on its current display and cross only
+                    // when we have the destination's actual visible frame.
                     desired = corner
                 } else {
                     desired = try panel.park(from, avoiding: screens)

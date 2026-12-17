@@ -187,6 +187,8 @@ package final class Transactions {
     package struct Recovery: Codable, Equatable, Sendable {
         package fileprivate(set) var resumed = 0
         package fileprivate(set) var restored = 0
+        package fileprivate(set) var settledSends: Int?
+        package fileprivate(set) var heldSends: Int?
         package fileprivate(set) var constrainedArrivals = 0
         package fileprivate(set) var fittedSplits: Int?
         package fileprivate(set) var observedSplit: Bool?
@@ -233,6 +235,31 @@ package final class Transactions {
         var history = Redirect()
         return try perform(change, observeOnly: observeOnly, history: &history, current: { true },
                            beforeDispatch: beforeDispatch)
+    }
+
+    // A send must finish or settle before a later navigation can use
+    // its membership. Never transfer the later key's attention to this edit.
+    // On a delayed read, require the same two independent cuts as navigation.
+    // A proved no-effect keeps the old home. Neither case repeats a setter.
+    package func send(_ intent: OwnerIntent, beforeDispatch: () throws -> Void,
+                      continuing: () throws -> Void) throws -> Outcome? {
+        guard case .send = intent.command, intent.target != nil, !uncertain else { throw TrialError.refused }
+        let change = DesktopEdit.owner(intent)
+        var history = Redirect()
+        do {
+            return try perform(change, observeOnly: false, history: &history, current: { true },
+                               beforeDispatch: beforeDispatch)
+        } catch let issue as TrialError where uncertain && Self.canSettle(issue) {
+            recovery.lastIssue = issue
+            do {
+                let result = try resolve(change, history: &history, current: { true }, beforeDispatch: continuing)
+                if result != nil { recovery.settledSends = (recovery.settledSends ?? 0) + 1 }
+                else { recovery.heldSends = (recovery.heldSends ?? 0) + 1 }
+                return result
+            } catch is WindowTransition { throw TrialError.interruptedLayout }
+            catch is PlanError { throw TrialError.unverified }
+            catch WMFailure.focusChanged { throw TrialError.unverified }
+        }
     }
 
     // The resident path has independently matched the application birth,
@@ -510,7 +537,15 @@ package final class Transactions {
         }
         let planned = Clock.now
         try check()
-        try beforeDispatch()
+        // AX validation can block between planning and the first setter.
+        // Authorize a window transfer at the last possible moment, once.
+        let checkAtWrite: Bool
+        if case .owner(let edit) = change, case .send = edit.command, !work.isEmpty, history.sent.isEmpty {
+            checkAtWrite = true
+        } else {
+            checkAtWrite = false
+            try beforeDispatch()
+        }
         try port.authorized()
         var firstSubmission: UInt64?
         for request in work {
@@ -524,6 +559,7 @@ package final class Transactions {
                 if stream != nil { try beforeDispatch() }
             }) {
                 try check()
+                if checkAtWrite && history.sent.isEmpty { try beforeDispatch() }
                 uncertain = true
                 writes += 1
                 history.inFlight = true

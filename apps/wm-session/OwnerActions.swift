@@ -80,7 +80,7 @@ extension Executor {
         let (frames, tx) = try primary()
         let workspace = sample.destination != nil
         guard workspace ? fences.inbox.current(sample.sequence)
-                        : sample.sequence == intent && sample.fresh(at: Clock.now) else {
+                        : fences.inbox.permitsEdit(sample, at: Clock.now) else {
             return withheld(sample, sample.sequence == intent ? .expired : .superseded, tx, "Request superseded")
         }
         let current = foreground
@@ -154,14 +154,20 @@ extension Executor {
                 }
                 outcome = result
             } else {
-                outcome = try tx.apply(.owner(request)) {
+                func authorizeEdit() throws {
                     guard ForegroundGuard.current.allows(sample.command),
                           selected?.ownsFocus() == true, activation == sample.focus.activation else {
                         throw WMFailure.focusChanged
                     }
-                    guard intent == sample.sequence, Clock.now < sample.at + 700 * Clock.ms else {
-                        throw Superseded()
-                    }
+                    guard fences.inbox.permitsEdit(sample, at: Clock.now) else { throw Superseded() }
+                }
+                if case .send = sample.command {
+                    guard let result = try tx.send(request, beforeDispatch: authorizeEdit, continuing: {
+                        guard ForegroundGuard.current.allows(sample.command) else { throw WMFailure.focusChanged }
+                    }) else { return Feedback(tx, "Move not applied") }
+                    outcome = result
+                } else {
+                    outcome = try tx.apply(.owner(request), beforeDispatch: authorizeEdit)
                 }
             }
         } catch WMFailure.focusChanged { return Feedback(tx, "Focus changed") }
