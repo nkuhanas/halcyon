@@ -73,13 +73,31 @@ extension ServiceChecks {
         try check(status.count == 1 && status.recent.isEmpty && !String(decoding: bytes, as: UTF8.self).contains("fixture"),
                   "payload-free status")
         try check(detail.recent.count == 1 && shelf.recall(detail.recent[0].id, now: now) == secret, "UI retrieval")
-        try check(!shelf.clear(generation: 0), "stale clear")
-        try check(shelf.clear(generation: detail.generation), "current clear")
+        try check(!shelf.clear(generation: 0, through: 93), "stale clear")
+        try check(shelf.clear(generation: detail.generation, through: 93), "current clear")
         shelf.receive(epoch: ticket, permitted: true, change: 93, value: secret, now: 2)
         try check(shelf.history.count == 0 && shelf.recall(detail.recent[0].id, now: 2) == nil, "late delivery")
+        shelf.receive(epoch: shelf.epoch, permitted: true, change: 93, value: secret, now: 2)
+        try check(shelf.history.count == 0, "cleared board cannot be imported again on the next poll")
         shelf.receive(epoch: shelf.epoch, permitted: true, change: 94, value: secret, now: 2)
+        try check(shelf.history.count == 1, "a new copy after clear remains eligible")
         shelf.receive(epoch: shelf.epoch, permitted: false, change: 95, value: nil, now: 3)
         try check(shelf.history.count == 0 && shelf.mode == .restricted, "permission lost")
+        for pauseFirst in [false, true] {
+            shelf.reset(.active, change: 99)
+            let previous = shelf.epoch
+            shelf.receive(epoch: previous, permitted: true, change: 100, value: secret, now: 4)
+            if pauseFirst {
+                shelf.suspend(keepingConsent: true)
+                shelf.suspend(keepingConsent: true)
+                try check(shelf.mode == .paused && shelf.history.count == 0, "sleep and lock in the same profile")
+            }
+            shelf.suspend(keepingConsent: false)
+            shelf.suspend(keepingConsent: true)
+            shelf.receive(epoch: previous, permitted: true, change: 101, value: secret, now: 5)
+            try check(shelf.mode == .off && shelf.history.count == 0 && shelf.last == nil,
+                      "a new profile cannot inherit recording consent after wake")
+        }
         for mode in [ClipboardReading.Mode.off, .paused, .requesting] {
             shelf.reset(mode)
             shelf.receive(epoch: shelf.epoch, permitted: true, change: 96, value: secret, now: 3)
@@ -95,6 +113,6 @@ extension ServiceChecks {
         try check(PanelFiles([paths[1], "/tmp/a"]) == nil && PanelFiles(["/tmp/foo\nbar"]) == nil,
                   "mixed directories and control characters")
         try check(PanelFiles([paths[0]])?.destination == paths[0], "single destination")
-        print("PASS · opt-in, private status, stale clear, lock, late delivery, denied access, exact picker selection")
+        print("PASS · opt-in, private status, clear during polling, profile change, lock, late delivery, denied access, exact picker selection")
     }
 }

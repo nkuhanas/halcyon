@@ -47,9 +47,17 @@ package struct Shelf: Sendable {
 
     package mutating func forget(_ id: UUID) -> Bool { history.forget(id) }
 
-    package mutating func clear(generation: UInt64) -> Bool {
-        guard history.generation == generation else { return false }
-        reset(mode, change: last)
+    package mutating func suspend(keepingConsent: Bool) {
+        let resume = keepingConsent && (mode == .active || mode == .paused)
+        reset(resume ? .paused : .off)
+        result = .idle
+    }
+
+    package mutating func clear(generation: UInt64, through change: Int) -> Bool {
+        guard mode == .active, history.generation == generation else { return false }
+        // An in-flight read may already be newer than the last committed
+        // sample. Fence both its reply and its pasteboard generation.
+        reset(mode, change: change)
         return true
     }
 
@@ -97,10 +105,13 @@ private final class ClipboardGate: Sendable {
         self.revision = revision
         try host.listen(.clipboard, revision: revision) { [weak self] role, action, until in
             guard role.allows(action) else { return nil }
+            // Only Settings may clear. Sample metadata on the authenticated
+            // worker so a slow pasteboard server cannot block the event tap.
+            let boundary: Int? = if case .clear = action { NSPasteboard.general.changeCount } else { nil }
             let job: Request? = DispatchQueue.main.sync {
                 MainActor.assumeIsolated {
                     guard let self, self.revision == revision else { return nil }
-                    return self.request(action, until: until)
+                    return self.request(action, until: until, clearBoundary: boundary)
                 }
             }
             guard let job else { return nil }
@@ -151,8 +162,9 @@ private final class ClipboardGate: Sendable {
         selection?(nil)
         timer?.cancel()
         timer = nil
-        shelf.reset(shelf.mode == .active || shelf.mode == .paused ? .paused : .off)
-        shelf.result = .idle
+        // Lock and sleep can resume within this profile. stop() first
+        // invalidates the revision, including during a live profile switch.
+        shelf.suspend(keepingConsent: revision != nil)
         publish()
     }
 
@@ -166,7 +178,7 @@ private final class ClipboardGate: Sendable {
         case write(Clip, Bool, ClipboardGate)
     }
 
-    private func request(_ action: ClipboardAction, until: UInt64) -> Request? {
+    private func request(_ action: ClipboardAction, until: UInt64, clearBoundary: Int?) -> Request? {
         let now = PacketIO.now
         guard accessible, now < until else { return nil }
         switch action {
@@ -194,7 +206,7 @@ private final class ClipboardGate: Sendable {
             guard shelf.forget(id) else { return nil }
             publish()
         case .clear(let generation):
-            guard shelf.clear(generation: generation) else { return nil }
+            guard let clearBoundary, shelf.clear(generation: generation, through: clearBoundary) else { return nil }
             publish()
         }
         return .done(shelf.snapshot(details: false, now: now))
