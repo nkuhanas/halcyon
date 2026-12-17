@@ -18,7 +18,10 @@ for mode in debug release; do
     "$bin/halcyon-input-check"
     mkdir "$scratch/$mode"
     "$bin/halcyon-input-check" render "$scratch/$mode"
-    /usr/bin/python3 -IB tests/desktop_profiles.py "$mode"
+    # The full profile suite also checks the WM and bar executables in verify-wm.sh.
+    /usr/bin/python3 -IB tests/desktop_profiles.py "$mode" \
+        Profiles.test_pointer_profile_contract Profiles.test_publication_fence \
+        Profiles.test_tamper Profiles.test_only_checked_properties Profiles.test_no_code_from_profile
     /usr/bin/python3 -IB tests/verify_input.py "$mode"
 done
 diff -rq "$scratch/debug" "$scratch/release"

@@ -177,4 +177,4 @@ class Profiles(unittest.TestCase):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    unittest.main(argv=sys.argv[:1])
+    unittest.main(argv=sys.argv[:1] + sys.argv[2:])

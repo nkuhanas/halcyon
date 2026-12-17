@@ -16,6 +16,9 @@ def swift(path):
 
 def imports(name):
     app = root / ".build" / sys.argv[1] / ("halcyon-" + name)
+    image = app.read_bytes()
+    for literal in (b"code/dotfiles/", b"arch-hyprland-dotfiles", b"linearmouse.json", b"profiles/local/"):
+        assert literal not in image, (name, literal)
     subprocess.run(["codesign", "--verify", "--strict", app], check=True)
     return set(subprocess.check_output(["nm", "-u", app], text=True).splitlines())
 
