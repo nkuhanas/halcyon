@@ -44,7 +44,7 @@ actor Executor {
     var port: NativeFrames?
     var transactions: Transactions?
     private var checkpoints: Checkpoints?
-    private var unmatched = 0
+    var homeRetries = HomeRetries()
     var generation: UInt64 = 0
     var known = Set<UInt32>()
     var admissions: AdmissionHolds
@@ -134,16 +134,18 @@ actor Executor {
         checkpoints = cache
         if order.independent {
             let desk: OwnerDesk
+            var gaps: [NativeLedger.Gap] = []
             let checkpoint = NativeLedger.read(cache.url, login: cache.login)
             if let ledger = checkpoint {
                 admissions = ledger.admissions(guardian: parent.pid, birth: parent.birth)
-                let matches = try ledger.matching(topology, generation: &generation)
+                let result = try ledger.matching(topology, generation: &generation)
+                let matches = result.matches
+                gaps = result.gaps
                 let page = try ledger.page(screens: topology.screens, banks: topology.banks)
                 for (window, _) in matches {
                     try frames.admit(window)
                     known.insert(window.number)
                 }
-                unmatched = ledger.count - matches.count
                 let homes = matches.map { $0.1 }
                 let focused = front(frames)?.id
                 let selection = homes.first { $0.slot == page.selected && $0.window == focused }?.window
@@ -157,7 +159,7 @@ actor Executor {
             let run = Transactions(desk, frames)
             transactions = run
             run.checkpoint = cache.submit
-            try run.rejoin(following: checkpoint)
+            try run.rejoin(following: checkpoint, gaps: gaps)
             return RailState(run.desk, "Native WM")
         }
         guard let initial else { throw TrialError.lease }
@@ -208,13 +210,14 @@ actor Executor {
                              input: timings.report, stream: observedStream, launches: launches, tiling: tiling.report,
                              hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery,
                              floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
-                             outline: outline, unmatched: unmatched, checkpointFailed: checkpoints?.failed,
+                             outline: outline, unmatched: tx.pendingHomes.count, checkpointFailed: checkpoints?.failed,
                              heldArrivals: admissions.count > 0 ? admissions.count : nil)
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
         floatOrder.interrupt()
         closes.finish()
+        let unmatched = transactions?.pendingHomes.count
         let recovery = transactions?.recovery
         let interrupted = transactions?.uncertain == true
         let acquired = transactions != nil

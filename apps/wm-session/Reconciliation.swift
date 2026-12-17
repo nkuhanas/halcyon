@@ -98,6 +98,8 @@ extension Executor {
             retireLaunch()
             return Feedback(tx, "No matching window")
         }
+        if !tx.pendingHomes.isEmpty, launching == nil, arrival == nil, closeFocus == nil,
+           let update = try recoverHomes(server, frames, tx, sequence: sequence) { return update }
         if let update = try discover(server, frames, tx, sequence, pointer) { return update }
         let focus = FocusRead(shielded: Clock.now < focusShieldUntil,
                               pressed: NSEvent.pressedMouseButtons != 0, panels: panels)
@@ -144,7 +146,7 @@ extension Executor {
         let closedSelection = oldSelection.map { all.contains($0) && !closes.superseded($0, by: sequence) } ?? false
         let removal: Outcome
         do {
-            removal = try tx.apply(.departed(all), observeOnly: observingStream)
+            removal = try tx.depart(lost, suspending: pausing, observeOnly: observingStream)
         } catch WMFailure.refused where observingStream && !tx.uncertain {
             // Reflow would move another window. No geometry work while
             // the remote app owns foreground input. Do not spin.
@@ -196,7 +198,7 @@ extension Executor {
         }
         let appeared = server.order.filter { row in
             row.pid != getpid() && row.layer == 0 && !known.contains(row.alias)
-                && frames.suspended[row.alias] == nil && deferredCandidates[row.alias] == nil
+                && tx.mayDiscover(row.alias) && deferredCandidates[row.alias] == nil
                 && row.frame.width >= 120 && row.frame.height >= 80
                 && !Screen.parked(row.frame, on: topology.screens)
         }

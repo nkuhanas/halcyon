@@ -362,7 +362,11 @@ extension WindowSession {
                 print("Requests held · \(f.count) · most recent \(issue.rawValue)")
             }
             if let n = record?.latest?.unmatched, n > 0 {
-                print("Reopen · \(n) unmatched or retired windows left alone")
+                print("Workspace recovery · \(n) saved assignments awaiting confirmation")
+            }
+            if let report = record?.latest?.recovery, let gaps = report.gaps {
+                let reasons = gaps.map { "\($0.count) \($0.reason.rawValue)" }.joined(separator: " · ")
+                print("At reconnect · \(reasons) · \(report.rejoined ?? 0) rejoined later")
             }
             if let n = record?.latest?.heldArrivals, n > 0 {
                 print("Automatic placement held · \(n) unconfirmed windows left alone until closed or replaced")

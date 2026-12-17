@@ -52,7 +52,8 @@ final class NativeWindow {
         return WindowTraits.ordinary(items)
     }
 
-    static func windows(_ life: Lifetime) throws -> [(AXUIElement, Rect)] {
+    static func windows(_ life: Lifetime, checking: () throws -> Void = {}) throws -> [(AXUIElement, Rect)] {
+        try checking()
         guard trusted else { throw TrialError.access }
         let app = AXUIElementCreateApplication(life.pid)
         var list: CFArray?
@@ -65,6 +66,7 @@ final class NativeWindow {
             throw TrialError.inventory
         }
         return try windows.map { window in
+            try checking()
             guard AXUIElementSetMessagingTimeout(window, 0.075) == .success, let rect = frame(window)
             else { throw TrialError.inventory }
             return (window, rect)
@@ -93,7 +95,9 @@ final class NativeWindow {
     }
 
     convenience init(_ row: ServerCut.Row, _ server: ServerCut, _ session: SessionID, generation: UInt64,
-                     life: Lifetime, handles: [(AXUIElement, Rect)], retained: [NativeWindow] = []) throws {
+                     life: Lifetime, handles: [(AXUIElement, Rect)], retained: [NativeWindow] = [],
+                     checking: () throws -> Void = {}) throws {
+        try checking()
         guard row.pid == life.pid, life.current, row.layer == 0, row.onScreen else { throw WMFailure.stale }
         let held = retained.filter { $0.life == life }
         let pair = try Self.joined(row, server, handles, held)
@@ -101,13 +105,15 @@ final class NativeWindow {
         if pair.recheck {
             // A second cut must independently produce the same exact binding.
             // AX order can change between reads. Compare the elements.
-            let fresh = try Self.windows(life)
+            let fresh = try Self.windows(life, checking: checking)
+            try checking()
             let after = try ServerCut()
             guard after.rows[row.alias] == row,
                   let again = try? Self.joined(row, after, fresh, held),
                   fresh[again.index].1 == frame, CFEqual(handle, fresh[again.index].0)
             else { throw WMFailure.ambiguous }
         }
+        try checking()
         try self.init(joined: row, session, generation: generation, life: life, handle: handle, frame: frame)
     }
 
@@ -118,7 +124,9 @@ final class NativeWindow {
                          until deadline: UInt64) throws -> [NativeWindow] {
         let first = try group.identify(handles, in: server, owner: life, until: deadline)
         guard Clock.now < deadline else { throw WMFailure.stale }
-        let fresh = try windows(life)
+        let fresh = try windows(life) {
+            guard Clock.now < deadline else { throw WMFailure.stale }
+        }
         let after = try ServerCut()
         let second = try group.identify(fresh, in: after, owner: life, until: deadline)
         guard group.stable(first, second, same: { CFEqual(handles[$0].0, fresh[$1].0) }) else {

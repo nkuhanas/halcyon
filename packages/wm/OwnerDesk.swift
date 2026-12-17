@@ -109,6 +109,32 @@ package struct OwnerDesk: Sendable {
         layout = try plan.applying(to: layout, observation: observation, policy: layout.policy)
     }
 
+    // Rejoin a late application without replaying an edit, re-seeding other
+    // trees or granting attention. Its frames are observations, not proof
+    // that the new split has been placed. Only a later layout can do that.
+    package mutating func reattach(_ saved: Resident, _ first: FrameSample, _ second: FrameSample) throws {
+        let window = saved.window, slot = Slot.id(saved.slot)
+        var expected = members
+        guard lastSequence > 0, first.sequence > lastSequence, first.tick >= lastTick,
+              second.sequence > first.sequence, second.tick >= first.tick,
+              expected.count < Self.limit, expected.insert(window).inserted,
+              Set(first.frames.keys) == expected, first.frames == second.frames,
+              first.frames.values.allSatisfy(\.valid), saved.frame.valid,
+              let destination = layout.panel(for: slot), layout.trees[slot]?.mask == nil
+        else { throw WMFailure.noReadback }
+        var next = self
+        try next.advance(.insert(window, slot, Placement()), tick: second.tick)
+        if saved.floating {
+            try next.advance(.toggleFloat(window, slot), tick: second.tick)
+            next.floatFrames[window] = try next.floatingFrame(saved.frame, for: window, on: destination)
+        }
+        guard next.layout.selected == layout.selected, next.layout.visible == layout.visible,
+              selection == nil || next.selection == selection else { throw WMFailure.focusChanged }
+        next.lastSequence = second.sequence
+        next.lastTick = second.tick
+        self = next
+    }
+
     // Recreate logical homes from a local hint only after two equal,
     // complete live reads. This publishes an observation, never a placement
     // or an attention effect. The next owner intent plans from fresh frames.

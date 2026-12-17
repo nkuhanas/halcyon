@@ -98,16 +98,27 @@ package struct Screen: Equatable, Sendable {
     }
 
     package static func parked(_ frame: Rect, on displays: [Screen]) -> Bool {
-        guard frame.valid, !displays.isEmpty else { return false }
-        var touched = false
+        parkingBounds(frame, on: displays) != nil
+    }
+
+    // The old corner can disappear when a display disconnects. Keep the
+    // bounds that proved a park, never a display number or a placement grant.
+    package static func parkingBounds(_ frame: Rect, on displays: [Screen]) -> Rect? {
+        guard frame.valid else { return nil }
+        var touched: Rect?
         for screen in displays {
             let b = screen.bounds
             if frame.intersection(b) == 0 { continue }
-            guard !touched, frame.y >= b.bottom - maxParkedHeight,
-                  min(frame.right, b.right) - max(frame.x, b.x) <= 1 else { return false }
-            touched = true
+            guard touched == nil, parked(frame, at: b) else { return nil }
+            touched = b
         }
         return touched
+    }
+
+    package static func parked(_ frame: Rect, at bounds: Rect) -> Bool {
+        frame.valid && bounds.valid && frame.y >= bounds.bottom - maxParkedHeight &&
+            frame.y < bounds.bottom && frame.bottom > bounds.y &&
+            min(frame.right, bounds.right) - max(frame.x, bounds.x) == 1
     }
 }
 

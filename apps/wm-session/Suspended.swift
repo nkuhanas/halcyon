@@ -50,10 +50,15 @@ extension Executor {
         for alias in aliases {
             guard sequence == intent, var entry = frames.suspended[alias] else { return nil }
             let prior = entry.handle
-            if !prior.life.current {
+            func retire() {
+                frames.suspended[alias] = nil
+                if let home = tx.pendingHomes[alias], home.identifies(prior.id) { tx.forget(home) }
+            }
+            let life = try? Lifetime(prior.life.pid)
+            if let life, life != prior.life {
                 // The old instance has no live authority. A later regular
                 // discovery must prove a new birth with no inherited home.
-                frames.suspended[alias] = nil
+                retire()
                 continue
             }
             guard let row = cut.rows[alias], row.onScreen else {
@@ -62,7 +67,7 @@ extension Executor {
                     probed = true
                     if prior.departure(in: cut, suspect: true) == .absent {
                         if let at = entry.lastAbsent, now >= at + 10 * Clock.ms {
-                            frames.suspended[alias] = nil
+                            retire()
                             continue
                         }
                         entry.lastAbsent = now
@@ -73,10 +78,11 @@ extension Executor {
                 continue
             }
             guard row.pid == prior.life.pid, row.layer == 0 else {
-                frames.suspended[alias] = nil
+                retire()
                 known.insert(alias)
                 continue
             }
+            guard life != nil else { continue }
             frames.suspended[alias]?.lastAbsent = nil
             guard let first = entry.firstVisible else {
                 frames.suspended[alias]?.firstVisible = now
@@ -90,15 +96,17 @@ extension Executor {
             guard let handles = try? NativeWindow.windows(prior.life),
                   let fresh = try? NativeWindow(row, cut, topology.session, generation: generation + 1,
                                                 life: prior.life, handles: handles),
-                  let edit = try? entry.home.returning(fresh.id, sameHandle: CFEqual(fresh.element, prior.element)),
                   let frame = try? fresh.read(ServerCut(single: alias)), frame.matches(fresh.initial),
                   sequence == intent else { continue }
+            let sameHandle = CFEqual(fresh.element, prior.element)
+            guard sameHandle else { continue }
             try frames.authorized()
             generation += 1
             frames.suspended[alias] = nil
             do {
                 try frames.admit(fresh)
-                try tx.apply(edit, observeOnly: fresh.isStream)
+                try tx.resume(entry.home, as: fresh.id, sameHandle: sameHandle, matched: frame,
+                              observeOnly: fresh.isStream, current: { sequence == self.intent })
             } catch {
                 guard !tx.uncertain else { throw TrialError.interruptedLayout }
                 frames.retire(fresh.id)

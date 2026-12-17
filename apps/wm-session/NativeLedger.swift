@@ -10,7 +10,7 @@ import WindowPlanner
 // A login-local hint, never a command journal. No titles, input, executable
 // paths, activation requests, AX objects or former write grants are persisted.
 package struct NativeLedger: Codable, Sendable, Equatable {
-    private struct Box: Codable, Equatable, Sendable {
+    fileprivate struct Box: Codable, Equatable, Sendable {
         let x, y, width, height: Int
         init(_ frame: Rect) {
             x = frame.x
@@ -21,14 +21,30 @@ package struct NativeLedger: Codable, Sendable, Equatable {
         var frame: Rect { Rect(x, y, width, height) }
     }
 
-    private struct Home: Codable, Equatable, Sendable {
+    package struct Home: Codable, Equatable, Sendable {
         let pid: pid_t
         let birth: UInt64
         let alias: UInt32
         let slot: Int
         let floating: Bool
-        let preferred: Box
-        let observed: Box
+        fileprivate let preferred: Box
+        fileprivate let observed: Box
+        fileprivate let parkedOn: Box?
+
+        func identifies(_ id: ManagedWindow) -> Bool {
+            UInt64(alias) == id.alias && UInt64(pid) == id.process && birth == id.birth
+        }
+
+        func resident(_ id: ManagedWindow, frame: Rect, screens: [Screen]) -> Resident? {
+            // A move may straddle a rebind. Check the last observation
+            // against its own display as well as the current topology.
+            guard identifies(id), frame.valid,
+                  observed.frame.matches(frame) || Screen.parked(frame, on: screens)
+                    || Screen.parked(observed.frame, on: screens)
+                    || parkedOn.map({ Screen.parked(observed.frame, at: $0.frame) }) == true
+            else { return nil }
+            return Resident(id, slot: slot, frame: preferred.frame, floating: floating)
+        }
     }
 
     private let version: Int
@@ -43,7 +59,19 @@ package struct NativeLedger: Codable, Sendable, Equatable {
     private let hadBuiltIn: Bool?
     private let selected: Int
     private let homes: [Home]
+    // Omitted in older V1 files. A reservation cannot supply occupancy,
+    // focus, or a handle. The next writer must independently match it.
+    private let deferred: [Home]?
+    private var saved: [Home] { deferred.map { homes + $0 } ?? homes }
     package var count: Int { homes.count }
+    package var pendingCount: Int { deferred?.count ?? 0 }
+
+    func remaining(after members: Set<ManagedWindow>) -> [UInt32: Home] {
+        let aliases = Set(members.map(\.alias))
+        return Dictionary(uniqueKeysWithValues: saved.compactMap {
+            aliases.contains(UInt64($0.alias)) ? nil : ($0.alias, $0)
+        })
+    }
     private var holds: AdmissionHolds?
 
     package func admissions(guardian: pid_t, birth: UInt64) -> AdmissionHolds {
@@ -57,7 +85,8 @@ package struct NativeLedger: Codable, Sendable, Equatable {
         try ledger.save(url)
     }
 
-    package init(_ desk: OwnerDesk, frames: [ManagedWindow: Rect], login: UInt32) throws {
+    package init(_ desk: OwnerDesk, frames: [ManagedWindow: Rect], login: UInt32,
+                 pending: [UInt32: Home] = [:]) throws {
         version = 1
         self.login = login
         bankSlots = desk.layout.policy.banks.map { $0.slots.compactMap(Slot.number) }
@@ -69,8 +98,16 @@ package struct NativeLedger: Codable, Sendable, Equatable {
             else { throw WMFailure.incomplete }
             return number
         }
+        homes = try Self.records(desk, frames: frames).sorted { $0.alias < $1.alias }
+        deferred = pending.isEmpty ? nil : pending.values.sorted { $0.alias < $1.alias }
+        guard valid(for: login) else { throw WMFailure.incomplete }
+    }
+
+    static func records(_ desk: OwnerDesk, frames: [ManagedWindow: Rect],
+                        only subset: Set<ManagedWindow>? = nil) throws -> [Home] {
         var rows: [Home] = []
         try desk.layout.forEachPlacement { place, _ in
+            if let subset, !subset.contains(place.window) { return }
             let w = place.window
             guard let n = Slot.number(place.home), let observed = frames[w],
                   let pid = pid_t(exactly: w.process), let alias = UInt32(exactly: w.alias)
@@ -85,14 +122,15 @@ package struct NativeLedger: Codable, Sendable, Equatable {
                 preferred = observed
             }
             rows.append(Home(pid: pid, birth: w.birth, alias: alias, slot: n, floating: place.floating,
-                             preferred: Box(preferred), observed: Box(observed)))
+                             preferred: Box(preferred), observed: Box(observed),
+                             parkedOn: Screen.parkingBounds(observed, on: desk.screens).map(Box.init)))
         }
-        homes = rows.sorted { $0.alias < $1.alias }
-        guard valid(for: login) else { throw WMFailure.incomplete }
+        if let subset, rows.count != subset.count { throw WMFailure.incomplete }
+        return rows
     }
 
     private func valid(for expected: UInt32) -> Bool {
-        let banks = self.banks, slots = Set(banks.joined())
+        let banks = self.banks, slots = Set(banks.joined()), all = saved
         if let choices = rememberedSlots {
             guard choices.count == 2, zip(banks, choices).allSatisfy({ $0.contains($1) }),
                   Set(visible).isSubset(of: choices) else { return false }
@@ -101,9 +139,12 @@ package struct NativeLedger: Codable, Sendable, Equatable {
             && slots.count == banks.joined().count && slots.isSubset(of: 1...20)
             && version == 1 && login == expected && (1...2).contains(visible.count) && visible.contains(selected)
             && visible.allSatisfy(slots.contains) && Set(visible.map { banks[0].contains($0) }).count == visible.count
-            && homes.count <= OwnerDesk.limit && Set(homes.map(\.alias)).count == homes.count
-            && homes.allSatisfy { slots.contains($0.slot) && $0.pid > 1 && $0.birth > 0 && $0.alias > 0
-                && $0.observed.frame.valid && $0.preferred.frame.valid }
+            && all.count <= OwnerDesk.limit && Set(all.map(\.alias)).count == all.count
+            && all.allSatisfy { home in
+                slots.contains(home.slot) && home.pid > 1 && home.birth > 0 && home.alias > 0
+                    && home.observed.frame.valid && home.preferred.frame.valid
+                    && (home.parkedOn.map { Screen.parked(home.observed.frame, at: $0.frame) } ?? true)
+            }
     }
 
     package func page(screens: [Screen], banks: [[Int]]) throws
@@ -119,13 +160,7 @@ package struct NativeLedger: Codable, Sendable, Equatable {
     }
 
     package func resident(_ id: ManagedWindow, frame: Rect, screens: [Screen]) -> Resident? {
-        guard let home = homes.first(where: { UInt64($0.alias) == id.alias }),
-              UInt64(home.pid) == id.process, home.birth == id.birth, frame.valid,
-              // A previous write may have crossed a crash. An exact parked
-              // lifetime is still identifiable. Never rematch by title.
-              home.observed.frame.matches(frame) || Screen.parked(frame, on: screens)
-              || Screen.parked(home.observed.frame, on: screens) else { return nil }
-        return Resident(id, slot: home.slot, frame: home.preferred.frame, floating: home.floating)
+        saved.first { UInt64($0.alias) == id.alias }?.resident(id, frame: frame, screens: screens)
     }
 
     // An interrupted reveal can leave *all* tiles of a previously
@@ -133,7 +168,7 @@ package struct NativeLedger: Codable, Sendable, Equatable {
     // workspace. Prove visibility only. Never assign homes, accept a
     // placement, replay the navigation, or infer anything from focus.
     func revealedSplit(in desk: OwnerDesk, observed: FrameSample) -> Int? {
-        guard homes.count == observed.frames.count, Set(visible) == Set(desk.visible),
+        guard pendingCount == 0, homes.count == observed.frames.count, Set(visible) == Set(desk.visible),
               desk.selected == selected, visible.count == desk.screens.count,
               hadBuiltIn == desk.screens.contains(where: { $0.panel.builtIn }),
               banks == desk.layout.policy.banks.map({ $0.slots.compactMap(Slot.number) })
@@ -170,28 +205,75 @@ package struct NativeLedger: Codable, Sendable, Equatable {
         return candidate
     }
 
-    func matching(_ topology: DisplayCut, generation: inout UInt64) throws -> [(NativeWindow, Resident)] {
+    // Aggregate causes only. Nothing in the worker receipt identifies
+    // applications, windows or workspaces.
+    package struct Gap: Codable, Equatable, Sendable {
+        package enum Reason: String, Codable, CaseIterable, Sendable {
+            case missing, suspended, process, staleIdentity, readback, unconfirmed, geometry, unsupported, timeout
+        }
+        let reason: Reason
+        let count: Int
+
+        package static func summary(_ reasons: [Reason]) -> [Gap] {
+            let groups = Dictionary(grouping: reasons, by: { $0 })
+            return Reason.allCases.compactMap { reason in
+                groups[reason].map { Gap(reason: reason, count: $0.count) }
+            }
+        }
+    }
+
+    func matching(_ topology: DisplayCut, generation: inout UInt64) throws
+        -> (matches: [(NativeWindow, Resident)], gaps: [Gap]) {
         let server = try ServerCut()
         let deadline = Clock.now + 850 * Clock.ms
+        func check() throws {
+            guard Clock.now < deadline else { throw TrialError.timeout }
+        }
         var found: [(NativeWindow, Resident)] = []
-        for (pid, group) in Dictionary(grouping: homes, by: \.pid).sorted(by: { $0.key < $1.key }) {
+        let records = saved
+        var missed = Dictionary(uniqueKeysWithValues: records.map { ($0.alias, Gap.Reason.timeout) })
+        for (pid, group) in Dictionary(grouping: records, by: \.pid).sorted(by: { $0.key < $1.key }) {
             guard Clock.now < deadline else { break }
-            guard let life = try? Lifetime(pid), group.contains(where: { $0.birth == life.birth }),
-                  let handles = try? NativeWindow.windows(life) else { continue }
+            guard let life = try? Lifetime(pid) else {
+                for home in group { missed[home.alias] = .process }
+                continue
+            }
+            var ready: [(Home, ServerCut.Row)] = []
+            for home in group {
+                guard home.birth == life.birth else { missed[home.alias] = .staleIdentity; continue }
+                guard let row = server.rows[home.alias] else { missed[home.alias] = .missing; continue }
+                guard row.pid == life.pid else { missed[home.alias] = .staleIdentity; continue }
+                guard row.onScreen, row.layer == 0 else { missed[home.alias] = .suspended; continue }
+                ready.append((home, row))
+            }
+            guard !ready.isEmpty else { continue }
+            guard let handles = try? NativeWindow.windows(life, checking: check) else {
+                if Clock.now < deadline {
+                    for (home, _) in ready { missed[home.alias] = .readback }
+                }
+                continue
+            }
             var collisions: [Rect: [UInt32: UInt64]] = [:]
-            for home in group where home.birth == life.birth {
-                guard Clock.now < deadline, let row = server.rows[home.alias], row.pid == life.pid else { continue }
+            for (home, row) in ready {
+                guard Clock.now < deadline else { break }
                 generation += 1
                 do {
                     let handle = try NativeWindow(row, server, topology.session, generation: generation,
-                                                  life: life, handles: handles)
-                    if let entry = resident(handle.id, frame: row.frame, screens: topology.screens) {
-                        found.append((handle, entry))
-                    }
+                                                  life: life, handles: handles, checking: check)
+                    try check()
+                    guard let entry = home.resident(handle.id, frame: row.frame, screens: topology.screens)
+                    else { missed[home.alias] = .geometry; continue }
+                    found.append((handle, entry))
+                    missed[home.alias] = nil
                 } catch WMFailure.ambiguous {
+                    missed[home.alias] = .unconfirmed
                     guard home.observed.frame == row.frame else { continue }
                     collisions[row.frame, default: [:]][home.alias] = generation
-                } catch { continue }
+                } catch WMFailure.unsupported {
+                    missed[home.alias] = .unsupported
+                } catch {
+                    missed[home.alias] = Clock.now < deadline ? .readback : .timeout
+                }
             }
             for (frame, ids) in collisions where ids.count > 1 {
                 guard let cluster = Reattachment(Set(ids.keys), at: frame),
@@ -201,9 +283,10 @@ package struct NativeLedger: Codable, Sendable, Equatable {
                 let entries = windows.compactMap { resident($0.id, frame: frame, screens: topology.screens) }
                 guard entries.count == ids.count else { continue }
                 found.append(contentsOf: zip(windows, entries))
+                for alias in ids.keys { missed[alias] = nil }
             }
         }
-        return found
+        return (found, Gap.summary(Array(missed.values)))
     }
 
     private static let limit = 128 * 1024
@@ -235,33 +318,37 @@ package struct NativeLedger: Codable, Sendable, Equatable {
 
 // The AX lane publishes by value. One replaceable slot, one disk writer.
 // Flush only on an orderly exit while the writer lock is still held.
-final class Checkpoints: Sendable {
+package final class Checkpoints: Sendable {
     let login: UInt32
     let url: URL
     private let queue = DispatchQueue(label: "halcyon.wm.checkpoint", qos: .utility)
     private struct Slot {
-        var latest: (OwnerDesk, FrameSample)?
+        var latest: (OwnerDesk, FrameSample, [UInt32: NativeLedger.Home])?
         var scheduled = false
         var failed = false
     }
     private let state = Mutex(Slot())
 
-    init() throws {
+    package init(login: UInt32, url: URL) {
+        self.login = login
+        self.url = url
+    }
+
+    convenience init() throws {
         var session: SecuritySessionId = 0
         var flags = SessionAttributeBits()
         guard SessionGetInfo(callerSecuritySession, &session, &flags) == errSecSuccess,
               flags.contains(.sessionHasGraphicAccess), !flags.contains(.sessionIsRemote)
         else { throw TrialError.unsafeSession }
-        login = session
-        url = try URL(fileURLWithPath: RailEndpoint.path()).deletingLastPathComponent()
-            .appendingPathComponent("halcyon-wm-v1.homes")
+        let folder = try URL(fileURLWithPath: RailEndpoint.path()).deletingLastPathComponent()
+        self.init(login: session, url: folder.appendingPathComponent("halcyon-wm-v1.homes"))
     }
 
-    var failed: Bool { state.withLock { $0.failed } }
+    package var failed: Bool { state.withLock { $0.failed } }
 
-    func submit(_ desk: OwnerDesk, _ observed: FrameSample) {
+    package func submit(_ desk: OwnerDesk, _ observed: FrameSample, _ pending: [UInt32: NativeLedger.Home]) {
         let start = state.withLock { slot in
-            slot.latest = (desk, observed)
+            slot.latest = (desk, observed, pending)
             if slot.scheduled { return false }
             slot.scheduled = true
             return true
@@ -270,19 +357,19 @@ final class Checkpoints: Sendable {
     }
 
     private func drain() {
-        while let (desk, observed) = state.withLock({ slot in
+        while let (desk, observed, pending) = state.withLock({ slot in
             defer { slot.latest = nil }
             if slot.latest == nil { slot.scheduled = false }
             return slot.latest
         }) {
             do {
-                try NativeLedger(desk, frames: observed.frames, login: login).save(url)
+                try NativeLedger(desk, frames: observed.frames, login: login, pending: pending).save(url)
                 state.withLock { $0.failed = false }
             } catch { state.withLock { $0.failed = true } }
         }
     }
 
-    func flush(holding holds: AdmissionHolds) {
+    package func flush(holding holds: AdmissionHolds) {
         queue.sync {
             // Only a controlled handoff within the same guardian needs
             // this hint. Preserve only the last committed homes.

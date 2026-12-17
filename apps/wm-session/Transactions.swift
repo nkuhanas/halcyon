@@ -35,9 +35,94 @@ package final class Transactions {
         self.port = port
     }
 
-    var checkpoint: ((OwnerDesk, FrameSample) -> Void)?
+    // Verified members and unresolved homes are one checkpoint. No later
+    // navigation or coalesced disk write can forget the unresolved portion.
+    package private(set) var pendingHomes: [UInt32: NativeLedger.Home] = [:]
+    package var checkpoint: ((OwnerDesk, FrameSample, [UInt32: NativeLedger.Home]) -> Void)?
+    private var lastSample: FrameSample?
 
-    package func rejoin(following ledger: NativeLedger? = nil) throws {
+    private func publish(_ sample: FrameSample) {
+        lastSample = sample
+        checkpoint?(desk, sample, pendingHomes)
+    }
+
+    package func mayDiscover(_ alias: UInt32) -> Bool {
+        pendingHomes[alias] == nil && (lastSample?.frames.count ?? 0) + pendingHomes.count < OwnerDesk.limit
+    }
+
+    package func forget(_ home: NativeLedger.Home) {
+        guard !uncertain, pendingHomes[home.alias] == home, let lastSample else { return }
+        pendingHomes[home.alias] = nil
+        publish(lastSample)
+    }
+
+    package func depart(_ retired: Set<ManagedWindow>, suspending hidden: Set<ManagedWindow>,
+                        observeOnly: Bool = false) throws -> Outcome {
+        guard !uncertain, retired.isDisjoint(with: hidden) else { throw TrialError.unverified }
+        if hidden.isEmpty { return try apply(.departed(retired), observeOnly: observeOnly) }
+        // A suspension retires the handle from the active tree, not its
+        // workspace. Retain the last committed observation, never a guess.
+        guard let lastSample else { throw WMFailure.incomplete }
+        var reservations = pendingHomes
+        for row in try NativeLedger.records(desk, frames: lastSample.frames, only: hidden) {
+            guard reservations.updateValue(row, forKey: row.alias) == nil else { throw WMFailure.identityChanged }
+        }
+        var history = Redirect()
+        return try perform(.departed(retired.union(hidden)), observeOnly: observeOnly, history: &history,
+                           current: { true }, beforeDispatch: {}, reservations: reservations)
+    }
+
+    package func resume(_ suspended: SuspendedHome, as id: ManagedWindow, sameHandle: Bool, matched: Rect,
+                        observeOnly: Bool = false, current: () -> Bool) throws {
+        let edit = try suspended.returning(id, sameHandle: sameHandle)
+        guard !uncertain, let alias = UInt32(exactly: id.alias), let row = pendingHomes[alias],
+              row.identifies(id), row.slot == suspended.slot, row.floating == suspended.floating
+        else { throw WMFailure.identityChanged }
+        if Screen.parked(matched, on: desk.screens) {
+            // The corner is not a drag. Preserve the last usable float
+            // frame and wait for a real reveal before touching geometry.
+            try reconnect(id, matched: matched, current: current)
+            return
+        }
+        var reservations = pendingHomes
+        reservations[alias] = nil
+        var history = Redirect()
+        _ = try perform(edit, observeOnly: observeOnly, history: &history, current: { true }, beforeDispatch: {
+            guard current() else { throw WMFailure.refused }
+        }, reservations: reservations)
+    }
+
+    // The private ambiguity helper remains restart-only. A delayed public
+    // match must survive two complete cuts and the current intent fence.
+    package func reconnect(_ id: ManagedWindow, matched: Rect, current: () -> Bool) throws {
+        guard !uncertain, redirect == nil, let alias = UInt32(exactly: id.alias),
+              let home = pendingHomes[alias], home.identifies(id) else { throw WMFailure.identityChanged }
+        func check() throws {
+            guard current() else { throw WMFailure.stale }
+        }
+        var members = desk.members
+        guard members.insert(id).inserted else { throw WMFailure.identityChanged }
+        try port.authorized()
+        try check()
+        let first = try port.read(members, confirming: [:], checking: check)
+        try check()
+        let after = try port.read(members, confirming: [:], checking: check)
+        guard let frame = after.frames[id], frame.matches(matched),
+              let saved = home.resident(id, frame: frame, screens: desk.screens)
+        else { throw WMFailure.noReadback }
+        var next = desk
+        try next.reattach(saved, first, after)
+        try port.authorized()
+        try check()
+        desk = next
+        pendingHomes[alias] = nil
+        visibilitySettled = false
+        commits += 1
+        recovery.rejoined = (recovery.rejoined ?? 0) + 1
+        publish(after)
+    }
+
+    package func rejoin(following ledger: NativeLedger? = nil, gaps: [NativeLedger.Gap] = []) throws {
         guard !uncertain, commits == 0 else { throw TrialError.unverified }
         let members = desk.members
         try port.authorized()
@@ -55,8 +140,11 @@ package final class Transactions {
             }
         }
         if split != nil { recovery.observedSplit = true }
+        pendingHomes = ledger?.remaining(after: members) ?? [:]
+        if !pendingHomes.isEmpty { recovery.deferred = pendingHomes.count }
+        if !gaps.isEmpty { recovery.gaps = gaps }
         commits += 1
-        checkpoint?(desk, after)
+        publish(after)
     }
 
     package struct Recovery: Codable, Equatable, Sendable {
@@ -65,6 +153,9 @@ package final class Transactions {
         package fileprivate(set) var constrainedArrivals = 0
         package fileprivate(set) var fittedSplits: Int?
         package fileprivate(set) var observedSplit: Bool?
+        package fileprivate(set) var deferred: Int?
+        package fileprivate(set) var gaps: [NativeLedger.Gap]?
+        package fileprivate(set) var rejoined: Int?
         package fileprivate(set) var streamTiles: Int?
         package fileprivate(set) var streamConstrained: Int?
         package fileprivate(set) var lastIssue: TrialError?
@@ -351,14 +442,20 @@ package final class Transactions {
     private func perform(_ change: DesktopEdit, observeOnly: Bool, history: inout Redirect,
                          current: () -> Bool, beforeDispatch: () throws -> Void,
                          stable: FrameSample? = nil,
-                         stream: (window: ManagedWindow, frame: Rect)? = nil) throws -> Outcome {
+                         stream: (window: ManagedWindow, frame: Rect)? = nil,
+                         reservations: [UInt32: NativeLedger.Home]? = nil) throws -> Outcome {
         func check() throws {
             guard current() else { throw NewDestination() }
         }
         try port.authorized()
         try check()
         var required = desk.members
-        if case .arrived(let w, _, _, _, _) = change { required.insert(w) }
+        if case .arrived(let w, _, _, _, _) = change {
+            let held = reservations ?? pendingHomes
+            guard let alias = UInt32(exactly: w.alias), held[alias] == nil,
+                  required.count + held.count < OwnerDesk.limit else { throw WMFailure.refused }
+            required.insert(w)
+        }
         if case .departed(let lost) = change { required.subtract(lost) }
         let before = try stable ?? port.read(required, confirming: [:], checking: check)
         if history.start == nil { history.start = before }
@@ -415,7 +512,8 @@ package final class Transactions {
         }
         commits += 1
         uncertain = false
-        checkpoint?(desk, after)
+        if let reservations { pendingHomes = reservations }
+        publish(after)
         let reflow: FrameSample? = if case .departed = change { after } else { nil }
         return Outcome(changed: work.count, attention: proposal.attention, planNS: planned - start,
                        dispatchNS: sent - planned, readbackNS: Clock.now - sent,

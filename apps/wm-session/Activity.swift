@@ -30,6 +30,14 @@ enum WMDiagnostics {
         let close = (sample.closes?.unresolved ?? 0) - (prior?.closes?.unresolved ?? 0)
         if close > 0 { Activity.record(.warning, .requestHeld, .unconfirmedClose, count: close) }
         guard let current = sample.recovery else { return }
+        if prior?.recovery?.gaps == nil, let gaps = current.gaps {
+            for gap in gaps {
+                let cause = Cause(rawValue: gap.reason.rawValue) ?? .inventory
+                Activity.record(.warning, .observationPartial, cause, count: gap.count)
+            }
+        }
+        let rejoined = (current.rejoined ?? 0) - (prior?.recovery?.rejoined ?? 0)
+        if rejoined > 0 { Activity.record(.info, .recovered, .inventory, count: rejoined) }
         let reason = current.lastIssue.flatMap { Cause(rawValue: $0.rawValue) } ?? .unknown
         let restored = current.restored - (prior?.recovery?.restored ?? 0)
         if restored > 0 { Activity.record(.warning, .restored, reason, count: restored) }

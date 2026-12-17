@@ -55,6 +55,7 @@ do {
     try checkCloseFocus()
     try checkCloseLaunch()
     try checkContinuity()
+    try checkHomeRecovery()
     try checkRecovery()
     try checkAbandoned()
 } catch {

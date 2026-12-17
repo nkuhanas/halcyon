@@ -89,7 +89,7 @@ extension Executor {
                 && $0.frame.intersection(panel.work) > 0
         }
         generation += 1
-        guard rows.count == 1, let row = rows.first, !known.contains(row.alias), frames.suspended[row.alias] == nil,
+        guard rows.count == 1, let row = rows.first, !known.contains(row.alias), tx.mayDiscover(row.alias),
               let stream = try? NativeWindow(row, server, topology.session, generation: generation, life: life,
                                              handles: handles),
               stream.isStream, stream.ownsFocus(), sequence == intent, admissions.admits(stream.id) else { return nil }
