@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Selection, stream and close focus · 2026-12-16 Pacific
+
+[Recompute the samples](../../tests/navigation_cost.py) · [Signed outcomes, costs and interruption](navigation/README.md)
+
+A settled repeat used zero frame reads and took 0.500 µs p95 in the final paired fixture. The equivalent full transaction took two synthetic reads and 11.042 µs p95. The two sets of five live closes had median missing-to-reflow times of 45.85 and 53.58 ms. The final active WM and bar samples used about 46.5 MiB median physical memory. A worker change invalidated one earlier attempt.
+
 ## Focus outline · 2026-12-16 Pacific
 
 [Workloads, archive and costs](outline/README.md) · [Recompute](../../tests/outline_cost.py) · [Owner switch](../phases/SuiteUI/README.md#focus-outline)

@@ -23,5 +23,9 @@
 | [HAL-DELTA-0018 · D39](HAL-DELTA-0018.md) | Starting point `2935c314f688e9407078ba2d2089224ca633cc47` | Correlate redacted local activity, failures and crash evidence across the suite |
 | [HAL-DELTA-0019 · D40](HAL-DELTA-0019.md) | Starting point `39d2615c7ae7827b6124f73330a6ca90acc9f23e` | Common native UI engine, event bus and notifications |
 | [HAL-DELTA-0020 · D41](HAL-DELTA-0020.md) | Starting point `6048bc3539a69f070361b9b6be9f1e0f6364baa2` | Enable a themed inset focus outline after verification, with a per-profile switch |
+| [HAL-DELTA-0021 · D42](HAL-DELTA-0021.md) | Starting point `51686c59da706a2688ca087a66f4452ab9383d45` | Preserve relative cursor position on cross-display workspace selection and skip settled repeats |
+| [HAL-DELTA-0022 · D43](HAL-DELTA-0022.md) | Starting point `c2c34a0ec4e38944d83b0dd263171444b993420e` | Permit a read-only private number lookup only for ambiguous checkpoint reattachment |
+| [HAL-DELTA-0023 · D44](HAL-DELTA-0023.md) | Starting point `459d41b5131af6c0f77ec5629a2ef0dcdaa0ef3e` | Keep focus on the cursor workspace after close and choose the verified post-reflow hit |
+| [HAL-DELTA-0024 · D45](HAL-DELTA-0024.md) | Starting point `89802118e294b4277871c8a2bf7b75667ab9032d` | Keep the workspace receiver available through a native refresh and tile a sole Moonlight surface |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

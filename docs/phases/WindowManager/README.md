@@ -21,6 +21,22 @@ These examples use the original profile.
 - Try 1 → 10 → 1 → 10 quickly. The last number should win even when a previous app finishes activating late. The bar accepts verified state for the current selection. During rapid input, superseded slots need not flash on the bar.
 - The display controls belong to the real 34-point bar. There is no separate overlay or resident countdown. The [local link](../../../integrations/bar-session/NativeRail.swift) checks both peers and the private writer lock. A selection must carry the current session and revision, a rising sequence and age below 200 ms. A page expires at four seconds. A stale page cannot dispatch a compatibility command while native ownership is armed.
 
+### Cursor and close focus
+
+In the original profile, select a workspace on the other monitor to carry the cursor to the same relative point. The whole display is the reference rectangle, including the strip occupied by the rail. A held button, physical movement, stale sample, display change or stream cancels the transfer. The optional [profile switch](../../../profiles/README.md) is `cursorFollowsWorkspace`.
+
+A repeated key still supersedes older work. With confirmed visibility and the same selection and revision, the [state owner](../../../apps/wm-session/Transactions.swift) can finish without a layout, focus request or outline reset. The cursor can still cross if the selected workspace is on the other display. A partial rejoin or a local command routed from Moonlight needs a real selection. See [D42](../../deltas/HAL-DELTA-0021.md).
+
+After closing a tile with `focusFollowsPointer`, keep the pointer still. The managed window that expands under it should receive focus. [Post-close selection](../../../apps/wm-session/CloseFocus.swift) uses the verified frames from the completed reflow and a new topmost hit. A transient hit on the old layout cannot authorize a raise. Stop on new intent, a press, changed identity or an unconfirmed target. See [D44](../../deltas/HAL-DELTA-0023.md) and [measurements](../../performance/navigation/README.md).
+
+### Moonlight
+
+Open a managed stream on an empty, selected workspace. The sole focused video window should fill its display below the rail. An explicit float rule opts out. A shared slot, ambiguous window, changed foreground or resize refusal can prevent fitting. The stream stays on its own workspace when you switch away.
+
+Physical **Command+Q** in the managed stream switches keyboard ownership through Karabiner. With **LOCAL CONTROL** showing, use the ordinary workspace chords. Selecting a different slot should park the stream on its display. Refocusing the stream does not change keyboard ownership. The WM does not enable remote keyboard capture, simulate a key or terminate the session.
+
+If the indicator appears but navigation fails, check `tools/apps.sh status`. A native login item without an active shortcut receiver cannot handle a local selection. After the next sample, inspect `login.latest.navigation.fromStream` in `tools/wm.sh status --json`. This counts workspace requests received with the stream in front, including rail clicks. It cannot identify a physical chord. `login.latest.recovery.streamTiles` counts fits, and `streamConstrained` counts independently observed floating fallbacks. Missing optional counters mean no such event in this worker. See [D45](../../deltas/HAL-DELTA-0024.md).
+
 ## Focus outline
 
 **Click the clock → Focus outline.** The default is on. [Both palettes](../SuiteUI/README.md#focus-outline) use a two-point rounded gradient inside the window. The outline does not resize the tile or float. It can cover two points of content. The fixed 12-point outer radius approximates rounded corners. App-specific corner shapes and visible presentation timing remain unqualified.
@@ -75,6 +91,10 @@ The owner grants Accessibility to **Halcyon WM.app** under System Settings → P
 
 The LaunchAgent runs once per Aqua login without KeepAlive. A fresh login starts with empty banks and discovers eligible arrivals. Applications and startup integrations follow the selected profile. A private login-local [checkpoint](../../../apps/wm-session/NativeLedger.swift) retains hints for an interrupted session. Halcyon checks process birth, alias, window geometry and fresh AX/WindowServer matches. It reads the complete matched set twice before publishing. Unmatched or retired windows are left alone. The checkpoint cannot replay a command.
 
+If the public join is ambiguous for multiple checkpointed windows with exactly the same process birth and parked frame, [D43](../../deltas/HAL-DELTA-0022.md) authorizes the optional private number lookup during reattachment only. Require two complete, identical bindings. If the lookup fails, leave those windows alone. This gives no discovery or focus authority.
+
+For a signed refresh, return to a local app and release modifiers and mouse buttons. The installer checks the active session before unloading it. A transient change during the switch can leave the new guardian waiting for safe re-entry. A same-login native rejoin with a valid checkpoint can restore workspace controls under Moonlight. A cold start or vendor import still waits for local focus. Check the active writer and fresh banks after the update.
+
 ## Connecting a monitor
 
 A topology change fences the writer, removes its shortcuts and invalidates the rail. The guardian waits for that process to exit. The replacement controller takes a fresh AppKit and Quartz snapshot and validates it before registering keys and before publishing the rail. The guardian has no AppKit event loop, so its earlier screen list cannot veto a reconnect. An unsettled topology backs off from 250 ms to 8 s. No pending command passes into a different lease.
@@ -101,7 +121,7 @@ When the existing leaf stays larger than its half, [the sibling check](../../../
 
 After an acknowledged partial navigation, only another absolute destination can continue. Membership changes and window closes require their own evidence. If retirement is unresolved before dispatch, a selection can wait for another observation. A newer number still replaces it. There is no background replay of a close, launch or uncertain write.
 
-`tools/wm.sh status --json` reports aggregate counts under `login.latest.navigation`. Received selections can coalesce before dispatch or be superseded in flight. Deferred counts waits, which can overlap terminal outcomes. Verified means frame commit, not presentation or a focus acknowledgement. The input time series covers successful layouts only. `login.latest.recovery` counts resumed layouts, switches that retained the prior workspace and size-constrained arrivals admitted as floats. `lastIssue` is the latest issue that entered recovery. A restored prior workspace counts as a withheld destination. Sampling does not retain key sequences or window identifiers.
+`tools/wm.sh status --json` reports aggregate counts under `login.latest.navigation`. `unchanged` counts settled repeats. `cursorMatched`, `cursorWithheld` and `cursorUnconfirmed` cover only candidate transfers. Received selections can coalesce before dispatch or be superseded in flight. Deferred counts waits, which can overlap terminal outcomes. Verified means frame commit, not presentation or a focus acknowledgement. The input time series covers successful layouts only. `login.latest.recovery` counts resumed layouts, switches that retained the prior workspace and size-constrained arrivals admitted as floats. `lastIssue` is the latest issue that entered recovery. A restored prior workspace counts as a withheld destination. Sampling does not retain key sequences or window identifiers.
 
 ### Sending a tile to a hidden split
 
@@ -128,6 +148,8 @@ When the last window closes, a waiting local launch still needs the observed emp
 The login receipt counts launch commands received by the local handler, requests sent to macOS, process matches and placements separately. A busy queue, waits before dispatch, displacement and expiry during a wait have their own counters. A launch withheld by the executor records its last blocker, such as focus, destination or stream ownership. Repeated waits can belong to a single command. These totals cannot prove physical keyboard delivery. They contain no app names, input text, file paths or window identities.
 
 A tile can extend at most two points beyond the bottom or right physical screen edge if the visible part exactly matches the tile and intersects no other panel. An interior seam, the rail, a wrong origin or another display cannot absorb the extra points. All other frame checks still apply.
+
+The close counters under `login.latest.closes` separate requested closes from verified retirements. A missing reply can still be resolved by a later observation. Optional `focusReturned`, `focusWithheld` and `focusUnconfirmed` report explicit focus interventions. A window macOS already focused requires no raise. `login.latest.tiling.missingToReflowNS` stops at the verified geometry commit, before the new focus hit and before visible presentation.
 
 ## Recovery without working shortcuts
 
@@ -166,7 +188,7 @@ PASS · 13 layouts · 22 frame changes · 56 shortcuts
 ## Current limits
 
 - One or two independent displays. Mirrors and larger arrangements are unqualified. Sleep and lock suspend work. Wake requires a stable, unlocked console. A different topology needs another fresh controller.
-- Karabiner handles physical input including the Moonlight switch. During streaming only deliberate workspace navigation is eligible. Hover, new-window adoption, app controls and launch attention wait for local control.
+- Karabiner handles physical input including the Moonlight switch. Only deliberate workspace navigation is eligible as a stream-time owner command. The one-surface [stream fit](../../../apps/wm-session/Stream.swift) is independent of input. Other arrivals, hover, application controls and launch attention wait for a local foreground.
 - A launch ticket identifies a destination independently of permission to focus. A late window may join its original slot without being raised. A new sibling covering another window needs a [unique AX/CG binding](../../../apps/wm-session/WindowJoin.swift). An unresolved overlap with no retained handle remains ambiguous.
 - A seed can reconstruct separable splits. Overlapping groups may need a balanced layout. Original split history and masks cannot always be recovered from frames.
 - The original owner uses Ghostty, Yazi, Firefox and Obsidian. Firefox needs an unambiguous profile match. File reveal and legacy PWA launchers are separate workflows. Close invokes the ordinary close button and respects save prompts and configured exclusions. It cannot discard work or terminate an application by force.

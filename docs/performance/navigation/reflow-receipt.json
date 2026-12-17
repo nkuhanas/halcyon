@@ -1,0 +1,32 @@
+{
+  "closes": {
+    "hidden": 0,
+    "noReply": 0,
+    "pending": 0,
+    "removed": 5,
+    "sent": 5,
+    "unresolved": 0
+  },
+  "navigation": {
+    "coalesced": 0,
+    "cursorMatched": 1,
+    "deferred": 0,
+    "fromStream": 2,
+    "received": 15,
+    "superseded": 0,
+    "verified": 15,
+    "withheld": 0
+  },
+  "reflows": {
+    "missingToReflowNS": {
+      "max": 74758708,
+      "median": 53575792,
+      "p95": 74758708
+    },
+    "removals": 5,
+    "retiredWindows": 5
+  },
+  "refused": 0,
+  "unmatched": 0,
+  "verifiedFits": 0
+}

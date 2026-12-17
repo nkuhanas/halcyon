@@ -28,7 +28,7 @@ Open **Halcyon Capture** for a chooser. In the original owner profile, **Caps+S*
 
 ## Use the native window manager
 
-Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer’s workspace state. In the original owner profile, physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. A [two-point gradient](docs/phases/SuiteUI/README.md#focus-outline) marks the focused window. Click the clock and use **Focus outline** to toggle it. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
+Halcyon WM owns the migrated desktop and starts at login. The bar shows the writer’s workspace state. In the original owner profile, physical Command plus a digit selects 1–10, Caps/Option plus a digit selects 11–20, and zero means 10 or 20. The latest selection wins. Repeated settled selections keep the outline steady. The owner profile carries the cursor across displays at the same relative position. On close, the WM checks the tile under the cursor after reflow. A [two-point gradient](docs/phases/SuiteUI/README.md#focus-outline) marks the focused window. Click the clock and use **Focus outline** to toggle it. Empty workspaces show the wallpaper. Press Caps+Return for Ghostty or Caps+E for Yazi.
 
 ```sh
 cd ~/projects/halcyon
@@ -39,7 +39,7 @@ tools/bar.sh status         # rail and source
 
 **After a crash, open Halcyon WM** in your Applications folder or run `tools/wm.sh relaunch`. The bar and login job stay native. A failed close remains unconfirmed until independent evidence arrives. Never start a second WM. Deploy a tested, certificate-signed patch with `tools/apps.sh update wm`.
 
-[Controls, upgrade and recovery](docs/phases/WindowManager/README.md) · [Measurements and limits](docs/performance/wm/cutover/README.md) · [Owner decision D35](docs/deltas/HAL-DELTA-0014.md). Run `tools/verify-wm.sh` for headless checks.
+[Controls, upgrade and recovery](docs/phases/WindowManager/README.md) · [Navigation and reflow costs](docs/performance/navigation/README.md) · [Cutover measurements](docs/performance/wm/cutover/README.md) · [Owner decision D35](docs/deltas/HAL-DELTA-0014.md). Run `tools/verify-wm.sh` for headless checks.
 
 ## Use the native bar
 
