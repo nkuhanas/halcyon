@@ -29,5 +29,6 @@ for tool in address thread; do
         --product halcyon-files-check
     "$directory/debug/halcyon-files-check"
 done
+python3 -B tests/files_cost.py
 git diff --check
 echo "PASS · Files, isolated release, parser, palettes, readback and sanitizers. No live request."
