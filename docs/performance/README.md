@@ -4,6 +4,10 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Workspace recovery · 2026-12-16 Pacific
+
+[Recovery evidence and paired measurements](wm/reconnect.md) cover two interrupted display configurations and a signed WM refresh. The earlier synthetic reconnect retained two of five assignments. The fix retained all five across 40 intervening edits. At 30 windows the median trial p95 for a synthetic switch stayed near 72 µs. At 96 windows the pooled p95 increased from 168.3 to 189.3 µs. No physical disconnect was induced.
+
 ## Rooftops and Capture controls · 2026-12-16 Pacific
 
 [Measurements and caveats](rooftops/README.md) · [Recompute](../../tests/rooftops_cost.py) · [Native examples](../design/rooftops/README.md)
