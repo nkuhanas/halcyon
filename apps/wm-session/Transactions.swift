@@ -8,7 +8,8 @@ package protocol FramePort: AnyObject {
     func authorized() throws
     func read(_ expected: Set<ManagedWindow>, confirming: [ManagedWindow: PlacementRequest],
               checking: () throws -> Void) throws -> FrameSample
-    func submit(_ request: PlacementRequest, checking: () throws -> Void, beforeFirstWrite: () throws -> Void) throws
+    func submit(_ request: PlacementRequest, checking: () throws -> Void, progress: inout FrameSettlement.Progress?,
+                beforeFirstWrite: () throws -> Void) throws
 }
 
 package struct Outcome: Sendable {
@@ -207,6 +208,9 @@ package final class Transactions {
     private struct Redirect {
         var original: [ManagedWindow: Rect] = [:]
         var sent: [ManagedWindow: PlacementRequest] = [:]
+        // Scoped to the interrupted navigation only. Never persist a
+        // temporary move as a home or advertise it as a verified frame.
+        var stages: [ManagedWindow: FrameSettlement.Progress] = [:]
         var start: FrameSample?
         var inFlight = false
 
@@ -444,11 +448,22 @@ package final class Transactions {
             if base.frames[id]?.matches(frame) == true { continue }
             guard let last = history.sent[id],
                   last.verified(frame, screens: desk.screens) || last.expected.matches(frame) ||
-                  FrameSettlement.intermediate(last, observed: frame, screens: desk.screens)
+                  FrameSettlement.intermediate(last, observed: frame, screens: desk.screens,
+                                               progress: history.stages[id])
             else { throw TrialError.changedFrame }
         }
         let desired = try desk.prepare(change, given: observed, beforeRedirection: history.original)
-        let restore = desired.writes.contains(where: history.repeating)
+        // A repeat during a staged crossing may still have an unsent
+        // shrink or final move. Require the exact intermediate frame on
+        // both reads. A submitted final position has no continuation.
+        var remaining = [ManagedWindow: FrameSettlement.Progress]()
+        for request in desired.writes where history.repeating(request) {
+            if let progress = history.stages[request.window],
+               progress.matches(request.expected, for: request, screens: desk.screens) {
+                remaining[request.window] = progress
+            }
+        }
+        let restore = desired.writes.contains { history.repeating($0) && remaining[$0.window] == nil }
         let next = restore ? .owner(OwnerIntent(.workspace(desk.selected))) : change
         if restore {
             let prior = try desk.prepare(next, given: observed, beforeRedirection: history.original)
@@ -462,7 +477,8 @@ package final class Transactions {
         }
         history.inFlight = false
         let result = try perform(next, observeOnly: false, history: &history, current: current,
-                                 beforeDispatch: beforeDispatch, stable: observed)
+                                 beforeDispatch: beforeDispatch, stable: observed,
+                                 remaining: restore ? [:] : remaining)
         if restore {
             recovery.restored += 1
             return nil
@@ -506,6 +522,7 @@ package final class Transactions {
     private func perform(_ change: DesktopEdit, observeOnly: Bool, history: inout Redirect,
                          current: () -> Bool, beforeDispatch: () throws -> Void,
                          stable: FrameSample? = nil,
+                         remaining: [ManagedWindow: FrameSettlement.Progress] = [:],
                          stream: (window: ManagedWindow, frame: Rect)? = nil,
                          reservations: [UInt32: NativeLedger.Home]? = nil) throws -> Outcome {
         func check() throws {
@@ -528,7 +545,7 @@ package final class Transactions {
         let proposal = try desk.prepare(change, given: before, beforeRedirection: history.original)
         // A fresh AX + WindowServer cut is the only source of current
         // positions. Do not send an already issued, identical effect twice.
-        let work = proposal.writes.filter { !history.repeating($0) }
+        let work = proposal.writes.filter { remaining[$0.window] != nil || !history.repeating($0) }
         if observeOnly && !work.isEmpty { throw WMFailure.refused }
         if let stream {
             guard before.frames[stream.window] == stream.frame,
@@ -554,10 +571,13 @@ package final class Transactions {
             // Recheck after AX validation and before each setter. A
             // superseded half-move needs independent settlement.
             if firstSubmission == nil { firstSubmission = Clock.now }
+            var progress = remaining[request.window]
+            var began = false
+            defer { if began { history.stages[request.window] = progress } }
             try port.submit(request, checking: {
                 try check()
                 if stream != nil { try beforeDispatch() }
-            }) {
+            }, progress: &progress) {
                 try check()
                 if checkAtWrite && history.sent.isEmpty { try beforeDispatch() }
                 uncertain = true
@@ -565,6 +585,7 @@ package final class Transactions {
                 history.inFlight = true
                 if history.original[request.window] == nil { history.original[request.window] = request.expected }
                 history.sent[request.window] = request
+                began = true
             }
             history.inFlight = false
         }

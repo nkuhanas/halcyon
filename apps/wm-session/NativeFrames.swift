@@ -162,7 +162,8 @@ final class NativeFrames: FramePort {
         }
     }
 
-    func submit(_ request: PlacementRequest, checking: () throws -> Void, beforeFirstWrite: () throws -> Void) throws {
+    func submit(_ request: PlacementRequest, checking: () throws -> Void, progress: inout FrameSettlement.Progress?,
+                beforeFirstWrite: () throws -> Void) throws {
         guard let target = windows[request.window] else {
             throw WMFailure.identityChanged
         }
@@ -182,6 +183,6 @@ final class NativeFrames: FramePort {
                     sent = true
                 }
             }
-        }, observe: { try target.read(ServerCut(single: target.number)) })
+        }, observe: { try target.read(ServerCut(single: target.number)) }, progress: &progress)
     }
 }

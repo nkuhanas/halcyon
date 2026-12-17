@@ -140,7 +140,7 @@ func checkStreamFit() throws {
     do {
         let (tx, sink, id, frame) = try streamFixture(on: 1)
         var holds = AdmissionHolds(guardian: 10, birth: 20)
-        sink.afterSend = { _, _ in throw TrialError.writeTimeout }
+        sink.afterSend = { _, _, _ in throw TrialError.writeTimeout }
         check(try tx.tileStream(id, observed: frame, holds: &holds, authorize: {}))
         check(sink.submitted == 1 && !tx.uncertain && holds.count == 0)
     }

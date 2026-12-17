@@ -39,7 +39,7 @@ private func exerciseParkedSplit(_ fault: ParkedFault) throws {
     check([rig.a, rig.b].allSatisfy { Screen.parked(sink.frames[$0]!, on: screens) })
     var scenario = fault
     var current = true, staged = 0, unsafe = 0, attempts = 0
-    sink.afterSend = { [unowned sink] request, checkIntent in
+    sink.afterSend = { [unowned sink] request, checkIntent, progress in
         check(request.window != rig.c)
         guard request.visible else { return }
         let goal = request.desired
@@ -69,7 +69,7 @@ private func exerciseParkedSplit(_ fault: ParkedFault) throws {
                 check(frame.intersection(upper.work) == frame.width * frame.height)
                 check(frame.intersection(laptop.bounds) == 0)
             }
-        }, observe: { frame })
+        }, observe: { frame }, progress: &progress)
     }
     var outcome = try tx.navigate(12, current: { current })
     check(staged == 1 && unsafe == 0 && attempts <= 1)

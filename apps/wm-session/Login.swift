@@ -50,6 +50,7 @@ struct SessionHealth: Codable {
     var rebinds: Int?
     var lastInterruption: TrialError?
     var lastActiveInterruption: TrialError?
+    var lastWorkerFrameIssue: TrialError?
     var startupWithheld: Bool?
 
     // One health sample, no identities, titles, coordinates or keystrokes. An
@@ -152,7 +153,12 @@ enum LoginWM {
                 record.lastInterruption = issue
                 // A held key during re-entry must not mask why the
                 // active worker first relinquished its lease.
-                if record.phase == .active { record.lastActiveInterruption = issue }
+                if record.phase == .active {
+                    record.lastActiveInterruption = issue
+                    // Only a matching terminal receipt belongs here. The
+                    // last frame issue can predate the interruption.
+                    record.lastWorkerFrameIssue = record.latest?.failure == issue ? record.latest?.recovery?.lastIssue : nil
+                }
                 record.shortcuts = 0
                 guard let wait = lifecycle.next(issue, wasActive: record.phase == .active) else {
                     Activity.record(issue == .writerCrash ? .crash : .error, .failed, cause)
@@ -357,6 +363,9 @@ extension WindowSession {
                 print("Native rechecks · \(n) · most recent \(issue.rawValue)")
                 if let cause = record?.lastActiveInterruption, cause != issue {
                     print("Last active worker interruption · \(cause.rawValue)")
+                }
+                if let frame = record?.lastWorkerFrameIssue {
+                    print("Previous worker’s last frame issue · \(frame.rawValue)")
                 }
             }
             if let c = record?.latest?.closes {

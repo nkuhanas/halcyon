@@ -11,7 +11,7 @@ final class Simulation: FramePort {
     var submitted = 0
     var onRead: ((Bool) throws -> Void)?
     var beforeSend: (() -> Void)?
-    var afterSend: ((PlacementRequest, () throws -> Void) throws -> Void)?
+    var afterSend: ((PlacementRequest, () throws -> Void, inout FrameSettlement.Progress?) throws -> Void)?
     var onSubmit: ((PlacementRequest) -> Void)?
     var fault: Fault?
     var trip = 0
@@ -33,7 +33,8 @@ final class Simulation: FramePort {
         return FrameSample(sequence: sequence, tick: sequence, frames: frames.filter { expected.contains($0.key) })
     }
 
-    func submit(_ request: PlacementRequest, checking: () throws -> Void, beforeFirstWrite: () throws -> Void) throws {
+    func submit(_ request: PlacementRequest, checking: () throws -> Void, progress: inout FrameSettlement.Progress?,
+                beforeFirstWrite: () throws -> Void) throws {
         try authorized()
         beforeSend?()
         try beforeFirstWrite()
@@ -55,7 +56,7 @@ final class Simulation: FramePort {
         }
         let r = request.desired
         frames[request.window] = request.visible ? r : r.offset(x: r.x, y: r.y - clamp)
-        try afterSend?(request, checking)
+        try afterSend?(request, checking, &progress)
     }
 }
 

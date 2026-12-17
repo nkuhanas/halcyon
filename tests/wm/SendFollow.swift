@@ -125,7 +125,7 @@ private func checkCrossDisplaySteps() throws {
     check(parked.right == r.panel.bounds.x + 1)
     check(screens.allSatisfy { resized.intersection($0.bounds) == 0 })
     let steps = FrameSettlement.steps(from: parked, to: target, stream: false, revealingOn: screens)
-    guard steps == [.position, .size] else {
+    guard steps == [.stage(parked.offset(x: target.x, y: target.y)), .size, .position] else {
         print("FAIL · attempted to shrink a parked tile entirely offscreen \(steps)")
         throw WMFailure.noReadback
     }

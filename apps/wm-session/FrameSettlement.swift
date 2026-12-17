@@ -82,6 +82,10 @@ package enum FrameSettlement {
             if !stream, from.width > panel.work.width || from.height > panel.work.height,
                screens.allSatisfy({ shrunk.intersection($0.bounds) == 0 &&
                    ($0.panel.id == panel.panel.id || moved.intersection($0.bounds) == 0) }) {
+                // A taller app can be constrained against the OS top
+                // inset, which need not match our rail. Observe its
+                // landing and shrink before deciding on a final move.
+                if from.height > panel.work.height { return [.stage(moved), .size, .position] }
                 return [.position, .size]
             }
         }
@@ -114,11 +118,46 @@ package enum FrameSettlement {
         }
     }
 
-    package static func intermediate(_ request: PlacementRequest, observed: Rect, screens: [Screen]) -> Bool {
+    // When crossing onto a shorter screen, the app may reduce its
+    // height to the physical lower edge and align to the system inset.
+    // This is only a stage. It can never commit the requested placement.
+    private static func reached(_ stage: Rect, target: Rect, observed: Rect, screens: [Screen]) -> Bool {
+        guard observed.valid else { return false }
+        if stage.matches(observed) { return true }
+        guard let panel = screens.first(where: { target.intersection($0.work) == target.width * target.height }),
+              stage.height > panel.work.height, stage.x == target.x, stage.y == target.y,
+              observed.x == target.x, observed.y >= panel.bounds.y, observed.y <= target.y,
+              observed.bottom == panel.work.bottom, observed.height <= stage.height, observed.width <= stage.width,
+              observed.width == stage.width || observed.width == panel.work.width || observed.width == target.width
+        else { return false }
+        return screens.allSatisfy { $0.panel.id == panel.panel.id || $0.bounds.intersection(observed) == 0 }
+    }
+
+    // Describe the last staged setter, including when its reply was
+    // interrupted. Progress alone is never evidence of a landed effect.
+    package enum Progress {
+        case moved(Rect)
+        case resized(at: Rect)
+
+        package func matches(_ frame: Rect, for request: PlacementRequest, screens: [Screen]) -> Bool {
+            guard request.visible else { return false }
+            switch self {
+            case .moved(let stage):
+                return reached(stage, target: request.desired, observed: frame, screens: screens)
+            case .resized(let origin):
+                return request.desired.offset(x: origin.x, y: origin.y).matches(frame)
+            }
+        }
+    }
+
+    package static func intermediate(_ request: PlacementRequest, observed: Rect, screens: [Screen],
+                                     progress: Progress? = nil) -> Bool {
         let before = request.expected
-        if request.visible, let at = stage(from: before, to: request.desired, on: screens),
-           at.matches(observed) || request.desired.offset(x: at.x, y: at.y).matches(observed) {
-            return true
+        if let progress {
+            if progress.matches(observed, for: request, screens: screens) { return true }
+            // A refused shrink may have left the preceding witnessed
+            // stage intact. This permits parking, never a second shrink.
+            if case .resized(let origin) = progress, origin.matches(observed) { return true }
         }
         let sameOrigin = abs(observed.x - before.x) <= 1 && abs(observed.y - before.y) <= 1
         let sameSize = abs(observed.width - before.width) <= 1 && abs(observed.height - before.height) <= 1
@@ -132,30 +171,71 @@ package enum FrameSettlement {
     package static func place(
         _ request: PlacementRequest, from current: Rect, stream: Bool, screens: [Screen],
         now: () -> UInt64, wait: (UInt32) -> Void, check: () throws -> Void,
-        write: (Step) throws -> Void, observe: () throws -> Rect
+        write: (Step) throws -> Void, observe: () throws -> Rect, progress: inout Progress?
     ) throws {
-        var staging: Rect?
-        for step in steps(from: current, to: request.desired, stream: stream,
-                          revealingOn: request.visible ? screens : []) {
-            let checkpoint: Rect?
+        let target = request.desired
+        var staged: Rect?
+        let work: [Step]
+        if let progress {
+            // The same destination arrived during a staged reveal. Two
+            // fresh cuts confirmed the previous step. Recheck at the writer.
+            guard !stream, progress.matches(current, for: request, screens: screens) else { throw WMFailure.drift }
+            staged = current
+            switch progress {
+            case .moved: work = [.size, .position]
+            case .resized: work = [.position]
+            }
+        } else {
+            work = steps(from: current, to: target, stream: stream, revealingOn: request.visible ? screens : [])
+        }
+        for step in work {
+            let checkpoint: ((Rect) -> Bool)?
             switch step {
             case .stage(let frame):
-                staging = frame
-                checkpoint = frame
+                checkpoint = { observed in
+                    guard reached(frame, target: target, observed: observed, screens: screens) else { return false }
+                    staged = observed
+                    return true
+                }
             case .size:
-                checkpoint = staging.map { request.desired.offset(x: $0.x, y: $0.y) }
+                if let origin = staged {
+                    let shrunk = target.offset(x: origin.x, y: origin.y)
+                    checkpoint = { observed in
+                        guard shrunk.matches(observed) || request.verified(observed, screens: screens) else { return false }
+                        staged = observed
+                        return true
+                    }
+                } else { checkpoint = nil }
             case .position:
                 checkpoint = nil
             }
-            _ = try submit(request, step: step, screens: screens, now: now, wait: wait, check: check,
-                           once: { try write(step) }, observe: observe, checkpoint: checkpoint)
+            _ = try submit(request, step: step, screens: screens, now: now, wait: wait, check: check, once: {
+                let submitted: Progress?
+                switch step {
+                case .stage(let frame): submitted = .moved(frame)
+                case .size: submitted = staged.map { .resized(at: $0) }
+                case .position: submitted = nil
+                }
+                do { try write(step) }
+                catch PlatformReply.timedOut {
+                    progress = submitted
+                    throw PlatformReply.timedOut
+                }
+                progress = submitted
+            }, observe: observe, checkpoint: checkpoint)
+            // Some clients restore the intended origin themselves. Only
+            // move again when the confirmed shrink kept the stage origin.
+            if let staged, request.verified(staged, screens: screens) {
+                progress = nil
+                return
+            }
         }
     }
 
     package static func submit(
         _ request: PlacementRequest, step: Step, screens: [Screen], now: () -> UInt64, wait: (UInt32) -> Void,
         check: () throws -> Void, once: () throws -> Void, observe: () throws -> Rect,
-        checkpoint: Rect? = nil
+        checkpoint: ((Rect) -> Bool)? = nil
     ) throws -> Bool {
         try check()
         var timedOut = false
@@ -165,7 +245,7 @@ package enum FrameSettlement {
         do {
             try read(submitted: timedOut, now: now, wait: wait, check: check) {
                 let frame = try observe()
-                guard checkpoint?.matches(frame) ?? confirms(step, request: request, observed: frame, screens: screens)
+                guard checkpoint?(frame) ?? confirms(step, request: request, observed: frame, screens: screens)
                 else { throw WMFailure.noReadback }
             }
         } catch WMFailure.noReadback {

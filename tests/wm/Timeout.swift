@@ -16,7 +16,7 @@ func checkTimeoutRecovery() throws {
         for delivered in [false, true] {
             let (sink, tx) = start()
             var submitted = [PlacementRequest]()
-            sink.afterSend = { [unowned sink] request, _ in
+            sink.afterSend = { [unowned sink] request, _, _ in
                 submitted.append(request)
                 if submitted.count == at {
                     if !delivered { sink.frames[request.window] = request.expected }
@@ -44,7 +44,7 @@ func checkTimeoutRecovery() throws {
         let (sink, tx) = start()
         var current = true
         var pauses = 0
-        sink.afterSend = { [unowned sink] request, checking in
+        sink.afterSend = { [unowned sink] request, checking, _ in
             if !delivered { sink.frames[request.window] = request.expected }
             _ = try FrameSettlement.submit(request, step: .position, screens: rig.screens,
                                            now: { 0 }, wait: { _ in pauses += 1 }, check: checking,
@@ -73,7 +73,7 @@ func checkTimeoutRecovery() throws {
             if fault == 2 && reads == 2 { sink.frames[rig.d] = Rect(50, 80, 300, 400) }
             if fault == 3 && reads == 2 { sink.sequence -= 1 }
         }
-        sink.afterSend = { [unowned sink] _, _ in
+        sink.afterSend = { [unowned sink] _, _, _ in
             if fault == 4 { sink.blocked = true }
             if fault != 5 || sink.submitted <= 2 { throw TrialError.writeTimeout }
         }
