@@ -5,18 +5,45 @@ import CaptureUI
 import HalcyonAppearance
 
 @MainActor
-final class IslandWindow {
+final class IslandWindow: NSObject, NSDraggingSource {
     private let view = IslandView(frame: .zero)
     private var panel: SurfacePanel?
     private var keyboard = false
+    private var dragging = false
+    private var saved: SavedCapture?
     private var anchor: IslandAnchor?
     var action: ((CardAction) -> Void)? { didSet { view.action = action } }
     var card: Card { view.card }
     var held: Bool {
-        view.dragging || panel?.frame.contains(NSEvent.mouseLocation) == true
+        dragging || panel?.frame.contains(NSEvent.mouseLocation) == true
     }
 
-    init(theme: DesktopTheme) { view.theme = theme }
+    init(theme: DesktopTheme) {
+        super.init()
+        view.theme = theme
+        view.dragPreview = { [weak self] event, rect in self?.beginDrag(event, from: rect) }
+    }
+
+    // Only the installed host gets a file URL. The shared view can ask
+    // for a drag without interacting with the OS workspace or pasteboard.
+    private func beginDrag(_ event: NSEvent, from rect: CGRect) {
+        guard let saved, !dragging, panel?.isVisible == true, event.window === panel,
+              card.dragTarget == rect else { return }
+        let item = NSDraggingItem(pasteboardWriter: saved.file as NSURL)
+        let preview = saved.thumbnail.map { NSImage(cgImage: $0, size: .zero) } ??
+                      NSWorkspace.shared.icon(forFile: saved.file.path)
+        item.setDraggingFrame(rect, contents: preview)
+        dragging = true
+        view.beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        .copy
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        dragging = false
+    }
 
     func repaint(_ theme: DesktopTheme) {
         view.theme = theme
@@ -46,7 +73,7 @@ final class IslandWindow {
         guard let anchor else { return }
         let frame = anchor.place(card.size)
         view.attached = anchor.attached
-        view.saved = saved
+        self.saved = saved
         if frame != panel.frame { panel.setFrame(frame, display: false) }
         view.configure(card)
         if !panel.isVisible {
@@ -64,6 +91,6 @@ final class IslandWindow {
         panel?.orderOut(nil)
         panel?.contentView = nil
         panel = nil
-        view.saved = nil
+        saved = nil
     }
 }

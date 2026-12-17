@@ -83,7 +83,21 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
             text = text.replace("node.pointee.ifa_addr?.pointee.sa_family == sa_family_t(AF_INET)", "")
         assert not re.search(r"\b(AF_INET6?|URLSession|NSAppleScript|CGEvent|IOHIDManager|"
                              r"Process|Shell|NSTask|dlopen|dlsym)\b|@unchecked|@preconcurrency", text), path
-        if path != root / "integrations/native/NativeSources.swift":
+        if path == root / "packages/ui/Selector.swift":
+            # The native marker follows Reduce Motion. Limit it to that
+            # preference and its change observer. No process or app access.
+            uses = re.findall(r"\bNSWorkspace(?:\.\w+)*", text)
+            assert sorted(uses) == sorted([
+                "NSWorkspace.shared.accessibilityDisplayShouldReduceMotion",
+                "NSWorkspace.shared.notificationCenter.removeObserver",
+                "NSWorkspace.shared.notificationCenter.addObserver",
+                "NSWorkspace.accessibilityDisplayOptionsDidChangeNotification",
+            ]), (path, uses)
+            assert re.search(r"NSWorkspace\.shared\.notificationCenter\.addObserver\(self,\s*"
+                             r"selector: #selector\(update\),\s*"
+                             r"name: NSWorkspace\.accessibilityDisplayOptionsDidChangeNotification,\s*"
+                             r"object: nil\)", text), path
+        elif path != root / "integrations/native/NativeSources.swift":
             assert "NSWorkspace" not in text, path
         if path != root / "integrations/native/Accessibility.swift":
             assert "AXUIElement" not in text, path

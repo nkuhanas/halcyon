@@ -24,7 +24,7 @@ private final class HitButton: NSButton {
 
 /// No acquisition authority. The host supplies actions and can disarm a
 /// presented generation while AppKit is tracking a button release.
-package final class IslandView: NSView, NSDraggingSource {
+package final class IslandView: NSView {
     override package var isFlipped: Bool { true }
     override package var acceptsFirstResponder: Bool { true }
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -40,7 +40,7 @@ package final class IslandView: NSView, NSDraggingSource {
     }
     fileprivate var pressed: CardAction? { didSet { needsDisplay = true } }
     package var action: ((CardAction) -> Void)?
-    package private(set) var dragging = false
+    package var dragPreview: ((NSEvent, CGRect) -> Void)?
     package private(set) var card = Card.launch
     package private(set) var rail = ModeRail()
     package var theme = DesktopTheme.standard {
@@ -49,7 +49,6 @@ package final class IslandView: NSView, NSDraggingSource {
             needsDisplay = true
         }
     }
-    package var saved: SavedCapture?
     package var attached = false
     private var controls = [HitButton]()
     private lazy var marker = SelectorView(theme: theme, direction: .up, size: rail.marker.width)
@@ -153,19 +152,7 @@ package final class IslandView: NSView, NSDraggingSource {
     }
 
     override package func mouseDragged(with event: NSEvent) {
-        guard let saved, let rect = card.dragTarget,
-              rect.contains(convert(event.locationInWindow, from: nil)) else { return }
-        let item = NSDraggingItem(pasteboardWriter: saved.file as NSURL)
-        let preview = saved.thumbnail.map { NSImage(cgImage: $0, size: .zero) } ??
-                      NSWorkspace.shared.icon(forFile: saved.file.path)
-        item.setDraggingFrame(rect, contents: preview)
-        dragging = true
-        beginDraggingSession(with: [item], event: event, source: self)
-    }
-    package func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        .copy
-    }
-    package func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        dragging = false
+        guard let rect = card.dragTarget, rect.contains(convert(event.locationInWindow, from: nil)) else { return }
+        dragPreview?(event, rect)
     }
 }

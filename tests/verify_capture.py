@@ -25,6 +25,11 @@ assert "postNotificationName" not in controller and "surfaceChanged.publish()" i
 assert "CGRequestScreenCaptureAccess()" in controller.split("case .allow where phase == .permission:")[1].split("case .settings")[0]
 assert all("CGRequestScreenCaptureAccess" not in p.read_text() for p in Path("apps/capture").glob("*.swift")
            if p.name != "Controller.swift")
+view = Path("integrations/capture-ui/IslandView.swift").read_text()
+assert all(name not in view for name in ("NSWorkspace", "NSDraggingItem", "SavedCapture", "NSPasteboard"))
+host = Path("apps/capture/IslandWindow.swift").read_text()
+assert all(check in host for check in ("event.window === panel", "card.dragTarget == rect",
+                                       "NSDraggingItem(pasteboardWriter: saved.file as NSURL)"))
 source = Path("apps/capture/Source.swift").read_text()
 assert "config.captureMicrophone = false" in source
 assert "CaptureLayers.omit($0.bundleIdentifier)" in source
