@@ -20,18 +20,22 @@ pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
+    "FilesLink": {"DesktopProfile"}, "FileDefaults": {"DesktopProfile"},
+    "FileSession": {"DesktopCore", "AppWorkflows", "HalcyonAppearance", "DesktopProfile", "BarChild", "FileDefaults"},
+    "FilesApp": {"FileSession", "FileDefaults", "DesktopProfile", "HalcyonActivity", "HalcyonAppearance"},
+    "FilesChecks": {"FileSession", "FileDefaults", "DesktopProfile", "HalcyonAppearance", "AppWorkflows", "OfflineMetrics"},
     "PointerPolicy": {"DesktopProfile"},
     "PointerSession": {"DesktopProfile", "PointerPolicy", "HalcyonEvents", "HalcyonActivity"},
     "InputApp": {"PointerSession"},
     "SettingsUI": {"DesktopProfile", "PointerPolicy", "HalcyonAppearance", "HalcyonUI"},
-    "SettingsApp": {"DesktopProfile", "PointerPolicy", "SettingsUI", "HalcyonActivity", "HalcyonAppearance",
+    "SettingsApp": {"FileDefaults", "FilesLink", "DesktopProfile", "PointerPolicy", "SettingsUI", "HalcyonActivity", "HalcyonAppearance",
                     "HalcyonUI", "HalcyonEvents", "HalcyonNotifications"},
     "InputChecks": {"DesktopProfile", "PointerPolicy", "PointerSession", "SettingsUI", "HalcyonAppearance",
                     "HalcyonUI", "HalcyonEvents"},
     "HalcyonEvents": set(), "HalcyonActivity": {"HalcyonEvents"}, "ActivityRead": {"HalcyonActivity"},
     "ActivityTool": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"}, "ActivityChecks": {"HalcyonEvents", "HalcyonActivity", "ActivityRead"},
     "CaptureMedia": set(), "CaptureUI": {"CaptureMedia", "HalcyonUI", "HalcyonAppearance"},
-    "CaptureApp": {"HalcyonEvents", "HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "DesktopProfile"},
+    "CaptureApp": {"FilesLink", "HalcyonEvents", "HalcyonActivity", "CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "DesktopProfile"},
     "CaptureChecks": {"CaptureMedia", "CaptureUI", "HalcyonUI", "HalcyonAppearance", "OfflineMetrics"},
     "DesktopProfile": set(), "ProfileTool": {"DesktopProfile", "OwnerDesktop"},
     "OwnerDesktop": {"DesktopCore", "WindowPlanner"},
@@ -40,7 +44,7 @@ assert targets == {
     "WindowManagerChecks": {"DesktopProfile", "OwnerDesktop", "WindowPlanner", "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"},
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"DesktopProfile", "NativeBar", "BarChild"},
-    "StatusBar": {"HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
+    "StatusBar": {"FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
     "BarChecks": {"BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
     "HalcyonNotifications": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents"},
@@ -132,7 +136,7 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
         if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["PointerPolicy", "PointerSession", "SettingsUI", "InputApp", "SettingsApp", "_CGEventTapCreate",
+for name in ["FilesLink", "FileSession", "FileDefaults", "FilesApp", "FilesChecks", "PointerPolicy", "PointerSession", "SettingsUI", "InputApp", "SettingsApp", "_CGEventTapCreate",
              "HalcyonNotifications", "DesktopUIChecks", "HalcyonUI", "HalcyonEvents", "HalcyonActivity", "CaptureMedia", "CaptureUI", "CaptureApp", "_CGRequestScreenCaptureAccess", "DesktopProfile", "ProfileTool", "OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
              "_AXUIElementSetAttributeValue", "WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
              "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "HalcyonAppearance", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",

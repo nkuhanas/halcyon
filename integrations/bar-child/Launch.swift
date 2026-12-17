@@ -20,7 +20,8 @@ package enum BarChild {
     }
 
     package static func launch(_ path: String, _ arguments: [String], input: Int32? = nil,
-                               output: Int32? = nil, detached: Bool = false) throws -> pid_t {
+                               output: Int32? = nil, detached: Bool = false,
+                               receiver: UInt64? = nil, isolatedRoot: String? = nil) throws -> pid_t {
         guard path.hasPrefix("/") else { throw ChildError.invalid }
         var actions: posix_spawn_file_actions_t?
         var attrs: posix_spawnattr_t?
@@ -56,6 +57,25 @@ package enum BarChild {
         if path == "/Applications/Tailscale.app/Contents/MacOS/Tailscale" {
             env.append("TAILSCALE_BE_CLI=1")
         }
+        // Never inherit a terminal's YAZI_ID. Route the private readback to
+        // exactly one receiver. Qualification can use a separate DDS socket.
+        if receiver != nil || isolatedRoot != nil {
+            guard path == "/opt/homebrew/bin/ya" else { throw ChildError.invalid }
+            if let receiver {
+                guard receiver > 0 else { throw ChildError.invalid }
+                env.append("YAZI_ID=" + String(receiver))
+            }
+            if let root = isolatedRoot {
+                guard root.hasPrefix("/private/tmp/hf."), !root.dropFirst(16).contains("/"),
+                      !root.contains("..") else { throw ChildError.invalid }
+                env = ["HOME=" + root, "TMPDIR=" + root, "XDG_RUNTIME_DIR=" + root,
+                       "XDG_CONFIG_HOME=" + root, "YAZI_CONFIG_HOME=" + root,
+                       "XDG_CACHE_HOME=" + root, "XDG_STATE_HOME=" + root]
+                    + env.filter { !$0.hasPrefix("HOME=") && !$0.hasPrefix("TMPDIR=") }
+            }
+            env.removeAll { $0 == "LC_ALL=C" }
+            env.append("LC_ALL=en_US.UTF-8")
+        }
         var pid: pid_t = 0
         let result = try vector([path] + arguments) { argv in
             try vector(env) { vars in posix_spawn(&pid, path, &actions, &attrs, argv, vars) }
@@ -65,7 +85,8 @@ package enum BarChild {
     }
 
     package static func capture(_ path: String, _ arguments: [String], timeout: UInt64, limit: Int,
-                                emptyOnExit: UInt8? = nil) throws -> Data {
+                                emptyOnExit: UInt8? = nil, receiver: UInt64? = nil,
+                                isolatedRoot: String? = nil) throws -> Data {
         guard (1...120_000_000_000).contains(timeout), (1...2_097_152).contains(limit)
         else { throw ChildError.invalid }
         var fds: [Int32] = [-1, -1]
@@ -78,7 +99,7 @@ package enum BarChild {
         guard source > STDERR_FILENO, fds[1] > STDERR_FILENO,
               fcntl(source, F_SETFL, O_NONBLOCK) == 0 else { throw ChildError.failed }
         let deadline = now + timeout
-        let pid = try launch(path, arguments, output: fds[1])
+        let pid = try launch(path, arguments, output: fds[1], receiver: receiver, isolatedRoot: isolatedRoot)
         close(fds[1])
         fds[1] = -1
         return try collect(pid: pid, source: source, deadline: deadline, limit: limit, emptyOnExit: emptyOnExit)

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bar_login as bar
 import capture_release as capture
 import desktop_profiles as profiles
+import files_release as files
 import input_release as pointer
 import wm_login as wm
 from personal_release import (BAR, WM, INPUT, SETTINGS, PRODUCTS, Failure, enroll_signer,
@@ -19,8 +20,9 @@ from personal_release import (BAR, WM, INPUT, SETTINGS, PRODUCTS, Failure, enrol
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "profiles/local/profile.json"
-USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install {capture|input|settings} | "
-         "input {check|verify|enable} | {update|repair} {bar|wm|capture|input|settings|all} | "
+USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install {capture|input|settings|files} | "
+         "files {status|theme|folder-default|browse /folder|reveal /file} | "
+         "input {check|verify|enable} | {update|repair} {bar|wm|capture|input|settings|files|all} | "
          "profile {check [FILE]|install|apply}")
 
 
@@ -38,6 +40,7 @@ class Apps:
         self.bar = bar.Install(home, bar.Mac())
         self.capture = capture.Install(home, capture.CaptureHost())
         self.input = pointer.Input(home, pointer.Host(INPUT))
+        self.files = files.Install(home, files.Host())
         self.settings = pointer.Settings(home, pointer.Host(SETTINGS))
         self.root = self.bar.root.parent
 
@@ -155,7 +158,7 @@ class Apps:
             except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
                 print(f"capture · verification failed · {error}")
                 failures.append("capture")
-        for name, bundle in [("input", self.input), ("settings", self.settings)]:
+        for name, bundle in [("input", self.input), ("settings", self.settings), ("files", self.files)]:
             if not bundle.enrolled():
                 continue
             try:
@@ -213,7 +216,7 @@ class Apps:
         selected = (scope,)
         if scope == "all":
             selected = ("bar", "wm")
-            for name in ("capture", "settings", "input"):
+            for name in ("capture", "settings", "input", "files"):
                 if getattr(self, name).enrolled():
                     selected = (name, *selected)
         require(shared_pin(self.root), "First enroll the existing signed WM with tools/apps.sh enroll")
@@ -223,7 +226,7 @@ class Apps:
         if sources:
             profiles.current(build("profile"), self.root)
         for name in selected:
-            if name in ("capture", "input", "settings"):
+            if name in ("capture", "input", "settings", "files"):
                 record = getattr(self, name).maintain(operation, sources.get(name))
                 mode = self.input.summary() if name == "input" else "on demand"
                 print(f"{name} · {mode} · verified {record['installed'][:12]}")
@@ -266,6 +269,8 @@ def main(args):
         apps.signing_check(pin)
     elif args == ["enroll"]:
         apps.enroll()
+    elif len(args) >= 2 and args[0] == "files":
+        apps.files.command(args[1:])
     elif args == ["input", "verify"]:
         with apps.input.exclusive():
             apps.input.verify()
@@ -281,7 +286,7 @@ def main(args):
         profiles.current(build("profile"), apps.root)
         apps.input.enable()
         print(apps.input.summary())
-    elif len(args) == 2 and args[0] == "install" and args[1] in ("capture", "input", "settings"):
+    elif len(args) == 2 and args[0] == "install" and args[1] in ("capture", "input", "settings", "files"):
         apps.maintain(*args)
     elif len(args) == 2 and args[0] in ("repair", "update") and args[1] in (*PRODUCTS, "all"):
         apps.maintain(*args)

@@ -30,6 +30,7 @@ package struct ActivityLine: Equatable, Sendable {
         case .wm: "Window Manager"
         case .input: "Input"
         case .settings: "Settings"
+        case .files: "Files"
         case .bar: "Bar"
         case .capture: "Capture"
         case .preview: "Preview"
@@ -59,6 +60,7 @@ package struct ActivityLine: Equatable, Sendable {
         case .bar: return "menubar.rectangle"
         case .input: return "computermouse"
         case .settings: return "gearshape"
+        case .files: return "folder"
         default: return "info.circle"
         }
     }
