@@ -16,6 +16,7 @@ func check(_ condition: @autoclosure () throws -> Bool, _ reason: String) throws
             switch Array(CommandLine.arguments.dropFirst()) {
             case []: try run()
             case ["benchmark"]: try benchmark()
+            case ["--private-files"]: try privateFiles()
             case ["--live-idle"]: try inspectLease()
             default: exit(EX_USAGE)
             }

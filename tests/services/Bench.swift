@@ -24,6 +24,20 @@ extension ServiceChecks {
         print(String(decoding: data, as: UTF8.self))
     }
 
+    /// Standalone qualification only. Observe the item count before
+    /// destroying the private board. Never signal the keyboard service.
+    static func privateFiles() throws {
+        let data = try Board.readPaths(STDIN_FILENO)
+        guard let paths = Board.paths(data) else { throw ServiceFailure(reason: "test paths") }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        guard let change = Board.publish(.files(paths), to: board, local: false),
+              board.changeCount == change, let count = board.pasteboardItems?.count else {
+            throw ServiceFailure(reason: "private copy")
+        }
+        print(count)
+    }
+
     static func benchmark() throws {
         var policy = AssertionPolicy()
         let driver = FakePower()
