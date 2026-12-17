@@ -4,7 +4,15 @@ import KeyboardPolicy
 /// Explicitly supplied, synthetic physical combinations from the independent
 /// migration checker. No user profile or installed application discovery.
 func compare() throws {
-    struct Profile: Decodable { let keyboard: KeyboardMap; let routes: [String] }
+    struct Position: Decodable {
+        let device: KeyDevice?
+        let key, expected: PhysicalKey
+    }
+    struct Profile: Decodable {
+        let keyboard: KeyboardMap
+        let routes: [String]
+        let hardware: [Position]
+    }
     struct Test: Decodable {
         let key: PhysicalKey
         let flags: UInt16
@@ -16,6 +24,11 @@ func compare() throws {
     let decoder = JSONDecoder()
     let profile = try decoder.decode(Profile.self, from: Data(line.utf8))
     let plan = try KeyPlan(profile.keyboard, routes: Set(profile.routes))
+    require(!profile.hardware.isEmpty, "no hardware probes")
+    for (index, probe) in profile.hardware.enumerated() {
+        require(plan.normalize(probe.key, device: probe.device) == probe.expected,
+                "device normalization case \(index + 1)")
+    }
     var total = 0
     var matches = Set<Int>()
     while let line = readLine() {

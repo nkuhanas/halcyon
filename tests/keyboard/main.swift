@@ -9,11 +9,15 @@ func require(_ condition: @autoclosure () -> Bool, _ description: String) {
 }
 
 func inspect(describe: Bool = true) throws -> KeyPlan {
-    let input = FileHandle.standardInput.readData(ofLength: KeyboardMap.byteLimit + 32_768)
-    struct Profile: Decodable { let keyboard: KeyboardMap; let routes: [String] }
-    let profile = try JSONDecoder().decode(Profile.self, from: input)
-    let map = try KeyboardMap.decode(JSONEncoder().encode(profile.keyboard))
-    let plan = try KeyPlan(map, routes: Set(profile.routes))
+    let limit = KeyboardMap.byteLimit + 32_768
+    let input = FileHandle.standardInput.readData(ofLength: limit + 1)
+    guard input.count <= limit,
+          let envelope = try JSONSerialization.jsonObject(with: input) as? [String: Any],
+          envelope.count == 2, let keyboard = envelope["keyboard"] as? [String: Any],
+          let routes = envelope["routes"] as? [String] else { throw KeyIssue.document }
+    // Preserve unknown fields until the production validator can reject them.
+    let map = try KeyboardMap.decode(JSONSerialization.data(withJSONObject: keyboard))
+    let plan = try KeyPlan(map, routes: Set(routes))
     if describe {
         print("Checked \(map.positions) positions in \(map.rules.count) rules, \(plan.routes.count) desktop actions.")
     }

@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from keyboard_compare import examples
+from keyboard_compare import examples, normalization
 from keyboard_import import convert, utility
 
 
@@ -14,6 +14,30 @@ class Migration(unittest.TestCase):
                      '/usr/bin/open -g -n "$HOME/Applications/Halcyon Capture.app" --args anything']:
             with self.assertRaises((KeyError, ValueError)):
                 utility(text)
+
+    def test_external_keyboard(self):
+        ids = {"is_keyboard": True, "vendor_id": 12, "product_id": 34}
+        board = dict(identifiers=ids, simple_modifications=[
+            {"from": {"key_code": side + "_control"}, "to": [{"key_code": "f18"}]}
+            for side in ("left", "right")])
+        selected = dict(selected=True, devices=[board], complex_modifications={"rules": []})
+        keymap = convert({"profiles": [selected]}, {})
+        probes = normalization(selected, keymap)
+        remapped = [p for p in probes if p["key"] != p["expected"]]
+        self.assertEqual({p["key"] for p in remapped}, {"leftControl", "rightControl"})
+        self.assertEqual(len(remapped), 2)
+        self.assertTrue(all(p["device"] == dict(vendor=12, product=34) for p in remapped))
+        device = keymap["devices"][0]
+        device["id"]["product"] = 35
+        with self.assertRaises(ValueError):
+            normalization(selected, keymap)
+        device["id"]["product"] = 34
+        device["normalize"]["rightControl"] = "rightCommand"
+        with self.assertRaises(ValueError):
+            normalization(selected, keymap)
+        ids["is_keyboard"] = False
+        with self.assertRaises(ValueError):
+            convert({"profiles": [selected]}, {})
 
     def test_order(self):
         def send(key, target, *flags):

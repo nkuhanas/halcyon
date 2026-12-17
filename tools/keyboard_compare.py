@@ -94,6 +94,41 @@ def matches(rule, flags, layers, bundle, path):
     return True
 
 
+def normalization(selected, keyboard):
+    """Compare both modifier sides by hardware identity, before rule lookup."""
+    # Keep these translations independent of the importer's position table.
+    codes = {f"{side}_{key}": side + key.title() for side in ("left", "right")
+             for key in ("control", "command", "option", "shift")}
+    codes.update(fn="fn", f18="f18")
+    devices = {}
+    for board in selected.get("devices", []):
+        ids = board["identifiers"]
+        identity = ids["vendor_id"], ids["product_id"]
+        expect(ids["is_keyboard"] is True and identity not in devices)
+        changes = {}
+        for entry in board["simple_modifications"]:
+            target, = entry["to"]
+            position = codes[entry["from"]["key_code"]]
+            expect(position not in changes)
+            changes[position] = codes[target["key_code"]]
+        devices[identity] = changes
+    expect(len(devices) == len(keyboard["devices"]))
+    actual = {(b["id"]["vendor"], b["id"]["product"]): b["normalize"] for b in keyboard["devices"]}
+    expect(devices == actual)
+
+    # Same vendor and different model, same model and different vendor, and
+    # no hardware evidence must not pick up a board-specific normalization.
+    probes = {None, *devices}
+    for vendor, product in devices:
+        probes.update([(vendor, product % 65535 + 1), (vendor % 65535 + 1, product)])
+    rows = []
+    for pair in sorted(probes, key=lambda p: p or (0, 0)):
+        device = None if pair is None else dict(zip(("vendor", "product"), pair))
+        for key in [*codes.values(), "c", "caps", "print"]:
+            rows.append(dict(device=device, key=key, expected=devices.get(pair, {}).get(key, key)))
+    return rows
+
+
 def examples(rules, keyboard, bindings):
     native = [(n, key, rule) for n, rule in enumerate(keyboard["rules"]) for key in rule["keys"]]
     expect(len(rules) == len(native))
@@ -140,11 +175,14 @@ def main():
     source, profile, keyboard = [read(Path(p)) for p in sys.argv[1:4]]
     selected, = [v for v in source["profiles"] if v.get("selected")]
     rules = [rule for block in selected["complex_modifications"]["rules"] for rule in block["manipulators"]]
-    data = json.dumps(dict(keyboard=keyboard, routes=list(profile["bindings"].values()))) + "\n"
+    hardware = normalization(selected, keyboard)
+    data = json.dumps(dict(keyboard=keyboard, routes=list(profile["bindings"].values()), hardware=hardware)) + "\n"
     rows = list(examples(rules, keyboard, profile["bindings"]))
     subprocess.run([sys.argv[4], "compare"], text=True, check=True, timeout=90,
                    input=data + "".join(json.dumps(case) + "\n" for case in rows))
+    changes = sum(len(board["normalize"]) for board in keyboard["devices"])
     print(f"PASS · {len(rules)} ordered positions and declared effects, including all transports")
+    print(f"PASS · {changes} device overrides · {len(hardware)} compiled position checks including other hardware")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "devices": [],
+  "applications": {},
+  "rules": [
+    {"keys": ["caps"], "require": ["rightShift"], "emit": "toggleCaps"},
+    {"keys": ["caps"], "allow": ["any"], "emit": "hold.superKey"},
+    {"keys": ["fn", "f18"], "allow": ["any"], "emit": "hold.control"},
+    {"keys": ["1"], "active": ["superKey"], "require": ["shift"], "emit": "wm.send.1"},
+    {"keys": ["2"], "active": ["superKey"], "require": ["shift"], "emit": "wm.send.2"},
+    {"keys": ["1"], "active": ["superKey"], "emit": "wm.workspace.1"},
+    {"keys": ["2"], "active": ["superKey"], "emit": "wm.workspace.2"},
+    {"keys": ["3"], "active": ["superKey"], "emit": "wm.workspace.3"},
+    {"keys": ["4"], "active": ["superKey"], "emit": "wm.workspace.4"},
+    {"keys": ["5"], "active": ["superKey"], "emit": "wm.workspace.5"},
+    {"keys": ["6"], "active": ["superKey"], "emit": "wm.workspace.6"},
+    {"keys": ["7"], "active": ["superKey"], "emit": "wm.workspace.7"},
+    {"keys": ["8"], "active": ["superKey"], "emit": "wm.workspace.8"},
+    {"keys": ["space"], "active": ["superKey"], "emit": "wm.window.float"},
+    {"keys": ["return"], "active": ["superKey"], "emit": "wm.window.fullscreen"},
+    {"keys": ["a", "c", "v", "x", "z"], "active": ["control"], "allow": ["shift"], "emit": "pass", "add": ["leftCommand"]}
+  ]
+}

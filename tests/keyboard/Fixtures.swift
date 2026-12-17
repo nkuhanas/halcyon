@@ -5,7 +5,10 @@ let fixture = #"""
 {
   "version": 1,
   "devices": [
-    {"id":{"vendor":101,"product":202},"normalize":{"leftControl":"f18","leftOption":"leftCommand","leftCommand":"leftOption"}}
+    {"id":{"vendor":101,"product":202},"normalize":{
+      "leftControl":"f18","leftOption":"leftCommand","leftCommand":"leftOption",
+      "rightControl":"f18","rightOption":"rightCommand","rightCommand":"rightOption"
+    }}
   ],
   "applications": {
     "console": ["org.test.console"],
@@ -95,6 +98,19 @@ func checkEngine() throws {
     send("caps", .up, [], .consume)
     send("7", .up, [], .consume)
     send("7", .repeated, [], .forward([]))
+    for side in ["left", "right"] {
+        let win = side + "Command", alt = side + "Option"
+        let mod = key(win).modifier, option = key(alt).modifier
+        send(win, .down, mod, .replace(key(alt), option), device: id)
+        send("7", .down, mod, .invoke(.desktop("workspace.17")), device: id)
+        send(win, .up, [], .replace(key(alt), []), device: id)
+        send("7", .up, [], .consume, device: id)
+        send(alt, .down, option, .consume, device: id)
+        send("7", .down, option, .invoke(.desktop("workspace.7")), device: id)
+        send("7", .up, option, .consume, device: id)
+        send(alt, .up, [], .consume, device: id)
+        require(engine.heldCount == 0 && engine.visible([]).isEmpty, "external modifiers released")
+    }
     send("leftOption", .down, .leftOption, .consume, device: id)
     send("7", .down, [.leftOption,.rightShift], .invoke(.desktop("send.7")), device: id)
     send("leftOption", .up, [], .consume)

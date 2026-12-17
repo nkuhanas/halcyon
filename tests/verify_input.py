@@ -1,4 +1,5 @@
 """Check release boundaries without starting either live application."""
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -23,6 +24,22 @@ def imports(name):
     return set(subprocess.check_output(["nm", "-u", app], text=True).splitlines())
 
 
+def check_example():
+    # This pair must be usable without any device, private profile or migration.
+    example = json.loads((root / "profiles/example.json").read_text())
+    routes = list(example["bindings"].values())
+    keyboard = json.loads((root / "profiles/keyboard.example.json").read_text())
+    emitted = {r["emit"][3:] for r in keyboard["rules"] if r["emit"].startswith("wm.")}
+    assert set(routes) == emitted
+    checker = root / ".build" / sys.argv[1] / "halcyon-keyboard-check"
+    for candidate, targets, code in [(keyboard, routes, 0), (keyboard, routes[:-1], 65),
+                                     (dict(keyboard, unknown=True), routes, 65)]:
+        content = json.dumps(dict(keyboard=candidate, routes=targets))
+        result = subprocess.run([checker, "check"], input=content, text=True, capture_output=True, timeout=5)
+        assert result.returncode == code, result.stdout
+
+
+check_example()
 writer = imports("input")
 settings = imports("settings")
 for binary in writer, settings:
