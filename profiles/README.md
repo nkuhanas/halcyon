@@ -24,7 +24,7 @@ The application support directory `~/Library/Application Support/Halcyon/Profile
 | --- | --- |
 | `version`, `id` | Version 1 and a stable lowercase identifier for preferences |
 | `banks` | Two ordered lists, one to ten distinct slot numbers per list, 1–20 overall. The first bank follows the built-in display where present. With one display the selected bank is drawn. The migration importer supports the original two ten-slot banks only. A registered WM cannot switch bank definitions until a separate migration can preserve every parked home. |
-| `bindings` | Qualified transport names to registered actions. Modifier groups are `ctrl-alt`, `ctrl-alt-shift`, `ctrl-alt-cmd`, `ctrl-alt-cmd-shift`, `ctrl-cmd`, `ctrl-cmd-shift`, `alt-cmd` and `alt-cmd-shift` followed by `-f13` through `-f20`. Missing entries register nothing. Physical positions, device normalization and application exceptions remain with Karabiner. |
+| `bindings` | Qualified transport names to registered actions. Modifier groups are `ctrl-alt`, `ctrl-alt-shift`, `ctrl-alt-cmd`, `ctrl-alt-cmd-shift`, `ctrl-cmd`, `ctrl-cmd-shift`, `alt-cmd` and `alt-cmd-shift` followed by `-f13` through `-f20`. Values authorize WM destinations. [Keyboard](#keyboard) turns physical positions into those actions directly. Only an unenrolled WM uses the named legacy transport registrations. |
 | Actions | `workspace.N`, `send.N` for assigned slots, `focus.SIDE` and `move.SIDE` for left, right, up or down, `window.solo`, `window.fullscreen`, `window.float`, `window.close` and `app.ghostty`, `app.yazi`, `app.firefox`, `app.obsidian` |
 | `applicationHomes`, `floating`, `preserveOnClose` | Exact bundle ID to slot map, initial floating rules and additional close exclusions. A match never overrides lifetime checks, remote ownership or attention fences. |
 | `pointers` | Optional ordered list of up to 16 distinct [mouse and trackpad rules](#mouse-and-trackpad). An empty list explicitly manages none. |
@@ -36,6 +36,49 @@ The application support directory `~/Library/Application Support/Halcyon/Profile
 | `integrations` | `tailscale` permits the VPN module. `sleepMode` enables the sleep module and existing login assertion maintenance even when hidden. `loginApps` selects the original one-shot startup hook including Tailscale, so it also needs `tailscale`. |
 
 The optional migration hooks are byte-pinned copies in `profiles/local/hooks/`. The sleep adapter checks `sleep-mode.sh`, and login checks `desktop-startup.sh` and `start-tailscale.sh`. Only those qualified bytes are allowed. A profile cannot supply executable paths or commands. A clean profile can omit all three. Their behavior still depends on the named third-party tools. The native login invocation never runs the former Finder automation. Forward ports should extract reusable behavior into typed adapters and leave choices in the profile.
+
+## Keyboard
+
+Open **Clock → Halcyon Settings → Keyboard**. Search for an action or shortcut. Select two actions to swap their shortcuts, then **Apply changes**. For example, swapping two workspaces exchanges every alias for those actions, including their application exceptions. **Revert** drops the draft. **Profile defaults** prepares a reset that still needs Apply. The editor supports desktop and capture actions. Edit physical roles, device matches and app conditions in the private base map.
+
+**Both Shift keys + Esc** disables keyboard remapping. Ordinary Mac keys work and pointer handling continues. The bypass removes the keyboard enrollment for this profile. To resume, run `tools/apps.sh keyboard enable` from the Halcyon checkout. If a key cannot reach the filter, use `tools/apps.sh keyboard bypass`. A stale enrollment, missing sender lookup, competing mapping or offline WM calls for a status check before trying again. Never run two keyboard remappers.
+
+```sh
+tools/apps.sh keyboard status    # service state, hardware counts, WM link and aggregate timings
+tools/apps.sh keyboard check     # validate the private source with the installed signed reader
+tools/apps.sh keyboard install   # stage the first map while keyboard handling is off
+tools/apps.sh keyboard enable    # enable now and on future starts of the enrolled Input app
+tools/apps.sh keyboard apply     # publish an edited base and wait for an enabled reader
+tools/apps.sh keyboard bypass    # leave ordinary keys, keep the pointer service running
+```
+
+Use the command you need. These are separate operations. On first setup, enroll the [Input service](#installation-on-an-enrolled-desktop), install the current WM and select a compatible desktop profile first. A profile that needs no pointer rules can explicitly set `"pointers": []`. Keyboard handling needs the signed Input app's Accessibility grant and available sender identification. Only enable after the prior remapper is inactive. This creates no additional login item and installs no system extension. Release held keys before applying an edit. The tap waits for tracked presses to clear before replacing its compiled rules.
+
+### Map and storage
+
+Use `profiles/local/keyboard.json`. The [portable example](keyboard.example.json) pairs with [the eight-slot desktop](example.json). It uses Caps plus 1–8 to navigate, Caps+Shift+1 or 2 to send, Caps+Space to float and Caps+Return for fullscreen. It needs no external device or private helper. The installed owner's two-bank layout lives entirely in their private map.
+
+- Version 1 accepts up to 256 KiB and 2,048 position entries. `devices` matches external keyboards by exact numeric vendor and product IDs. `normalize` maps sided modifier names before rule lookup. Built-in keyboards are eligible automatically. An unknown external device never acquires those rules. Each held position also records its attachment so detach can release just that sender.
+- `applications` gives names to bundle IDs, prefix matches and constrained home-relative executable selectors. Rules are first-match in declaration order. Use `keys` for equivalent positions, `require` and `allow` for modifiers, `active` and `inactive` for layers, and `only` or `outside` for application groups. A wildcard catches keyboard positions only. Put specific exceptions first.
+- `emit` selects one typed operation such as `hold.control`, `key.left`, `wm.workspace.2`, `capture.still`, `pass` or `block`. A forwarded or translated event can `add` sided flags. [The compiler](../packages/keyboard/Map.swift) rejects unknown fields, arbitrary commands and unavailable desktop routes. It allows four direct WM nudges. [Physical positions](../packages/keyboard/Physical.swift) are independent of the character layout.
+- Settings stores an action permutation under `~/Library/Application Support/Halcyon/Input/` tied to the profile ID and exact base digest. Changing any base bytes makes earlier swaps inapplicable. A concurrent edit must refresh. Back up the private checkout and those preferences separately. A deployment reads the installed copy, never the source checkout.
+- The temporary HID mappings reserve F19 for Caps and F18 for built-in Globe. Eligible external keyboards reserve F16 for Print Screen. Hardware that emits those same codes independently can be ambiguous. Secure entry, an unavailable private lookup and a disconnected or unidentified device limit coverage. Use ordinary keys in secure fields. Do not test with secrets.
+
+### Rebuild a historical map offline
+
+The one-way importer accepts the original ordered format. It evaluates no shell command and starts no remapper. Use an explicitly supplied source and a new private staging directory. For this historical reconstruction `SOURCE` names the dotfiles checkout's `macos` directory. No build or login needs it.
+
+```sh
+umask 077
+stage="$(mktemp -d)"
+python3 -IB tools/keyboard_import.py "$SOURCE/karabiner/karabiner.json" profiles/local/profile.json > "$stage/keyboard.json"
+tools/build.sh release halcyon-keyboard-check
+python3 -IB tools/keyboard_compare.py "$SOURCE/karabiner/karabiner.json" profiles/local/profile.json "$stage/keyboard.json" .build/release/halcyon-keyboard-check
+```
+
+Review the result before copying it to the ignored source. Existing installations need no reimport. The legacy `confirmRestart` mapping requires `scripts/restart-mac.sh`. The `pasteFiles` action requires `yazi/click-open-panel-row.js` and the former `yazi/paste-file-picker.applescript` saved as `chooser.applescript`. In that copy replace the hardcoded `property rowClickScript` line with `property rowClickScript : missing value`. Replace `on run` with `on run arguments` followed by `    set rowClickScript to item 1 of arguments`. Keep all three in the private `hooks/` directory. [Keyboard check](../tools/keyboard_release.py) verifies the [pinned bytes](../packages/input/KeyPreferences.swift) before installation. The separate sleep toggle uses the existing profile's sleep helper. Avoid these actions in profiles that omit those integrations.
+
+[Live evidence and limitations](../docs/deltas/HAL-DELTA-0030.md) · [Cost comparison](../docs/performance/keyboard/README.md)
 
 ## Mouse and trackpad
 
@@ -65,7 +108,7 @@ The pointer service acts on an exact **kind + vendor ID + product ID**. List you
 
 ### Installation on an enrolled desktop
 
-The native pointer profile uses the login hook without the old mouse utility. When migrating a profile with `loginApps`, update the private, byte-pinned startup copy along with `pointers`. Do not change Karabiner. Check and apply the edited profile first. Keep a private copy of earlier settings. Quit the previous pointer utility and remove its startup entry before enabling Input. These commands never terminate a third-party app.
+The native pointer profile uses the login hook without the old mouse utility. When migrating a profile with `loginApps`, update the private, byte-pinned startup copy along with `pointers`. Keyboard enrollment is separate. Check and apply the edited profile first. Keep a private copy of earlier settings. Quit the previous pointer utility and remove its startup entry before enabling Input. These commands never terminate a third-party app.
 
 ```sh
 tools/apps.sh install settings   # first installation only
@@ -83,6 +126,6 @@ The editor saves private overrides under `~/Library/Application Support/Halcyon/
 
 ## Qualification
 
-`tools/verify-input.sh` runs offline policy, event, release and editor checks. It draws all four pages at two sizes in each palette, compares debug with release and runs both sanitizers without starting an input service.
+`tools/verify-input.sh` runs offline policy, event, release and editor checks. It checks the independent example, simulates both modifier sides, exercises transport fences, draws six pages at two sizes in each of three palettes, compares debug with release and runs both sanitizers without starting an input service.
 
 `tools/verify-wm.sh` tests a private temporary installation, malformed documents and mismatches, shuffled and folded slots, cross-bank dispatch, and all 83 historical emissions against independent evidence. `tools/verify-bar.sh` checks abbreviated and full rails, provider demand, theme rendering, lifetime checks and release tooling. Neither needs the local profile or active WM.

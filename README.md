@@ -4,13 +4,17 @@ Halcyon is a native Swift desktop suite and agent control plane for macOS. The r
 
 ## Change your desktop
 
-Click the **clock → Halcyon Settings…** for mouse and trackpad tuning, appearance, workspace information, recent activity and file handling. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
+Click the **clock → Halcyon Settings…** for [keyboard shortcuts](profiles/README.md#keyboard), mouse and trackpad tuning, appearance, workspace information, recent activity and file handling. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
 
-For profile defaults and bindings, edit `profiles/local/profile.json`. This checkout ignores `profiles/local/`. A new checkout includes only [an example](profiles/example.json). Login apps read a checked private snapshot.
+In **Keyboard**, pick two actions to swap all their shortcuts, then **Apply changes**. **Both Shift keys + Esc** restores ordinary Mac keys without turning off the pointer service. Resume with `tools/apps.sh keyboard enable`. See the [native cutover](docs/deltas/HAL-DELTA-0030.md) and [measured costs](docs/performance/keyboard/README.md).
+
+For desktop defaults and allowed routes, edit `profiles/local/profile.json`. Physical positions and application exceptions live in `profiles/local/keyboard.json`. The checkout ignores `profiles/local/`. A clean clone has a paired [desktop](profiles/example.json) and [keyboard](profiles/keyboard.example.json) example. Login apps read checked private snapshots.
 
 ```sh
 tools/apps.sh status                  # signed apps, live profile and health
 tools/apps.sh input verify            # check attached devices against the active driver
+tools/apps.sh keyboard status         # keyboard health, WM admission and timing
+tools/apps.sh keyboard check          # validate the physical map and needed helpers
 tools/apps.sh profile check           # validate edits without switching
 tools/apps.sh profile apply           # refresh enrolled apps after an edit
 tools/apps.sh repair all              # reuse installed apps

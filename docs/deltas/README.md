@@ -32,5 +32,6 @@
 | [HAL-DELTA-0027 · D48](HAL-DELTA-0027.md) | Report after `fb220b11bffe78ec65856e768965c6fdc36a8ea9` | Keep Halcyon floats visible from first appearance, independent of keyboard focus, and protect window picking |
 | [HAL-DELTA-0028 · D49](HAL-DELTA-0028.md) | Starting point `ed1edaec57fbae9d5a9e736be5ba2c780e7bdf12` | On-demand Files, Yazi routing and shared themes. System reveals verified. Ordinary folder default still resolves Finder. |
 | [HAL-DELTA-0029 · D50](HAL-DELTA-0029.md) | Starting point `9a282cf291694ac815db36c579cf7b5c50728a08` | Keep the send ahead of navigation, verify constrained reveals and discover windows opened outside shortcuts |
+| [HAL-DELTA-0030 · D51](HAL-DELTA-0030.md) | Starting point `49e9ae280fcd66b66bc49fc700a83657ffea7854` | Replace Karabiner and its driver with native Halcyon Input, direct WM commands and per-profile keyboard editing |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.
