@@ -147,6 +147,26 @@ enum Checks {
     }
 
     private static func panels() throws {
+        let dormant = WorkspaceWindow(contentRect: CGRect(x: 0, y: 0, width: 190, height: 160),
+                                      styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        dormant.isReleasedWhenClosed = false
+        try expect(!dormant.accessibilityPerformRaise() && !dormant.isVisible && !dormant.isKeyWindow
+                   && dormant.level == .normal, "an order request cannot reveal a dormant app window")
+        dormant.participate(initial: .floating)
+        try expect(!dormant.isVisible && dormant.level.rawValue == 1 &&
+                   !dormant.accessibilityPerformRaise(), "early opt-in never orders a dormant window in")
+        dormant.close()
+        let home = URL(fileURLWithPath: "/fixture")
+        let installed = home.appendingPathComponent("Applications/Halcyon Example.app")
+        let binary = installed.appendingPathComponent("Contents/MacOS/halcyon-example")
+        func suite(_ id: String, _ path: URL, _ program: URL) -> Bool {
+            WorkspaceClient.matches(bundle: id, at: path, executable: program, home: home)
+        }
+        try expect(suite("io.halcyon.example", installed, binary)
+                   && !suite("org.example", installed, binary)
+                   && !suite("io.halcyon.example", installed, home.appendingPathComponent("halcyon-example"))
+                   && !suite("io.halcyon.example", home, binary)
+                   && !suite("io.halcyon.other", installed, binary), "only the installed suite client path matches")
         let screen = CGRect(x: -1750, y: -500, width: 1750, height: 950)
         let rail = CGRect(x: -1750, y: 416, width: 1750, height: 34)
         let size = CGSize(width: 410, height: 433)

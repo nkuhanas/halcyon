@@ -98,7 +98,7 @@ extension Executor {
             // Retained elements have a stronger identity proof and always
             // take the separate same-handle path in Suspended.swift.
             let row = server.rows[alias]
-            let frame = row.flatMap { $0.onScreen && $0.layer == 0 ? $0.frame : nil }
+            let frame = row.flatMap { $0.onScreen && $0.manageable ? $0.frame : nil }
             rows[alias] = .classify(home, owner: row?.pid, birth: (try? Lifetime(home.pid))?.birth, visible: frame)
         }
         let work = homeRetries.inspect(rows, now: Clock.now)

@@ -2,12 +2,19 @@ import AppKit
 import HalcyonAppearance
 import HalcyonUI
 
-/// A pressed app can restack all normal windows while tracking the mouse.
-/// Use the first level above normal only for a clear foreground window.
-/// With an overlapping neighbor, let the compositor occlude us naturally.
-package enum OutlinePlane: Int, Sendable {
-    case relative = 0
-    case exposed = 1
+/// During tracking, draw one level above a clear target. An overlapping
+/// neighbor requires relative ordering on the target's own level. In
+/// particular a covered tile and a clear tile need different repairs.
+package enum OutlinePlane: Equatable, Sendable {
+    case relative, exposed, relativeFloat, exposedFloat
+
+    package var rawValue: Int {
+        switch self {
+        case .relative: WorkspaceLayer.tiled.rawValue
+        case .exposed, .relativeFloat: WorkspaceLayer.floating.rawValue
+        case .exposedFloat: WorkspaceLayer.floating.rawValue + 1
+        }
+    }
 }
 
 /// Only these four owned, passive panels can change level or order.
@@ -38,8 +45,8 @@ final class OutlineSurfaces {
             edge.view.apply(strip, theme: theme)
             edge.view.displayIfNeeded()
             switch plane {
-            case .relative: edge.panel.order(.above, relativeTo: window)
-            case .exposed: edge.panel.order(.above, relativeTo: 0)
+            case .relative, .relativeFloat: edge.panel.order(.above, relativeTo: window)
+            case .exposed, .exposedFloat: edge.panel.order(.above, relativeTo: 0)
             }
         }
         numbers = edges.compactMap { UInt32(exactly: $0.panel.windowNumber) }

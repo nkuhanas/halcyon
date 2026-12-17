@@ -251,7 +251,7 @@ package struct NativeLedger: Codable, Sendable, Equatable {
                 guard home.birth == life.birth else { missed[home.alias] = .staleIdentity; continue }
                 guard let row = server.rows[home.alias] else { missed[home.alias] = .missing; continue }
                 guard row.pid == life.pid else { missed[home.alias] = .staleIdentity; continue }
-                guard row.onScreen, row.layer == 0 else { missed[home.alias] = .suspended; continue }
+                guard row.onScreen, row.manageable else { missed[home.alias] = .suspended; continue }
                 ready.append((home, row))
             }
             guard !ready.isEmpty else { continue }

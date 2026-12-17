@@ -5,6 +5,7 @@ import WindowSession
 
 func checkFloatingOrder() throws {
     let ms: UInt64 = 1_000_000
+    try checkWorkspaceLayers()
     for folded in [false, true] {
         var r = try Rig(fold: folded)
         try r.finish(.acquire)
@@ -25,6 +26,20 @@ func checkFloatingOrder() throws {
         for bad in [[tile, first], [tile, second, second], [tile, first, r.d]] {
             check(FloatingOrder.Cut(page, frontToBack: bad, focused: tile, activation: 1, intent: 2) == nil)
         }
+        // Stack a normal app between a pinned float and a tile, without
+        // trying to pull the normal app over a higher window level.
+        func mixed(_ rows: [ManagedWindow], pinned: Set<ManagedWindow>) -> FloatingOrder.Cut? {
+            FloatingOrder.Cut(page, frontToBack: rows, focused: tile, activation: 1, intent: 2, elevated: pinned)
+        }
+        check(mixed([tile, first, second], pinned: [tile]) == nil)
+        check(mixed([tile, first, second], pinned: [first]) == nil)
+        var mixedOrder = FloatingOrder()
+        let underneath = mixed([first, tile, second], pinned: [first])!
+        check(mixedOrder.next(underneath, now: 0) == .raise(second))
+        mixedOrder.submitted(second, from: underneath, now: 0)
+        let stacked = mixed([first, second, tile], pinned: [first])!
+        check(mixedOrder.next(stacked, now: ms) == .idle && mixedOrder.summary?.verified == 1)
+        check(mixedOrder.next(mixed([first, second, tile], pinned: [first, second])!, now: 2 * ms) == .idle)
         let reused = ManagedWindow(id: r.window(99).id, alias: second.alias,
                                    process: second.process, birth: second.birth + 1)
         check(FloatingOrder.Cut(page, frontToBack: [tile, first, reused], focused: tile, activation: 1, intent: 2) == nil)
@@ -99,6 +114,49 @@ func checkFloatingOrder() throws {
     try checkFloatTransfer()
     print("PASS · workspace-local stacking, manual frames, 12 native orders, revocation, bounded refusal and masks")
 }
+private func checkWorkspaceLayers() throws {
+    for folded in [true, false] {
+        var r = try Rig(fold: folded)
+        try r.finish(.acquire)
+        let frame = Rect(70, 90, 820, 540), other = Rect(-1800, 70, 840, 610)
+        let window = r.window(39)
+        let launch = WorkspaceFloatOrigin(bounds: frame, birth: window.birth, desk: r.desk)!
+        check(launch.destination(frame, birth: window.birth + 1, desk: r.desk) == nil)
+        check(launch.destination(other, birth: window.birth, desk: r.desk) == nil)
+        let secondary = WorkspaceFloatOrigin(bounds: other, birth: window.birth, desk: r.desk)
+        check(secondary?.destination(other, birth: window.birth, desk: r.desk) == (folded ? nil : 11))
+        for bounds in [Rect(-80, 64, 160, 150), Rect(-9999, 32, 400, 202), Rect(0, 0, 0, 0)] {
+            check(WorkspaceFloatOrigin(bounds: bounds, birth: window.birth, desk: r.desk) == nil)
+        }
+        try r.key(.workspace(folded ? 18 : 2))
+        let slot = launch.destination(frame, birth: window.birth, desk: r.desk)!
+        check(slot == 1)
+        let prior = r.desk.selection
+        r.frames[window] = frame
+        let joined = try r.finish(.arrived(window, slot, Placement(), floating: true))
+        check(joined.attention == nil && joined.writes.allSatisfy { $0.window == window })
+        check(r.desk.selection == prior && !r.desk.exposed(window))
+        check(LayerReconciliation.wantsFloat(window, in: r.desk) == nil)
+        try r.key(.workspace(1))
+        check(r.desk.exposed(window) && r.frames[window] == frame)
+        check(LayerReconciliation.wantsFloat(window, in: r.desk) == true)
+        try r.key(.float, window)
+        check(LayerReconciliation.wantsFloat(window, in: r.desk) == false)
+        var layers = LayerReconciliation()
+        let ms: UInt64 = 1_000_000
+        func settle(_ now: UInt64, _ intent: UInt64 = 7) -> LayerReconciliation.Step {
+            layers.step(window, expectedFloat: false, elevated: true, intent: intent, now: now * ms)
+        }
+        check(settle(0) == .request && settle(119) == .checkLater && settle(120) == .request)
+        check(settle(240) == .held && settle(400, 8) == .request)
+        check(layers.step(window, expectedFloat: false, elevated: false, intent: 8, now: 401 * ms) == .settled)
+        check(settle(402, 8) == .request)
+        layers.prune { $0 != window }
+        check(settle(403, 8) == .request)
+    }
+    print("PASS · new float joins without focus, birth and panel fences, pin, unpin and bounded retry")
+}
+
 private func checkFloatTransfer() throws {
     for fold in [true, false] {
         var r = try Rig(fold: fold)

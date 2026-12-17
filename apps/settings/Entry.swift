@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonUI
 import DesktopProfile
 import HalcyonActivity
 import PointerPolicy
@@ -25,7 +26,7 @@ enum SettingsMain {
                 return
             }
             Activity.start(.settings)
-            let controller = PanelController(session)
+            let controller = PanelController(session, floating: snapshot.profile.floats(Bundle.main.bundleIdentifier))
             let app = NSApplication.shared
             app.delegate = controller
             app.setActivationPolicy(.regular)
@@ -65,8 +66,12 @@ private final class PanelController: NSObject, NSApplicationDelegate, NSWindowDe
     private let session: Session
     private var panel: NSWindow?
     private var discard = false
+    private let floating: Bool
 
-    init(_ session: Session) { self.session = session }
+    init(_ session: Session, floating: Bool) {
+        self.session = session
+        self.floating = floating
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -83,8 +88,9 @@ private final class PanelController: NSObject, NSApplicationDelegate, NSWindowDe
         NSApp.mainMenu = menu
 
         let rect = CGRect(origin: .zero, size: SettingsSheet.initial)
-        let panel = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .resizable, .miniaturizable,
+        let panel = WorkspaceWindow(contentRect: rect, styleMask: [.titled, .closable, .resizable, .miniaturizable,
                                                              .fullSizeContentView], backing: .buffered, defer: true)
+        panel.participate(initial: floating ? .floating : .tiled)
         panel.title = "Halcyon Settings"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true

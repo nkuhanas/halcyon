@@ -83,6 +83,7 @@ extension Executor {
                               sequence: sequence, pointer: pointer)
         }
         if stream { return nil }
+        reconcileLayers(server, frames, tx, sequence: sequence)
         if !frames.suspended.isEmpty, let feedback = try revisit(server, frames, tx, sequence: sequence) {
             return feedback
         }
@@ -197,7 +198,7 @@ extension Executor {
                 ($0.value.pid != active || $0.value.activation == epoch)
         }
         let appeared = server.order.filter { row in
-            row.pid != getpid() && row.layer == 0 && !known.contains(row.alias)
+            row.pid != getpid() && row.manageable && !known.contains(row.alias)
                 && tx.mayDiscover(row.alias) && deferredCandidates[row.alias] == nil
                 && row.frame.width >= 120 && row.frame.height >= 80
                 && !Screen.parked(row.frame, on: topology.screens)
@@ -212,7 +213,12 @@ extension Executor {
             let origin = SiblingOrigin(desk: tx.desk, foreground: active.flatMap(UInt64.init(exactly:)),
                                        process: UInt64(item.pid), alias: UInt64(item.alias),
                                        frame: item.frame, sibling: sibling?.frame)
-            pendingCandidates[item.alias] = PendingCandidate(first: first, pid: item.pid, sibling: origin)
+            var newFloat = pendingCandidates[item.alias]?.newFloat
+            if item.workspaceFloat, pendingCandidates[item.alias] == nil, let life = try? Lifetime(item.pid) {
+                newFloat = WorkspaceFloatOrigin(bounds: item.frame, birth: life.birth, desk: tx.desk)
+            }
+            pendingCandidates[item.alias] = PendingCandidate(first: first, pid: item.pid, sibling: origin,
+                                                             newFloat: newFloat)
         }
         guard launching == nil else { return nil }
         let eligible = appeared.filter { row in
@@ -223,7 +229,8 @@ extension Executor {
                 return false
             }
             if let ticket = arrival, UInt64(row.pid) == ticket.process { return true }
-            if row.pid != active && pending.sibling == nil {
+            if row.pid != active && pending.sibling == nil &&
+                !(order.resident && row.workspaceFloat && pending.newFloat != nil) {
                 return order.resident && now - first >= 150 * Clock.ms &&
                     ProfileSnapshot.installed?.profile.home(for:
                         NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier) != nil
@@ -325,6 +332,18 @@ extension Executor {
         if candidate == nil && order.resident {
             candidate = additions.first(where: { ProfileSnapshot.installed?.profile.home(for: $0.bundle) != nil })
         }
+        func newFloatSlot(_ item: NativeWindow) -> Int? {
+            guard order.resident, let hint = pendingCandidates[item.number]?.newFloat,
+                  server.rows[item.number]?.workspaceFloat == true, item.workspaceClient,
+                  ProfileSnapshot.installed?.profile.floats(item.bundle) == true else { return nil }
+            return hint.destination(item.initial, birth: item.life.birth, desk: tx.desk)
+        }
+        // Hover can already have returned focus to a tile. A unique new
+        // cooperating float can join without taking keyboard focus back.
+        if candidate == nil && arrival == nil {
+            let floats = additions.filter { newFloatSlot($0) != nil }
+            if floats.count == 1 { candidate = floats.first }
+        }
         func origin(of item: NativeWindow) -> SiblingOrigin? {
             guard let hint = pendingCandidates[item.number]?.sibling,
                   hint.accepts(item.id, frame: item.initial, on: tx.desk) else { return nil }
@@ -336,7 +355,8 @@ extension Executor {
         }
         guard sequence == intent, let item = candidate else { return nil }
         let sibling = origin(of: item)
-        let destination = ProfileSnapshot.installed?.profile.home(for: item.bundle) ?? sibling?.slot ?? tx.desk.selected
+        let destination = ProfileSnapshot.installed?.profile.home(for: item.bundle)
+            ?? newFloatSlot(item) ?? sibling?.slot ?? tx.desk.selected
         let hint = Placement(anchor: sibling?.anchor.id ?? tx.desk.selection?.id,
                              pointer: destination == tx.desk.selected ? pointer : nil)
         guard try adopt(item, in: destination, nextTo: hint, frames, tx) != nil else {

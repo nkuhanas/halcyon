@@ -60,6 +60,7 @@ actor Executor {
         let first: UInt64
         let pid: pid_t
         let sibling: SiblingOrigin?
+        let newFloat: WorkspaceFloatOrigin?
     }
     var pendingCandidates: [UInt32: PendingCandidate] = [:]
     var deferredCandidates: [UInt32: (pid: pid_t, activation: UInt64)] = [:]
@@ -76,6 +77,7 @@ actor Executor {
     var tiling = TilingTimings()
     var launches = LaunchCounts()
     var floatOrder = FloatingOrder()
+    var layers = LayerReconciliation()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
         self.order = order

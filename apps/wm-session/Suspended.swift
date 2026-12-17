@@ -77,7 +77,7 @@ extension Executor {
                 }
                 continue
             }
-            guard row.pid == prior.life.pid, row.layer == 0 else {
+            guard row.pid == prior.life.pid, row.manageable else {
                 retire()
                 known.insert(alias)
                 continue

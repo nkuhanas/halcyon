@@ -15,10 +15,14 @@ package struct FloatingOrder: Sendable {
         let page: FloatingPage
         let order: [ManagedWindow]
         let activation, intent: UInt64
+        let pinned: Int
 
         package init?(_ page: FloatingPage, frontToBack order: [ManagedWindow], focused: ManagedWindow,
-                      activation: UInt64, intent: UInt64) {
-            guard page.focus == focused, order.count == page.members.count, Set(order) == page.members else { return nil }
+                      activation: UInt64, intent: UInt64, elevated: Set<ManagedWindow> = []) {
+            guard page.focus == focused, order.count == page.members.count, Set(order) == page.members,
+                  elevated.isSubset(of: page.floats),
+                  Set(order.prefix(elevated.count)) == elevated else { return nil }
+            pinned = elevated.count
             self.page = page
             self.order = order
             self.activation = activation
@@ -49,7 +53,8 @@ package struct FloatingOrder: Sendable {
     // restacking, a new owner input or a different lifetime cancels it.
     package mutating func next(_ cut: Cut, now: UInt64) -> Step {
         if let sent {
-            guard sent.page == cut.page, sent.activation == cut.activation, sent.intent == cut.intent else {
+            guard sent.page == cut.page, sent.activation == cut.activation, sent.intent == cut.intent,
+                  sent.pinned == cut.pinned else {
                 interrupt()
                 return .observe
             }
@@ -66,7 +71,9 @@ package struct FloatingOrder: Sendable {
             guard blocked != cut else { return .idle }
             blocked = nil
             guard !cut.page.ordered(cut.order) else { return .idle }
-            remaining = cut.order.filter { cut.page.floats.contains($0) }
+            // A cooperative float is already above the entire normal
+            // stack. AXRaise on another app cannot cross that boundary.
+            remaining = cut.order.dropFirst(cut.pinned).filter { cut.page.floats.contains($0) }
         }
         guard let target = remaining.last else { return .idle }
         return .raise(target)
@@ -75,7 +82,8 @@ package struct FloatingOrder: Sendable {
     package mutating func submitted(_ target: ManagedWindow, from cut: Cut, now: UInt64) {
         precondition(sent == nil && remaining.last == target && cut.page.floats.contains(target))
         remaining.removeLast()
-        expected = [target] + cut.order.filter { $0 != target }
+        expected = Array(cut.order.prefix(cut.pinned)) + [target]
+        expected += cut.order.dropFirst(cut.pinned).filter { $0 != target }
         sent = cut
         deadline = now + 100 * Clock.ms
         counts.submitted += 1
@@ -101,13 +109,15 @@ extension Executor {
         let ids = Dictionary(uniqueKeysWithValues: page.members.map { ($0.alias, $0) })
         func snapshot() -> FloatingOrder.Cut? {
             guard let server = try? ServerCut(visibleOnly: true) else { return nil }
+            var elevated = Set<ManagedWindow>()
             let stack = server.order.compactMap { row -> ManagedWindow? in
-                guard let id = ids[UInt64(row.alias)], id.process == UInt64(row.pid), row.layer == 0,
+                guard let id = ids[UInt64(row.alias)], id.process == UInt64(row.pid), row.manageable,
                       !Screen.parked(row.frame, on: tx.desk.screens) else { return nil }
+                if row.workspaceFloat { elevated.insert(id) }
                 return id
             }
             return FloatingOrder.Cut(page, frontToBack: stack, focused: focused.id,
-                                     activation: generation, intent: sequence)
+                                     activation: generation, intent: sequence, elevated: elevated)
         }
         guard let cut = snapshot() else { floatOrder.interrupt(); return }
         if (floatOrder.checking || !page.ordered(cut.order)) && !focused.ownsFocus() {

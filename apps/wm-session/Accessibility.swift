@@ -1,6 +1,7 @@
 import AppKit
 import DesktopProfile
 import ApplicationServices
+import HalcyonUI
 import DesktopCore
 import OwnerDesktop
 import WindowPlanner
@@ -15,6 +16,7 @@ final class NativeWindow {
     let initial: Rect
     private let application: NSRunningApplication?
     let bundle: String?
+    private(set) lazy var workspaceClient = WorkspaceClient.accepts(application)
     var isStream: Bool { ForegroundGuard(bundle) == .stream }
 
     static var trusted: Bool { AXIsProcessTrusted() }
@@ -77,7 +79,7 @@ final class NativeWindow {
                                _ handles: [(AXUIElement, Rect)], _ held: [NativeWindow]) throws -> WindowJoin.Pair {
         guard let same = server.byPID[row.pid] else { throw WMFailure.stale }
         let rows = Dictionary(uniqueKeysWithValues: same.compactMap {
-            $0.onScreen && $0.layer == 0 ? ($0.alias, $0.frame) : nil
+            $0.onScreen && $0.manageable ? ($0.alias, $0.frame) : nil
         })
         var retained: [UInt32: Int] = [:]
         for other in held where other.number != row.alias {
@@ -98,7 +100,7 @@ final class NativeWindow {
                      life: Lifetime, handles: [(AXUIElement, Rect)], retained: [NativeWindow] = [],
                      checking: () throws -> Void = {}) throws {
         try checking()
-        guard row.pid == life.pid, life.current, row.layer == 0, row.onScreen else { throw WMFailure.stale }
+        guard row.pid == life.pid, life.current, row.manageable, row.onScreen else { throw WMFailure.stale }
         let held = retained.filter { $0.life == life }
         let pair = try Self.joined(row, server, handles, held)
         let (handle, frame) = handles[pair.index]
@@ -159,7 +161,7 @@ final class NativeWindow {
 
     private func validate(_ row: ServerCut.Row) throws {
         var actual: pid_t = 0
-        guard life.current, row.pid == life.pid, row.alias == number, row.layer == 0,
+        guard life.current, row.pid == life.pid, row.alias == number, row.manageable,
               AXUIElementGetPid(element, &actual) == .success, actual == life.pid else {
             throw WMFailure.identityChanged
         }
@@ -179,7 +181,7 @@ final class NativeWindow {
         let row = server.rows[number]
         let visible = row?.onScreen == true
         let process = try? Lifetime(life.pid)
-        let conflict = row.map { $0.pid != life.pid || $0.layer != 0 } == true || process.map { $0 != life } == true
+        let conflict = row.map { $0.pid != life.pid || !$0.manageable } == true || process.map { $0 != life } == true
         let ended = application?.isTerminated == true ||
             (process == nil && NSRunningApplication(processIdentifier: life.pid) == nil)
         var invalid = false
@@ -261,6 +263,21 @@ final class NativeWindow {
         if let expected, frame != expected { throw WMFailure.drift }
         guard Self.ordinary(element), application?.isTerminated == false, life.current else {
             throw WMFailure.identityChanged
+        }
+    }
+
+    /// Only opt-in suite windows advertise both operations. AppKit's AX
+    /// action keys are opaque and per-instance. Resolve the matching public
+    /// descriptions on this element immediately before the request.
+    func requestLayer(_ desired: WorkspaceLayer, observed: ServerCut.Row, checking: () throws -> Void) throws {
+        guard workspaceClient, observed.alias == number, observed.pid == life.pid,
+              observed.manageable, observed.layer != desired.rawValue else { throw WMFailure.refused }
+        guard let action = try desired.actionKey(on: element, checking: checking) else { throw WMFailure.refused }
+        try validateRaise(expected: observed.frame)
+        guard try ServerCut(single: number).rows[number] == observed else { throw WMFailure.drift }
+        try checking()
+        guard life.current, AXUIElementPerformAction(element, action as CFString) == .success else {
+            throw WMFailure.noReadback
         }
     }
 

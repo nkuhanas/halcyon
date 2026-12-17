@@ -81,7 +81,7 @@ package struct Reattachment {
             throw WMFailure.stale
         }
         let candidates = Dictionary(uniqueKeysWithValues: rows.compactMap {
-            $0.onScreen && $0.layer == 0 ? ($0.alias, $0.frame) : nil
+            $0.onScreen && $0.manageable ? ($0.alias, $0.frame) : nil
         })
         guard let matches = match(rows: candidates, handles: handles.map(\.1), number: { index in
             guard Clock.now < deadline else { return nil }

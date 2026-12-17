@@ -49,14 +49,17 @@ package struct OutlineStack {
     private var actualLayer: Int?
     private var complete = false
     private var failed = false
-    package private(set) var plane: OutlinePlane = .exposed
+    private let base: WorkspaceLayer
+    package private(set) var plane: OutlinePlane
 
-    package init?(_ focus: FocusTarget, owner: pid_t, panels: [UInt32]) {
+    package init?(_ focus: FocusTarget, owner: pid_t, panels: [UInt32], elevated: Bool = false) {
         // Before the first submission, still establish whether another
         // window occludes this one. Absence of strips cannot verify a draw.
         guard panels.isEmpty || (panels.count == 4 && !panels.contains(0) && Set(panels).count == 4)
         else { return nil }
         self.owner = owner
+        base = elevated ? .floating : .tiled
+        plane = elevated ? .exposedFloat : .exposed
         target = focus
         remaining = Dictionary(uniqueKeysWithValues: zip(panels, focus.drawing.strips).map { number, strip in
             let f = strip.frame
@@ -68,17 +71,17 @@ package struct OutlineStack {
         guard !complete else { return }
         if UInt64(id) == target.window.alias {
             complete = true
-            if layer != 0 || pid <= 1 || UInt64(pid) != target.window.process { failed = true }
+            if layer != base.rawValue || pid <= 1 || UInt64(pid) != target.window.process { failed = true }
         } else if let expected = remaining.removeValue(forKey: id) {
             if pid != owner || frame != expected || (actualLayer != nil && actualLayer != layer) { failed = true }
             actualLayer = layer
-        } else if (0...OutlinePlane.exposed.rawValue).contains(layer) {
+        } else if (base.rawValue...(base.rawValue + 1)).contains(layer) {
             let rect = CGRect(x: frame.x, y: target.primaryHeight - frame.bottom,
                               width: frame.width, height: frame.height)
             if target.frame.intersects(rect) {
                 // Continue checking for occluders even after a failed
                 // readback. A repair must use the safe plane for this cut.
-                plane = .relative
+                plane = base == .floating ? .relativeFloat : .relative
                 if actualLayer != nil { failed = true }
             }
         }
@@ -95,10 +98,10 @@ struct OutlineObservation: Sendable {
     let verified: Bool
 
     init?(_ item: NativeWindow, _ tx: Transactions, _ cut: ServerCut, panels: [UInt32]) {
-        guard !tx.uncertain, !item.isStream, let row = cut.rows[item.number], row.layer == 0, row.onScreen,
+        guard !tx.uncertain, !item.isStream, let row = cut.rows[item.number], row.manageable, row.onScreen,
               let subject = FocusTarget(desk: tx.desk, focused: item.id, alias: row.alias,
                                         process: row.pid, bounds: row.frame),
-              var stack = OutlineStack(subject, owner: getpid(), panels: panels) else { return nil }
+              var stack = OutlineStack(subject, owner: getpid(), panels: panels, elevated: row.workspaceFloat) else { return nil }
         // The main census must include hidden rows for lifetime fences.
         // Its optionAll order is unspecified. Rejoin the visible stack
         // even on the first draw, before selecting a panel level.

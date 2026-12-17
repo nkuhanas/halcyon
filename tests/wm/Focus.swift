@@ -46,12 +46,12 @@ func checkFocusDecoration() throws {
         1: frame, 2: r.frames[b]!, 8: Rect(500, 90, 300, 202)
     ]
     func audit(_ order: [UInt32], initial: Bool = false, layer: Int = 0, different: UInt32? = nil,
-               stale: UInt32? = nil, wrong: UInt32? = nil) -> OutlineStack {
-        var stack = OutlineStack(first, owner: 77, panels: initial ? [] : panels)!
+               stale: UInt32? = nil, wrong: UInt32? = nil, elevated: Bool = false) -> OutlineStack {
+        var stack = OutlineStack(first, owner: 77, panels: initial ? [] : panels, elevated: elevated)!
         for id in order {
             stack.visit(id, pid: wrong == id ? 99 : (id > 20 ? 77 : 1024),
                         frame: stale == id ? frame : stackFrames[id]!,
-                        layer: different == id ? 2 : (id > 20 ? layer : 0))
+                        layer: different == id ? 2 : (id > 20 ? layer : (elevated ? 1 : 0)))
         }
         return stack
     }
@@ -64,6 +64,13 @@ func checkFocusDecoration() throws {
     check(!audit([21, 8, 22, 23, 24, 1]).verified && !audit([21, 22, 23, 1, 24]).verified)
     check(!audit([22, 23, 24, 1]).verified && !audit(panels).verified)
     check(!audit(panels + [1]).verified && !audit([8] + panels + [1], layer: 1).verified)
+    let upper = audit(panels + [1], layer: 2, elevated: true)
+    check(upper.plane == .exposedFloat && upper.verified)
+    check(!audit(panels + [1], layer: 1, elevated: true).verified)
+    check(!audit(panels + [1], layer: 2, different: 1, elevated: true).verified)
+    let underPanel = audit([8] + panels + [1], layer: 1, elevated: true)
+    check(underPanel.plane == .relativeFloat && underPanel.verified)
+    check(!audit(panels + [8, 1], layer: 2, elevated: true).verified)
     let occluded = audit(panels + [8, 1], layer: 1)
     check(occluded.plane == .relative && !occluded.verified)
     check(audit([8] + panels + [1], different: 8).plane == .exposed)

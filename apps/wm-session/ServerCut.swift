@@ -1,3 +1,5 @@
+import AppKit
+import HalcyonUI
 import CoreGraphics
 import Foundation
 import OwnerDesktop
@@ -11,6 +13,10 @@ struct ServerCut {
         let frame: Rect
         let layer: Int
         let onScreen: Bool
+        // Preserve the physical level for outline and compositor readback.
+        // In particular never admit unrelated apps' panels at this level.
+        let workspaceFloat: Bool
+        var manageable: Bool { layer == 0 || workspaceFloat }
     }
     let rows: [UInt32: Row]
     // The complete inventory has no z-order guarantee. Only visible-only
@@ -40,6 +46,7 @@ struct ServerCut {
         var result: [UInt32: Row] = [:]
         var z: [Row] = []
         var byPID: [pid_t: [Row]] = [:]
+        var hosts: [pid_t: Bool] = [:]
         for entry in raw {
             guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid > 1,
                   let number = entry[kCGWindowNumber as String] as? UInt32, number != 0,
@@ -47,8 +54,13 @@ struct ServerCut {
                   let dictionary = entry[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: dictionary),
                   let frame = Rect(bounds) else { continue }
+            let elevated = layer == WorkspaceLayer.floating.rawValue && pid != getpid()
+            if elevated, hosts[pid] == nil {
+                hosts[pid] = WorkspaceClient.accepts(NSRunningApplication(processIdentifier: pid))
+            }
             let row = Row(alias: number, pid: pid, frame: frame, layer: layer,
-                          onScreen: entry[kCGWindowIsOnscreen as String] as? Bool == true)
+                          onScreen: entry[kCGWindowIsOnscreen as String] as? Bool == true,
+                          workspaceFloat: elevated && hosts[pid] == true)
             guard result.updateValue(row, forKey: number) == nil else { throw TrialError.inventory }
             byPID[pid, default: []].append(row)
             if row.onScreen { z.append(row) }
