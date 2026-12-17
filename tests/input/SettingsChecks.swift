@@ -71,6 +71,18 @@ func settingsState() throws {
     m.revert()
     m.replace(submissions[0])
     check(!m.conflict && m.draft == m.saved, "editor resumes after readback")
+    let files = m.files
+    files.candidates = ["Preview", "Reader"]
+    files.current = "Preview"
+    files.selected = 0
+    check(!files.canApply, "current default is inert")
+    files.selected = 1
+    check(files.canApply, "explicit different handler")
+    files.busy = true
+    check(!files.canApply, "no duplicate association requests")
+    files.busy = false
+    files.selected = 2
+    check(!files.canApply, "stale row")
     print("PASS · settings draft, invalid edits, conflict, pending save and live state retention")
 }
 
@@ -85,6 +97,17 @@ func renderSettings(_ folder: URL) throws {
         for (index, page) in SettingsUI.Section.allCases.enumerated() {
             m.section = page
             for (sizeIndex, size) in [SettingsSheet.initial, SettingsSheet.minimum].enumerated() {
+                if page == .files {
+                    m.files.installed = true
+                    m.files.handlesFolders = true
+                    m.files.folders = "Yazi via Halcyon Files"
+                    if sizeIndex == 1 {
+                        m.files.kind = "PDF document  ·  .pdf"
+                        m.files.current = "Preview"
+                        m.files.candidates = ["Preview", "Reader"]
+                        m.files.selected = 1
+                    }
+                }
                 m.selected = sizeIndex == 0 ? 0 : 2
                 if sizeIndex == 0 { m.edit(0) { $0.speed = 45 } } else { m.revert() }
                 let frame = CGRect(origin: .zero, size: size)

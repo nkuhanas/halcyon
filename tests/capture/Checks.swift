@@ -86,8 +86,14 @@ struct Checks {
             .message(title: "", detail: ""), .working(""),
             .recording(kind: .video, elapsed: 14400, detail: "", expanded: true),
             .recording(kind: .gif, elapsed: 59, detail: "", expanded: false),
+            .saved(title: "", detail: "", preview: nil, png: false),
             .saved(title: "", detail: "", preview: nil, png: true)]
         for card in cards {
+            if case .saved(_, _, _, let png) = card {
+                let operations = card.buttons.map(\.action)
+                try expect(operations == [.close, .copyPath, .markdown, .open, .reveal] + (png ? [.copyPNG] : []),
+                           "every saved format can be revealed without opening the media")
+            }
             let builtIn = anchor.place(card.size)
             let external = floating.place(card.size)
             try expect(main.frame.contains(builtIn) && upper.frame.contains(external) &&

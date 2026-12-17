@@ -1,4 +1,5 @@
 import AppKit
+import FilesLink
 import HalcyonUI
 import HalcyonNotifications
 import BarChild
@@ -158,7 +159,7 @@ extension Panels {
             },
             choose: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, self.painter.theme != next else { return }
-                if !self.themes.choose(next) { NSSound.beep() }
+                if self.themes.choose(next) { FilesLink.refreshTheme() } else { NSSound.beep() }
             },
             stop: { [weak self, weak card] in
                 if let card, self?.details === card { self?.requestStop() }

@@ -1,4 +1,6 @@
 import AppKit
+import FileDefaults
+import FilesLink
 import DesktopProfile
 import HalcyonActivity
 import HalcyonAppearance
@@ -13,6 +15,7 @@ final class Session: NSObject {
     private let appearance: ThemeSelection
     private let outline: OutlineSelection
     private let revision: String
+    private let files: FilesSettings
 
     private struct DeviceReading: Sendable {
         let input: PointerPreferences
@@ -54,6 +57,7 @@ final class Session: NSObject {
         model = Preferences(input: reading.input, theme: appearance.current, outlined: outline.current == .on,
                             banks: p.banks, focusFollowsPointer: p.focusFollowsPointer,
                             cursorFollowsWorkspace: p.cursorFollowsWorkspace == true, shortcuts: p.bindings.count)
+        files = FilesSettings(model.files, profile: p.id, revision: snapshot.revision)
         model.status = reading.status
         if unavailable { model.unavailable(profileChanged: false) }
         model.selected = reading.status?.states.firstIndex(where: { $0 != .offline }) ?? 0
@@ -79,11 +83,15 @@ final class Session: NSObject {
     }
 
     func start() {
+        files.start()
         appearance.observe { [weak self] in self?.model.theme = $0 }
         outline.observe { [weak self] in self?.model.outlined = $0 == .on }
         model.onChoose = { [weak self] in
             guard let self else { return }
-            model.appearanceMessage = appearance.choose($0) ? nil : "Couldn’t save this palette."
+            if appearance.choose($0) {
+                model.appearanceMessage = nil
+                FilesLink.refreshTheme()
+            } else { model.appearanceMessage = "Couldn’t save this palette." }
         }
         model.onOutline = { [weak self] in
             guard let self else { return }
@@ -160,6 +168,7 @@ final class Session: NSObject {
     func refresh() {
         appearance.refresh()
         outline.refresh()
+        if model.section == .files { files.refresh() }
         readings.refresh()
         journal.refresh()
     }

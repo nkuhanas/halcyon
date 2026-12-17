@@ -26,13 +26,15 @@ package struct LaunchSpec: Sendable {
         switch app {
         case .ghostty, .yazi:
             let base = try Self.terminalArguments(settings.ghosttyConfig, home: home)
-            let yazi = "/opt/homebrew/bin/yazi"
+            let yazi = DesktopTerminal.yazi
             guard app != .yazi || FileManager.default.isExecutableFile(atPath: yazi) else {
                 throw TrialError.unsupported
             }
             bundle = "com.mitchellh.ghostty"
             path = "/Applications/Ghostty.app"
-            arguments = app == .yazi ? base + ["-e", yazi, home.path] : base
+            arguments = app == .yazi
+                ? base + DesktopTerminal.browseHome(home: home, host: DesktopTerminal.filesHost(home: home))
+                : base
         case .obsidian:
             bundle = "md.obsidian"
             path = "/Applications/Obsidian.app"
@@ -67,10 +69,8 @@ package struct LaunchSpec: Sendable {
     }
 
     package static func terminalArguments(_ choice: DesktopProfile.TerminalConfig, home: URL) throws -> [String] {
-        guard choice == .xdg else { return [] }
-        let file = home.appendingPathComponent(".config/ghostty/config.ghostty").resolvingSymlinksInPath()
-        guard FileManager.default.isReadableFile(atPath: file.path) else { throw TrialError.unsupported }
-        return ["--config-default-files=false", "--config-file=" + file.path]
+        guard let arguments = DesktopTerminal.arguments(choice, home: home) else { throw TrialError.unsupported }
+        return arguments
     }
 
     // No shell or profile contents. Inspect only the browser's selector database.

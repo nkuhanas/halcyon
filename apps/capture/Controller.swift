@@ -1,5 +1,6 @@
 import HalcyonActivity
 import AppKit
+import FilesLink
 import CaptureMedia
 import CaptureUI
 import DesktopProfile
@@ -29,6 +30,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     var expanded = false
     var stopReason: String?
     var saved: SavedCapture?
+    private var revealing = false
     var hidden = false
 
     init(folder: URL, initial: CaptureKind?, gate: CaptureGate?) {
@@ -259,6 +261,20 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         case .details where phase == .recording:
             expanded.toggle()
             elapsedTimer?.fire()
+        case .reveal where phase == .receipt:
+            guard let saved, !revealing else { return }
+            revealing = true
+            Task { [weak self] in
+                do {
+                    try await FilesLink.show(saved.file)
+                    if self?.phase == .receipt, self?.saved?.file == saved.file { self?.quit() }
+                } catch {
+                    guard let self, phase == .receipt, self.saved?.file == saved.file else { return }
+                    revealing = false
+                    Activity.record(.warning, .actionFailed, .unavailable)
+                    presentSaved(saved, "Files unavailable · capture saved", screen: nil)
+                }
+            }
         case .copyPath, .markdown, .copyPNG, .open:
             guard phase == .receipt, let saved else { return }
             var result: Bool

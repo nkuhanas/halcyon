@@ -25,6 +25,7 @@ package struct SettingsSheet: View {
                     case .appearance: AppearancePage(model: model, ink: ink)
                     case .desktop: DesktopPage(model: model, ink: ink)
                     case .activity: ActivityPage(model: model, ink: ink)
+                    case .files: FilesPage(files: model.files, ink: ink)
                     }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 20)

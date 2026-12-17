@@ -4,7 +4,7 @@ import CaptureMedia
 import HalcyonAppearance
 
 package enum CardAction: Hashable {
-    case start(CaptureKind), allow, settings, close, stop, details, copyPath, markdown, open, copyPNG
+    case start(CaptureKind), allow, settings, close, stop, details, copyPath, markdown, open, reveal, copyPNG
 }
 
 package enum Card {
@@ -22,7 +22,7 @@ package enum Card {
         case .working: CGSize(width: 234, height: 38)
         case .message: CGSize(width: 432, height: 83)
         case let .recording(_, _, _, expanded): expanded ? CGSize(width: 304, height: 70) : CGSize(width: 210, height: 38)
-        case .saved: CGSize(width: 434, height: 131)
+        case .saved(_, _, _, let png): CGSize(width: png ? 488 : 414, height: 131)
         }
     }
 
@@ -74,11 +74,13 @@ package enum Card {
                        "stop.fill", help: "Stop and save recording")]
         case .saved(_, _, _, let png):
             var result = [close,
-                Button(.copyPath, CGRect(x: 103, y: 87, width: 83, height: 28), "Copy path"),
-                Button(.markdown, CGRect(x: 192, y: 87, width: 85, height: 28), "Markdown", help: "Copy local Markdown link"),
-                Button(.open, CGRect(x: 283, y: 87, width: 58, height: 28), "Open")]
+                Button(.copyPath, CGRect(x: 103, y: 87, width: 80, height: 28), "Copy path"),
+                Button(.markdown, CGRect(x: 189, y: 87, width: 82, height: 28), "Markdown", help: "Copy local Markdown link"),
+                Button(.open, CGRect(x: 277, y: 87, width: 52, height: 28), "Open"),
+                Button(.reveal, CGRect(x: 335, y: 87, width: 64, height: 28), "Yazi", "folder",
+                       help: "Reveal the saved capture in Yazi")]
             if png {
-                result.append(Button(.copyPNG, CGRect(x: 347, y: 87, width: 72, height: 28), "Copy", "doc.on.doc",
+                result.append(Button(.copyPNG, CGRect(x: 405, y: 87, width: 68, height: 28), "Copy", "doc.on.doc",
                                      help: "Copy image"))
             }
             return result

@@ -5,13 +5,14 @@ import Observation
 import PointerPolicy
 
 package enum Section: String, CaseIterable {
-    case input = "Input", appearance = "Appearance", desktop = "Workspaces", activity = "Activity"
+    case input = "Input", appearance = "Appearance", desktop = "Workspaces", activity = "Activity", files = "Files"
     var icon: String {
         switch self {
         case .input: "computermouse"
         case .appearance: "paintpalette"
         case .desktop: "rectangle.split.2x1"
         case .activity: "waveform.path.ecg"
+        case .files: "folder"
         }
     }
 }
@@ -40,6 +41,7 @@ package final class Preferences {
     package let banks: [[Int]]
     package let focusFollowsPointer, cursorFollowsWorkspace: Bool
     package let shortcuts: Int
+    package let files = FilePreferences()
     package var recent: [ActivityNote] = []
     package var activityMessage: String?
     package var appearanceMessage: String?
