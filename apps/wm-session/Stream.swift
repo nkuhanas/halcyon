@@ -61,6 +61,10 @@ extension Executor {
             streamFit.reset()
             return nil
         }
+        guard item.ownsFocus(), sequence == intent, activation == epoch else {
+            streamFit.reset()
+            return nil
+        }
         switch streamFit.next(id, activation: epoch, frame: row.frame, now: Clock.now) {
         case .wait(let due): requestCut(due)
         case .held: break
@@ -78,26 +82,30 @@ extension Executor {
     // Binding itself is always read-only. Preserve a usable home and a
     // checkpoint even if the video surface cannot accept the work area.
     private func bindStream(_ frames: NativeFrames, _ tx: Transactions, _ sequence: UInt64) -> Feedback? {
-        let slot = tx.desk.selected
+        let slot = tx.desk.selected, epoch = activation
         guard tx.desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
               let pid = foreground, !frames.windows.values.contains(where: { $0.life.pid == pid }),
               let life = try? Lifetime(pid), let server = try? ServerCut(),
               let handles = try? NativeWindow.windows(life) else { return nil }
         let panel = topology.screens[topology.destination(slot) - 1]
+        // A background discovery hint is not ownership. Uniqueness must
+        // hold across displays and the same activation must still be live.
         let rows = server.order.filter {
             $0.layer == 0 && $0.pid == pid && $0.frame.width >= 120 && $0.frame.height >= 80
-                && $0.frame.intersection(panel.work) > 0
+                && !Screen.parked($0.frame, on: topology.screens)
         }
         generation += 1
-        guard rows.count == 1, let row = rows.first, !known.contains(row.alias), tx.mayDiscover(row.alias),
+        guard rows.count == 1, let row = rows.first, row.frame.intersection(panel.work) > 0,
+              tx.mayDiscover(row.alias),
               let stream = try? NativeWindow(row, server, topology.session, generation: generation, life: life,
                                              handles: handles),
-              stream.isStream, stream.ownsFocus(), sequence == intent, admissions.admits(stream.id) else { return nil }
+              stream.isStream, sequence == intent, activation == epoch, admissions.admits(stream.id) else { return nil }
         do {
             try frames.admit(stream)
             do {
-                try tx.apply(.arrived(stream.id, slot, Placement(), floating: true), observeOnly: true) {
-                    guard stream.ownsFocus(), self.intent == sequence else { throw WMFailure.focusChanged }
+                try tx.bindVideo(stream.id, slot: slot, matched: stream.initial) {
+                    self.foreground == pid && self.intent == sequence && self.activation == epoch &&
+                        NSEvent.pressedMouseButtons == 0
                 }
             } catch {
                 frames.retire(stream.id)
@@ -105,6 +113,7 @@ extension Executor {
             }
         } catch { return nil }
         known.insert(row.alias)
+        pendingCandidates[row.alias] = nil
         requestCut(Clock.now)
         return Feedback(tx, "Moonlight")
     }

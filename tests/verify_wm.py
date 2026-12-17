@@ -63,8 +63,13 @@ assert "afterClose.covers(hover.window" in (session_path.parent / "Hover.swift")
 assert not re.search(r"CGWarp|AXUIElement|activate\(|\.raise\(|Timer\(", close_focus)
 assert "topology.pointer()?.display == display" in controller
 stream = (session_path.parent / "Stream.swift").read_text()
-assert "stream.ownsFocus()" in stream and "tree.members.count == 1" in stream
-assert "observeOnly: true" in stream and "tx.tileStream(" in stream and "item.ownsFocus()" in stream
+assert "tree.members.count == 1" in stream and "tx.tileStream(" in stream and "item.ownsFocus()" in stream
+binding = stream.split("private func bindStream", 1)[1]
+assert "tx.bindVideo(" in binding and "self.foreground == pid" in binding and "self.activation == epoch" in binding
+assert "ownsFocus()" not in binding and "tx.apply(" not in binding and "tx.tileStream" not in binding
+passive = (session_path.parent / "Transactions.swift").read_text().split("package func bindVideo", 1)[1].split("package func rejoin", 1)[0]
+assert passive.count("port.read(") == 2 and "next.reattach(" in passive
+assert not re.search(r"(?:submit|perform|apply|focus|raise)\(", passive)
 assert not re.search(r"CGWarp|AXUIElement|\.activate\(|\.raise\(|requestClose|Timer\(", stream)
 assert "foreground: role" in controller and "observedStream: observedStream" in controller
 assert ".optionOnScreenAboveWindow, .optionIncludingWindow" in (session_path.parent / "ServerCut.swift").read_text()

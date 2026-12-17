@@ -97,6 +97,33 @@ package final class Transactions {
     package func reconnect(_ id: ManagedWindow, matched: Rect, current: () -> Bool) throws {
         guard !uncertain, redirect == nil, let alias = UInt32(exactly: id.alias),
               let home = pendingHomes[alias], home.identifies(id) else { throw WMFailure.identityChanged }
+        try observeMember(id, matched: matched, current: current) {
+            home.resident(id, frame: $0, screens: desk.screens)
+        }
+    }
+
+    // Qt may present a unique video surface before it will answer
+    // AXFocusedWindow. Bind a verified surface without granting it focus
+    // or trying to settle unrelated geometry. Only an explicit workspace
+    // action or the separate focus-gated fit path can later move it.
+    package func bindVideo(_ id: ManagedWindow, slot: Int, matched: Rect, current: () -> Bool) throws {
+        guard !uncertain, redirect == nil, let alias = UInt32(exactly: id.alias),
+              mayDiscover(alias), slot == desk.selected,
+              desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
+              !pendingHomes.values.contains(where: {
+                  let sameProcess = UInt64($0.pid) == id.process && $0.birth == id.birth
+                  return ($0.slot == slot) != sameProcess
+              }),
+              !Screen.parked(matched, on: desk.screens),
+              let screen = desk.screens.first(where: { desk.layout.visible[$0.panel.id] == Slot.id(slot) }),
+              matched.intersection(screen.work) > 0 else { throw WMFailure.refused }
+        try observeMember(id, matched: matched, current: current) { frame in
+            Resident(id, slot: slot, frame: frame, floating: true)
+        }
+    }
+
+    private func observeMember(_ id: ManagedWindow, matched: Rect, current: () -> Bool,
+                               resident: (Rect) -> Resident?) throws {
         func check() throws {
             guard current() else { throw WMFailure.stale }
         }
@@ -108,17 +135,18 @@ package final class Transactions {
         try check()
         let after = try port.read(members, confirming: [:], checking: check)
         guard let frame = after.frames[id], frame.matches(matched),
-              let saved = home.resident(id, frame: frame, screens: desk.screens)
+              let saved = resident(frame)
         else { throw WMFailure.noReadback }
         var next = desk
         try next.reattach(saved, first, after)
         try port.authorized()
         try check()
         desk = next
-        pendingHomes[alias] = nil
+        if let alias = UInt32(exactly: id.alias), pendingHomes.removeValue(forKey: alias) != nil {
+            recovery.rejoined = (recovery.rejoined ?? 0) + 1
+        }
         visibilitySettled = false
         commits += 1
-        recovery.rejoined = (recovery.rejoined ?? 0) + 1
         publish(after)
     }
 

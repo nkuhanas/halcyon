@@ -19,7 +19,17 @@ private func streamFixture(on index: Int, fitted: Bool = false) throws
     try tx.apply(.acquire)
     let video = fitted ? space : Rect(space.x + 90, space.y + 45, 980, 650)
     sink.frames[stream] = video
-    try tx.apply(.arrived(stream, slot, Placement(), floating: true), observeOnly: true)
+    // No AX focus on the first stable frames. A superseded read may not
+    // reserve the slot. A fresh current read attaches without any effect.
+    var checks = 0
+    refuses { try tx.bindVideo(stream, slot: slot, matched: video) {
+        checks += 1
+        return checks < 3
+    } }
+    refuses { try tx.bindVideo(stream, slot: slot, matched: video.offset(x: video.x + 50, y: video.y), current: { true }) }
+    refuses { try tx.bindVideo(stream, slot: slot + 1, matched: video, current: { true }) }
+    check(tx.desk.home(stream) == nil && sink.submitted == 0)
+    try tx.bindVideo(stream, slot: slot, matched: video, current: { true })
     check(sink.submitted == 0 && tx.desk.selection == stream && tx.desk.exposed(stream))
     return (tx, sink, stream, video)
 }
@@ -40,6 +50,19 @@ func checkStreamFit() throws {
     check(gate.next(stream, activation: 3, frame: video, now: 500_000_003) == .wait(600_000_003))
 
     for panel in 0...1 {
+        // First launch before Qt gives its title bar focus. The first
+        // navigation must already park the new window without a mouse click.
+        do {
+            let (tx, sink, id, frame) = try streamFixture(on: panel)
+            let slot = tx.desk.selected
+            let other = sink.frames[r.a]
+            check(tx.desk.home(id) == Slot.id(slot) && sink.frames[id] == frame)
+            try tx.apply(.owner(OwnerIntent(.workspace(slot + 1))))
+            check(Screen.parked(sink.frames[id]!, on: r.screens))
+            check(tx.desk.home(id) == Slot.id(slot) && sink.frames[r.a] == other)
+            try tx.apply(.owner(OwnerIntent(.workspace(slot))))
+            check(sink.frames[id] == frame && sink.frames[r.a] == other)
+        }
         for fitted in [true, false] {
             let (tx, sink, id, frame) = try streamFixture(on: panel, fitted: fitted)
             var holds = AdmissionHolds(guardian: 10, birth: 20)
@@ -121,5 +144,5 @@ func checkStreamFit() throws {
         check(try tx.tileStream(id, observed: frame, holds: &holds, authorize: {}))
         check(sink.submitted == 1 && !tx.uncertain && holds.count == 0)
     }
-    print("PASS · Moonlight fit on both banks, 34pt rail, single authorized target, drift and seven faults, no replay")
+    print("PASS · Moonlight launch before focus, park and fit on both banks, 34pt rail, single authorized target, drift and seven faults, no replay")
 }
