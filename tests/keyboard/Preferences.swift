@@ -32,9 +32,33 @@ func checkPreferences() throws {
         require(FileManager.default.fileExists(atPath: mode.path), "other profile did not disable")
         try store.enrollKeyboard("first", routes: routes, enabled: false)
         require(!FileManager.default.fileExists(atPath: mode.path), "bypass")
-        let status = KeyboardReport(profile: "first", revision: undone.revision, mode: .ready)
+        let namedStatus = try store.installKeyboard(Data(fixture.utf8), id: "status", routes: routes)
+        var status = KeyboardReport(profile: "first", revision: undone.revision, mode: .ready)
+        var owner = StreamOwner(parent: getpid())
+        let newer = StreamOwner(parent: getpid())
+        require(owner.ticket != nil && owner.ticket != newer.ticket, "distinct stream launches")
+        try store.stream(owner, active: true)
+        owner.remote = false
+        try store.stream(owner, active: true, switching: true)
+        let local = try store.streamOwner()
+        require(local == owner && !owner.remote, "local stream survives refresh")
+        do { try store.stream(newer, active: true); require(false, "competing stream") } catch PointerFailure.conflict {}
+        try store.stream(newer, active: false)
+        try store.stream(newer, active: true)
+        do { try store.stream(owner, active: true, switching: true); require(false, "late toggle") }
+        catch PointerFailure.conflict {}
+        try store.stream(newer, active: false)
+        do { try store.stream(owner, active: true, switching: true); require(false, "closed stream resurrected") }
+        catch PointerFailure.conflict {}
+        do { try store.stream(StreamOwner(parent: -1), active: true); require(false, "invalid stream") }
+        catch PointerFailure.conflict {}
+        try store.armSelection(change: 300)
+        require(store.consumeSelection() == 300 && store.consumeSelection() == nil, "file token consumed once")
+        status.streamTicket = newer.ticket
         try store.publishKeyboard(status)
         require(store.keyboardStatus() == status, "aggregate status")
+        let stillThere = try store.keyboard("status", routes: routes)
+        require(namedStatus == stillThere, "report is outside profile namespace")
     }
     print("PASS · independent profile, swaps, stale editor, reset, offline installation and enrollment")
 }

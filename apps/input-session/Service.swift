@@ -113,7 +113,11 @@ final class Service: NSObject {
         // A receiver may register its service after the USB notification.
         // One settling read, never a timer loop.
         guard awake && local else { return }
-        let follow = DispatchWorkItem { [weak self] in self?.refresh() }
+        let follow = DispatchWorkItem { [weak self] in
+            guard let self, !stopping, local && awake else { return }
+            keyboard.attachment(active: true)
+            refresh()
+        }
         settling = follow
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: follow)
     }

@@ -3,6 +3,7 @@ import DesktopProfile
 import Foundation
 import KeyboardPolicy
 import PointerPolicy
+import Synchronization
 
 package protocol KeyMappingPort {
     var list: [KeyService] { get }
@@ -18,6 +19,10 @@ package struct KeyLease {
     package private(set) var owned: [KeyService] = []
 
     package init() {}
+
+    /// A signed child confirmed these exact service lifetimes over its
+    /// anonymous reply pipe. This evidence never survives the owning process.
+    package init(acknowledged: [KeyService]) { owned = acknowledged }
 
     package mutating func reconcile(_ port: some KeyMappingPort) throws {
         owned.removeAll { !port.list.contains($0) }
@@ -125,6 +130,10 @@ enum Guardian {
     private var pending = Data()
     private var dirty = false
     private var stopped = false
+    private final class Receipt: Sendable {
+        let services = Mutex<[KeyService]>([])
+    }
+    private let acknowledged = Receipt()
     var reply: ((KeyReply) -> Void)?
 
     func start() throws {
@@ -134,6 +143,21 @@ enum Guardian {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
+        // EOF covers parent death. If the helper itself is killed, its
+        // defers cannot run. Take over *cleanup only*, after it has exited,
+        // under the same exclusive lease. Never adopt a table on startup.
+        process.terminationHandler = { [acknowledged] child in
+            guard child.terminationReason == .uncaughtSignal || child.terminationStatus != 0 else { return }
+            let last = acknowledged.services.withLock { $0 }
+            guard !last.isEmpty, let claim = try? PointerStore.installed.guardKeys() else { return }
+            defer { close(claim) }
+            var recovery = KeyLease(acknowledged: last)
+            let allowed = Set(last.map(\.device))
+            for _ in 0..<3 {
+                if let port = try? HIDKeyboards(allowed: allowed), recovery.release(port) { return }
+                usleep(25_000)
+            }
+        }
         try process.run()
         let readHandle = output.fileHandleForReading
         let fd = readHandle.fileDescriptor
@@ -165,6 +189,7 @@ enum Guardian {
         guard pending.last == 10 else { return }
         guard let value = try? JSONDecoder().decode(KeyReply.self, from: pending), value.services.count <= 16,
               Set(value.services.map(\.sender)).count == value.services.count else { failed(); return }
+        acknowledged.services.withLock { $0 = value.services }
         timeout?.cancel()
         timeout = nil
         pending.removeAll(keepingCapacity: true)

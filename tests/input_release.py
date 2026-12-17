@@ -117,6 +117,29 @@ class Bundles(unittest.TestCase):
         self.assertFalse(self.service.registered())
         self.assertFalse(self.host.live)
 
+    def test_mouse_status_cannot_mask_broken_keyboard_after_an_update(self):
+        state = dict(profile=self.revision, pid=100, birth=500, wheel="ready", states=["verified"])
+        receipt = dict(profile=self.revision, pid=100, birth=500, devices=1, mode="ready", connected=True)
+        marker = self.service.root / "keyboard.active"
+        keys.put(self.root / "Profiles" / self.revision / "profile.json", b'{"id":"sample","pointers":[]}')
+        self.host.live = True
+        with patch.object(self.service, "current", return_value=state), patch.object(release, "run") as call:
+            self.assertTrue(self.service.ready())
+            keys.put(marker, b"other")
+            self.assertTrue(self.service.ready())
+            call.assert_not_called()
+            keys.put(marker, b"sample")
+            call.return_value.returncode = 3
+            self.assertFalse(self.service.ready())
+            call.return_value.returncode = 0
+            for change in [dict(connected=False), dict(mode="mapping"), dict(birth=501),
+                           dict(pid=101), dict(profile="old"), dict(devices=0)]:
+                call.return_value.stdout = json.dumps({**receipt, **change})
+                self.assertFalse(self.service.ready(), change)
+            call.return_value.stdout = json.dumps(receipt)
+            self.assertTrue(self.service.ready())
+            self.assertEqual(call.call_args.args[-1], "--keyboard-status")
+
     def test_repeated_enable_update_and_bad_stage(self):
         with patch.object(self.service, "assess", return_value=dict(access=True, sender=True, tap=True)), \
              patch.object(self.service, "current", return_value=dict(profile=self.revision, wheel="ready")):

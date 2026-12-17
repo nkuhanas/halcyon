@@ -64,6 +64,25 @@ class Input(App):
             return None
         return json.loads(result.stdout)
 
+    def keyboard(self, selected):
+        # Presence of an installed map is deliberately insufficient. A bypass
+        # removes the enrollment marker and must remain a healthy mouse-only job.
+        marker = self.root / "keyboard.active"
+        if not os.path.lexists(marker):
+            return None
+        enrolled = checked(marker, limit=64).read_bytes().decode()
+        profile = self.root.parent / "Profiles" / selected / "profile.json"
+        if json.loads(checked(profile).read_bytes()).get("id") != enrolled:
+            return None
+        result = run(str(self.app / self.binary), "--keyboard-status", codes=(0, 3))
+        return json.loads(result.stdout) if result.returncode == 0 else {}
+
+    @staticmethod
+    def keyboard_ready(report, state):
+        return report is None or (report.get("mode") == "ready" and report.get("devices", 0) > 0
+                                  and report.get("connected") is True and report.get("profile") == state["profile"]
+                                  and report.get("pid") == state["pid"] and report.get("birth") == state["birth"])
+
     def summary(self):
         if not self.registered():
             return "installed · not enabled"
@@ -73,9 +92,14 @@ class Input(App):
         states = state["states"]
         count = sum(s != "offline" for s in states)
         mode = state["wheel"]
-        selected = state["profile"] == revision(self.root.parent)
+        active = revision(self.root.parent)
+        selected = state["profile"] == active
+        keyboard = self.keyboard(active) if selected else None
+        detail = ""
+        if keyboard is not None:
+            detail = " · keys + WM ready" if self.keyboard_ready(keyboard, state) else " · check keyboard status"
         return (f"active · {count}/{len(states)} attached · {states.count('verified')} confirmed · "
-                f"wheel {mode}" + ("" if selected else " · profile pending"))
+                f"wheel {mode}" + detail + ("" if selected else " · profile pending"))
 
     def assess(self):
         # A Terminal invocation can inherit another app's TCC decisions.
@@ -100,14 +124,15 @@ class Input(App):
         if not self.host.loaded(INPUT):
             return False
         data = self.current()
-        return data and data["profile"] == revision(self.root.parent) and data["wheel"] in ("inactive", "ready")
+        return (data and data["profile"] == revision(self.root.parent) and data["wheel"] in ("inactive", "ready")
+                and self.keyboard_ready(self.keyboard(data["profile"]), data))
 
     def start(self):
         if not self.host.loaded(INPUT):
             self.host.load(self.agent)
         elif not self.host.running(self.binary.name):
             self.host.start(INPUT)
-        wait_for(self.ready, 8, "Input has not confirmed the profile. Check tools/apps.sh status.")
+        wait_for(self.ready, 8, "Input has not confirmed the profile. Check tools/apps.sh status and keyboard status.")
 
     def refresh(self):
         with self.exclusive():

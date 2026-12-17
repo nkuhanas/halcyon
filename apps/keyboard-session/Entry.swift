@@ -73,7 +73,9 @@ import PointerPolicy
             // the request. Never silently stream under the desktop bindings.
             if starting {
                 for _ in 0..<50 {
-                    if let status = store.keyboardStatus(), status.mode == .ready, status.stream && status.remote { return }
+                    if let status = store.keyboardStatus(), status.mode == .ready,
+                       status.profile == snapshot.revision, status.stream && status.remote,
+                       status.streamTicket == owner.ticket { return }
                     usleep(20_000)
                 }
                 try? store.stream(owner, active: false)

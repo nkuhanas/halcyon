@@ -74,6 +74,9 @@ package struct KeyboardReport: Codable, Equatable, Sendable {
     package var utilityFailures: UInt64 = 0
     package var interrupted: UInt64 = 0
     package var stream = false
+    // Correlate an acknowledgement to this launch, even if the previous
+    // client left a "remote" receipt queued. No process address is exposed.
+    package var streamTicket: UUID?
     package var remote = false
 
     package init(profile: String, revision: String, mode: Mode) {
@@ -148,11 +151,11 @@ extension PointerStore {
     }
 
     package func publishKeyboard(_ state: KeyboardReport) throws {
-        try write(JSONEncoder().encode(state), to: folder.appendingPathComponent("keyboard-status.json"))
+        try write(JSONEncoder().encode(state), to: folder.appendingPathComponent("keyboard.status.json"))
     }
 
     package func keyboardStatus() -> KeyboardReport? {
-        guard let data = try? bytes(folder.appendingPathComponent("keyboard-status.json")),
+        guard let data = try? bytes(folder.appendingPathComponent("keyboard.status.json")),
               let value = try? JSONDecoder().decode(KeyboardReport.self, from: data),
               value.pid > 1, value.birth > 0, PointerStatus.birth(of: value.pid) == value.birth else { return nil }
         return value
@@ -162,10 +165,12 @@ extension PointerStore {
 package struct StreamOwner: Codable, Sendable, Equatable {
     package let pid: pid_t
     let birth: UInt64
+    package let ticket: UUID?
     package var remote: Bool
     package var live: Bool { pid > 1 && birth > 0 && PointerStatus.birth(of: pid) == birth }
     package init(parent: pid_t) {
         pid = parent
+        ticket = UUID()
         birth = PointerStatus.birth(of: pid)
         remote = true
     }
@@ -184,8 +189,11 @@ extension PointerStore {
         let lease = try lock("stream.lock")
         defer { close(lease) }
         let existing = try streamOwner()
-        guard owner.live, existing == nil || (owner.pid == existing?.pid && owner.birth == existing?.birth),
-              !switching || existing != nil else { throw PointerFailure.conflict }
+        guard owner.live, !switching || existing != nil else { throw PointerFailure.conflict }
+        if let existing {
+            guard owner.pid == existing.pid, owner.birth == existing.birth,
+                  !active || owner.ticket == existing.ticket else { throw PointerFailure.conflict }
+        }
         if active { try write(JSONEncoder().encode(owner), to: streamFile) }
         else if unlink(streamFile.path) != 0 && errno != ENOENT { throw PointerFailure.storage }
     }

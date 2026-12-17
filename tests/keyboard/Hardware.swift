@@ -52,7 +52,18 @@ func checkMappings() throws {
     stranger.values[external.sender] = external.mapping
     do { try lease.reconcile(stranger); require(false, "no implicit adoption") } catch KeyIssue.collision {}
     require(lease.release(stranger) && stranger.writes == 0, "left identical foreign table alone")
-    print("PASS · empty-only service mapping, hotplug, partial failure, conflict, conditional cleanup")
+    var afterLoss = KeyLease(acknowledged: [builtIn, external, returned])
+    stranger.list = [external, builtIn]
+    stranger.values[builtIn.sender] = other
+    require(afterLoss.release(stranger) && stranger.values[external.sender] == []
+            && stranger.values[builtIn.sender] == other && stranger.writes == 1,
+            "only acknowledged service and table survive helper death")
+    let recycled = KeyService(sender: external.sender, device: KeyDevice(vendor: 101, product: 205), integrated: false)
+    stranger.list = [recycled]
+    stranger.values[recycled.sender] = recycled.mapping
+    var stale = KeyLease(acknowledged: [external])
+    require(stale.release(stranger) && stranger.writes == 1, "reused service ID is not a lease")
+    print("PASS · empty-only service mapping, hotplug, partial failure, helper loss, conflict, conditional cleanup")
 }
 
 func checkQuartz() {

@@ -10,6 +10,7 @@ private struct Configuration: Sendable {
     let profile: ProfileSnapshot
     let preferences: KeyboardPreferences
     let plan: KeyPlan
+    let stream: StreamOwner?
     var revision: String { preferences.base + preferences.revision }
 
     init?() throws {
@@ -19,6 +20,7 @@ private struct Configuration: Sendable {
         guard let selected = try PointerStore.installed.keyboard(snapshot.profile.id,
             routes: Set(snapshot.profile.bindings.values)) else { throw KeyIssue.profile }
         preferences = selected
+        stream = try? PointerStore.installed.streamOwner()
         plan = try KeyPlan(selected.current, routes: selected.routes)
     }
 }
@@ -189,6 +191,9 @@ private struct Configuration: Sendable {
         guard filter.install() else { filter.stop(); tearDown(.access); return }
         self.filter = filter
         current = value
+        // Restore the correct side before the guardian makes this keyboard
+        // eligible. A later refresh reconciles any concurrent launcher change.
+        updateStream(value.stream)
         match(NSWorkspace.shared.frontmostApplication)
         let guardian = KeyGuardian()
         self.guardian = guardian
@@ -341,6 +346,7 @@ extension KeyboardService {
             state.refused = wm.refused
             state.uncertain = wm.unknown
             state.stream = filter?.engine.streaming == true
+            state.streamTicket = owner?.ticket
             state.remote = filter?.engine.remote == true
             lane.async { [state, store] in
                 do {
