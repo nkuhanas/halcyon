@@ -1,12 +1,12 @@
 import DesktopCore
 import WindowPlanner
 
-// The physical positions and application exceptions remain in Karabiner.
-// These are exclusively the existing private F13–F20 emissions.
+// The WM receives semantic actions only. Legacy transport profiles and
+// direct signed input share the same selection and lifetime checks.
 package enum Destination: String, CaseIterable, Sendable { case ghostty, yazi, firefox, obsidian }
 
 package enum Command: Equatable, Sendable {
-    case workspace(Int), send(Int), move(Side), focus(Side)
+    case workspace(Int), send(Int), move(Side), focus(Side), nudge(Side)
     case solo, fullscreen, float, close, launch(Destination)
 
     package var route: String {
@@ -15,6 +15,7 @@ package enum Command: Equatable, Sendable {
         case .send(let n): "send.\(n)"
         case .focus(let side): "focus.\(side.rawValue)"
         case .move(let side): "move.\(side.rawValue)"
+        case .nudge(let side): "nudge.\(side.rawValue)"
         case .solo: "window.solo"
         case .fullscreen: "window.fullscreen"
         case .float: "window.float"
@@ -34,6 +35,8 @@ package enum Command: Equatable, Sendable {
         for n in 1...20 { result += [.workspace(n), .send(n)] }
         return result
     }()
+    // Direct actions have no synthetic transport positions.
+    package static let direct: [Self] = [Side.left, .down, .up, .right].map(Self.nudge)
     private static let byRoute = Dictionary(uniqueKeysWithValues: available.map { ($0.route, $0) })
 
     package static func named(_ route: String, slots: Set<Int>) -> Self? {

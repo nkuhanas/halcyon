@@ -165,3 +165,16 @@ package struct ProfileSnapshot: Sendable {
         return Data(bytes)
     }
 }
+
+extension ProfileSnapshot {
+    // Desktop jobs need to know whether to reserve the legacy transport.
+    // Installation of a keyboard map, on its own, conveys no such authority.
+    package static let keyboardMarker = "keyboard.active"
+
+    package var keyboardEnrolled: Bool {
+        let location = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Halcyon/Input")
+            .appendingPathComponent(Self.keyboardMarker)
+        return (try? Self.read(location, limit: 64)) == Data(profile.id.utf8)
+    }
+}

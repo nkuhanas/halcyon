@@ -90,7 +90,7 @@ package struct NativeRail: Codable, Sendable, Equatable {
 
 /// Only the WM binds. The bar authenticates the writer before accepting pages or sending clicks.
 package enum RailEndpoint {
-    private static func directory() throws -> String {
+    package static func directory() throws -> String {
         var bytes = [CChar](repeating: 0, count: Int(PATH_MAX))
         let n = confstr(_CS_DARWIN_USER_TEMP_DIR, &bytes, bytes.count)
         var s = stat()
@@ -142,11 +142,13 @@ package enum RailEndpoint {
     }
 
     package enum Peer {
-        case bar, writer
+        case bar, writer, input
 
         func accepts(_ executable: String) -> Bool {
             let home = FileManager.default.homeDirectoryForCurrentUser
             switch self {
+            case .input:
+                return executable == home.appendingPathComponent("Applications/Halcyon Input.app/Contents/MacOS/halcyon-input").path
             case .writer:
                 let bundle = home.appendingPathComponent("Applications/Halcyon WM.app/Contents/MacOS/halcyon-wm")
                 return executable == bundle.path
@@ -168,7 +170,7 @@ package enum RailEndpoint {
     /// Bind both directions to the connected task, not a client-provided PID.
     /// Ad-hoc validation plus local installation paths is not an OS sandbox
     /// against a user who can replace those installations.
-    package static func authenticate(_ fd: Int32, expecting peer: Peer) throws {
+    package static func authenticate(_ fd: Int32, expecting peer: Peer, sameSigner: Bool = false) throws {
         var token = audit_token_t()
         var size = socklen_t(MemoryLayout.size(ofValue: token))
         var session: SecuritySessionId = 0
@@ -188,6 +190,26 @@ package enum RailEndpoint {
               proc_pidpath_audittoken(&token, &path, UInt32(path.count)) > 0,
               peer.accepts(String(decoding: path.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
         else { throw SessionError.transport }
+        if sameSigner {
+            var current: SecCode?
+            guard SecCodeCopySelf([], &current) == errSecSuccess, let current,
+                  let ours = signer(current), let theirs = signer(code),
+                  ours.certificate == theirs.certificate,
+                  theirs.identifier == (peer == .input ? "io.halcyon.input" : "io.halcyon.wm")
+            else { throw SessionError.transport }
+        }
+    }
+
+    private static func signer(_ code: SecCode) -> (identifier: String, certificate: Data)? {
+        var info: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
+        var image: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &image) == errSecSuccess, let image,
+              SecCodeCopySigningInformation(image, flags, &info) == errSecSuccess,
+              let data = info as? [String: Any], let id = data[kSecCodeInfoIdentifier as String] as? String,
+              let chain = data[kSecCodeInfoCertificates as String] as? [SecCertificate], let leaf = chain.first
+        else { return nil }
+        return (id, SecCertificateCopyData(leaf) as Data)
     }
 }
 

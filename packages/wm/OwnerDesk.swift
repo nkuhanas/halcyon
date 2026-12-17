@@ -289,6 +289,18 @@ package struct OwnerDesk: Sendable {
         guard let w = intent.target, let slot = home(w), exposed(w) else { throw WMFailure.noTarget }
         if selection != w { try advance(.pick(w, slot), tick: input.tick) }
         switch intent.command {
+        case .nudge(let side):
+            guard let tree = layout.trees[slot], tree.isFloating(w.id), tree.mask == nil,
+                  let display = layout.panel(for: slot),
+                  let area = screens.first(where: { $0.panel.id == display.id })?.work,
+                  let frame = input.frames[w] else { throw PlanError.refused(.boundary) }
+            // Keep the title reachable. Never move a float to a different
+            // display, steal it from the other bank or resize it for a nudge.
+            let dx = side == .left ? -80 : (side == .right ? 80 : 0)
+            let dy = side == .up ? -80 : (side == .down ? 80 : 0)
+            let x = dx == 0 ? frame.x : max(area.x, min(frame.x + dx, area.right - min(area.width, frame.width)))
+            let y = dy == 0 ? frame.y : max(area.y, min(frame.y + dy, area.bottom - min(area.height, frame.height)))
+            floatFrames[w] = frame.offset(x: x, y: y)
         case .move(let side): try advance(.move(w, slot, side), tick: input.tick)
         case .focus(let side): try advance(.focus(w, slot, side), tick: input.tick)
         case .float:

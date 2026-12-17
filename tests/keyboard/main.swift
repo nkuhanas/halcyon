@@ -22,6 +22,7 @@ do {
     if CommandLine.arguments.count == 1 {
         try checkEngine()
         try checkBounds()
+        try checkWire()
     } else if CommandLine.arguments.dropFirst() == ["benchmark"] {
         try benchmark(compiled(), target: key("7"))
     } else if CommandLine.arguments.dropFirst() == ["check"] {

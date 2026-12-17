@@ -39,7 +39,7 @@ final class Controller {
     private var railState: RailState?
     private var streaming = false
     private var rail: RailServer?
-    private lazy var keys = Shortcuts { [weak self] command in self?.input(command) }
+    private lazy var keys = Shortcuts { [weak self] command in self?.input(command) ?? false }
     private let landing = Landing()
     private var decoration: FocusDecoration?
 
@@ -69,7 +69,7 @@ final class Controller {
             // this fresh process. No old screen list crosses the lease.
             if order.resident { try WindowSession.eligible(resuming: order) }
             try topology.confirmCurrent()
-            let count = try keys.install(until: end)
+            let count = try keys.install(until: end, resident: order.resident)
             observeChanges()
             let state = try await executor.start()
             guard !closing else { return }
@@ -278,10 +278,11 @@ final class Controller {
         if !rest.suspended && (try? topology.confirmCurrent()) == nil { stop() }
     }
 
-    private func input(_ command: Command) {
-        guard !closing else { return }
-        guard order.kind == .desktop, active else { finish(.cancelled); return }
-        guard let role = foreground(), role.allows(command) else { return }
+    @discardableResult
+    private func input(_ command: Command) -> Bool {
+        guard !closing, active, !rest.suspended else { return false }
+        guard order.kind == .desktop else { finish(.cancelled); return false }
+        guard let role = foreground(), role.allows(command) else { return false }
         let focus = FocusStamp(railState?.selection, activation: fences.generation.load(ordering: .acquiring))
         // A quick terminal chord can follow an in-flight selection before
         // its page reaches the bar. Only the matching committed home can
@@ -294,7 +295,7 @@ final class Controller {
         guard requests.offer(command, at: Clock.now, pointer: pointer, focus: focus, home: home,
                              revision: railState?.revision, foreground: role) else {
             NSSound.beep()
-            return
+            return false
         }
         rebaseHover(on: pointer)
         cursorIntent = nil
@@ -314,6 +315,7 @@ final class Controller {
             decoration?.clear()
         }
         pump()
+        return true
     }
 
     private func pump() {

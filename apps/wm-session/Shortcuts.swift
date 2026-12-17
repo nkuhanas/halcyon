@@ -33,13 +33,18 @@ final class Shortcuts {
     private static weak var active: Shortcuts?
     private var handler: EventHandlerRef?
     private var refs: [EventHotKeyRef] = []
-    private let route: (Command) -> Void
+    private var keyboard: KeyboardServer?
+    private let route: (Command) -> Bool
 
-    init(_ route: @escaping (Command) -> Void) { self.route = route }
+    init(_ route: @escaping (Command) -> Bool) { self.route = route }
 
-    func install(until: UInt64) throws -> Int {
+    func install(until: UInt64, resident: Bool) throws -> Int {
         guard Self.active == nil, refs.isEmpty, Clock.now < until,
               let target = GetApplicationEventTarget(), !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
+        if resident, let profile = ProfileSnapshot.installed {
+            keyboard = try KeyboardServer(profile, connected: { [weak self] in self?.releaseTransport() }, offer: route)
+            if profile.keyboardEnrolled { return Shortcut.installed.count }
+        }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let status = InstallEventHandler(target, { _, event, _ in
             var key = EventHotKeyID()
@@ -48,7 +53,7 @@ final class Shortcuts {
                                                MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
                   key.signature == Shortcuts.signature, let command = Shortcut.commands[key.id]
             else { return OSStatus(eventNotHandledErr) }
-            MainActor.assumeIsolated { Shortcuts.active?.route(command) }
+            MainActor.assumeIsolated { _ = Shortcuts.active?.route(command) }
             return noErr
         }, 1, &type, nil, &handler)
         guard status == noErr else { throw TrialError.shortcut }
@@ -68,6 +73,12 @@ final class Shortcuts {
     }
 
     func uninstall() {
+        keyboard?.stop()
+        keyboard = nil
+        releaseTransport()
+    }
+
+    private func releaseTransport() {
         if Self.active === self { Self.active = nil }
         for ref in refs { UnregisterEventHotKey(ref) }
         refs.removeAll()

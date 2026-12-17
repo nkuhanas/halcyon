@@ -30,7 +30,7 @@ manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
 graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
 assert dependencies("WindowManager") == {
     "WindowManager", "WindowSession", "HalcyonEvents", "HalcyonActivity", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
-    "BarSession", "WorkspaceReports", "DesktopProfile", "HalcyonUI", "HalcyonAppearance",
+    "BarSession", "KeyboardLink", "WorkspaceReports", "DesktopProfile", "HalcyonUI", "HalcyonAppearance",
 }
 for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "PlannerFixtures"):
     assert not dependencies(name).intersection({"WindowSession", "OwnerDesktop", "WindowManager"})
@@ -175,6 +175,11 @@ for path in session.glob("*.swift"):
         assert source.count("Darwin.bind(") == source.count("Darwin.listen(") == 1
         assert "RailEndpoint.authenticate(fd, expecting: .bar)" in source
         assert "RailEndpoint.openSocket()" in source and "RailEndpoint.path()" in source
+    elif path.name == "KeyboardServer.swift":
+        assert source.count("KeyChannel.listen()") == source.count("KeyChannel.accept(fd)") == 1
+        assert not re.search(r"\b(?:bind|listen)\(", source.replace("KeyChannel.listen()", ""))
+        assert "profile.keyboardEnrolled" in source and "fence?.check(" in source
+        assert "offer(command)" in source and "request.route" in source
     else:
         assert not re.search(r"\b(?:bind|listen)\(", source), path
     if path.name != "Processes.swift":
@@ -190,6 +195,10 @@ for path in session.glob("*.swift"):
             assert "BarChild.capture" not in source
     assert "openBackup" not in source and "Restore AeroSpace" not in source
     assert '["enable", "on"]' not in source and '"/usr/bin/open"' not in source
+link = (root / "integrations/keyboard-link/Commands.swift").read_text()
+assert link.count("Darwin.bind(") == link.count("Darwin.listen(") == 1
+assert not re.search(r"\bsocket\(|AF_INET|NWListener|URLSession|CGEvent|NSAppleScript|AXUIElement", link)
+assert link.count("sameSigner: true") == 2 and "expecting: .input" in link and "expecting: .writer" in link
 incumbent = (root / "apps/wm-session/Incumbent.swift").read_text()
 assert re.findall(r'client\.path, (\[.*?\])', incumbent) == [
     '["subscribe", "mode-changed"]', '["subscribe", "mode-changed"]',

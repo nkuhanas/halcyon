@@ -126,9 +126,18 @@ func checkDesk() throws {
     check(focused.attention == a && focused.writes.isEmpty)
     try r.key(.move(.right), a)
     check(r.frames[a] == stable[b] && r.frames[b] == stable[a])
+    refuses { try r.key(.nudge(.right), a) }
     try r.key(.float, a)
     let free = Rect(49, 57, 603, 305)
     r.frames[a] = free
+    let neighbors = r.frames.filter { $0.key != a }
+    try r.key(.nudge(.right), a)
+    check(r.frames[a] == Rect(129, 57, 603, 305))
+    try r.key(.nudge(.down), a)
+    check(r.frames[a] == Rect(129, 137, 603, 305))
+    try r.key(.nudge(.left), a)
+    try r.key(.nudge(.up), a)
+    check(r.frames == neighbors.merging([a:free], uniquingKeysWith: { _, new in new }))
     try r.key(.workspace(2))
     check(!r.desk.exposed(a) && r.desk.exposed(c) && r.desk.exposed(d))
     try r.key(.workspace(1))

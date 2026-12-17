@@ -2,7 +2,7 @@ import AppKit
 import OwnerDesktop
 
 // The frontmost app is independent of both tiling membership and keyboard
-// ownership. Karabiner remains the only translator and side selector.
+// ownership. Only the active input provider selects the keyboard side.
 // A stream can be new, absent from the inventory, or in local input mode.
 package enum ForegroundGuard: Sendable {
     case local, stream, locked
