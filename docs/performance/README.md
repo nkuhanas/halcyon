@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Rooftops and Capture controls · 2026-12-16 Pacific
+
+[Measurements and caveats](rooftops/README.md) · [Recompute](../../tests/rooftops_cost.py) · [Native examples](../design/rooftops/README.md)
+
+Full detached Activity repaint rose from 2.547 to 3.813 ms p95. Scroll p95 in the synthetic RAM list rose from 5.111 to 6.945 ms. On two displays the refreshed Storm bar and guardian measured 20.59 MiB median physical footprint and 0.830% of one core including reaped helpers. The earlier Mocha run measured 34.91 MiB and 0.893%. Different session ages and panel histories prevent a causal memory comparison.
+
 ## Selection, stream and close focus · 2026-12-16 Pacific
 
 [Recompute the samples](../../tests/navigation_cost.py) · [Signed outcomes, costs and interruption](navigation/README.md)

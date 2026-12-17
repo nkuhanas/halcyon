@@ -2,8 +2,8 @@
 
 **Right-click the clock on either display** to open Activity. A regular click opens settings and includes an **Activity** button. Press the same clock shortcut or the close button to dismiss the panel. Your current app keeps keyboard focus.
 
-<img src="activity.png" width="420" alt="Recent activity with screenshot, placement hold, repair and workspace feed events">
-<img src="outline-menu.png" width="354" alt="Clock settings with Activity, Focus outline enabled and Poimandres Storm selected">
+<img src="../../design/rooftops/native/activity.png" width="420" alt="Recent activity with screenshot, placement hold, repair and workspace feed events">
+<img src="../../design/rooftops/native/appearance.png" width="400" alt="Clock settings with Activity, Focus outline enabled and Poimandres Storm selected">
 
 The images here use synthetic data. The real panel shows only your local events.
 
@@ -50,7 +50,7 @@ Use `--session` with the 12-character run ID from the row to narrow a query. JSO
 
 ## Capture
 
-Open **Halcyon Capture** in your Applications folder for the chooser. The following are this owner's physical routes. The app accepts named modes without knowing which keyboard generated them.
+Open **Halcyon Capture** in your Applications folder. When screen access is available the [chooser](../../design/rooftops/README.md#one-marker-for-capture) has one diamond below the four modes. Hover or press **←** and **→** to move it. Press **Return** to use the selected mode, click a mode directly, or press **Esc** to dismiss. The following are this owner's physical routes. The app accepts named modes without knowing which keyboard generated them.
 
 | Shortcut | Result |
 | --- | --- |
@@ -63,7 +63,7 @@ Open **Halcyon Capture** in your Applications folder for the chooser. The follow
 
 Esc cancels selection. For recording, drag to reposition or resize. Arrow keys nudge by one point and Shift increases the step to ten. Selections stay on their starting display. The preview reports actual output pixels. The compact timer expands on click and offers **Stop**. It sits below the camera housing on a notched screen and floats below the rail on other displays. This is an ordinary nonactivating AppKit panel. No private cutout API is needed.
 
-<img src="capture.png" width="820" alt="Synthetic Capture chooser, timer, saved-file cards, permission panel and region recording controls">
+<img src="../../design/rooftops/native/cards.png" width="820" alt="Synthetic Capture chooser, timer, saved-file cards, permission panel and region recording controls">
 
 PNG files go to `~/Pictures/Screenshots`, MP4 and GIF files to `~/Movies/Recordings`. Drag the thumbnail to attach a file, or use Open, Copy path, Markdown and the PNG Copy button. The save preview remains for about seven seconds and extends while hovered or dragged, up to another minute. Markdown links are local. Share the file separately if the reader is on another machine.
 

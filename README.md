@@ -14,7 +14,7 @@ tools/apps.sh repair all              # reuse installed apps
 tools/apps.sh update all              # build, sign, verify and update installed apps
 ```
 
-Click the **clock** or use **Theme** in a simulator or shadow window. Poimandres Storm and Catppuccin Mocha apply across open Halcyon surfaces for that profile. The choice persists across launches. No theme action changes macOS appearance, app contents or wallpaper.
+Click the **clock** or use **Theme** in a simulator or shadow window. [Rooftops](docs/design/rooftops/README.md) uses a flat rail with Poimandres Storm, Ivory and Catppuccin Mocha. The palette applies across open Halcyon surfaces for that profile. The choice persists across launches. No theme action changes macOS appearance, app contents or wallpaper.
 
 [Shared signing](docs/deltas/HAL-DELTA-0015.md) · [Product and profile](docs/deltas/HAL-DELTA-0016.md) · [Replacement costs](docs/performance/README.md)
 
@@ -22,7 +22,7 @@ Click the **clock** or use **Theme** in a simulator or shadow window. Poimandres
 
 **Right-click the clock** for recent activity or issues across Halcyon. Left-click for settings and themes. Muting the bar's alerts keeps logging on. To triage a problem, run `tools/apps.sh log --issues --since 2h`. Add `--follow` during reproduction or `--json` for structured output.
 
-Open **Halcyon Capture** for a chooser. In the original owner profile, **Caps+S** selects a region or Space then a window, **Caps+A** takes the pointer display, **Caps+R** selects or stops an MP4 and **Caps+Fn+S** selects a GIF. Capture runs on demand. The camera-housing card shows elapsed time and Stop. The local inspector can inspect a named file and extract a frame without starting a screen session.
+Open **Halcyon Capture** for the [mode chooser](docs/design/rooftops/README.md#one-marker-for-capture). Hover or use **←** and **→** to move the diamond. Click or press **Return** to choose a mode. **Esc** dismisses the panel. In the original owner profile, **Caps+S** selects a region or Space then a window, **Caps+A** takes the pointer display, **Caps+R** selects or stops an MP4 and **Caps+Fn+S** selects a GIF. Capture runs on demand. The camera-housing card shows elapsed time and Stop. The local inspector can inspect a named file and extract a frame without starting a screen session.
 
 [Controls and previews](docs/phases/SuiteUI/README.md) · [Native UI engine](docs/decisions/HAL-ADR-0002.md) · [Performance](docs/performance/ui-capture/README.md) · [Capture decision](docs/deltas/HAL-DELTA-0017.md) · [Activity decision](docs/deltas/HAL-DELTA-0018.md) · [UI and events](docs/deltas/HAL-DELTA-0019.md)
 
