@@ -67,13 +67,16 @@ private func verify(_ pids: [pid_t]) {
         let wm = identity(pids[2], executable: "halcyon-wm")
         let worker = identity(pids[3], executable: "halcyon-wm")
         guard wm.parent == 1, worker.parent == pids[2], worker.path == wm.path else { fail() }
-        if pids.count == 7 {
+        if legacyAwake {
+            let assertion = identity(pids[6], executable: "caffeinate")
+            guard assertion.parent == 1, assertion.path == "/usr/bin/caffeinate" else { fail() }
+        } else if pids.count == 7 {
             _ = identity(pids[5], executable: "Karabiner-Console-User-Server")
             _ = identity(pids[6], executable: "Karabiner-Core-Service")
         }
         if let pointer {
             let input = identity(pids[4], executable: pointer)
-            if pids.count == 6 {
+            if pids.count == 6 || legacyAwake {
                 let child = identity(pids[5], executable: pointer)
                 guard input.parent == 1, input.path == child.path, child.parent == pids[4] else { fail() }
             }
@@ -137,17 +140,18 @@ private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Wind
     }
     if pids.count >= 4 {
         var components = ["bar": group(0..<2), "wm": group(2..<4)]
-        if pids.count == 6 {
+        if pids.count == 6 || legacyAwake {
             components["input"] = group(4..<6)
             components["mappingGuard"] = group(5..<6) // subset, never sum with input
         } else if pointer != nil { components["pointer"] = group(4..<5) }
-        if pids.count == 7 { components["keyboardUser"] = group(5..<7) }
+        if legacyAwake { components["displayGuard"] = group(6..<7) }
+        else if pids.count == 7 { components["keyboardUser"] = group(5..<7) }
         if pids.count == 10 {
             components["modeStreams"] = group(4..<6)
             components["standby"] = group(6..<7)
             components["watcher"] = group(7..<10)
         }
-        let boundary = pids.count == 7 ? 5 : (pids.count == 10 || pointer == "LinearMouse" ? 4 : pids.count)
+        let boundary = pids.count == 7 ? (legacyAwake ? 6 : 5) : (pids.count == 10 || pointer == "LinearMouse" ? 4 : pids.count)
         return Window(native: group(0..<boundary), predecessor: boundary < pids.count ? group(boundary..<pids.count) : nil,
                       combined: group(0..<pids.count), components: components)
     }
@@ -158,10 +162,12 @@ private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Wind
 
 let args = Array(CommandLine.arguments.dropFirst())
 let cohort = args.first == "--cohort"
-let pointer = ["--karabiner": "halcyon-input", "--keyboard": "halcyon-input",
+let legacyAwake = args.first == "--legacy-awake"
+let pointer = ["--legacy-awake": "halcyon-input", "--native-awake": "halcyon-input",
+               "--karabiner": "halcyon-input", "--keyboard": "halcyon-input",
                "--input": "halcyon-input", "--linearmouse": "LinearMouse"][args.first ?? ""]
 let desktop = args.first == "--desktop" || pointer != nil
-let counts = ["--karabiner": [8], "--keyboard": [7], "--input": [6, 7], "--linearmouse": [6]]
+let counts = ["--legacy-awake": [8], "--native-awake": [7], "--karabiner": [8], "--keyboard": [7], "--input": [6, 7], "--linearmouse": [6]]
 guard (desktop && (counts[args.first ?? ""] ?? [5, 11]).contains(args.count)) || (cohort && [3, 4].contains(args.count)) ||
     (args.first == "--live" && args.count == 3) else { exit(64) }
 let pids = args.dropFirst().compactMap { pid_t($0) }

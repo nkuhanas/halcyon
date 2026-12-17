@@ -1,6 +1,7 @@
 """Collect a matched pair of observations. Never change a running process."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess as sub
 import sys
@@ -30,7 +31,26 @@ def one(*args):
     return group[0]
 
 
+def monitor_hold(pointer, view, result):
+    needed(view.get("displayGuard") == "held")
+    job = sub.run(["/bin/launchctl", "list", "io.nightstand.sleep-display"], capture_output=True,
+                  text=True, timeout=3)
+    if pointer == "--native-awake":
+        needed(job.returncode == 113)
+        return
+    match = re.search(r'"PID" = (\d+);', job.stdout)
+    needed(job.returncode == 0 and match)
+    pid = match.group(1)
+    needed(sub.check_output(["/bin/ps", "-p", pid, "-o", "command="], timeout=2,
+                            text=True).strip() == "/usr/bin/caffeinate -di")
+    result.append(pid)
+
+
 def cohort(pointer=None):
+    hold = pointer in ("--legacy-awake", "--native-awake")
+    requested = pointer
+    if hold:
+        pointer = "--keyboard"
     wm = json.loads(sub.check_output(["tools/wm.sh", "status", "--json"], timeout=4))
     bar = json.loads(sub.check_output(["tools/bar.sh", "status", "--json"], timeout=4))
     view = bar.get("view") or {}
@@ -77,12 +97,15 @@ def cohort(pointer=None):
                    watch, shell, one("aerospace", shell)]
     else:
         needed(wm["incumbent"] == "absent")
+    if hold:
+        monitor_hold(requested, view, result)
     return result
 
 
 if __name__ == "__main__":
     pointer = sys.argv[2] if len(sys.argv) == 3 else None
-    needed(len(sys.argv) in (2, 3) and pointer in (None, "--linearmouse", "--input", "--karabiner", "--keyboard")
+    needed(len(sys.argv) in (2, 3) and pointer in (None, "--linearmouse", "--input", "--karabiner", "--keyboard",
+                                                "--legacy-awake", "--native-awake")
            and Path(sys.argv[1]).name == "measure")
     try:
         start = cohort(pointer)
