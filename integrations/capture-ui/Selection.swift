@@ -12,6 +12,39 @@ package enum CaptureLayers {
     }
 }
 
+/// Pure front-to-back selection. Never click through an ambiguous
+/// foreground work layer and accidentally select a different app.
+package struct WindowPick: Equatable {
+    package let id: CGWindowID
+    package let pid: pid_t
+    package let layer: WorkspaceLayer
+    package let frame: CGRect
+    package let point: CGPoint
+
+    package static func choose(at point: CGPoint, in list: [[CFString: Any]], ignoring own: pid_t,
+                               client: (pid_t, WorkspaceLayer) -> (bundle: String?, suite: Bool)) -> Self? {
+        for row in list {
+            guard let level = row[kCGWindowLayer] as? Int, let layer = WorkspaceLayer(rawValue: level),
+                  let raw = row[kCGWindowBounds] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: raw),
+                  frame.contains(point) else { continue }
+            guard let pid = row[kCGWindowOwnerPID] as? pid_t else { return nil }
+            if pid == own || (row[kCGWindowAlpha] as? Double) == 0 { continue }
+            let app = client(pid, layer)
+            if CaptureLayers.omit(app.bundle) { continue }
+            guard layer == .tiled || app.suite, pid > 0,
+                  let id = row[kCGWindowNumber] as? CGWindowID, id != 0,
+                  let alpha = row[kCGWindowAlpha] as? Double, alpha > 0, alpha <= 1,
+                  frame.width >= 16, frame.height >= 16 else { return nil }
+            return Self(id: id, pid: pid, layer: layer, frame: frame, point: point)
+        }
+        return nil
+    }
+
+    package func matches(_ other: Self) -> Bool {
+        id == other.id && pid == other.pid && layer == other.layer && frame == other.frame
+    }
+}
+
 /// Input is already local to the origin display and flipped once by NSView.
 package struct Selection {
     package enum Tap: Equatable { case record, cancel, audio }

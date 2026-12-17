@@ -53,6 +53,7 @@ struct Checks {
     }
 
     static func geometry() throws {
+        try checkWindowPicks()
         try expect(CaptureLayers.omit("io.halcyon.wm") && CaptureLayers.omit("io.halcyon.capture") &&
                    !CaptureLayers.omit(nil) && !CaptureLayers.omit("io.halcyon.wm2") &&
                    !CaptureLayers.omit("io.halcyon.bar"), "only private overlay apps")
@@ -159,4 +160,32 @@ struct Checks {
                    stalled.receive(.streamStarted) == .none, "late callbacks")
         print("PASS · every start/stop ordering, duplicate stops, failed and late writer callbacks")
     }
+}
+
+private func checkWindowPicks() throws {
+    typealias Row = [CFString: Any]
+    func row(_ pid: pid_t, level: Int, number: UInt32 = 1, size: Int = 100) -> Row {
+        [kCGWindowOwnerPID: pid, kCGWindowNumber: number, kCGWindowLayer: level, kCGWindowAlpha: 1.0,
+         kCGWindowBounds: CGRect(x: 0, y: 0, width: size, height: size).dictionaryRepresentation]
+    }
+    func pick(_ rows: [Row], x: Int = 8) -> WindowPick? {
+        WindowPick.choose(at: CGPoint(x: x, y: 8), in: rows, ignoring: 41) { pid, _ in
+            switch pid {
+            case 42: ("io.halcyon.wm", false)
+            case 43: ("io.halcyon.example", true)
+            default: (nil, false)
+            }
+        }
+    }
+    let overlay = row(41, level: 1), strip = row(42, level: 1)
+    let pinned = row(43, level: 1), tile = row(44, level: 0, number: 2, size: 300)
+    let rows = [overlay, strip, pinned, tile]
+    guard let first = pick(rows), let nearby = pick(rows, x: 50),
+          let lowered = pick([row(43, level: 0), tile]) else { throw Failure(label: "missing pick") }
+    try expect(first.pid == 43 && first.layer == .floating && first.matches(nearby)
+               && !first.matches(lowered) && pick(rows, x: 110)?.pid == 44,
+               "pinned window, exposed tile and layer fence from pointer down to release")
+    try expect(pick([row(45, level: 1), tile]) == nil && pick([row(43, level: 1, size: 14), tile]) == nil,
+               "unknown or undersized float cannot expose the tile behind it")
+    print("PASS · captured pick honors workspace floats, outline exclusion and changed levels")
 }

@@ -30,7 +30,8 @@ struct Source {
         if let target = area.window {
             guard kind == .still, target.current,
                   let window = content.windows.first(where: { $0.windowID == target.id }),
-                  window.isOnScreen, window.windowLayer == 0, window.owningApplication?.processID == target.pid,
+                  window.isOnScreen, window.windowLayer == target.layer.rawValue,
+                  window.owningApplication?.processID == target.pid,
                   !CaptureLayers.omit(window.owningApplication?.bundleIdentifier),
                   window.frame == target.frame else { throw CaptureIssue.changed }
             let single = SCContentFilter(desktopIndependentWindow: window)

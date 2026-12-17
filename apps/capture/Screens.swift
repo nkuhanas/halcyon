@@ -40,31 +40,14 @@ struct DesktopCut: Equatable {
 
 /// Only a window explicitly chosen in Space mode. A hit is never resolved by
 /// an app name or title. Withhold on a changed front window, bounds or owner.
-struct WindowPick: Equatable {
-    let id: CGWindowID
-    let pid: pid_t
-    let frame: CGRect
-    let point: CGPoint
-
+extension WindowPick {
     static func at(_ point: CGPoint) -> Self? {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                     kCGNullWindowID) as? [[CFString: Any]] else { return nil }
-        for row in list {
-            guard let pid = row[kCGWindowOwnerPID] as? pid_t, pid != getpid(),
-                  let level = row[kCGWindowLayer] as? Int, level == 0,
-                  let id = row[kCGWindowNumber] as? CGWindowID,
-                  let raw = row[kCGWindowBounds] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: raw),
-                  frame.contains(point), (row[kCGWindowAlpha] as? Double ?? 0) > 0 else { continue }
-            if CaptureLayers.omit(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) { continue }
-            guard frame.width >= 16, frame.height >= 16 else { return nil }
-            return Self(id: id, pid: pid, frame: frame, point: point)
+        return choose(at: point, in: list, ignoring: getpid()) { pid, layer in
+            let app = NSRunningApplication(processIdentifier: pid)
+            return (app?.bundleIdentifier, layer == .floating && WorkspaceClient.accepts(app))
         }
-        return nil
-    }
-
-    func matches(_ other: Self) -> Bool {
-        id == other.id && pid == other.pid && frame == other.frame
     }
 
     var current: Bool { Self.at(point) == self }

@@ -34,7 +34,11 @@ source = Path("apps/capture/Source.swift").read_text()
 assert "config.captureMicrophone = false" in source
 assert "CaptureLayers.omit($0.bundleIdentifier)" in source
 assert "!CaptureLayers.omit(window.owningApplication?.bundleIdentifier)" in source
-assert "CaptureLayers.omit(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)" in Path("apps/capture/Screens.swift").read_text()
+screens = Path("apps/capture/Screens.swift").read_text()
+assert "let app = NSRunningApplication(processIdentifier: pid)" in screens
+assert "choose(at: point, in: list, ignoring: getpid())" in screens
+assert "layer == .floating && WorkspaceClient.accepts(app)" in screens
+assert "target.current" in source and "window.windowLayer == target.layer.rawValue" in source
 
 
 def cli(*args, expected=0):
