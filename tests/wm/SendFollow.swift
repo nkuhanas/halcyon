@@ -111,8 +111,32 @@ func checkSendFollow() throws {
         }, continuing: { fatalError() })
     }
     check(blocked.sink.submitted == writes && !blocked.tx.uncertain)
+    try checkCrossDisplaySteps()
     try checkDelayedSend()
     print("PASS · 12 → 4, 18 send/switch races, activation and expiry fences, source parking, latest destination")
+}
+
+private func checkCrossDisplaySteps() throws {
+    let r = try SendDesk()
+    let screens = r.tx.desk.screens
+    let parked = try r.panel.park(r.panel.work, avoiding: screens)
+    let target = r.laptop.work
+    let resized = target.offset(x: parked.x, y: parked.y)
+    check(parked.right == r.panel.bounds.x + 1)
+    check(screens.allSatisfy { resized.intersection($0.bounds) == 0 })
+    let steps = FrameSettlement.steps(from: parked, to: target, stream: false, revealingOn: screens)
+    guard steps == [.position, .size] else {
+        print("FAIL · attempted to shrink a parked tile entirely offscreen \(steps)")
+        throw WMFailure.noReadback
+    }
+    // If the temporary large frame touches the adjacent display, the
+    // position-first shortcut is not available.
+    let right = try Screen(id: r.panel.panel.id, number: 5, builtIn: false, main: false, scale: 1,
+                           bounds: Rect(target.right, 0, 2500, 1440), work: Rect(target.right, 34, 2500, 1406))
+    let beside = [r.laptop, right]
+    let corner = try right.park(right.work, avoiding: beside)
+    check(FrameSettlement.steps(from: corner, to: target, stream: false, revealingOn: beside) == [.size, .position])
+    check(FrameSettlement.steps(from: r.panel.work, to: target, stream: false, revealingOn: screens) == [.size, .position])
 }
 
 private func checkDelayedSend() throws {

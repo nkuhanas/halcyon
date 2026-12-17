@@ -71,12 +71,19 @@ package enum FrameSettlement {
         var result = [Step]()
         let moved = from.offset(x: to.x, y: to.y)
         let resize = needsResize(from, to, stream: stream) && !Screen.clippedAtEdge(moved, target: to, on: screens)
-        // Avoid asking a parked app to clamp its size to an offscreen
-        // location. Preserve shrink-first ordering for cross-display moves.
+        // A left-edge park on a large display can lose its last visible
+        // column if shrunk in place. Reveal first when the old size fits
+        // or only overflows into empty space beyond the smaller display.
         if resize && Screen.parked(from, on: screens), let panel = screens.first(where: {
             $0.work.intersection(to) == to.width * to.height
-        }), moved.intersection(panel.work) == moved.width * moved.height {
-            return [.position, .size]
+        }) {
+            if moved.intersection(panel.work) == moved.width * moved.height { return [.position, .size] }
+            let shrunk = to.offset(x: from.x, y: from.y)
+            if !stream, from.width > panel.work.width || from.height > panel.work.height,
+               screens.allSatisfy({ shrunk.intersection($0.bounds) == 0 &&
+                   ($0.panel.id == panel.panel.id || moved.intersection($0.bounds) == 0) }) {
+                return [.position, .size]
+            }
         }
         if resize, !stream, let at = stage(from: from, to: to, on: screens) {
             return [.stage(at), .size, .position]
