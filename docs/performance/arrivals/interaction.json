@@ -1,0 +1,40 @@
+{
+  "banks": 2,
+  "checkpointFailed": false,
+  "confirmed": 2,
+  "fresh": 2,
+  "held": 0,
+  "input": {
+    "count": 24,
+    "omitted": 0,
+    "queueNS": {
+      "max": 5894625,
+      "median": 1188041,
+      "p95": 5362667
+    },
+    "submittedNS": {
+      "max": 21157750,
+      "median": 14550834,
+      "p95": 19433583
+    },
+    "verifiedNS": {
+      "max": 121893208,
+      "median": 47565667,
+      "p95": 120379750
+    },
+    "withWrites": 23
+  },
+  "navigation": {
+    "coalesced": 0,
+    "cursorMatched": 8,
+    "cursorUnconfirmed": 0,
+    "cursorWithheld": 0,
+    "deferred": 0,
+    "received": 20,
+    "superseded": 0,
+    "verified": 20,
+    "withheld": 0
+  },
+  "rebinds": 0,
+  "unmatched": 0
+}

@@ -1,0 +1,30 @@
+{
+  "dateLocal": "2026-12-17",
+  "machine": "Apple M5, 16 GiB, macOS 26.6.2, two displays (2x and 1x)",
+  "toolchain": "Swift 6.3.3, Swift 6 strict concurrency, SwiftPM release, macOS 26.5 SDK",
+  "command": "tools/profile-desktop.sh --live --input",
+  "intervalsPerCohort": 2,
+  "samplesPerInterval": 241,
+  "periodMS": 250,
+  "before": {
+    "checkout": "9a282cf291694ac815db36c579cf7b5c50728a08",
+    "wm": "0946c22afeb7",
+    "bar": "7bdfe5857ff5",
+    "workload": "Existing signed desktop, eight recorded homes at initial inspection, ordinary use."
+  },
+  "intermediate": {
+    "checkout": "16d9bc6ce2eeed03ff4af773958e1229f688e71b",
+    "wm": "c367c216a37d",
+    "bar": "61eb6e60c923",
+    "workload": "Four observed worker interruptions. Discarded interrupted cost collection. One unticketed verified placement timing.",
+    "discoverySamples": 1,
+    "discoveryNS": 130167417
+  },
+  "after": {
+    "checkout": "a29ad4e22db74cbdee4897acee4ce2c5255858e8",
+    "wm": "9bd73d6bbf0a",
+    "bar": "61eb6e60c923",
+    "workload": "After the owner repeated the cross-display send, ten recorded homes at inspection, ordinary use. Geometry probe stopped before resource sampling. No concurrent build."
+  },
+  "interaction": "Separate cumulative snapshot of the first 24 verified owner operations in the last WM session, including 20 absolute selections. No key identities or window identifiers."
+}

@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Cross-display sends and new windows · 2026-12-17 Pacific
+
+[Measurements, workloads and limits](arrivals/README.md) · [Recompute](../../tests/arrivals_cost.py)
+
+The owner repeated the formerly failing transfer with no rail interruption. At the sampled checkpoint the WM had verified 20 selections without reconnecting. WM footprint averaged 19.22 MiB across two interval medians, down from 20.63 MiB. Package idle wakes increased. Mixed live placement submission took 19.43 ms p95, above the 5 ms aspiration. Different session ages and workloads prevent attributing resource differences to this fix.
+
 ## Files and Yazi · 2026-12-16 and 17 Pacific
 
 [Terminal and desktop measurements](files/README.md) · [Recompute](../../tests/files_cost.py)
