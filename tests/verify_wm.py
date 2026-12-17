@@ -59,6 +59,11 @@ close_focus = (session_path.parent / "CloseFocus.swift").read_text()
 assert "try await follow(" in close_focus and "afterClose: pending.display" in close_focus
 assert not re.search(r"CGWarp|AXUIElement|activate\(|\.raise\(|Timer\(", close_focus)
 assert "topology.pointer()?.display == display" in controller
+stream = (session_path.parent / "Stream.swift").read_text()
+assert "stream.ownsFocus()" in stream and "tree.members.count == 1" in stream
+assert "observeOnly: true" in stream and "tx.tileStream(" in stream and "item.ownsFocus()" in stream
+assert not re.search(r"CGWarp|AXUIElement|\.activate\(|\.raise\(|requestClose|Timer\(", stream)
+assert "foreground: role" in controller and "observedStream: observedStream" in controller
 assert ".optionOnScreenAboveWindow, .optionIncludingWindow" in (session_path.parent / "ServerCut.swift").read_text()
 assert not re.search(r"orderFront|becomeKey|makeKey|\.activate\(|AXUIElement|Timer\(|CGWindowList", outline)
 assert all(label not in binary.read_bytes() for label in (b"Open Ghostty", b"Browse with Yazi"))

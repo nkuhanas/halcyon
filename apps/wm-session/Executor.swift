@@ -66,6 +66,7 @@ actor Executor {
     var launchProbe = WindowProbe()
     var closes = CloseWatch()
     var closeFocus: CloseFocus?
+    var streamFit = StreamFit()
     let pointerOwnsFocus = ProfileSnapshot.installed?.profile.focusFollowsPointer == true
     var refusals = Refusals()
     var recheckAt: UInt64?

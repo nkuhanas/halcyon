@@ -62,13 +62,12 @@ extension Executor {
     private func reconcile(sequence: UInt64, pointer: PointerSample?, panels: [UInt32]?,
                            outline: inout OutlineObservation?) throws -> Feedback? {
         let (frames, tx) = try primary()
-        // Stream adoption on a fresh login can record an existing frame
-        // on an empty slot. Never tile, activate or send AX writes here.
         let stream = ForegroundGuard.current == .stream
         if stream && !fences.inbox.awaitingNavigation(sequence) {
             departures.pause()
-            return order.resident ? observeStream(frames, tx, sequence) : nil
+            return order.resident ? try observeStream(frames, tx, sequence) : nil
         }
+        streamFit.reset()
         let server = try ServerCut()
         let evidence = frames.losses(server, pending: departures.pending)
         switch try departures.inspect(evidence, now: Clock.now) {
@@ -165,37 +164,6 @@ extension Executor {
         }
         return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront && local,
                         landingDisplay: pinned ? pointer?.display : nil)
-    }
-
-    private func observeStream(_ frames: NativeFrames, _ tx: Transactions, _ sequence: UInt64) -> Feedback? {
-        let slot = tx.desk.selected
-        guard tx.desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
-              let pid = foreground, !frames.windows.values.contains(where: { $0.life.pid == pid }),
-              let life = try? Lifetime(pid), let server = try? ServerCut(),
-              let handles = try? NativeWindow.windows(life) else { return nil }
-        let panel = topology.screens[topology.destination(slot) - 1]
-        let rows = server.order.filter {
-            $0.layer == 0 && $0.pid == pid && $0.frame.width >= 120 && $0.frame.height >= 80
-                && $0.frame.intersection(panel.work) > 0
-        }
-        generation += 1
-        guard rows.count == 1, let row = rows.first, !known.contains(row.alias), frames.suspended[row.alias] == nil,
-              let stream = try? NativeWindow(row, server, topology.session, generation: generation, life: life,
-                                             handles: handles),
-              stream.isStream, stream.ownsFocus(), sequence == intent else { return nil }
-        do {
-            try frames.admit(stream)
-            do {
-                try tx.apply(.arrived(stream.id, slot, Placement(), floating: true), observeOnly: true) {
-                    guard stream.ownsFocus(), self.intent == sequence else { throw WMFailure.focusChanged }
-                }
-            } catch {
-                frames.retire(stream.id)
-                return nil
-            }
-        } catch { return nil }
-        known.insert(row.alias)
-        return Feedback(tx, "Moonlight")
     }
 
     private func deferCandidate(_ row: ServerCut.Row, epoch: UInt64) {

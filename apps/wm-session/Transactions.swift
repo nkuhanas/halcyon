@@ -62,6 +62,8 @@ package final class Transactions {
         package fileprivate(set) var constrainedArrivals = 0
         package fileprivate(set) var fittedSplits: Int?
         package fileprivate(set) var observedSplit: Bool?
+        package fileprivate(set) var streamTiles: Int?
+        package fileprivate(set) var streamConstrained: Int?
         package fileprivate(set) var lastIssue: TrialError?
         package init() {}
     }
@@ -169,6 +171,45 @@ package final class Transactions {
             recovery.constrainedArrivals += 1
             return result
         }
+    }
+
+    // A stream is first bound without moving it. Fit only that lifetime on
+    // its own selected workspace. This transaction cannot activate anything,
+    // take focus from a neighbor, or repair unrelated drift on the other bank.
+    package func tileStream(_ window: ManagedWindow, observed: Rect, holds: inout AdmissionHolds,
+                            authorize: () throws -> Void) throws -> Bool {
+        let page = desk.layout.selected
+        guard !uncertain, redirect == nil, holds.admits(window), desk.selection == window,
+              let tree = desk.layout.trees[page], tree.members == [window], tree.isFloating(window.id),
+              tree.mask == nil, desk.exposed(window), !Screen.parked(observed, on: desk.screens)
+        else { throw TrialError.refused }
+        let change = DesktopEdit.owner(OwnerIntent(.float, target: window))
+        var history = Redirect()
+        defer { if uncertain { holds.hold(window) } }
+        do {
+            _ = try perform(change, observeOnly: false, history: &history, current: { true },
+                            beforeDispatch: authorize, stream: (window, observed))
+        } catch {
+            // A rejected or late setter can leave the surface partly moved.
+            // Settle from independent cuts. Never repeat a setter or unpark
+            // another window in response to an indeterminate reply.
+            guard uncertain, let base = history.start, let request = history.sent[window] else { throw error }
+            let fresh = try stableCut(base, current: { true })
+            guard let actual = fresh.frames[window], !Screen.parked(actual, on: desk.screens),
+                  fresh.frames.allSatisfy({ $0.key == window || base.frames[$0.key] == $0.value })
+            else { throw TrialError.unverified }
+            let tiled = request.verified(actual, screens: desk.screens)
+            var observation = Redirect()
+            _ = try perform(tiled ? change : .noticed(window), observeOnly: true, history: &observation,
+                            current: { true }, beforeDispatch: {}, stable: fresh)
+            if !tiled {
+                holds.hold(window)
+                recovery.streamConstrained = (recovery.streamConstrained ?? 0) + 1
+                return false
+            }
+        }
+        recovery.streamTiles = (recovery.streamTiles ?? 0) + 1
+        return true
     }
 
     // Only absolute navigation can replace an in-progress navigation.
@@ -306,7 +347,8 @@ package final class Transactions {
 
     private func perform(_ change: DesktopEdit, observeOnly: Bool, history: inout Redirect,
                          current: () -> Bool, beforeDispatch: () throws -> Void,
-                         stable: FrameSample? = nil) throws -> Outcome {
+                         stable: FrameSample? = nil,
+                         stream: (window: ManagedWindow, frame: Rect)? = nil) throws -> Outcome {
         func check() throws {
             guard current() else { throw NewDestination() }
         }
@@ -324,6 +366,11 @@ package final class Transactions {
         // positions. Do not send an already issued, identical effect twice.
         let work = proposal.writes.filter { !history.repeating($0) }
         if observeOnly && !work.isEmpty { throw WMFailure.refused }
+        if let stream {
+            guard before.frames[stream.window] == stream.frame,
+                  work.allSatisfy({ $0.window == stream.window && $0.visible })
+            else { throw WMFailure.drift }
+        }
         let planned = Clock.now
         try check()
         try beforeDispatch()
@@ -335,7 +382,10 @@ package final class Transactions {
             // Recheck after AX validation and before each setter. A
             // superseded half-move needs independent settlement.
             if firstSubmission == nil { firstSubmission = Clock.now }
-            try port.submit(request, checking: check) {
+            try port.submit(request, checking: {
+                try check()
+                if stream != nil { try beforeDispatch() }
+            }) {
                 try check()
                 uncertain = true
                 writes += 1

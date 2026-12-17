@@ -39,6 +39,7 @@ do {
     try checkTransactions()
     try checkNavigation()
     try checkWorkspaceCursor()
+    try checkStreamFit()
     try checkSettlement()
     try checkTimeoutRecovery()
     try checkConstrainedArrival()
