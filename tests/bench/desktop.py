@@ -47,7 +47,19 @@ def cohort(pointer=None):
         needed(wm["incumbent"] == "absent")
         chosen, absent = ("LinearMouse", "halcyon-input") if pointer == "--linearmouse" else ("halcyon-input", "LinearMouse")
         needed(not members(absent))
-        result.append(one(chosen))
+        if chosen == "halcyon-input":
+            parent = one(chosen, "1")
+            result.append(parent)
+            if pointer == "--keyboard" or (pointer == "--input" and members(chosen, parent)):
+                result.append(one(chosen, parent))
+                report = json.loads(sub.check_output([str(Path.home() / "Applications/Halcyon Input.app"
+                                                          / "Contents/MacOS/halcyon-input"),
+                                                      "--keyboard-status"], timeout=3))
+                needed(report["mode"] == "ready" and report["connected"] and str(report["pid"]) == parent
+                       and report["profile"] == login["profileRevision"])
+            needed(len(members(chosen)) == len(result) - 4)
+        else:
+            result.append(one(chosen))
         if pointer in ("--karabiner", "--keyboard"):
             for name in ("Karabiner-Console-User-Server", "Karabiner-Core-Service"):
                 # pgrep truncates long Darwin process names. Match the full
