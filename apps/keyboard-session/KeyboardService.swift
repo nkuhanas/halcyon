@@ -33,6 +33,7 @@ private struct Configuration: Sendable {
     private let lane = DispatchQueue(label: "io.halcyon.input.keys", qos: .userInitiated)
     private let store = PointerStore.installed
     private let wm = KeyboardClient()
+    private var latencies = AdmissionWindow()
     private let utilities = KeyboardUtilities()
     private var guardian: KeyGuardian?
     private var filter: KeyFilter?
@@ -63,6 +64,7 @@ private struct Configuration: Sendable {
         alive = true
         active = true
         wm.changed = { [weak self] in self?.publish() }
+        wm.admissionElapsed = { [weak self] elapsed in self?.latencies.add(nanoseconds: elapsed) }
         utilities.failed = { [weak self] in
             guard let self else { return }
             state.utilityFailures &+= 1
@@ -237,6 +239,7 @@ private struct Configuration: Sendable {
         clipboard = nil
         current = nil
         wm.stop()
+        latencies = AdmissionWindow()
         utilities.cancel()
         if mode != state.mode && [.mapping, .invalid, .access, .unavailable, .interrupted, .unrecognized].contains(mode) {
             Activity.record(.warning, .requestHeld, mode == .access ? .access : .unavailable)
@@ -342,6 +345,8 @@ extension KeyboardService {
             guard let self else { return }
             publication = nil
             state.connected = wm.ready
+            state.pending = wm.pending
+            state.admission = latencies.summary
             state.admitted = wm.admitted
             state.refused = wm.refused
             state.uncertain = wm.unknown

@@ -28,7 +28,13 @@ def command(app, mode, directory):
                   f"{view['occupied']} with mappings · legacy owner {'present' if view['incumbent'] else 'absent'}")
             if report:
                 print(f"Requests · {report['admitted']} admitted · {report['refused']} refused · "
-                      f"{report['uncertain']} uncertain · {report['utilityFailures']} utility failures")
+                      f"{report['uncertain']} uncertain · {report.get('pending', 0)} pending · "
+                      f"{report['utilityFailures']} utility failures")
+                times = report.get("admission")
+                if times:
+                    points = " · ".join(f"{k[:-2]} {times[k]}" for k in ("p50US", "p95US", "p99US", "maxUS")
+                                        if k in times)
+                    print(f"WM admission round trip · latest {times['count']} admitted · µs · {points}")
             return
         if mode == "bypass":
             run(executable, "--keyboard-bypass")

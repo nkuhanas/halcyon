@@ -60,5 +60,15 @@ func checkPreferences() throws {
         let stillThere = try store.keyboard("status", routes: routes)
         require(namedStatus == stillThere, "report is outside profile namespace")
     }
+    var window = AdmissionWindow()
+    require(window.summary == nil, "no synthetic samples")
+    for index in 1...19 { window.add(nanoseconds: UInt64(index) * 1_000) }
+    require(window.summary?.p95US == nil && window.summary?.p99US == nil, "no unsupported tails")
+    window.add(nanoseconds: 20_000)
+    require(window.summary?.p95US == 19, "nearest rank")
+    for index in 21...300 { window.add(nanoseconds: UInt64(index) * 1_000) }
+    let tail = window.summary
+    require(tail?.count == 256 && tail?.p50US == 172 && tail?.p95US == 288
+        && tail?.p99US == 298 && tail?.maxUS == 300, "bounded WM latency window")
     print("PASS · independent profile, swaps, stale editor, reset, offline installation and enrollment")
 }

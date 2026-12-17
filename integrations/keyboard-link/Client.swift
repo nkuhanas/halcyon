@@ -11,11 +11,17 @@ import Foundation
     private var profile: String?
     private var next: UInt64 = 0
     private var completed: UInt64 = 0
+    private static let capacity: UInt64 = 12
+    // Couple timestamps to the existing bounded sequence window. Never
+    // enqueue a second task or a marker message to measure a key press.
+    private var sent = [UInt64](repeating: 0, count: Int(KeyboardClient.capacity))
     private var connecting = false
     private var failures = 0
     private var retry: DispatchWorkItem?
     private var expiry: DispatchWorkItem?
     package var changed: (() -> Void)?
+    package var admissionElapsed: ((UInt64) -> Void)?
+    package var pending: UInt64 { next - completed }
     package var ready: Bool { seat != nil }
     package private(set) var admitted: UInt64 = 0
     package private(set) var refused: UInt64 = 0
@@ -45,7 +51,8 @@ import Foundation
         expiry = nil
         let connected = seat != nil
         seat = nil
-        unknown &+= next - completed
+        unknown &+= pending
+        sent = [UInt64](repeating: 0, count: Int(Self.capacity))
         completed = 0
         next = 0
         if connected { changed?() }
@@ -108,9 +115,14 @@ import Foundation
             guard seat != nil, completed < next, number == completed + 1 else { return false }
             completed += 1
             admitted &+= 1
+            let slot = Int(number % Self.capacity)
+            let start = sent[slot], end = KeyChannel.now
+            sent[slot] = 0
+            if start <= end { admissionElapsed?(end - start) }
         case .refused(let number):
             guard seat != nil, completed < next, number == completed + 1 else { return false }
             completed += 1
+            sent[Int(number % Self.capacity)] = 0
             refused &+= 1
         }
         if completed == next { expiry?.cancel(); expiry = nil }
@@ -119,13 +131,15 @@ import Foundation
     }
 
     package func send(_ route: String, foreground: pid_t, now: UInt64) {
-        guard let seat, let session, next - completed < 12, next < UInt64.max else {
+        guard let seat, let session, pending < Self.capacity, next < UInt64.max else {
             refused &+= 1
             changed?()
             return
         }
         next += 1
+        sent[Int(next % Self.capacity)] = now
         watch()
         session.send(OwnerCommand(seat, sequence: next, sent: now, route: route, foreground: foreground))
+        if pending == 1 { changed?() }
     }
 }

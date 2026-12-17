@@ -54,6 +54,37 @@ package struct KeyboardPreferences: Equatable, Sendable {
     package mutating func reset() { replacements.removeAll() }
 }
 
+/// Completed WM admissions only. Keep durations in memory and publish only
+/// the last 256 requests' aggregate. No keys, routes or event timestamps.
+package struct AdmissionWindow: Sendable {
+    package struct Summary: Codable, Equatable, Sendable {
+        package let count: Int
+        package let p50US, maxUS: UInt64
+        package let p95US, p99US: UInt64?
+    }
+
+    private static let capacity = 256
+    private var samples: [UInt64] = []
+    private var cursor = 0
+
+    package init() { samples.reserveCapacity(Self.capacity) }
+
+    package mutating func add(nanoseconds: UInt64) {
+        if samples.count < Self.capacity { samples.append(nanoseconds / 1_000) }
+        else { samples[cursor] = nanoseconds / 1_000 }
+        cursor = (cursor + 1) % Self.capacity
+    }
+
+    package var summary: Summary? {
+        let sorted = samples.sorted(), count = sorted.count
+        guard count > 0 else { return nil }
+        func percentile(_ p: Int) -> UInt64 { sorted[(p * count - 1) / 100] }
+        return Summary(count: count, p50US: percentile(50), maxUS: sorted[count-1],
+                       p95US: count >= 20 ? percentile(95) : nil,
+                       p99US: count >= 100 ? percentile(99) : nil)
+    }
+}
+
 package struct KeyboardReport: Codable, Equatable, Sendable {
     package enum Mode: String, Codable, Sendable {
         case inactive, preparing, ready, incumbent, suspended, unavailable, interrupted
@@ -68,6 +99,8 @@ package struct KeyboardReport: Codable, Equatable, Sendable {
     package var devices = 0
     package var external = 0
     package var connected = false
+    package var pending: UInt64 = 0
+    package var admission: AdmissionWindow.Summary?
     package var admitted: UInt64 = 0
     package var refused: UInt64 = 0
     package var uncertain: UInt64 = 0
