@@ -56,7 +56,10 @@ assert reconcile.index("let focus = FocusRead(") < reconcile.index("outline = Ou
 assert reconcile.index("guard CursorFocus.accepts(") < reconcile.index("try tx.notice(")
 assert "closeFocus = CloseFocus(after:" in reconcile and "try await keepCursorFocus(sequence)" in reconcile
 close_focus = (session_path.parent / "CloseFocus.swift").read_text()
-assert "try await follow(" in close_focus and "afterClose: pending.display" in close_focus
+assert "try await follow(" in close_focus and "afterClose: pending" in close_focus
+assert "reflow: removal.reflow" in reconcile and "reflow.sequence == desk.lastSequence" in close_focus
+assert "guard closeFocus == nil, !closes.affects" in reconcile
+assert "afterClose.covers(hover.window" in (session_path.parent / "Hover.swift").read_text()
 assert not re.search(r"CGWarp|AXUIElement|activate\(|\.raise\(|Timer\(", close_focus)
 assert "topology.pointer()?.display == display" in controller
 stream = (session_path.parent / "Stream.swift").read_text()

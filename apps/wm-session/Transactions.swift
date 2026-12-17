@@ -16,6 +16,9 @@ package struct Outcome: Sendable {
     package let attention: ManagedWindow?
     package let planNS, dispatchNS, readbackNS: UInt64
     package let firstSubmission: UInt64?
+    // Only a verified departure hands its actual post-layout frames to
+    // focus reconciliation. Never use the old tree or planned rectangles.
+    package let reflow: FrameSample?
 }
 
 package final class Transactions {
@@ -413,8 +416,10 @@ package final class Transactions {
         commits += 1
         uncertain = false
         checkpoint?(desk, after)
+        let reflow: FrameSample? = if case .departed = change { after } else { nil }
         return Outcome(changed: work.count, attention: proposal.attention, planNS: planned - start,
-                       dispatchNS: sent - planned, readbackNS: Clock.now - sent, firstSubmission: firstSubmission)
+                       dispatchNS: sent - planned, readbackNS: Clock.now - sent,
+                       firstSubmission: firstSubmission, reflow: reflow)
     }
 }
 

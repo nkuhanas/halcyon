@@ -248,8 +248,9 @@ final class NativeWindow {
 
     // Shared by owner attention and resident workspace-local stacking.
     // Raising alone never verifies either placement or window order.
-    func validateRaise() throws {
-        _ = try read(ServerCut(single: number))
+    func validateRaise(expected: Rect? = nil) throws {
+        let frame = try read(ServerCut(single: number))
+        if let expected, frame != expected { throw WMFailure.drift }
         guard Self.ordinary(element), application?.isTerminated == false, life.current else {
             throw WMFailure.identityChanged
         }

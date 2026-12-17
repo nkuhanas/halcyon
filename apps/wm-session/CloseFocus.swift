@@ -29,9 +29,9 @@ extension Screen {
     }
 }
 
-// The compositor may activate another display before or after reflow. A
-// confirmed removal opens one short opportunity to return focus to a local
-// survivor. Never poll continuously or reissue a submitted focus change.
+// A compositor can activate a different window on either display while
+// its siblings are moving. Only a committed removal can nominate a target.
+// The native hit and the verified final frame must agree on that target.
 package struct CloseFocus: Sendable {
     package enum Step: Equatable {
         case finished, wait(UInt64), restore(ManagedWindow), receive
@@ -41,14 +41,39 @@ package struct CloseFocus: Sendable {
     private let revision: UInt64
     private let sequence: UInt64
     private let started: UInt64
+    private let scale: Int
+    private let targets: [UInt64: (window: ManagedWindow, frame: Rect)]
 
-    package init?(after desk: OwnerDesk, pointer: PointerSample?, sequence: UInt64, now: UInt64) {
-        guard desk.screens.count > 1, let pointer,
-              CursorFocus.ownsSelection(pointer, in: desk) else { return nil }
+    package init?(after desk: OwnerDesk, reflow: FrameSample?, pointer: PointerSample?,
+                  sequence: UInt64, now: UInt64) {
+        guard let pointer, CursorFocus.ownsSelection(pointer, in: desk),
+              let reflow, reflow.sequence == desk.lastSequence,
+              let screen = desk.screens.first(where: { $0.panel.id == pointer.display }),
+              let tree = desk.layout.trees[desk.layout.selected],
+              desk.screens.count > 1 || tree.members.count > 1 else { return nil }
         display = pointer.display
+        scale = screen.panel.scale
+        var visible: [UInt64: (ManagedWindow, Rect)] = [:]
+        for id in tree.members where desk.layout.placed(id, in: desk.layout.selected)?.visible == true {
+            guard let frame = reflow.frames[id], frame.valid else { return nil }
+            visible[id.alias] = (id, frame)
+        }
+        targets = visible
         revision = desk.layout.version.revision
         self.sequence = sequence
         started = now
+    }
+
+    func expected(_ target: ManagedWindow) -> Rect? {
+        guard let binding = targets[target.alias], binding.window == target else { return nil }
+        return binding.frame
+    }
+
+    package func covers(_ target: ManagedWindow, at point: PointerSample?, now: UInt64) -> Bool {
+        guard let point, point.display == display, now >= started, now - started < 300 * Clock.ms,
+              let frame = expected(target) else { return false }
+        return (frame.x * scale ..< frame.right * scale).contains(point.x)
+            && (frame.y * scale ..< frame.bottom * scale).contains(point.y)
     }
 
     package func next(in desk: OwnerDesk, pointer: PointerSample?, hit: UInt64, actual: ManagedWindow?,
@@ -56,9 +81,10 @@ package struct CloseFocus: Sendable {
         guard current == sequence, local, buttons == 0, now >= started, now - started < 300 * Clock.ms,
               revision == desk.layout.version.revision, pointer?.display == display,
               CursorFocus.ownsSelection(pointer, in: desk) else { return .finished }
-        if let actual, desk.exposed(actual), desk.home(actual) != desk.layout.selected {
-            if desk.selection == nil { return .receive }
-            if let target = HoverMap(desk)[hit], desk.home(target) == desk.layout.selected {
+        if let actual, desk.exposed(actual) {
+            if desk.selection == nil, desk.home(actual) != desk.layout.selected { return .receive }
+            if let target = targets[hit]?.window,
+               covers(target, at: pointer, now: now), target != actual || target != desk.selection {
                 return .restore(target)
             }
         }
@@ -92,7 +118,10 @@ extension Executor {
         switch pending.next(in: tx.desk, pointer: point, hit: hit, actual: actual?.id,
                             sequence: intent, now: now, local: ForegroundGuard.current == .local,
                             buttons: NSEvent.pressedMouseButtons) {
-        case .finished: return nil
+        case .finished:
+            // A deferred ordinary focus notice can now follow the real foreground.
+            if actual?.id != tx.desk.selection { requestCut(now) }
+            return nil
         case .wait(let due):
             closeFocus = pending
             requestCut(due)
@@ -105,7 +134,7 @@ extension Executor {
             // Reuse hit, button, lifetime, permission and focus readback
             // fences. A stationary pointer needs no dwell after reflow.
             let (reply, _) = try await follow(Hover(window: target, entered: now), sequence: sequence,
-                                              pointer: token, afterClose: pending.display)
+                                              pointer: token, afterClose: pending)
             requestCut(Clock.now)
             return reply
         }

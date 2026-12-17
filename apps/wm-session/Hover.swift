@@ -119,7 +119,7 @@ extension Executor {
     // Hover has its own admission. Discovery, a redundant foreground
     // notification or a settling workspace must not consume the gesture.
     func follow(_ hover: Hover, sequence: UInt64, pointer: UInt64,
-                afterClose: DisplayID? = nil) async throws -> (Feedback?, UInt64?) {
+                afterClose: CloseFocus? = nil) async throws -> (Feedback?, UInt64?) {
         let (frames, tx) = try primary()
         guard let item = frames.windows[hover.window], tx.desk.exposed(item.id),
               departures.pending.isEmpty, !closes.contains(item.id),
@@ -135,7 +135,9 @@ extension Executor {
         // and again between raising the window and activating its app.
         func authorize() async throws {
             let hit = await MainActor.run {
-                if let afterClose, topology.pointer()?.display != afterClose { return UInt64(0) }
+                if let afterClose, !afterClose.covers(hover.window, at: topology.pointer(), now: Clock.now) {
+                    return UInt64(0)
+                }
                 return Hover.hit()
             }
             try frames.grant.check(item)
@@ -145,11 +147,16 @@ extension Executor {
                   foreground == before || foreground == item.life.pid else { throw WMFailure.focusChanged }
         }
         if item.ownsFocus() {
-            if afterClose == nil { hoverCosts.current() }
+            if afterClose != nil {
+                // The compositor already chose the correct window. Recheck
+                // the hit and only synchronize our selection, never raise.
+                do { try await authorize() }
+                catch is WMFailure { return (nil, nil) }
+            } else { hoverCosts.current() }
         } else {
             var dispatched = false
             do {
-                try item.validateRaise()
+                try item.validateRaise(expected: afterClose?.expected(item.id))
                 try await authorize()
                 dispatched = true
                 try item.raise()

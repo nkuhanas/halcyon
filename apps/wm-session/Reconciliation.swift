@@ -120,6 +120,9 @@ extension Executor {
             }
             if item.isStream { return nil }
             if tx.desk.selection != item.id {
+                // The transient app fallback is not an owner choice. Do
+                // not advance the revision under the pending reflow hit.
+                guard closeFocus == nil, !closes.affects(tx.desk.selected) else { return nil }
                 guard CursorFocus.accepts(item.id, in: tx.desk, pointer: pointer, enabled: pointerOwnsFocus)
                 else { return nil }
                 guard try tx.notice(item.id, current: { sequence == intent }) else { return nil }
@@ -159,8 +162,9 @@ extension Executor {
         let pinned = pointerOwnsFocus && tx.desk.screens.count > 1
         let local = !pinned || CursorFocus.ownsSelection(pointer, in: tx.desk)
         closeFocus = nil
-        if pinned, closedSelection, !observingStream, sequence == intent {
-            closeFocus = CloseFocus(after: tx.desk, pointer: pointer, sequence: sequence, now: Clock.now)
+        if pointerOwnsFocus, closedSelection, !observingStream, sequence == intent {
+            closeFocus = CloseFocus(after: tx.desk, reflow: removal.reflow, pointer: pointer,
+                                    sequence: sequence, now: Clock.now)
         }
         return Feedback(tx, "Layout updated", land: tx.desk.selection == nil && removedFront && local,
                         landingDisplay: pinned ? pointer?.display : nil)
