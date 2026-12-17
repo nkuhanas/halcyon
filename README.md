@@ -1,13 +1,16 @@
 # Halcyon
 
-Halcyon is a native Swift desktop suite and agent control plane for macOS. The reusable software lives here. An owner's [private profile](profiles/README.md) chooses shortcuts, workspace banks, routing, widgets, integrations and appearance. The migration extracts durable behavior from the macOS dotfiles. Personal choices stay local.
+Halcyon is a native Swift desktop suite and agent control plane for macOS. The reusable software lives here. An owner's [private profile](profiles/README.md) chooses shortcuts, workspace banks, routing, pointer defaults, widgets, integrations and appearance. The migration extracts durable behavior from the macOS dotfiles. Personal choices stay local.
 
 ## Change your desktop
 
-Edit `profiles/local/profile.json`. This checkout ignores `profiles/local/`. A new checkout includes only [an example](profiles/example.json). Login apps read a checked private snapshot.
+Click the **clock → Halcyon Settings…** for mouse and trackpad tuning, appearance, workspace information and recent activity. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
+
+For profile defaults and bindings, edit `profiles/local/profile.json`. This checkout ignores `profiles/local/`. A new checkout includes only [an example](profiles/example.json). Login apps read a checked private snapshot.
 
 ```sh
 tools/apps.sh status                  # signed apps, live profile and health
+tools/apps.sh input verify            # check attached devices against the active driver
 tools/apps.sh profile check           # validate edits without switching
 tools/apps.sh profile apply           # refresh enrolled apps after an edit
 tools/apps.sh repair all              # reuse installed apps

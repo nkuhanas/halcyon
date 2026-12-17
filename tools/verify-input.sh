@@ -34,5 +34,6 @@ for mode in address thread; do
         --product halcyon-input-check
     "$directory/debug/halcyon-input-check"
 done
+python3 -B tests/input_cost.py
 git diff --check
 echo "PASS · device routing and Settings checks. No real input or login changes."

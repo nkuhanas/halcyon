@@ -1,0 +1,32 @@
+{
+  "dateLocal": "2026-12-16",
+  "host": "M5, 16 GiB, macOS 26.6.2, arm64, two displays",
+  "build": "Apple Swift 6.3.3, macOS 26.5 SDK, SwiftPM release, Swift 6 strict concurrency",
+  "collector": "fb220b11bffe78ec65856e768965c6fdc36a8ea9",
+  "samplesPerWindow": 241,
+  "stepMilliseconds": 250,
+  "linearmouse": {
+    "pointer": "LinearMouse 0.13.0",
+    "halcyonBase": "fc299fa28c3b8dc34cb8eddb6b2a4cbe4c724164",
+    "workload": "Before migration, built-in trackpad, no external mouse",
+    "command": "tools/profile-desktop.sh --live --linearmouse"
+  },
+  "trackpad": {
+    "pointer": "Halcyon Input, intermediate release before independent filter inspection",
+    "signedImagePrefix": "e5fc62f9face",
+    "workload": "Built-in trackpad, no external mouse, wheel filter inactive",
+    "command": "tools/profile-desktop.sh --live --input"
+  },
+  "receiver": {
+    "pointer": "Halcyon Input",
+    "source": "fb220b11bffe78ec65856e768965c6fdc36a8ea9",
+    "signedImagePrefix": "65426bd13e02",
+    "workload": "Built-in trackpad plus one matched USB mouse, wheel filter active, ordinary owner activity",
+    "command": "tools/profile-desktop.sh --live --input"
+  },
+  "wheel": {
+    "source": "fb220b11bffe78ec65856e768965c6fdc36a8ea9",
+    "workload": "Three processes, 1000 warmups each, 500 batches of 100 local Quartz event transformations. Four hits for each miss. No posting or live event tap.",
+    "command": ".build/release/halcyon-input-check benchmark"
+  }
+}

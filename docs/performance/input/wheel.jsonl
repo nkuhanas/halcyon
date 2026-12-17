@@ -1,0 +1,3 @@
+{"total":50000,"reversed":40000,"batch":100,"p50BatchNS":3333,"p95BatchNS":3458,"p99BatchNS":3459,"maxBatchNS":10333}
+{"total":50000,"reversed":40000,"batch":100,"p50BatchNS":2833,"p95BatchNS":2875,"p99BatchNS":2958,"maxBatchNS":10625}
+{"total":50000,"reversed":40000,"batch":100,"p50BatchNS":2292,"p95BatchNS":2458,"p99BatchNS":2459,"maxBatchNS":12208}

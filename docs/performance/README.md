@@ -4,6 +4,12 @@
 
 When Halcyon takes over a function, keep the predecessor's measured cost. Compare the same job on the same hardware. Include residual helpers and document excluded work, features lost or gained, regressions and recovery. Record a new version separately when the workload changes. Never check in process lists, titles, identifiers, commands from the owner's session or screenshots.
 
+## Input and Settings · 2026-12-16 Pacific
+
+[Pointer and desktop comparison](input/README.md) · [Recompute](../../tests/input_cost.py)
+
+With the trackpad alone, mean per-interval median physical footprint dropped from 29.06 MiB for LinearMouse to 8.08 MiB for the first signed Input build. The release with a USB receiver connected measured 8.13 MiB. Whole-cohort CPU increased across those observations and varied with the WM workload. Settings runs on demand.
+
 ## Workspace recovery · 2026-12-16 Pacific
 
 [Recovery evidence and paired measurements](wm/reconnect.md) cover two interrupted display configurations and a signed WM refresh. The earlier synthetic reconnect retained two of five assignments. The fix retained all five across 40 intervening edits. At 30 windows the median trial p95 for a synthetic switch stayed near 72 µs. At 96 windows the pooled p95 increased from 168.3 to 189.3 µs. No physical disconnect was induced.
