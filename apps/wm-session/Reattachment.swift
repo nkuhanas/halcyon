@@ -1,6 +1,41 @@
 import ApplicationServices
 import Darwin
 import OwnerDesktop
+import WindowPlanner
+
+/// A failed split can resize a surviving sibling before the newcomer
+/// disappears. The last committed frame no longer corroborates that sibling.
+/// Only a saved home, a fresh public join and two exact, live AX number
+/// checks may replace that evidence. This proof is never persisted.
+package struct ChangedFrame {
+    let id: ManagedWindow
+    let frame: Rect
+
+    package init?(_ id: ManagedWindow, frame: Rect, first: UInt32?, second: UInt32?,
+                  repeated: Rect, sameElement: Bool) {
+        guard let first, first != 0, first == second, UInt64(first) == id.alias,
+              sameElement, frame.valid, frame == repeated else { return nil }
+        self.id = id
+        self.frame = frame
+    }
+
+    static func confirm(_ window: NativeWindow, row: ServerCut.Row, checking: () throws -> Void) throws -> Self? {
+        try checking()
+        guard row.frame == window.initial, RestartWindowNumber.read(window.element) == row.alias else { return nil }
+        let handles = try NativeWindow.windows(window.life, checking: checking)
+        try checking()
+        let server = try ServerCut()
+        guard server.rows[row.alias] == row else { return nil }
+        let again = try NativeWindow(row, server, window.id.id.session, generation: window.id.id.generation,
+                                     life: window.life, handles: handles, checking: checking)
+        try checking()
+        let number = RestartWindowNumber.read(again.element)
+        try checking()
+        guard window.life.current, window.id == again.id else { return nil }
+        return Self(window.id, frame: row.frame, first: row.alias, second: number, repeated: again.initial,
+                    sameElement: CFEqual(window.element, again.element))
+    }
+}
 
 /// Only a restart can supply this set. Every member was identified in the
 /// same login and process birth, has the same saved and observed frame,

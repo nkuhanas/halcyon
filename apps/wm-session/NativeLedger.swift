@@ -35,11 +35,19 @@ package struct NativeLedger: Codable, Sendable, Equatable {
             UInt64(alias) == id.alias && UInt64(pid) == id.process && birth == id.birth
         }
 
-        func resident(_ id: ManagedWindow, frame: Rect, screens: [Screen]) -> Resident? {
+        func confirmDisplacement(_ window: NativeWindow, row: ServerCut.Row, screens: [Screen],
+                                 checking: () throws -> Void) -> ChangedFrame? {
+            guard identifies(window.id), resident(window.id, frame: row.frame, screens: screens) == nil else { return nil }
+            return try? ChangedFrame.confirm(window, row: row, checking: checking)
+        }
+
+        package func resident(_ id: ManagedWindow, frame: Rect, screens: [Screen],
+                              confirmed: ChangedFrame? = nil) -> Resident? {
             // A move may straddle a rebind. Check the last observation
             // against its own display as well as the current topology.
             guard identifies(id), frame.valid,
                   observed.frame.matches(frame) || Screen.parked(frame, on: screens)
+                    || (confirmed?.id == id && confirmed?.frame == frame)
                     || Screen.parked(observed.frame, on: screens)
                     || parkedOn.map({ Screen.parked(observed.frame, at: $0.frame) }) == true
             else { return nil }
@@ -261,8 +269,12 @@ package struct NativeLedger: Codable, Sendable, Equatable {
                     let handle = try NativeWindow(row, server, topology.session, generation: generation,
                                                   life: life, handles: handles, checking: check)
                     try check()
-                    guard let entry = home.resident(handle.id, frame: row.frame, screens: topology.screens)
-                    else { missed[home.alias] = .geometry; continue }
+                    let confirmed = home.confirmDisplacement(handle, row: row, screens: topology.screens, checking: check)
+                    guard let entry = home.resident(handle.id, frame: row.frame, screens: topology.screens,
+                                                    confirmed: confirmed) else {
+                        missed[home.alias] = .geometry
+                        continue
+                    }
                     found.append((handle, entry))
                     missed[home.alias] = nil
                 } catch WMFailure.ambiguous {

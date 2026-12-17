@@ -5,6 +5,7 @@ import WindowPlanner
 import WindowSession
 
 func checkHomeRecovery() throws {
+    try checkInterruptedSplit()
     try checkPartialReopen()
     try checkHiddenReopen()
     try checkEmptyReopen()
@@ -15,6 +16,63 @@ func checkHomeRecovery() throws {
 private func nextLife(_ old: ManagedWindow, _ delta: UInt64, birth: UInt64? = nil) -> ManagedWindow {
     ManagedWindow(id: WindowID(session: old.id.session, epoch: old.id.epoch, generation: old.id.generation + delta),
                   alias: old.alias, process: old.process, birth: birth ?? old.birth)
+}
+
+// Opening a constrained second app resized the first to half-width at
+// x + 6, then the newcomer vanished. Its sibling must retain the saved
+// home even as the owner navigates elsewhere during the new writer's bind.
+private func checkInterruptedSplit() throws {
+    let r = try Rig()
+    let original = r.screens[0].work
+    let old = try OwnerDesk(session: r.session, screens: r.screens, visible: [1, 11], selected: 1,
+                            adopting: [Resident(r.a, slot: 1, frame: original)], focused: nil)
+    let ledger = try NativeLedger(old, frames: [r.a: original], login: 3)
+    let first = try OwnerDesk(session: r.session, screens: r.screens, visible: [2, 11], selected: 2,
+                              adopting: [], focused: nil)
+    let port = Simulation()
+    let tx = Transactions(first, port)
+    try tx.rejoin(following: ledger, gaps: NativeLedger.Gap.summary([.geometry]))
+    let fresh = nextLife(r.a, 30)
+    let alias = UInt32(fresh.alias)
+    let half = Rect(original.x + 6, original.y, original.width / 2, original.height)
+    let shifted = half.offset(x: half.x + 20, y: half.y)
+    port.frames[fresh] = half
+    refuses { try tx.reconnect(fresh, matched: half, current: { true }) }
+    for pair: (UInt32?, UInt32?) in [(nil, alias), (alias, nil), (alias + 1, alias), (alias, alias + 1)] {
+        check(ChangedFrame(fresh, frame: half, first: pair.0, second: pair.1,
+                           repeated: half, sameElement: true) == nil)
+    }
+    check(ChangedFrame(fresh, frame: half, first: alias, second: alias,
+                       repeated: shifted, sameElement: true) == nil)
+    check(ChangedFrame(fresh, frame: half, first: alias, second: alias,
+                       repeated: half, sameElement: false) == nil)
+    let proof = ChangedFrame(fresh, frame: half, first: alias, second: alias, repeated: half, sameElement: true)!
+    let home = tx.pendingHomes[alias]!
+    check(home.resident(nextLife(fresh, 1), frame: half, screens: r.screens, confirmed: proof) == nil)
+    check(home.resident(nextLife(fresh, 1, birth: 1), frame: half, screens: r.screens, confirmed: proof) == nil)
+    check(home.resident(fresh, frame: shifted, screens: r.screens, confirmed: proof) == nil)
+    check(home.resident(fresh, frame: half, screens: r.screens, confirmed: proof)?.slot == 1)
+    refuses { try tx.reconnect(fresh, matched: half, confirmed: proof, current: { false }) }
+    check(tx.desk.members.isEmpty && tx.pendingHomes.count == 1 && port.submitted == 0)
+    try tx.reconnect(fresh, matched: half, confirmed: proof, current: { true })
+    check(tx.pendingHomes.isEmpty && tx.desk.home(fresh) == Slot.id(1) && tx.desk.selected == 2)
+    check(port.submitted == 0 && port.frames[fresh] == half)
+    try tx.apply(.owner(OwnerIntent(.workspace(3))))
+    check(Screen.parked(port.frames[fresh]!, on: r.screens))
+    try tx.apply(.owner(OwnerIntent(.workspace(1))))
+    check(port.frames[fresh] == original)
+    let restarted = try OwnerDesk(session: r.session, screens: r.screens, visible: [1, 11], selected: 1,
+                                  adopting: [Resident(fresh, slot: 1, frame: original)], focused: nil)
+    port.frames[fresh] = half
+    let rebound = Transactions(restarted, port)
+    try rebound.rejoin(following: ledger)
+    let inbox = OwnerInbox()
+    check(inbox.offer(.workspace(1), at: 0, pointer: nil, focus: FocusStamp(rebound.desk.selection, activation: 0),
+                      home: 1, revision: rebound.desk.layout.version.revision))
+    check(!rebound.repeatsSelection(inbox.take()!) && port.frames[fresh] == half)
+    try rebound.apply(.owner(OwnerIntent(.workspace(1))))
+    check(port.frames[fresh] == original)
+    print("PASS · interrupted split, double identity proof, passive return to 1, next navigation parks and reveals")
 }
 
 // Use the actual coalescing file writer. The two topology changes can

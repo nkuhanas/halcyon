@@ -92,13 +92,14 @@ package final class Transactions {
         }, reservations: reservations)
     }
 
-    // The private ambiguity helper remains restart-only. A delayed public
-    // match must survive two complete cuts and the current intent fence.
-    package func reconnect(_ id: ManagedWindow, matched: Rect, current: () -> Bool) throws {
+    // A delayed match still needs two complete cuts and the current
+    // intent fence, including after numbered AX confirmation.
+    package func reconnect(_ id: ManagedWindow, matched: Rect, confirmed: ChangedFrame? = nil,
+                           current: () -> Bool) throws {
         guard !uncertain, redirect == nil, let alias = UInt32(exactly: id.alias),
               let home = pendingHomes[alias], home.identifies(id) else { throw WMFailure.identityChanged }
         try observeMember(id, matched: matched, current: current) {
-            home.resident(id, frame: $0, screens: desk.screens)
+            home.resident(id, frame: $0, screens: desk.screens, confirmed: confirmed)
         }
     }
 
@@ -163,8 +164,16 @@ package final class Transactions {
         // An identical number can still require a first real reveal.
         visibilitySettled = true
         desk.layout.forEachPlacement { item, _ in
-            if let frame = after.frames[item.window], Screen.parked(frame, on: desk.screens) == item.visible {
-                visibilitySettled = false
+            guard let frame = after.frames[item.window] else { visibilitySettled = false; return }
+            if Screen.parked(frame, on: desk.screens) == item.visible { visibilitySettled = false }
+            // A bound sibling can still be half-sized. Its first explicit
+            // selection is allowed to settle layout even on the current slot.
+            if item.visible, !item.floating, let pixels = item.frame,
+               let panel = desk.screens.first(where: { $0.panel.id == item.display }) {
+                let planned = panel.points(pixels)
+                if !frame.matches(planned) && !Screen.clippedAtEdge(frame, target: planned, on: desk.screens) {
+                    visibilitySettled = false
+                }
             }
         }
         if split != nil { recovery.observedSplit = true }

@@ -130,12 +130,14 @@ extension Executor {
                                              life: life, handles: handles, retained: Array(frames.windows.values),
                                              checking: check),
               !window.isStream || tx.desk.layout.trees[Slot.id(home.slot)]?.members.isEmpty == true,
-              home.resident(window.id, frame: row.frame, screens: topology.screens) != nil,
               sequence == intent, admissions.admits(window.id) else { return nil }
+        let confirmed = home.confirmDisplacement(window, row: row, screens: topology.screens, checking: check)
+        guard home.resident(window.id, frame: row.frame, screens: topology.screens, confirmed: confirmed) != nil,
+              (try? check()) != nil else { return nil }
         try frames.authorized()
         do {
             try frames.admit(window)
-            try tx.reconnect(window.id, matched: window.initial) {
+            try tx.reconnect(window.id, matched: window.initial, confirmed: confirmed) {
                 (try? check()) != nil
             }
         } catch {
