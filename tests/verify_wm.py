@@ -98,8 +98,8 @@ assert "if IndependentStart.absent" in independent
 assert not re.search(r"\b(?:preflight|DisplayCut)\(", independent)
 worker = (session / "Controller.swift").read_text().split("func run() async", 1)[1].split("private func attachRail", 1)[0]
 offset = 0
-for step in ["WindowSession.eligible()", "executor.prepare()", "executor.waitForRelease()",
-             "WindowSession.eligible()", "topology.confirmCurrent()", "keys.install(",
+for step in ["WindowSession.eligible(resuming: order)", "executor.prepare()", "executor.waitForRelease()",
+             "WindowSession.eligible(resuming: order)", "topology.confirmCurrent()", "keys.install(",
              "executor.start()", "topology.confirmCurrent()", "try attachRail(", "Wire.report(.active"]:
     offset = worker.index(step, offset) + len(step)
 print("PASS · fresh controller owns the native screen cut, eligibility, shortcut and rail fences")

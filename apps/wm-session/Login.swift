@@ -111,6 +111,10 @@ enum LoginWM {
         return NativeLedger.read(cache.url, login: cache.login) == nil
     }
 
+    static func hasCheckpoint() -> Bool {
+        (try? needsStartup()) == false
+    }
+
     @MainActor private static func checkInstallation() throws {
         guard installed else { throw TrialError.lease }
         guard !Shortcut.installed.isEmpty else { throw TrialError.shortcut }

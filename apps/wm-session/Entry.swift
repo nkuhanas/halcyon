@@ -37,7 +37,11 @@ package enum WindowSession {
             }
             if args == ["login-check"], LoginWM.installed {
                 guard NativeWindow.trusted else { return 77 }
-                try LoginWM.preflight()
+                // The installer distinguishes loss of consent from a
+                // transient foreground or held-input race. The resident
+                // guardian still rechecks the real session before arming.
+                do { try LoginWM.preflight() }
+                catch TrialError.remoteInput, TrialError.unsafeSession { return EX_TEMPFAIL }
                 print("Ready · login identity authorized")
                 return 0
             }
@@ -161,7 +165,7 @@ package enum WindowSession {
         try publish(result)
     }
 
-    @MainActor static func eligible() throws {
+    @MainActor static func eligible(resuming order: Commission? = nil) throws {
         guard !IsSecureEventInputEnabled(),
               NSEvent.pressedMouseButtons == 0,
               NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
@@ -171,6 +175,11 @@ package enum WindowSession {
               let front = NSWorkspace.shared.frontmostApplication, !front.isTerminated else {
             throw TrialError.unsafeSession
         }
-        if let issue = ForegroundGuard(front.bundleIdentifier).refusal() { throw issue }
+        let role = ForegroundGuard(front.bundleIdentifier)
+        if role == .stream, let order,
+           role.canRejoin(order, nativeOnly: IndependentStart.absent, checkpoint: LoginWM.hasCheckpoint()) {
+            return
+        }
+        if let issue = role.refusal() { throw issue }
     }
 }

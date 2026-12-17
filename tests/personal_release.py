@@ -98,12 +98,23 @@ class Suite(unittest.TestCase):
         with patch.object(apps.profiles, "install"), patch.object(apps, "run") as run:
             run.return_value.stdout = candidate.revision.encode()
             self.apps.apply_profile("tool", candidate)
+        self.assertEqual(self.apps.wm.check_refresh.call_count, 2)
         self.apps.wm.host.unload.assert_called_once_with(release.WM)
         self.apps.wm.enable.assert_called_once_with(relaunch=True)
         self.apps.bar.mac.stop.assert_called_once()
         self.apps.bar.mac.confirm.assert_called_once()
         self.apps.wm.prepare.assert_not_called()
         self.apps.bar.stage.assert_not_called()
+
+    def test_profile_handoff_refuses_busy_login_with_old_shortcuts_intact(self):
+        candidate = self.profile_setup("a" * 64, "b" * 64)
+        self.apps.wm.check_refresh.side_effect = apps.wm.SessionBusy("busy")
+        with patch.object(apps.profiles, "install"), patch.object(apps, "run") as run:
+            run.return_value.stdout = candidate.revision.encode()
+            with self.assertRaises(apps.wm.SessionBusy):
+                self.apps.apply_profile("tool", candidate)
+        self.apps.wm.host.unload.assert_not_called()
+        self.apps.wm.enable.assert_not_called()
 
     def test_profile_wrong_revision_does_not_interrupt(self):
         candidate = self.profile_setup("a" * 64, "b" * 64)

@@ -149,7 +149,10 @@ actor Executor {
                 desk = try OwnerDesk(session: topology.session, screens: topology.screens,
                                      visible: page.visible, selected: page.selected, adopting: homes, focused: selection,
                                      banks: topology.banks, rememberedSlots: page.remembered)
-            } else { desk = try topology.newDesktop() }
+            } else {
+                guard ForegroundGuard.current != .stream else { throw TrialError.remoteInput }
+                desk = try topology.newDesktop()
+            }
             let run = Transactions(desk, frames)
             transactions = run
             run.checkpoint = cache.submit
@@ -197,11 +200,11 @@ actor Executor {
         try grant.check()
     }
 
-    func sample(outline: OutlineHealth?) -> WriterReceipt? {
+    func sample(outline: OutlineHealth?, observedStream: Bool) -> WriterReceipt? {
         guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
         launches.input = fences.inbox.launchInput
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
-                             input: timings.report, launches: launches, tiling: tiling.report,
+                             input: timings.report, stream: observedStream, launches: launches, tiling: tiling.report,
                              hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery,
                              floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
                              outline: outline, unmatched: unmatched, checkpointFailed: checkpoints?.failed,

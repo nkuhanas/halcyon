@@ -72,6 +72,8 @@ class Apps:
         prior = self.bar.mac.report(binary)["view"]
         require(before["login"].get("profileRevision") and prior.get("profileRevision"),
                 "Update both apps before applying profile edits")
+        if before["login"]["profileRevision"] != candidate.revision:
+            self.wm.check_refresh()
         profiles.install(tool, self.root, candidate, managed=True)
         for product in (binary, self.wm.binary):
             require(run(str(product), "profile-check").stdout.strip() == candidate.revision.encode(),
@@ -85,6 +87,7 @@ class Apps:
                 "The bar did not load the selected profile")
         if before["login"]["profileRevision"] != candidate.revision:
             require(self.wm.host.active(self.wm.binary, binary), "WM changed during profile update")
+            self.wm.check_refresh()
             self.wm.host.unload(WM)
             wait_for(lambda: not self.wm.host.status(self.wm.binary).get("held"), 10,
                      "The retiring native session still holds its writer lock")

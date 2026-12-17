@@ -129,6 +129,18 @@ private func checkMoonlight() throws {
     check(ForegroundGuard("com.moonlight-stream.MoonlightHelper") == .local)
     check(local.refusal() == nil && stream.refusal() == .remoteInput)
     check(stream.refusal(during: .proof) == .remoteInput)
+    let native = Commission(.desktop, "epoch", seconds: 0, fixture: nil, resident: true, independent: true)
+    let transfer = Commission(.desktop, "epoch", seconds: 0, fixture: nil, resident: true)
+    let proof = Commission(.proof, "epoch", seconds: 10, fixture: 2)
+    for order in [native, transfer, proof] {
+        for absent in [false, true] {
+            for recorded in [false, true] {
+                check(stream.canRejoin(order, nativeOnly: absent, checkpoint: recorded) ==
+                    (order.independent && absent && recorded))
+                check(!locked.canRejoin(order, nativeOnly: absent, checkpoint: recorded))
+            }
+        }
+    }
     check(locked.refusal() == .unsafeSession && locked.refusal(during: .desktop) == .unsafeSession)
     check(!stream.allowsFocus(onStream: false, workspace: false))
     check(!local.allowsFocus(onStream: true, workspace: false))
@@ -143,6 +155,22 @@ private func checkMoonlight() throws {
         } else { check(!stream.allows(command)) }
     }
     check(allowed == 20)
+    let receiver = OwnerInbox()
+    let baseline = try Rig()
+    let sink = Simulation()
+    sink.frames = baseline.frames
+    let session = Transactions(baseline.desk, sink)
+    try session.apply(.acquire)
+    let focus = FocusStamp(session.desk.selection, activation: 7)
+    let revision = session.desk.layout.version.revision
+    check(!receiver.offer(.close, at: 5, pointer: nil, focus: focus, foreground: stream))
+    check(!receiver.offer(.workspace(4), at: 5, pointer: nil, focus: focus, foreground: locked))
+    check(receiver.offer(.workspace(1), at: 6, pointer: nil, focus: focus, home: 1,
+                         revision: revision, foreground: stream))
+    let routed = receiver.take()!
+    check(routed.destination == 1 && !session.repeatsSelection(routed) && receiver.counts.fromStream == 1)
+    check(receiver.offer(.workspace(1), at: 7, pointer: nil, focus: focus, home: 1, revision: revision))
+    check(session.repeatsSelection(receiver.take()!) && receiver.counts.received == 2 && receiver.counts.fromStream == 1)
 
     // Model a locally routed command or rail click. Selecting the stream
     // and returning must work on either the folded or dual-screen desktop.

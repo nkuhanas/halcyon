@@ -62,6 +62,7 @@ package final class OwnerInbox: Sendable {
         // Optional fields keep previous receipts decodable. Unchanged
         // is separate from verified transactions and never a frame write.
         package fileprivate(set) var unchanged: Int?
+        package fileprivate(set) var fromStream: Int?
         package fileprivate(set) var cursorMatched: Int?
         package fileprivate(set) var cursorUnconfirmed: Int?
         package fileprivate(set) var cursorWithheld: Int?
@@ -108,21 +109,28 @@ package final class OwnerInbox: Sendable {
 
     @discardableResult
     package func offer(_ command: Command, at now: UInt64, pointer: PointerSample?, focus: FocusStamp,
-                       home: Int? = nil, revision: UInt64? = nil) -> Bool {
-        state.withLock { state in
+                       home: Int? = nil, revision: UInt64? = nil, foreground: ForegroundGuard = .local) -> Bool {
+        guard foreground.allows(command) else { return false }
+        return state.withLock { state in
             if case .launch = command {
                 state.launches.received += 1
                 if state.pending != nil { state.launches.busy += 1 }
             }
             if case .workspace = command {
                 state.counts.received += 1
+                if foreground == .stream {
+                    state.counts.fromStream = (state.counts.fromStream ?? 0) + 1
+                }
                 if case .launch = state.pending?.command { state.launches.displaced += 1 }
                 if state.pending?.destination != nil { state.counts.coalesced += 1 }
                 destination.store(intent + 1, ordering: .releasing)
             } else if state.pending != nil { return false }
             let sequence = latest.wrappingAdd(1, ordering: .acquiringAndReleasing).newValue
             state.pending = Sample(command: command, sequence: sequence, at: now, pointer: pointer,
-                                   focus: focus, home: home, revision: revision)
+                                   // A rail selection can predate a stream taking
+                                   // focus. Even selecting the same local workspace
+                                   // must be able to give the keyboard back to it.
+                                   focus: focus, home: home, revision: foreground == .local ? revision : nil)
             state.waiting = false
             return true
         }

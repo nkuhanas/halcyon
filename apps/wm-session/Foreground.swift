@@ -27,6 +27,13 @@ package enum ForegroundGuard: Sendable {
         }
     }
 
+    // A running stream must not lock the owner out of the local workspace
+    // receiver on native rebind. This only permits a read-only rejoin of a
+    // login-local checkpoint. A cold start or vendor import still waits.
+    package func canRejoin(_ order: Commission, nativeOnly: Bool, checkpoint: Bool) -> Bool {
+        self == .stream && order.valid && order.resident && order.independent && nativeOnly && checkpoint
+    }
+
     package func allows(_ command: Command) -> Bool {
         if case .workspace = command { return self != .locked }
         return self == .local

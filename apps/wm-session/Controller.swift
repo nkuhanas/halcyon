@@ -59,14 +59,14 @@ final class Controller {
 
     func run() async {
         do {
-            if order.resident { try WindowSession.eligible() }
+            if order.resident { try WindowSession.eligible(resuming: order) }
             try await executor.prepare()
             end = try await executor.waitForRelease()
             guard !closing else { return }
             try await executor.check()
             // Recheck eligibility and the complete AppKit/Quartz cut in
             // this fresh process. No old screen list crosses the lease.
-            if order.resident { try WindowSession.eligible() }
+            if order.resident { try WindowSession.eligible(resuming: order) }
             try topology.confirmCurrent()
             let count = try keys.install(until: end)
             observeChanges()
@@ -278,7 +278,7 @@ final class Controller {
         }
         let pointer = topology.pointer()
         guard requests.offer(command, at: Clock.now, pointer: pointer, focus: focus, home: home,
-                             revision: railState?.revision) else {
+                             revision: railState?.revision, foreground: role) else {
             NSSound.beep()
             return
         }
@@ -428,7 +428,7 @@ final class Controller {
             if order.resident && now >= sampled + 15 * Clock.second && started == nil {
                 sampled = now
                 Task {
-                    if let receipt = await executor.sample(outline: decoration?.health), !closing {
+                    if let receipt = await executor.sample(outline: decoration?.health, observedStream: observedStream), !closing {
                         try? Wire.report(.sample(receipt))
                     }
                 }

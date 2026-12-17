@@ -55,6 +55,8 @@ class Fixtures:
         assert record["Label"] == wm.CHECK and record["ProgramArguments"][1] == "login-check"
         assert "KeepAlive" not in record and path.parent.name.startswith("preflight-")
         self.history.append("check")
+        if self.fail == "busy" or (self.fail == "race" and not self.registered):
+            raise wm.SessionBusy("temporary")
         if self.fail == "permission":
             raise wm.Failure("denied")
 
@@ -247,10 +249,59 @@ class LoginTests(unittest.TestCase):
         self.host.fail = None
         t.prepare(self.source, update=True)
         t.enable(relaunch=True)
-        self.assertEqual(self.host.history[-4:], ["local", "unload", "check", "login"])
+        self.assertEqual(self.host.history[-5:], ["local", "check", "unload", "check", "login"])
         self.assertEqual(self.host.history.count("rehearse"), 1)
         self.assertEqual(t.binary.read_bytes(), b"second")
         self.assertEqual(t.current(), "native")
+
+    def test_moonlight_before_or_during_signed_refresh(self):
+        t = self.target
+        t.prepare(self.source, local_signing=True)
+        t.enable()
+        first = t.binary.read_bytes()
+        self.source.write_bytes(b"second")
+        self.host.fail = "busy"
+        with self.assertRaises(wm.SessionBusy):
+            t.prepare(self.source, update=True)
+        self.assertTrue(self.host.registered)
+        self.assertNotIn("unload", self.host.history)
+        self.assertEqual(first, t.binary.read_bytes())
+
+        # The old writer successfully preflights and leaves, then the
+        # stream gains foreground while the new job is checked.
+        self.host.fail = "race"
+        t.prepare(self.source, update=True)
+        t.enable(relaunch=True)
+        self.assertEqual(self.host.history[-5:], ["local", "check", "unload", "check", "login"])
+        self.assertTrue(self.host.registered)
+        self.assertEqual(t.binary.read_bytes(), b"second")
+        self.assertEqual(self.host.history.count("rehearse"), 1)
+
+    def test_busy_is_not_a_permission_or_first_login_exception(self):
+        host = MagicMock()
+        host.domain = "gui/fixture"
+        host.loaded.side_effect = [False, True]
+        with patch.object(wm, "run") as command:
+            command.return_value.stdout = b"last exit code = 75: EX_TEMPFAIL\n"
+            with self.assertRaises(wm.SessionBusy):
+                wm.Host.probe(host, "fixture.plist")
+        host.unload.assert_called_once_with(wm.CHECK)
+        self.host.fail = "busy"
+        with self.assertRaises(wm.SessionBusy):
+            self.target.enable()
+        self.assertFalse(self.host.registered)
+        self.host.fail = None
+        self.target.enable()
+        self.host.unload(wm.LABEL)
+        self.host.fail = "permission"
+        with self.assertRaisesRegex(wm.Failure, "denied"):
+            self.target.enable(relaunch=True)
+        self.assertFalse(self.host.registered)
+        self.host.owner = "enabled"
+        self.host.fail = "busy"
+        with self.assertRaises(wm.SessionBusy):
+            self.target.enable(relaunch=True)
+        self.assertFalse(self.host.registered)
 
     def test_pinned_upgrades(self):
         t = self.target

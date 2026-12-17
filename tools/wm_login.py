@@ -58,6 +58,10 @@ def waiting_for_topology(state):
             and login.get("shortcuts") == 0 and type(login.get("rebinds")) is int and login["rebinds"] >= 3)
 
 
+class SessionBusy(Failure):
+    """The login context is temporarily unsafe. The signing and AX gates still apply."""
+
+
 class Host(MacHost):
     identifier = WM
 
@@ -71,6 +75,8 @@ class Host(MacHost):
                 match = re.search(rb"(?m)^\s*last exit code = (\d+)(?:: [A-Z_]+)?$", result)
                 if match:
                     code = int(match[1])
+                    if code == os.EX_TEMPFAIL:
+                        raise SessionBusy("Login check needs an unlocked local app with keys and buttons released.")
                     require(code != 77, "The login job lacks Accessibility. Check Halcyon WM under System Settings "
                             "→ Privacy & Security → Accessibility and check tools/wm.sh login-status. "
                             "Keep the existing grant for same-certificate updates. Only for a changed identity, "
@@ -232,6 +238,8 @@ class Install:
                     status = self.host.status(self.binary)
                     if update:
                         require(status["incumbent"] == "absent", "Another WM became active")
+                        if status.get("active") or status.get("held"):
+                            self.check_refresh()
                     else:
                         require(not status.get("held") and not status.get("active"), "WM became active")
                     self.host.unload(LABEL)
@@ -256,6 +264,17 @@ class Install:
         self.verify()
         state = self.host.status(self.binary)
         require(not state.get("held") and not state.get("active"), "Handoff already in progress")
+        self._check_login()
+
+    def check_refresh(self):
+        # The candidate has already been signed and checked. Probe the
+        # current login context while the existing shortcuts still work.
+        self._check_login()
+        status = self.host.status(self.binary)
+        require(status.get("active") and status.get("held") and status["incumbent"] == "absent",
+                "WM ownership changed during preflight. Update deferred.")
+
+    def _check_login(self):
         with tempfile.TemporaryDirectory(dir=self.root, prefix="preflight-") as folder:
             path = Path(folder) / "check.plist"
             put(path, job(self.binary, probe=True))
@@ -272,7 +291,15 @@ class Install:
         if state.get("held") or state.get("active"):
             require(old == "native" and loaded, "Another WM session is in progress")
         else:
-            self.probe()
+            try:
+                self.probe()
+            except SessionBusy:
+                # A key press, lock or Moonlight activation can race the
+                # handoff. Keep an existing native registration supervised.
+                # The controller will wait for eligibility before arming.
+                # No such exception for first install, migration, or AX denial.
+                if not (relaunch and old == "native" and state["incumbent"] == "absent"):
+                    raise
             if relaunch and loaded and waiting_for_topology(state):
                 # The independent login-context probe passed on the current
                 # displays. Recheck under the installer lock after that slow
