@@ -23,6 +23,15 @@ package struct Keyboard: Sendable {
         let flags: KeyFlags
         let modifier: KeyFlags
         let layer: UInt8
+
+        // Only an ordinary translation may be abandoned by a distinct
+        // non-repeat press. A duplicated action edge must never dispatch twice.
+        var editing: Bool {
+            switch behavior {
+            case .forward, .translate: modifier.isEmpty
+            case .invoke, .hold, .suppress: false
+            }
+        }
     }
 
     package let plan: KeyPlan
@@ -88,7 +97,10 @@ package struct Keyboard: Sendable {
             suspended = true
             return .bypass
         }
-        if let prior = held[press] {
+        // A receiver change can swallow a key-up. A distinct non-repeat
+        // press must not leak the previous app's modifier into normal text.
+        let previous = held[press]
+        if let prior = previous, phase != .down || !key.ordinary || !prior.editing {
             if phase == .up {
                 held.removeValue(forKey: press)
                 if !key.modifier.isEmpty || !prior.modifier.isEmpty || prior.layer != 0 { reconcile() }
@@ -103,6 +115,7 @@ package struct Keyboard: Sendable {
         }
         // Never manufacture an action from a repeat, unmatched up or drag.
         guard phase == .down else { return .forward(visible(raw)) }
+        if previous != nil { held.removeValue(forKey: press) }
         guard held.count < 64 else {
             reset()
             suspended = true

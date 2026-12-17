@@ -21,6 +21,7 @@ func inspect() throws -> KeyPlan {
 do {
     if CommandLine.arguments.count == 1 {
         try checkEngine()
+        try checkClipboard()
         try checkBounds()
         try checkWire()
         try checkPreferences()

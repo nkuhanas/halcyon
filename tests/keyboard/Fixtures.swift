@@ -38,7 +38,8 @@ let fixture = #"""
     {"keys":["c","v","t"], "active":["control"], "only":["console"], "allow":["any"], "emit":"pass","add":["leftControl"]},
     {"keys":["left"], "allow":["shift"], "outside":["console","stream"], "active":["control"], "emit":"pass","add":["leftOption"]},
     {"keys":["home"], "allow":["shift"], "outside":["console"], "emit":"key.left","add":["leftCommand"]},
-    {"keys":["v","t"], "active":["control"], "allow":["any"], "emit":"pass","add":["leftCommand"]},
+    {"keys":["c"], "active":["control"], "allow":["any"], "emit":"pass","add":["leftCommand"], "disarm":true},
+    {"keys":["a","v","x","t"], "active":["control"], "allow":["any"], "emit":"pass","add":["leftCommand"]},
     {"keys":["a","b"], "active":["alt"], "allow":["any"], "emit":"pass","add":["leftOption"]},
     {"keys":["*"], "allow":["any"], "active":["alt"], "emit":"block"}
   ]
@@ -56,7 +57,7 @@ func key(_ name: String) -> PhysicalKey {
 }
 
 func checkCompiler() throws {
-    for (name, code) in [("a", 0), ("o", 31), ("tab", 48), ("rightCommand", 54), ("caps", 57), ("fn", 63),
+    for (name, code) in [("a", 0), ("x", 7), ("c", 8), ("v", 9), ("o", 31), ("tab", 48), ("rightCommand", 54), ("caps", 57), ("fn", 63),
                          ("pad0", 82), ("f18", 79), ("f19", 80), ("f20", 90), ("f5", 96), ("f13", 105),
                          ("f16", 106), ("f1", 122), ("left", 123), ("up", 126)] {
         require(key(name).code == code && key(name).name == name, "macOS key table \(name)")
