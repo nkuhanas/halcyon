@@ -33,6 +33,30 @@ extension Checks {
             Bank.page(page.slots(id), selected: page.selected, visible: page.visible, occupied: page.occupied,
                       fresh: fresh)
         }
+        var link = RailLink()
+        try expect(link.receive(start, displays: display, now: now), "initial page")
+        try expect(link.current(now) == start && link.next() == nil, "healthy idle link")
+        link.disconnect()
+        try expect(link.last == start && link.current(now) == nil, "cache labels, disarm clicks immediately")
+        let first = link.next()!
+        try expect(link.next() == nil && link.consume(first) && !link.consume(first), "single retry")
+        let old = link.next()!
+        let replacement = NativeRail(session: UUID(), revision: 1, sent: now + 1, page: page)
+        try expect(!link.receive(replacement, displays: display.reversed(), now: now + 1), "stale display cut")
+        try expect(link.receive(replacement, displays: display, now: now + 1), "new authenticated page")
+        try expect(!link.consume(old) && !link.receive(start, displays: display, now: now + 1), "retired epoch")
+        try expect(link.current(now + 4_000_000_001) == nil, "disconnect not required for expiry")
+        link.disconnect()
+        var retries = [Int]()
+        while let attempt = link.next() {
+            retries.append(attempt.milliseconds)
+            try expect(link.consume(attempt) && retries.count <= 6, "bounded reattach")
+        }
+        try expect(retries.reduce(0, +) < 2_000 && retries.count == 6, "faster than meter pulse")
+        link.disconnect(reset: true)
+        let pending = link.next()!
+        link.disconnect(reset: true)
+        try expect(link.last == nil && !link.consume(pending), "pause and topology reset")
         let left = project(55, fresh: true), right = project(7, fresh: true)
         try expect(left.slots[4].style == .focused && right.slots[1].style == .visible, "display roles")
         try expect(left.slots[0].style == .occupied && right.slots[4].style == .empty, "native occupancy")

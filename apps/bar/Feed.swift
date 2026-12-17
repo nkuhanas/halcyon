@@ -52,32 +52,40 @@ final class Feed {
     private(set) var paused = false
 
     private var connection: RailStream<NativeRail>?
-    private var native: NativeRail?
+    private var link = RailLink()
     private var release: UInt64 = 0
     private var attached: UInt64 = 0
-    var nativeSource: Bool { connection != nil && native?.fresh(BarChild.now) == true }
+    var nativeSource: Bool { link.current(BarChild.now) != nil }
 
-    private func detach() {
+    private func detach(reset: Bool = false) {
         connection?.stop()
         connection = nil
-        if native != nil { owner?.authorityChanged() }
+        let published = link.last != nil
+        link.disconnect(reset: reset)
+        if published { owner?.authorityChanged() }
+        if !reset { retryWriter() }
+    }
+
+    private func retryWriter() {
+        guard !paused, connection == nil, owner?.mode == .login, let attempt = link.next() else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(attempt.milliseconds)) { [weak self] in
+            guard let self, link.consume(attempt), !paused, connection == nil else { return }
+            pollWriter(BarChild.now)
+        }
     }
 
     private func pollWriter(_ now: UInt64) {
-        // A disconnected rail never acquires another source. Reattach on
-        // the existing meter pulse, independently of app and WM start order.
         if connection != nil && now - attached >= 4_000_000_000 && !nativeSource { detach() }
-        guard connection == nil, owner?.mode == .login, let fd = try? RailEndpoint.connectWriter() else { return }
+        guard connection == nil, owner?.mode == .login else { return }
+        guard let fd = try? RailEndpoint.connectWriter() else { retryWriter(); return }
         attached = now
         release = 0
-        native = nil
         connection = RailStream(fd, lost: { [weak self] in self?.detach() }) { [weak self] rail in
-            guard let self, !paused, rail.accepts(after: native, displays: inputs, now: BarChild.now)
-            else { return false }
-            let changed = native?.revision != rail.revision
-            let stale = !nativeSource
-            native = rail
-            if changed || stale {
+            guard let self, !paused else { return false }
+            let stamp = BarChild.now
+            let changed = link.current(stamp)?.revision != rail.revision
+            guard link.receive(rail, displays: inputs, now: stamp) else { return false }
+            if changed {
                 workspaceSamples &+= 1
                 owner?.authorityChanged()
             }
@@ -86,7 +94,7 @@ final class Feed {
     }
 
     func select(_ slot: Int, on display: UInt32, now: UInt64) {
-        guard let native, native.fresh(now), let connection,
+        guard let native = link.current(now), let connection,
               native.page.slots(display).contains(slot) else { return }
         release &+= 1
         connection.send(NativeRail.Selection(native, slot: slot, sequence: release, now: now))
@@ -95,16 +103,15 @@ final class Feed {
     var complete: Bool { received == jobs }
     func values(_ now: UInt64) -> [Module: Value] { metrics.read(at: now).filter { modules.contains($0.key) } }
     func bank(_ id: UInt32, _ now: UInt64) -> Bank {
-        guard let native else { return .unavailable }
+        guard let native = link.last else { return .unavailable }
         let page = native.page
         return Bank.page(page.slots(id), selected: page.selected, visible: page.visible, occupied: page.occupied,
-                         fresh: connection != nil && native.fresh(now))
+                         fresh: link.current(now) != nil)
     }
 
     func reset(_ displays: [UInt32]) {
         epoch &+= 1
-        detach()
-        native = nil
+        detach(reset: true)
         inputs = displays
         prior = nil
         received.removeAll()
@@ -116,7 +123,7 @@ final class Feed {
 
     func pause() {
         paused = true
-        detach()
+        detach(reset: true)
         epoch &+= 1
         deferred.removeAll()
     }

@@ -191,6 +191,61 @@ package enum RailEndpoint {
     }
 }
 
+/// A disconnected page can still label the banks, but never arm a key or
+/// click. The first authenticated page on a new stream starts a fresh epoch.
+/// Fast retries are finite. After that the existing meter pulse takes over.
+package struct RailLink {
+    package struct Attempt: Equatable, Sendable {
+        fileprivate let epoch: UInt64
+        package let milliseconds: Int
+    }
+    private static let backoff = [45, 95, 160, 210, 320, 520]
+    private var epoch: UInt64 = 0
+    private var index = 0
+    private var pending: Attempt?
+    package private(set) var last: NativeRail?
+    private var bound = false
+
+    package init() {}
+
+    package func current(_ now: UInt64) -> NativeRail? {
+        guard bound, let last, last.fresh(now) else { return nil }
+        return last
+    }
+
+    package mutating func disconnect(reset: Bool = false) {
+        bound = false
+        pending = nil
+        epoch &+= 1
+        if reset { last = nil; index = 0 }
+    }
+
+    package mutating func next() -> Attempt? {
+        guard !bound, pending == nil, index < Self.backoff.count else { return nil }
+        pending = Attempt(epoch: epoch, milliseconds: Self.backoff[index])
+        index += 1
+        return pending
+    }
+
+    package mutating func consume(_ attempt: Attempt) -> Bool {
+        guard pending == attempt else { return false }
+        pending = nil
+        return true
+    }
+
+    package mutating func receive(_ rail: NativeRail, displays: [UInt32], now: UInt64) -> Bool {
+        guard rail.accepts(after: bound ? last : nil, displays: displays, now: now) else { return false }
+        if !bound {
+            epoch &+= 1
+            pending = nil
+            index = 0
+        }
+        last = rail
+        bound = true
+        return true
+    }
+}
+
 /// One nonblocking, bounded stream on the main run loop. No requests are
 /// replayed after a disconnect. A new connection receives a complete page.
 @MainActor package final class RailStream<Incoming: Decodable> {
