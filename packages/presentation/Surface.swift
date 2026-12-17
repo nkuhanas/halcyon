@@ -110,7 +110,7 @@ package final class Surface {
     ) {
         let hover = bind(action, frame, hint.isEmpty ? label : hint)
         guard c.paints(frame) else { return }
-        let foreground: Ink = primary ? .white : (hover ? .text : tint)
+        let foreground: Ink = primary ? .onAction : (hover ? .text : tint)
         let background: Ink =
             if primary { hover ? Ink(0x557aff, role: .actionHover) : .blueAction }
             else if selected { tint.opacity(0.15) }

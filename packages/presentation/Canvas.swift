@@ -10,7 +10,7 @@ struct Ink: Hashable {
     private let rgb: Int
     let color: CGColor
     enum Role {
-        case base, panel, raised, edge, text, note, dim, blue, blueAction, actionHover
+        case base, panel, raised, edge, text, note, dim, blue, blueAction, actionHover, onAction
         case violet, mint, amber, coral, header, rail, selection, editor, terminal, warning, current, proposal
     }
     let role: Role?
@@ -32,6 +32,7 @@ struct Ink: Hashable {
     static let edge = Ink(0x333646, role: .edge)
     static let shadow = Ink(0x02030A)
     static let white = Ink(0xffffff)
+    static let onAction = Ink(0xffffff, role: .onAction)
     static let text = Ink(0xf3f5ff, role: .text)
     static let note = Ink(0xbac1d7, role: .note)
     static let dim = Ink(0x969fbb, role: .dim)
@@ -56,7 +57,7 @@ package struct PreviewPalette {
         let roles: [Ink.Role: UInt32] = [
             .base: c.crust, .panel: c.base, .raised: c.track, .edge: c.occupied,
             .text: c.text, .note: c.subtle, .dim: c.subtle, .blue: c.blue, .blueAction: c.action,
-            .actionHover: c.hover, .violet: c.lavender,
+            .actionHover: c.hover, .onAction: theme == .ivory ? c.text : 0xffffffff, .violet: c.lavender,
             .mint: c.green, .amber: c.yellow, .coral: c.red, .header: c.base, .rail: c.base,
             .current: c.selection, .proposal: c.proposal, .selection: c.occupied, .editor: c.pill, .terminal: c.crust, .warning: c.dangerFill
         ]

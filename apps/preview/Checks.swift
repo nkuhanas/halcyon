@@ -15,6 +15,49 @@ struct Checks {
     let canvas: Bitmap
     var scene: DesktopScene { view.scene }
 
+    // Sample only the inside of the primary button on the 1× sRGB bitmap.
+    // The rounded corners and focus outlines cannot supply the contrast.
+    private static func checkLabel(_ bitmap: Bitmap, _ view: Preview, shadow: Bool) throws {
+        let action: Action = shadow ? .plan(.split(.right)) : .dispatch(.playPause)
+        guard let target = view.targets.first(where: { $0.action == action }) else {
+            throw PreviewError("Missing primary action")
+        }
+        func linear(_ value: UInt8) -> Double {
+            let x = Double(value) / 255
+            return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+        }
+        let box = target.frame.insetBy(dx: 10, dy: 8)
+        defer { view.hover(nil) }
+        for over in [false, true] {
+            if over {
+                view.hover(CGPoint(x: box.midX, y: box.midY))
+                bitmap.draw(view)
+            }
+            guard let image = bitmap.context.makeImage(), let bytes = image.dataProvider?.data,
+                  CGRect(origin: .zero, size: bitmap.size).contains(box), !box.isEmpty else {
+                throw PreviewError("Unmeasurable label")
+            }
+            let pixels = bytes as Data
+            guard image.bitsPerPixel == 32, image.width == Int(bitmap.size.width),
+                  image.height == Int(bitmap.size.height), pixels.count >= image.bytesPerRow * image.height
+            else { throw PreviewError("Unexpected theme bitmap dimensions") }
+            var light = 0.0, dark = 1.0
+            for y in Int(box.minY)..<Int(box.maxY) {
+                for x in Int(box.minX)..<Int(box.maxX) {
+                    let i = y * image.bytesPerRow + 4 * x
+                    let luminance = 0.2126 * linear(pixels[i + 2]) + 0.7152 * linear(pixels[i + 1])
+                        + 0.0722 * linear(pixels[i])
+                    light = max(light, luminance)
+                    dark = min(dark, luminance)
+                }
+            }
+            let ratio = (light + 0.05) / (dark + 0.05)
+            guard ratio >= 4.5 else {
+                throw PreviewError("Low primary label contrast \(ratio) on \(action), hover \(over)")
+            }
+        }
+    }
+
     static func themes(to path: String? = nil) throws {
         let directory = path.map { URL(fileURLWithPath: $0, isDirectory: true) }
         if let directory { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
@@ -58,6 +101,7 @@ struct Checks {
                     let name = theme + (shadow ? "-shadow" : "-offline")
                     try bitmap.write(directory.appendingPathComponent(name + ".png"))
                 }
+                try checkLabel(bitmap, view, shadow: shadow)
             }
             if let initial = Preview.themes.first {
                 view.setTheme(initial)

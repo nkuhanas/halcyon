@@ -191,7 +191,7 @@ struct Rail: Equatable {
         } else if hover {
             c.fill(mark, .edge, 5)
         }
-        let color: Ink = slot.focused ? .white : slot.visible ? .mint : slot.assumed ? .violet
+        let color: Ink = slot.focused ? .onAction : slot.visible ? .mint : slot.assumed ? .violet
             : (slot.count ?? 0) > 0 ? .text : .dim
         c.text(String(slot.number), cell.offsetBy(dx: 0, dy: -1), 12, color, .bold, .center)
         let y = cell.maxY - 4.5
@@ -200,7 +200,7 @@ struct Rail: Equatable {
         } else if slot.quality == .unknown || slot.count == nil {
             c.outline(CGRect(cell.midX - 2, y - 2, 4, 4), slot.assumed ? .violet : .dim, 2)
         } else if let count = slot.count, count > 0 {
-            c.dot(cell.midX, y, 1.6, slot.focused ? .white : slot.visible ? .mint : .blue)
+            c.dot(cell.midX, y, 1.6, slot.focused ? .onAction : slot.visible ? .mint : .blue)
         }
     }
 
