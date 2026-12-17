@@ -29,5 +29,6 @@
 | [HAL-DELTA-0024 · D45](HAL-DELTA-0024.md) | Starting point `89802118e294b4277871c8a2bf7b75667ab9032d` | Keep the workspace receiver available through a native refresh and tile a sole Moonlight surface |
 | [HAL-DELTA-0025 · D46](HAL-DELTA-0025.md) | Starting point `7d2a77f26015564e4d9f06007afeeac5a29950a7` | Rooftops, flat colored rail, Storm active and one horizontal Capture selector |
 | [HAL-DELTA-0026 · D47](HAL-DELTA-0026.md) | Starting point `fc299fa28c3b8dc34cb8eddb6b2a4cbe4c724164` | Move per-device pointer behavior to Halcyon Input and expose preferences in Settings |
+| [HAL-DELTA-0027 · D48](HAL-DELTA-0027.md) | Report after `fb220b11bffe78ec65856e768965c6fdc36a8ea9` | Keep Halcyon floats visible from first appearance, independent of keyboard focus, and protect window picking |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

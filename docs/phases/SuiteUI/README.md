@@ -61,6 +61,8 @@ Open **Halcyon Capture** in your Applications folder. When screen access is avai
 | Caps+Command+S or Command+Print | Stop a recording |
 | Caps+Shift+S or Shift+Print | Keep the separate OBS workflow |
 
+In **Space** mode you can select a participating Halcyon float directly, including Settings. Click the exposed part of a tile to choose that window instead. The [picker](../../../integrations/capture-ui/Selection.swift) ignores the focus strips and its own controls. An unrecognized work-layer float blocks the tile under it. If the highlighted window changes identity, layer or frame, release and choose again.
+
 Esc cancels selection. For recording, drag to reposition or resize. Arrow keys nudge by one point and Shift increases the step to ten. Selections stay on their starting display. The preview reports actual output pixels. The compact timer expands on click and offers **Stop**. It sits below the camera housing on a notched screen and floats below the rail on other displays. This is an ordinary nonactivating AppKit panel. No private cutout API is needed.
 
 <img src="../../design/rooftops/native/cards.png" width="820" alt="Synthetic Capture chooser, timer, saved-file cards, permission panel and region recording controls">
