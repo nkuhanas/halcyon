@@ -40,5 +40,6 @@ for mode in address thread; do
     done
 done
 python3 -B tests/input_cost.py
+python3 -B tests/keyboard_cost.py
 git diff --check
 echo "PASS · device routing and Settings checks. No real input or login changes."

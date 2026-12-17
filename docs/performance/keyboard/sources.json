@@ -1,0 +1,48 @@
+{
+  "collected": "2026-12-17",
+  "platform": "Apple M5, 16 GiB, macOS 26.6.2, arm64, Apple Swift 6.3.3",
+  "stepMS": 250,
+  "samples": 241,
+  "runs": {
+    "before": {
+      "option": "--karabiner",
+      "input": "fb220b11bffe78ec65856e768965c6fdc36a8ea9",
+      "wm": "a29ad4e22db74cbdee4897acee4ce2c5255858e8",
+      "collector": "27109a0bba5916bda14494f68345645822ce1b04",
+      "workload": "Pointer-only Input and Karabiner-Elements 17.0.0, before the switch",
+      "note": "Last recorded releases for the unchanged components at checkout 49e9ae280fcd66b66bc49fc700a83657ffea7854. The resource sampler validates executable and lifetime, not build hashes."
+    },
+    "switch": {
+      "option": "--keyboard",
+      "input": "e4ec04a218452b8aa4988e5537c68056938f479a",
+      "wm": "e4ec04a218452b8aa4988e5537c68056938f479a",
+      "collector": "7c9f4a278f75945347ee23d9e94ea80a89f6a5e2",
+      "workload": "First physical checks, vendor login processes gone, system components still resident",
+      "inputImage": "3867e2d7deff",
+      "wmImage": "09704e87b000"
+    },
+    "removed": {
+      "option": "--keyboard",
+      "input": "e4ec04a218452b8aa4988e5537c68056938f479a",
+      "wm": "e4ec04a218452b8aa4988e5537c68056938f479a",
+      "collector": "7c9f4a278f75945347ee23d9e94ea80a89f6a5e2",
+      "workload": "After driver and application uninstall, before Input refresh",
+      "inputImage": "3867e2d7deff",
+      "wmImage": "09704e87b000"
+    },
+    "updated": {
+      "option": "--keyboard",
+      "input": "a5904c2625869f5391f528db45ac939a2622deb9",
+      "wm": "e4ec04a218452b8aa4988e5537c68056938f479a",
+      "collector": "7c9f4a278f75945347ee23d9e94ea80a89f6a5e2",
+      "workload": "Refreshed Input, existing direct WM, no vendor services",
+      "inputImage": "df627407809f",
+      "wmImage": "09704e87b000"
+    }
+  },
+  "benchmarkSource": "a5904c2625869f5391f528db45ac939a2622deb9",
+  "desktopCommand": "tools/profile-desktop.sh --live OPTION",
+  "serviceCommand": "python3 -IB tests/bench/keyboard_services.py --live",
+  "serviceCollector": "27109a0bba5916bda14494f68345645822ce1b04",
+  "barImage": "61eb6e60c923"
+}

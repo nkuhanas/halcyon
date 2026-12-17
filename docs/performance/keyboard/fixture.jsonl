@@ -1,0 +1,3 @@
+{"batchEvents":70,"elapsedNS":47496736,"maxBatchNS":82000,"p50BatchNS":4500,"p95BatchNS":5625,"p99BatchNS":10208,"samples":10000,"warmupBatches":500}
+{"batchEvents":70,"elapsedNS":47172912,"maxBatchNS":40458,"p50BatchNS":4542,"p95BatchNS":5500,"p99BatchNS":7167,"samples":10000,"warmupBatches":500}
+{"batchEvents":70,"elapsedNS":46918626,"maxBatchNS":19875,"p50BatchNS":4584,"p95BatchNS":5542,"p99BatchNS":5958,"samples":10000,"warmupBatches":500}
