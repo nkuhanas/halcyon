@@ -35,6 +35,11 @@ enum Offline {
     }
 
     static func workspace() throws {
+        let bridge = ProcessLife.loginEdge
+        try require(bridge(302, 0, "/usr/bin/login", 301) == 301, "Ghostty login intermediary")
+        try require(bridge(302, 0, "/tmp/login", 301) == nil && bridge(302, 0, "/bin/sh", 301) == nil &&
+                    bridge(302, 501, "/usr/bin/login", 301) == nil && bridge(302, 0, "/usr/bin/login", 1) == nil &&
+                    bridge(302, 0, "/usr/bin/login", 302) == nil, "no general cross-UID ancestry")
         let life = ProcessLife(pid: 803, birth: 20)
         let entry = ["pid": 803, "birth": 20, "alias": 9, "slot": 12]
         func cut(_ rows: [[String: Int]], selected: Int = 12, held: [[String: Int]] = [], login: Int = 42) throws -> WorkspaceCut {

@@ -23,24 +23,43 @@ package struct ProcessLife: Codable, Equatable, Hashable, Sendable {
         self.init(pid: pid, birth: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
     }
 
-    func running(_ path: String) -> Bool {
+    private static func executable(_ pid: pid_t) -> String? {
         var bytes = [UInt8](repeating: 0, count: Int(PATH_MAX) * 4)
-        guard ProcessLife(pid) == self else { return false }
-        let size = proc_pidpath(pid, &bytes, UInt32(bytes.count))
-        return size > 0 && bytes.prefix { $0 != 0 }.elementsEqual(path.utf8) && ProcessLife(pid) == self
+        guard proc_pidpath(pid, &bytes, UInt32(bytes.count)) > 0 else { return nil }
+        return String(validating: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }
+
+    func running(_ path: String) -> Bool {
+        ProcessLife(pid) == self && Self.executable(pid)?.utf8.elementsEqual(path.utf8) == true && ProcessLife(pid) == self
     }
 
     static let ghosttyPath = "/Applications/Ghostty.app/Contents/MacOS/ghostty"
 
+    // On macOS Ghostty -e may go through Apple's root-owned login(1).
+    // Full BSD info is intentionally unavailable across this UID boundary.
+    // Read only the connecting edge. Neither endpoint gets this exception.
+    package static func loginEdge(pid: pid_t, uid: uid_t, path: String, parent: pid_t) -> pid_t? {
+        guard pid > 1, uid == 0, path == "/usr/bin/login", parent > 1, parent != pid else { return nil }
+        return parent
+    }
+
+    private static func loginParent(_ pid: pid_t) -> pid_t? {
+        var info = proc_bsdshortinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard pid > 1, proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size,
+              info.pbsi_pid == UInt32(pid), info.pbsi_status != SZOMB, info.pbsi_uid == 0,
+              let parent = pid_t(exactly: info.pbsi_ppid), let path = executable(pid) else { return nil }
+        return loginEdge(pid: pid, uid: info.pbsi_uid, path: path, parent: parent)
+    }
+
     static func terminal(of pid: pid_t) -> Self? {
-        var next = pid
-        for _ in 0..<5 {
-            guard let info = details(next), let parent = pid_t(exactly: info.pbi_ppid),
-                  let life = ProcessLife(parent), next != parent else { return nil }
-            if life.running(ghosttyPath) { return life }
-            next = parent
-        }
-        return nil
+        guard let child = ProcessLife(pid), let info = details(pid),
+              let parent = pid_t(exactly: info.pbi_ppid), parent != pid else { return nil }
+        let login = loginParent(parent)
+        guard let terminal = ProcessLife(login ?? parent), terminal.running(ghosttyPath),
+              login == nil || loginParent(parent) == terminal.pid,
+              details(pid)?.pbi_ppid == info.pbi_ppid, ProcessLife(pid) == child else { return nil }
+        return terminal
     }
 }
 
@@ -118,7 +137,7 @@ struct Receivers: Sendable {
         let lock = try PrivateStore.lock(directory, name: "index", wait: 200_000_000)
         defer { close(lock) }
         var live = try load().filter { ProcessLife($0.process.pid) == $0.process }
-        let parent = ProcessLife.terminal(of: getpid())
+        let parent = paletteOnly ? nil : ProcessLife.terminal(of: getpid())
         guard let process = ProcessLife(getpid()), paletteOnly || parent != nil,
               !live.contains(where: { $0.marker == marker || $0.process == process })
         else { throw FileIssue.terminal }
