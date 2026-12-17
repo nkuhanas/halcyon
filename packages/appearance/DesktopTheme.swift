@@ -4,6 +4,7 @@ import Foundation
 /// resolve them only at paint time. No system appearance or app overrides.
 package enum DesktopTheme: String, CaseIterable, Sendable {
     case storm = "poimandres-storm"
+    case ivory
     case mocha = "catppuccin-mocha"
 
     package static let standard: Self = .storm
@@ -27,12 +28,11 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
     package var name: String {
         switch self {
         case .storm: "Poimandres Storm"
+        case .ivory: "Ivory"
         case .mocha: "Catppuccin Mocha"
         }
     }
 
-    // Inherit only the rail's two translucent layers. Panels draw
-    // these same tones opaque, independent of the desktop underneath.
     package var colors: Colors {
         switch self {
         case .storm:
@@ -42,6 +42,13 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
                    red: 0xfff087bd, peach: 0xffadd7ff, maroon: 0xffd0679d,
                    track: 0xff404350, dangerFill: 0xff493347, visible: 0xff5de4c7,
                    action: 0xff356584, hover: 0xff427596, selection: 0xff294960, proposal: 0xff373e58)
+        case .ivory:
+            Colors(base: 0xffe1ddc9, pill: 0xfff0edda, crust: 0xfff1eedc, occupied: 0xffd3cfbb,
+                   text: 0xff414139, subtle: 0xff52526b, dim: 0xff605f56,
+                   blue: 0xff115777, lavender: 0xff394f72, yellow: 0xff78530a, green: 0xff195d4f,
+                   red: 0xff932d40, peach: 0xff2d5573, maroon: 0xff7b3351,
+                   track: 0xffbbb7a4, dangerFill: 0xffedd0bc, visible: 0xff315949,
+                   action: 0xffb8c9ca, hover: 0xfff4f0db, selection: 0xffc0c6b1, proposal: 0xffc3c5cd)
         case .mocha:
             Colors(base: 0xe01e1e2e, pill: 0xb8181825, crust: 0xff11111b, occupied: 0xff45475a,
                    text: 0xffcdd6f4, subtle: 0xffa6adc8, dim: 0xff6c7086,
@@ -56,6 +63,7 @@ package enum DesktopTheme: String, CaseIterable, Sendable {
     package var focusOutline: (start: UInt32, end: UInt32) {
         switch self {
         case .storm: (colors.blue, colors.green)
+        case .ivory: (0xff46453c, 0xff88632b)
         case .mocha: (colors.blue, 0xffcba6f7)
         }
     }

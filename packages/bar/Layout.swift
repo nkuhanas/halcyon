@@ -27,9 +27,8 @@ package struct Pill: Equatable, Sendable {
     package let face: Face
     package let text, hint: String
     package let color: UInt32
-    package let background: UInt32?
+    package let style: Bank.Style?
     package let target: Destination?
-    package let uncertain: Bool
     package var hit: CGRect { CGRect(x: frame.minX, y: 0, width: frame.width, height: Layout.height) }
 }
 
@@ -57,7 +56,8 @@ package struct Layout: Equatable, Sendable {
     package let surface: DisplayFrame
     package let theme: DesktopTheme
     package let pills: [Pill]
-    package let bracket: CGRect?
+    package let skyline: CGRect?
+    package let dividers: [CGFloat]
     package let density: Int
 
     private struct Style {
@@ -66,7 +66,7 @@ package struct Layout: Equatable, Sendable {
         let shorten: Bool
     }
     private static let styles: [Style] = [
-        Style(size: 13, padding: 8, gap: 8, inner: 7, outside: 12, shorten: false),
+        Style(size: 13, padding: 8, gap: 6, inner: 6, outside: 12, shorten: false),
         Style(size: 13, padding: 6, gap: 6, inner: 5, outside: 9, shorten: false),
         Style(size: 12, padding: 5, gap: 5, inner: 4, outside: 8, shorten: true),
         Style(size: 11, padding: 3, gap: 3, inner: 3, outside: 6, shorten: true),
@@ -82,13 +82,14 @@ package struct Layout: Equatable, Sendable {
         for (index, style) in styles.enumerated() {
             var x = style.outside
             var items: [Pill] = []
-            var group: CGRect?
-            func append(key: Key, text: String, font: Face, ink: UInt32, fill: UInt32?,
-                        pad: CGFloat, height: CGFloat, target: Destination?, hint: String, uncertain: Bool = false) {
-                let w = ceil(measure(text, font)) + 2 * pad
+            func append(key: Key, text: String, font: Face, ink: UInt32,
+                        pad: CGFloat, height: CGFloat, target: Destination?, hint: String, state: Bank.Style? = nil) {
+                // Equal slot widths keep the rail steady across both banks.
+                let sample = state != nil && !style.shorten ? "20" : text
+                let w = ceil(measure(sample, font)) + 2 * pad
                 let rect = CGRect(x: x, y: (Self.height - height) / 2, width: w, height: height)
                 items.append(Pill(key: key, frame: rect, face: font, text: text, hint: hint,
-                                  color: ink, background: fill, target: target, uncertain: uncertain))
+                                  color: ink, style: state, target: target))
                 x += w
             }
             func module(_ kind: Module) {
@@ -96,7 +97,7 @@ package struct Layout: Equatable, Sendable {
                 let font = Face(semibold: kind == .vpn || kind == .sleep,
                                 size: style.size + (kind == .vpn ? 1 : kind == .sleep ? 2 : 0))
                 append(key: .module(kind), text: style.shorten ? value.compact : value.text,
-                       font: font, ink: value.color.resolve(colors), fill: colors.pill, pad: style.padding, height: 22,
+                       font: font, ink: value.color.resolve(colors), pad: style.padding, height: 22,
                        target: value.target, hint: value.hint)
                 x += style.gap
             }
@@ -107,28 +108,27 @@ package struct Layout: Equatable, Sendable {
             x = 0
             if bank.slots.isEmpty {
                 append(key: .bank, text: style.shorten ? "WS ?" : "Workspaces unavailable",
-                       font: slotFace, ink: colors.subtle, fill: colors.pill, pad: style.padding, height: 22,
+                       font: slotFace, ink: colors.subtle, pad: style.padding, height: 22,
                        target: nil, hint: "Waiting for Halcyon WM on this display")
             } else {
                 x = 2
                 for slot in bank.slots {
-                    let fg: UInt32, bg: UInt32?, detail: String
+                    let fg: UInt32, detail: String
                     switch slot.style {
-                    case .focused: (fg, bg, detail) = (colors.crust, colors.blue, "focused")
-                    case .visible: (fg, bg, detail) = (colors.crust, colors.visible, "visible")
-                    case .occupied: (fg, bg, detail) = (colors.lavender, colors.occupied, "occupied")
-                    case .empty: (fg, bg, detail) = (colors.dim, nil, "reported empty")
-                    case .unknown: (fg, bg, detail) = (colors.subtle, nil, "occupancy unknown")
-                    case .stale: (fg, bg, detail) = (colors.dim, nil, "stale · navigation paused")
+                    case .focused: (fg, detail) = (theme.rooftops.selectedText, "focused")
+                    case .visible: (fg, detail) = (colors.crust, "visible")
+                    case .occupied: (fg, detail) = (colors.lavender, "occupied")
+                    case .empty: (fg, detail) = (colors.subtle, "reported empty")
+                    case .unknown: (fg, detail) = (colors.subtle, "occupancy unknown")
+                    case .stale: (fg, detail) = (colors.subtle, "stale · navigation paused")
                     }
                     append(key: .slot(slot.number), text: String(slot.number), font: slotFace,
-                           ink: fg, fill: bg, pad: style.inner, height: 18,
+                           ink: fg, pad: style.inner, height: 20,
                            target: bank.canNavigate ? .workspace(slot.number) : nil,
                            hint: "Workspace \(slot.number) · \(detail)",
-                           uncertain: slot.style == .unknown || slot.style == .stale)
+                           state: slot.style)
                     x += 2
                 }
-                group = CGRect(x: 0, y: 6, width: x, height: 22)
             }
             x += style.gap
             for key in right { module(key) }
@@ -139,11 +139,28 @@ package struct Layout: Equatable, Sendable {
             }
             let positioned = items[boundary...].map {
                 Pill(key: $0.key, frame: $0.frame.offsetBy(dx: rightStart, dy: 0), face: $0.face, text: $0.text,
-                     hint: $0.hint, color: $0.color, background: $0.background,
-                     target: $0.target, uncertain: $0.uncertain)
+                     hint: $0.hint, color: $0.color, style: $0.style, target: $0.target)
             }
-            return Self(surface: surface, theme: theme, pills: Array(items[..<boundary]) + positioned,
-                        bracket: group?.offsetBy(dx: rightStart, dy: 0), density: index)
+            let cells = Array(items[..<boundary]) + positioned
+            var dividers: [CGFloat] = []
+            // A workspace bank reads as one unit. The cutout and its free
+            // space have no hit target and never influence density.
+            for i in cells.indices.dropFirst() where i != boundary {
+                let a = cells[i - 1], b = cells[i]
+                if a.style == nil || b.style == nil {
+                    dividers.append((a.frame.maxX + b.frame.minX) * 0.5)
+                }
+            }
+            let rightEdge = surface.notch?.left ?? rightStart
+            let space = rightEdge - leftEnd - 12
+            var skyline: CGRect?
+            if space >= 54 {
+                let width = min(84, space)
+                let origin = surface.notch != nil ? rightEdge - 6 - width :
+                    min(rightEdge - 6 - width, max(leftEnd + 6, (surface.bounds.width - width) / 2))
+                skyline = CGRect(x: origin, y: 2, width: width, height: width * 42 / 132)
+            }
+            return Self(surface: surface, theme: theme, pills: cells, skyline: skyline, dividers: dividers, density: index)
         }
         return nil
     }
@@ -151,7 +168,8 @@ package struct Layout: Equatable, Sendable {
     package func hit(_ point: CGPoint) -> Pill? { pills.first { $0.hit.contains(point) } }
 
     package func damage(since old: Layout?) -> [CGRect] {
-        guard let old, old.surface == surface, old.theme == theme, old.bracket == bracket, old.pills.count == pills.count
+        guard let old, old.surface == surface, old.theme == theme, old.pills.count == pills.count,
+              old.dividers.count == dividers.count
         else { return [CGRect(origin: .zero, size: surface.rail.size)] }
         var rects: [CGRect] = []
         for (a, b) in zip(old.pills, pills) where a != b {
@@ -159,6 +177,12 @@ package struct Layout: Equatable, Sendable {
             if let last = rects.last, last.intersects(changed) {
                 rects[rects.count - 1] = last.union(changed)
             } else { rects.append(changed) }
+        }
+        for (prior, next) in zip(old.dividers, dividers) where prior != next {
+            rects.append(CGRect(x: min(prior, next) - 1, y: 0, width: abs(prior - next) + 2, height: Self.height))
+        }
+        if old.skyline != skyline {
+            for frame in [old.skyline, skyline].compactMap({ $0 }) { rects.append(frame.integral) }
         }
         return rects
     }

@@ -38,12 +38,13 @@ package final class Backing {
 
     package var needsPaint: Bool { !pending.isNull }
 
-    package func image(_ scene: Layout, painter: Painter, hover: Key? = nil, pressed: Key? = nil) -> CGImage? {
+    package func image(_ scene: Layout, painter: Painter, hover: Key? = nil,
+                       open: Key? = nil, pressed: Key? = nil) -> CGImage? {
         guard display == scene.surface else { return nil }
         if needsPaint {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = graphics
-            painter.draw(scene, dirty: pending, hover: hover, pressed: pressed)
+            painter.draw(scene, dirty: pending, hover: hover, pressed: pressed, open: open)
             NSGraphicsContext.restoreGraphicsState()
             pending = .null
         }

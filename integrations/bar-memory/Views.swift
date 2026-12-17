@@ -102,14 +102,14 @@ final class FootprintCell: NSTableCellView {
     override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
         let line = NSRect(x: 17, y: bounds.maxY - 1, width: max(0, bounds.width - 34), height: 1)
-        palette.track.withAlphaComponent(0.55).setFill()
+        palette.line.withAlphaComponent(0.42).setFill()
         line.fill()
         var track = CGRect(x: bounds.width - 173, y: bounds.midY + 8, width: 82, height: 3)
         palette.track.setFill()
-        NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
+        track.fill()
         track.size.width = min(82, max(2, (82 * fraction).rounded()))
         track.origin.x = bounds.width - 91 - track.width
         (protected ? palette.muted : palette.accent).setFill()
-        NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
+        track.fill()
     }
 }

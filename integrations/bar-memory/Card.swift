@@ -5,7 +5,7 @@ import HalcyonUI
 @MainActor
 package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private var palette: PanelPalette
-    private lazy var title = palette.label("Memory", 18, .semibold)
+    private lazy var title = palette.label("Memory", 15, .semibold, tint: palette.titleText)
     private lazy var subtitle = palette.label("Reading memory use…", 12, tint: palette.muted)
     private lazy var heading = palette.label("PROCESS", 10.5, .semibold, tint: palette.muted)
     private lazy var metric = palette.label("MEMORY  ↓", 10.5, .semibold, tint: palette.accent)
@@ -15,11 +15,12 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
     private let table = FootprintTable()
     private let column = NSTableColumn(identifier: .init("memoryColumn"))
     private lazy var footer = palette.label("", 11.5, tint: palette.muted)
+    private lazy var marker = SelectorView(theme: palette.theme, direction: .right, size: 22)
     private lazy var prompt = palette.label("", 14, .semibold)
     private lazy var caution = palette.label("", 12, tint: palette.muted)
-    private lazy var cancel = PanelButton("Cancel", palette)
-    private lazy var graceful = PanelButton("Quit", palette, fill: palette.accent, ink: palette.surface)
-    private lazy var force = PanelButton("Force Quit", palette, fill: palette.destructive, ink: palette.negative)
+    private lazy var cancel = PanelButton("Cancel", palette, role: .selected)
+    private lazy var graceful = PanelButton("Quit", palette)
+    private lazy var force = PanelButton("Force Quit", palette, role: .destructive)
     private let closePanel: () -> Void
     private let onSample: () -> Void
     private var timer: DispatchSourceTimer?
@@ -54,9 +55,9 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
         self.onSample = onSample
         closePanel = close
         super.init(frame: CGRect(origin: .zero, size: size))
-        appearance = NSAppearance(named: .darkAqua)
+        appearance = palette.appearance
         for view in [title, subtitle, heading, metric, pause, dismiss, scroll, footer, prompt, caution,
-                     cancel, graceful, force] { addSubview(view) }
+                     cancel, marker, graceful, force] { addSubview(view) }
         pause.actionBlock = { [weak self] in self?.toggle() }
         dismiss.actionBlock = { [weak self] in self?.closePanel() }
         dismiss.setAccessibilityLabel("Close memory panel")
@@ -98,12 +99,15 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
     package func apply(_ next: PanelPalette) {
         guard palette.theme != next.theme else { return }
         palette = next
-        for label in [title, prompt] { label.textColor = next.text }
+        appearance = next.appearance
+        title.textColor = next.titleText
+        prompt.textColor = next.text
+        marker.point(at: CGPoint(x: 25, y: cancel.frame.midY - 1), theme: next.theme)
         for label in [subtitle, heading, footer, caution] { label.textColor = next.muted }
         metric.textColor = next.accent
         for button in [pause, dismiss, cancel] { button.apply(next) }
-        graceful.apply(next, fill: next.accent, ink: next.surface)
-        force.apply(next, fill: next.destructive, ink: next.negative)
+        graceful.apply(next)
+        force.apply(next)
         table.enumerateAvailableRowViews { view, _ in
             (view.view(atColumn: 0) as? FootprintCell)?.apply(next)
         }
@@ -259,8 +263,10 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
     }
 
     private func showDecision(_ show: Bool) {
-        [cancel, graceful, force, prompt, caution].forEach { $0.isHidden = !show }
+        title.stringValue = show ? "End process" : "Memory"
+        [cancel, marker, graceful, force, prompt, caution].forEach { $0.isHidden = !show }
         footer.isHidden = show
+        pause.isHidden = show
         pause.isEnabled = !show
         let visible = table.rows(in: table.visibleRect)
         for offset in 0..<visible.length {
@@ -320,10 +326,10 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
     override public func layout() {
         super.layout()
         let width = bounds.width
-        title.frame = CGRect(x: 18, y: 13, width: width - 155, height: 24)
+        title.frame = CGRect(x: 36, y: 6, width: width - 172, height: 24)
         subtitle.frame = CGRect(x: 18, y: 39, width: width - 26, height: 18)
-        dismiss.frame = CGRect(x: width - 44, y: 13, width: 26, height: 25)
-        pause.frame = CGRect(x: width - 121, y: 13, width: 69, height: 25)
+        dismiss.frame = CGRect(x: width - 39, y: 5, width: 28, height: 26)
+        pause.frame = CGRect(x: width - 117, y: 5, width: 70, height: 26)
         heading.frame = CGRect(x: 18, y: 66, width: 145, height: 16)
         metric.frame = CGRect(x: width - 192, y: 66, width: 101, height: 16)
         let end = bounds.height - (confirming ? 128 : 36)
@@ -331,15 +337,27 @@ package final class MemoryCard: NSView, NSTableViewDataSource, NSTableViewDelega
         column.width = scroll.contentSize.width
         footer.frame = CGRect(x: 18, y: end + 9, width: width - 36, height: 18)
         prompt.frame = CGRect(x: 18, y: end + 15, width: width - 36, height: 19)
-        caution.frame = CGRect(x: 18, y: end + 41, width: width - 36, height: 18)
-        cancel.frame = CGRect(x: 18, y: end + 78, width: 76, height: 29)
-        graceful.frame = CGRect(x: width - 220, y: end + 78, width: 84, height: 29)
-        force.frame = CGRect(x: width - 126, y: end + 78, width: 108, height: 29)
+        caution.frame = CGRect(x: 43, y: end + 44, width: width - 85, height: 18)
+        cancel.frame = CGRect(x: 40, y: end + 78, width: 100, height: 32)
+        marker.point(at: CGPoint(x: 25, y: cancel.frame.midY - 1), theme: palette.theme)
+        graceful.frame = CGRect(x: width - 220, y: end + 78, width: 84, height: 32)
+        force.frame = CGRect(x: width - 126, y: end + 78, width: 108, height: 32)
     }
 
     override public func draw(_ dirtyRect: NSRect) {
         palette.drawPanel(bounds)
-        palette.track.setFill()
+        palette.band(bounds, title: "", icon: "memorychip", reserve: 122)
+        if confirming {
+            let strip = CGRect(x: 16, y: bounds.maxY - 90, width: bounds.width - 32, height: 28)
+            palette.warning.withAlphaComponent(0.094).setFill()
+            strip.fill()
+            palette.warning.setFill()
+            CGRect(x: strip.minX, y: strip.minY, width: 3, height: strip.height).fill()
+            Paint.icon("exclamationmark.triangle", CGRect(x: 24, y: strip.midY - 7, width: 14, height: 14),
+                       palette.warning)
+            palette.stripes(at: CGPoint(x: strip.maxX - 17, y: strip.maxY - 4), tint: palette.warning)
+        }
+        palette.line.withAlphaComponent(0.69).setFill()
         for y in [87, bounds.height - (confirming ? 128 : 36)] {
             NSRect(x: 16, y: y, width: bounds.width - 32, height: 1).fill()
         }

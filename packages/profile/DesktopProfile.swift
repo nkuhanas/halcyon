@@ -38,7 +38,7 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
         guard profile.version == 1 else { throw Issue.version }
         guard profile.id.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
               profile.id.last?.isNewline != true else { throw Issue.identifier }
-        guard ["poimandres-storm", "catppuccin-mocha"].contains(profile.theme) else { throw Issue.theme }
+        guard ["poimandres-storm", "ivory", "catppuccin-mocha"].contains(profile.theme) else { throw Issue.theme }
         let numbers = profile.banks.flatMap { $0 }
         let slots = Set(numbers)
         guard profile.banks.count == 2, profile.banks.allSatisfy({ (1...10).contains($0.count) }),

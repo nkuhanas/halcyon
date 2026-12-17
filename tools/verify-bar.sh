@@ -10,6 +10,10 @@ fi
 umask 077
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/halcyon-check-rail.XXXXXXXX")"
 trap 'rm -r -- "$scratch"' EXIT
+# The two earlier designs are immutable qualification records. Keep checking
+# their original bytes separately from today's rendered output.
+references="$PWD/docs/design/rooftops"
+shasum -a 256 -c "$references/historical.sha256"
 tools/verify-meters.sh
 /bin/bash -n tools/bar.sh
 /bin/bash -n tools/bar-login.sh
@@ -28,19 +32,18 @@ for mode in debug release; do
     codesign --verify --strict "$bin/halcyon-bar"
     "$bin/halcyon-bar-check"
     "$bin/halcyon-bar-check" --theme-sync
-    for theme in poimandres-storm catppuccin-mocha; do
+    for theme in poimandres-storm ivory catppuccin-mocha; do
         test "$("$bin/halcyon-bar-check" --read-theme -theme "$theme")" = "$theme"
     done
     test "$("$bin/halcyon-bar-check" --read-theme -theme retired)" = poimandres-storm
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
     "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
-    for f in themes memory confirm built-in external; do
-        cmp "docs/phases/IndependentBar/$f.png" "$scratch/$mode/$f.png"
-        test -s "$scratch/$mode/catppuccin-mocha/$f.png"
-        if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/catppuccin-mocha/$f.png"; then exit 1; fi
-    done
-    for f in built-in external; do
-        cmp "docs/phases/Bar/$f.png" "$scratch/$mode/catppuccin-mocha/$f.png"
+    (cd "$scratch/$mode" && shasum -a 256 -c "$references/bar.sha256")
+    for f in themes memory confirm built-in external activity-menu; do
+        for theme in ivory catppuccin-mocha; do
+            if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/$theme/$f.png"; then exit 1; fi
+        done
+        if cmp -s "$scratch/$mode/ivory/$f.png" "$scratch/$mode/catppuccin-mocha/$f.png"; then exit 1; fi
     done
     if cmp -s "$scratch/$mode/memory.png" "$scratch/$mode/confirm.png"; then exit 1; fi
 done

@@ -30,7 +30,7 @@ The application support directory `~/Library/Application Support/Halcyon/Profile
 | `focusFollowsPointer` | Enables hover focus. After a close, prefer the visible survivor under the pointer once its new frame has been verified. Insertion uses its own pointer sample. |
 | `cursorFollowsWorkspace` | Optional boolean. Defaults to false. Explicit navigation across monitors can keep the same fractional position. Local hover and closes leave the pointer still. Upgrade all profile readers with `tools/apps.sh update all` before adding the key to an older selected profile. |
 | `ghosttyConfig`, `firefoxProfile` | `application` uses the terminal defaults. `xdg` explicitly selects `~/.config/ghostty/config.ghostty`. The Firefox route requires a unique selector name. Only its own selector database is used. |
-| `theme` | `poimandres-storm` or `catppuccin-mocha`. The runtime choice is scoped to the profile ID and base palette. |
+| `theme` | `poimandres-storm`, `ivory` or `catppuccin-mocha`. The runtime choice is scoped to the profile ID and base palette. |
 | `bar.left`, `bar.right` | Ordered unique module names among `cpu`, `memory`, `gpu`, `disk`, `volume`, `network`, `vpn`, `sleep`, `battery` and `clock`. The workspace rail stays bound to the WM's authenticated page. |
 | `integrations` | `tailscale` permits the VPN module. `sleepMode` enables the sleep module and existing login assertion maintenance even when hidden. `loginApps` selects the original one-shot startup hook including Tailscale, so it also needs `tailscale`. |
 

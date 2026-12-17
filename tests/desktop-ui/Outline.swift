@@ -63,9 +63,11 @@ extension Checks {
         }
         let storm = try render(.storm)
         let mocha = try render(.mocha)
-        try expect(storm != mocha && (try render(.storm)) == storm, "focus palette round trip")
+        let ivory = try render(.ivory)
+        try expect(storm != mocha && ivory != storm && ivory != mocha && (try render(.storm)) == storm, "focus palette round trip")
         if let save {
             try storm.write(to: save.appendingPathComponent("focus-storm.png"), options: .withoutOverwriting)
+            try ivory.write(to: save.appendingPathComponent("focus-ivory.png"), options: .withoutOverwriting)
             try mocha.write(to: save.appendingPathComponent("focus-mocha.png"), options: .withoutOverwriting)
         }
         print("PASS · four detached focus strips, transparent center, gradient, corners, seams and profile themes")

@@ -13,6 +13,11 @@ final class RailView: NSView, NSViewToolTipOwner {
     private var active: (gesture: Gesture, key: Key, right: Bool)?
     private var elements: [Key: NSAccessibilityElement] = [:]
     private var hovered: Key?
+    var openPanel: Key? {
+        didSet {
+            if oldValue != openPanel { invalidate(oldValue); invalidate(openPanel) }
+        }
+    }
     private var tracking: NSTrackingArea?
     private var remainder: CGFloat = 0
     private(set) var draws: UInt64 = 0
@@ -39,6 +44,7 @@ final class RailView: NSView, NSViewToolTipOwner {
         let old = scene
         if self.epoch != epoch {
             invalidate(active?.key)
+            invalidate(hovered)
             active = nil
             hovered = nil
             remainder = 0
@@ -92,7 +98,7 @@ final class RailView: NSView, NSViewToolTipOwner {
         guard let scene, let layer, backing.needsPaint || layer.contents == nil else { return }
         let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         let screen = scene.surface
-        guard let frame = backing.image(scene, painter: painter, hover: hovered, pressed: active?.key),
+        guard let frame = backing.image(scene, painter: painter, hover: hovered, open: openPanel, pressed: active?.key),
               frame.width == Int(ceil(screen.rail.width * screen.scale)),
               frame.height == Int(ceil(screen.rail.height * screen.scale)) else {
             controller?.fail()

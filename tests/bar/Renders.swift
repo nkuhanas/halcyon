@@ -28,6 +28,7 @@ extension Checks {
             try expect(view?.pills.map(\.key) == expected, "profile rail order and omitted controls")
         }
         let alternate = Painter(theme: .mocha)
+        let paper = Painter(theme: .ivory)
         var total = 0
         for screen in [laptop, external] + stride(from: 800, through: 3840, by: 20).map({ width in
             DisplayFrame(id: 2, bounds: CGRect(x: -width, y: -640, width: width, height: 640),
@@ -46,6 +47,18 @@ extension Checks {
                                fitted.pills.map(\.target) == classic.pills.map(\.target) &&
                                fitted.damage(since: classic) == [CGRect(origin: .zero, size: screen.rail.size)],
                                "theme changed controls or left old pixels")
+                    guard let light = paper.layout(screen, values: values, bank: bank) else {
+                        throw Failure("light rail")
+                    }
+                    try expect(light.pills.map(\.hit) == fitted.pills.map(\.hit) &&
+                               light.pills.map(\.target) == fitted.pills.map(\.target) &&
+                               light.dividers == fitted.dividers && light.skyline == fitted.skyline,
+                               "palette changed geometry")
+                    if let crest = fitted.skyline {
+                        let rail = CGRect(origin: .zero, size: screen.rail.size)
+                        try expect(rail.contains(crest) && !fitted.pills.contains { $0.hit.intersects(crest) } &&
+                                   crest.maxX <= (screen.notch?.left ?? rail.maxX), "decoration overlaps controls")
+                    }
                     let pills = fitted.pills
                     try expect(pills.count == (bank.slots.isEmpty ? 11 : 20), "missing item")
                     var right: CGFloat = 0
@@ -102,10 +115,23 @@ extension Checks {
         let down = Gesture(in: a, at: point, generation: 4)
         try expect(down?.release(in: c, at: point, generation: 4) == nil, "changed output device")
         try expect(c.damage(since: a).count == 2, "unexpected full repaint")
-        try backing(painter, [a, c, b, c, a], audio: audio)
+        guard let stress = painter.layout(laptop, values: sample(maximum: true), bank: report.bank(55, elapsed: 0))
+        else { throw Failure("stress indicators") }
+        let ink = DesktopTheme.storm.colors
+        let normal: [Module: UInt32] = [.cpu: ink.yellow, .memory: ink.yellow, .gpu: ink.peach, .disk: ink.subtle,
+                                       .volume: ink.green, .network: ink.blue, .vpn: ink.green, .sleep: ink.peach,
+                                       .battery: ink.green, .clock: ink.lavender]
+        try expect(a.skyline != nil && a.dividers.count == 9, "flat rail dividers")
+        for (key, tint) in normal {
+            try expect(a.pills.first { $0.key == .module(key) }?.color == tint, "lost meter color")
+        }
+        for key in [Module.cpu, .memory, .gpu, .disk] {
+            try expect(stress.pills.first { $0.key == .module(key) }?.color == ink.red, "pressure tint")
+        }
+        try backing(painter, [a, c, b, c, stress, fallback, a], audio: audio)
         try expect(Backing(DisplayFrame(id: 7, bounds: CGRect(x: 0, y: 0, width: 32_768, height: 500),
                                         scale: 2, notch: nil)) == nil, "unbounded backing width")
-        print("PASS · \(total) layouts in both themes, cutout, negative origin, hit identity, narrow widths, release fences, partial redraw")
+        print("PASS · \(total) layouts in each of three themes, cutout, negative origin, hit identity, narrow widths, release fences, partial redraw")
     }
 
     // Compare every damaged image with an independent full paint, and
@@ -135,6 +161,11 @@ extension Checks {
             try expect(try bytes(result) == bytes(whole) && bytes(result) != saved, "gesture pixels")
         }
         backing.invalidate(audio.hit)
+        guard let clock = first.pills.first(where: { $0.key == .module(.clock) }) else { throw Failure("clock") }
+        backing.invalidate(clock.hit)
+        try expect(try bytes(backing.image(first, painter: painter, open: clock.key)) ==
+                   bytes(Backing(laptop)?.image(first, painter: painter, open: clock.key)), "open panel damage")
+        backing.invalidate(clock.hit)
         try expect(try bytes(backing.image(first, painter: painter)) == saved && bytes(initial) == saved,
                    "stuck highlight or changed published image")
         print("PASS · incremental and full pixels agree for label changes, hover, press, release and bank swap")
@@ -142,7 +173,9 @@ extension Checks {
 
     static func render(to directory: URL, theme: DesktopTheme = .standard) throws {
         if theme == .standard {
-            try render(to: directory.appendingPathComponent(DesktopTheme.mocha.rawValue), theme: .mocha)
+            for option in DesktopTheme.allCases where option != .standard {
+                try render(to: directory.appendingPathComponent(option.rawValue), theme: option)
+            }
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let painter = Painter(theme: theme)

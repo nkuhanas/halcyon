@@ -1,9 +1,10 @@
 import AppKit
 import HalcyonAppearance
+import HalcyonUI
 
 // The same point-based renderer serves the live NSView and private bitmaps.
-// Redraw only dirty columns. Copy the translucent base so updates do not
-// accumulate alpha on layers that already have pixels.
+// Redraw only dirty columns. The strip is opaque so readings have the
+// same contrast regardless of wallpaper. No outline encloses a module.
 @MainActor
 package final class Painter {
     private var fonts: [Face: NSFont] = [:]
@@ -47,7 +48,7 @@ package final class Painter {
                    measure: { size($0, $1).width })
     }
 
-    package func draw(_ layout: Layout, dirty: CGRect, hover: Key? = nil, pressed: Key? = nil) {
+    package func draw(_ layout: Layout, dirty: CGRect, hover: Key? = nil, pressed: Key? = nil, open: Key? = nil) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let palette = layout.theme.colors
         context.saveGState()
@@ -56,34 +57,66 @@ package final class Painter {
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
         context.setBlendMode(.copy)
-        context.setFillColor(color(palette.base).cgColor)
+        context.setFillColor(color(palette.base | 0xff000000).cgColor)
         context.fill(dirty)
         context.setBlendMode(.normal)
 
-        func capsule(_ frame: CGRect, _ ink: UInt32) {
-            let r = min(frame.height, frame.width) / 2
-            color(ink).setFill()
-            NSBezierPath(roundedRect: frame, xRadius: r, yRadius: r).fill()
-        }
-        if let bracket = layout.bracket, dirty.intersects(bracket) { capsule(bracket, palette.pill) }
+        let theme = layout.theme.rooftops
         let scale = layout.surface.scale
         func snap(_ n: CGFloat) -> CGFloat { (n * scale).rounded() / scale }
+        func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ tint: UInt32) {
+            context.setFillColor(color(tint).cgColor)
+            context.fill(CGRect(x: snap(x), y: snap(y), width: w, height: h))
+        }
+        func tip(at x: CGFloat, base: CGFloat, width: CGFloat, height: CGFloat, ink: UInt32) {
+            context.setFillColor(color(ink).cgColor)
+            context.move(to: CGPoint(x: x - width / 2, y: base))
+            context.addLine(to: CGPoint(x: x + width / 2, y: base))
+            context.addLine(to: CGPoint(x: x, y: base - height))
+            context.closePath()
+            context.fillPath()
+        }
+        box(0, 0, layout.surface.rail.width, 1, theme.line)
+        for x in layout.dividers where x >= dirty.minX - 1 && x <= dirty.maxX + 1 {
+            box(x - 0.5, 11, 1, 12, (theme.line & 0x00ffffff) | 0xc4000000)
+        }
+        if let frame = layout.skyline, dirty.intersects(frame) {
+            RooftopsArt.image(.rail, theme: layout.theme)?.draw(in: frame, from: .zero, operation: .sourceOver,
+                                                                fraction: 1, respectFlipped: true, hints: nil)
+        }
         for item in layout.pills where dirty.intersects(item.hit) {
-            if let bg = item.background { capsule(item.frame, bg) }
+            let frame = item.frame, x = snap(frame.midX)
+            switch item.style {
+            case .focused:
+                box(frame.minX + 1, 8, frame.width - 2, 20, theme.selection)
+                tip(at: x, base: 8, width: 10, height: 4, ink: theme.selection)
+            case .visible:
+                box(frame.minX + 1, 8, frame.width - 2, 20, palette.visible)
+            case .occupied:
+                box(x - 1, 8, 2.5, 2.5, item.color)
+            case .unknown:
+                tip(at: x, base: 8, width: 5, height: 2.5, ink: palette.yellow)
+                tip(at: x, base: 8, width: 5, height: -2.5, ink: palette.yellow)
+            case .stale:
+                for delta: CGFloat in [-5, -1, 3] { box(x + delta, 7, 2, 1, palette.subtle) }
+            case .empty, nil:
+                break
+            }
             if item.target != nil {
-                if item.key == pressed { capsule(item.frame, 0x42ffffff) }
-                else if item.key == hover { capsule(item.frame, 0x1fffffff) }
+                if item.key == pressed {
+                    box(frame.minX, 5, frame.width, 24, (theme.selection & 0x00ffffff) | 0x30000000)
+                }
+                if item.key == open || item.key == hover || item.key == pressed {
+                    box(frame.minX + 3, 5, max(4, frame.width - 6), item.key == pressed ? 2 : 1, theme.selection)
+                    if item.key == open { tip(at: x, base: 5, width: 7, height: 3, ink: theme.selection) }
+                }
             }
             let metrics = size(item.text, item.face)
-            let point = NSPoint(x: snap(item.frame.midX - metrics.width / 2),
-                                y: snap(item.frame.midY - metrics.height / 2))
+            let point = NSPoint(x: snap(frame.midX - metrics.width / 2),
+                                y: snap(frame.midY - metrics.height / 2) + (item.style == nil ? 0 : 1))
             (item.text as NSString).draw(at: point, withAttributes: [
                 .font: font(item.face), .foregroundColor: color(item.color)
             ])
-            if item.uncertain {
-                color(palette.yellow).setFill()
-                NSBezierPath(ovalIn: NSRect(x: snap(item.frame.midX - 1), y: 4, width: 2, height: 2)).fill()
-            }
         }
     }
 }

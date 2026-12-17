@@ -57,6 +57,11 @@ class Profiles(unittest.TestCase):
         self.file.unlink()
         self.assertEqual(a, profiles.current(TOOL, self.install))
 
+    def test_ivory_profile(self):
+        self.update(theme="ivory")
+        self.publish()
+        self.assertEqual(self.read().revision, profiles.revision(self.install))
+
     def test_publication_fence(self):
         self.publish()
         before = profiles.revision(self.install)

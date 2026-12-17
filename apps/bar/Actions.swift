@@ -98,6 +98,7 @@ extension Panels {
         activity.suppress()
         let card = SurfacePanel(frame: frame, role: .popover)
         details = card
+        surface.view.openPanel = .module(.clock)
         showSettings(in: card, for: surface)
         card.ignoresMouseEvents = false
         card.orderFrontRegardless()
@@ -176,6 +177,7 @@ extension Panels {
         popup.contentView = card
         popup.ignoresMouseEvents = false
         details = popup
+        surface.view.openPanel = .module(.memory)
         popup.orderFrontRegardless()
         card.start()
     }
@@ -183,6 +185,7 @@ extension Panels {
     @objc func closeDetails() {
         guard let popup = details else { return }
         details = nil
+        for surface in surfaces { surface.view.openPanel = nil }
         popup.ignoresMouseEvents = true
         (popup.contentView as? MemoryCard)?.stop()
         (popup.contentView as? ActivityCard)?.stop()

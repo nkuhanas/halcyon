@@ -12,7 +12,7 @@ package final class BarDetails: NSView {
     private var outlineButton: PanelSwitch?
 
     package static var size: CGSize {
-        CGSize(width: 354, height: 193 + CGFloat(DesktopTheme.allCases.count) * 43)
+        CGSize(width: 400, height: 231 + CGFloat(DesktopTheme.allCases.count) * 44)
     }
 
     package init(theme: DesktopTheme, summary: String = "", workspace: String = "", policy: String = "", login: Bool,
@@ -25,29 +25,31 @@ package final class BarDetails: NSView {
         summaryLine = style.label(summary, 12.5, tint: style.muted)
         healthLine = style.label(workspace + "  ·  " + policy, 12.5, tint: style.muted)
         super.init(frame: CGRect(origin: .zero, size: Self.size))
-        appearance = NSAppearance(named: .darkAqua)
+        appearance = style.appearance
 
         func add(_ view: NSView, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) {
             view.frame = CGRect(x: x, y: y, width: w, height: h)
             addSubview(view)
         }
         let w = bounds.width
-        add(style.label("Halcyon", 18, .semibold), 18, 13, w - (activity == nil ? 85 : 160), 24)
         if let activity {
             let history = PanelButton("Activity", style)
             history.actionBlock = activity
             history.setAccessibilityLabel("Show Halcyon activity")
             history.toolTip = "Right-click the clock to open activity directly"
-            add(history, w - 131, 15, 78, 25)
+            add(history, w - 125, 5, 77, 26)
         }
-        add(summaryLine, 18, 41, w - 36, 17)
-        add(healthLine, 18, 60, w - 36, 17)
+        add(summaryLine, 17, 47, w - 34, 18)
+        add(healthLine, 17, 66, w - 34, 18)
         let dismiss = PanelButton("✕", style)
         dismiss.actionBlock = close
         dismiss.setAccessibilityLabel("Close bar settings")
-        add(dismiss, w - 44, 15, 26, 25)
+        add(dismiss, w - 39, 5, 28, 26)
 
-        add(style.label("THEME", 10.5, .semibold, tint: style.accent), 18, 98, w - 36, 16)
+        add(style.label("Theme", 13, .semibold), 17, 103, 114, 19)
+        let profile = style.label("Current profile", 12, .medium, tint: style.muted)
+        profile.alignment = .right
+        add(profile, w - 177, 103, 160, 19)
         if let setOutline {
             let control = PanelSwitch("Focus outline", style, on: outline == .on)
             control.toolTip = "Outline the focused window in this profile"
@@ -56,20 +58,25 @@ package final class BarDetails: NSView {
                 setOutline(control.on ? .off : .on)
             }
             outlineButton = control
-            add(control, w - 156, 91, 140, 26)
+            add(control, 17, bounds.height - 92, w - 34, 30)
         }
         for (index, option) in DesktopTheme.allCases.enumerated() {
             let row = style.themeRow(option)
             row.actionBlock = { choose(option) }
-            add(row, 16, 120 + 43 * CGFloat(index), w - 32, 37)
+            add(row, 36, 131 + 44 * CGFloat(index), w - 53, 33)
+            if option == theme {
+                let marker = SelectorView(theme: theme, direction: .right, size: 24)
+                marker.point(at: CGPoint(x: 20, y: row.frame.midY - 1), theme: theme)
+                addSubview(marker)
+            }
         }
 
         let button = PanelButton(login ? "Stop until next login" : "Stop bar", style)
         button.actionBlock = stop
         let width: CGFloat = login ? 157 : 88
-        add(button, w - 16 - width, bounds.height - 48, width, 30)
+        add(button, w - 17 - width, bounds.height - 42, width, 29)
         add(style.label(login ? "Starts at login" : "Current login only", 12, tint: style.muted),
-            18, bounds.height - 41, w - 48 - width, 18)
+            17, bounds.height - 37, w - 48 - width, 18)
     }
 
     package func refresh(outline: OutlineMode) {
@@ -93,8 +100,9 @@ package final class BarDetails: NSView {
 
     override public func draw(_ dirtyRect: NSRect) {
         palette.drawPanel(bounds)
-        palette.track.setFill()
-        for y in [87, bounds.height - 63] {
+        palette.band(bounds, title: "Appearance", icon: "circle.lefthalf.filled", reserve: 130)
+        palette.line.withAlphaComponent(0.72).setFill()
+        for y in [93, bounds.height - 102, bounds.height - 53] {
             NSRect(x: 16, y: y, width: bounds.width - 32, height: 1).fill()
         }
     }

@@ -24,7 +24,7 @@ package final class BannerView: NSView {
         palette = PanelPalette(theme)
         row = StatusRow(palette: palette)
         super.init(frame: CGRect(origin: .zero, size: Self.size))
-        appearance = NSAppearance(named: .darkAqua)
+        appearance = palette.appearance
         row.frame = bounds.insetBy(dx: 16, dy: 0)
         addSubview(row)
         apply(event, theme: theme)
@@ -33,12 +33,14 @@ package final class BannerView: NSView {
     package func apply(_ event: ActivityLine, theme: DesktopTheme) {
         if palette.theme != theme {
             palette = PanelPalette(theme)
+            appearance = palette.appearance
             needsDisplay = true
         }
         row.show(event.presentation(), palette: palette)
     }
 
     required init?(coder: NSCoder) { nil }
+    override public var isFlipped: Bool { true }
     override public func draw(_ dirtyRect: NSRect) { palette.drawPanel(bounds) }
 }
 
@@ -63,9 +65,9 @@ package final class ActivityCard: NSView {
         var subscribed = false
     }
 
-    private static let header: CGFloat = 58
-    private static let height: CGFloat = 57
-    private static let footer: CGFloat = 52
+    private static let header: CGFloat = 78
+    private static let height: CGFloat = 52
+    private static let footer: CGFloat = 42
 
     package static func size(available: CGSize) -> CGSize? {
         guard available.width.isFinite, available.height.isFinite, available.width >= 376, available.height >= 224 else {
@@ -92,7 +94,7 @@ package final class ActivityCard: NSView {
         mute = PanelButton("Mute alerts", p)
         slots = (0..<Int((size.height - Self.header - Self.footer) / Self.height)).map { _ in StatusRow(palette: p) }
         super.init(frame: CGRect(origin: .zero, size: size))
-        appearance = NSAppearance(named: .darkAqua)
+        appearance = p.appearance
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Halcyon activity")
@@ -105,14 +107,14 @@ package final class ActivityCard: NSView {
             addSubview(view)
             scope.onClose { [weak view] in view?.actionBlock = nil }
         }
-        button(recent, x: w - 192, y: 15, width: 64, label: "Recent activity") { [weak self] in self?.filter(false) }
-        button(issues, x: w - 124, y: 15, width: 62, label: "Issues only") { [weak self] in self?.filter(true) }
-        button(close, x: w - 44, y: 15, width: 27, label: "Close activity", action: dismiss)
+        button(recent, x: 17, y: 43, width: 80, label: "Recent activity") { [weak self] in self?.filter(false) }
+        button(issues, x: 101, y: 43, width: 79, label: "Issues only") { [weak self] in self?.filter(true) }
+        button(close, x: w - 39, y: 5, width: 28, label: "Close activity", action: dismiss)
         for (index, slot) in slots.enumerated() {
             slot.frame = CGRect(x: 18, y: Self.header + Self.height * CGFloat(index), width: w - 36, height: Self.height)
             addSubview(slot)
         }
-        let y = size.height - 39
+        let y = size.height - 34
         button(mute, x: 18, y: y, width: 114, label: "Mute alerts") { [weak inbox] in
             guard let inbox else { return }
             inbox.setMuted(!inbox.muted)
@@ -137,6 +139,7 @@ package final class ActivityCard: NSView {
     package func apply(_ theme: DesktopTheme) {
         guard scope.isActive, palette.theme != theme else { return }
         palette = PanelPalette(theme)
+        appearance = palette.appearance
         render()
     }
 
@@ -192,9 +195,8 @@ package final class ActivityCard: NSView {
     }
 
     private func render() {
-        let active = NSColor.ink(palette.theme.colors.selection)
         for (button, selected) in [(recent, !issuesOnly), (issues, issuesOnly)] {
-            button.apply(palette, fill: selected ? active : palette.surface, ink: selected ? palette.accent : palette.muted)
+            button.apply(palette, role: selected ? .selected : .choice)
             button.setAccessibilityValue(selected ? "Selected" : "")
         }
         for button in [close, newer, older, mute] { button.apply(palette) }
@@ -239,9 +241,8 @@ package final class ActivityCard: NSView {
     override public func draw(_ dirtyRect: NSRect) {
         let w = bounds.width, h = bounds.height
         palette.drawPanel(bounds)
-        Paint.icon("bell", CGRect(x: 18, y: 19, width: 19, height: 19), palette.accent)
-        Paint.text("Activity", CGRect(x: 48, y: 13, width: 110, height: 31), 17, palette.text, weight: .semibold)
-        palette.track.setFill()
+        palette.band(bounds, title: "Activity", icon: "waveform.path.ecg")
+        palette.line.withAlphaComponent(0.72).setFill()
         for y in [Self.header - 1, h - Self.footer] { CGRect(x: 18, y: y, width: w - 36, height: 1).fill() }
         if lines.isEmpty {
             Paint.text(emptyText, bounds, 14, palette.muted, align: .center)
@@ -252,10 +253,10 @@ package final class ActivityCard: NSView {
         default: .neutral
         }
         let color = palette.tint(tone)
-        Paint.fill(CGRect(x: 149, y: h - 29, width: 7, height: 7), color, radius: 4)
-        Paint.text(health, CGRect(x: 162, y: h - 36, width: w - 299, height: 21), 11.5, palette.muted)
+        Paint.fill(CGRect(x: 194, y: 52, width: 7, height: 7), color, radius: 1)
+        Paint.text(health, CGRect(x: 209, y: 45, width: w - 227, height: 21), 11.5, palette.muted)
         let range = lines.isEmpty ? "" : "\(offset + 1)–\(min(offset + slots.count, lines.count))"
-        Paint.text(range, CGRect(x: w - 141, y: h - 36, width: 50, height: 21), 11.5, palette.muted,
+        Paint.text(range, CGRect(x: w - 175, y: h - 32, width: 83, height: 21), 11.5, palette.muted,
                    align: .right, digits: true)
     }
 }

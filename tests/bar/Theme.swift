@@ -41,7 +41,7 @@ extension Checks {
             try expect(FileManager.default.fileExists(atPath: receipt.path), "outline change undelivered")
         }
         let choices = selection(root)
-        for item in [DesktopTheme.mocha, .storm] {
+        for item in [DesktopTheme.mocha, .ivory, .storm] {
             try expect(choices.choose(item) && choices.choose(item), "preference not committed")
             let receipt = root.appendingPathComponent(item.rawValue)
             let until = Date(timeIntervalSinceNow: 3)
@@ -90,7 +90,7 @@ extension Checks {
         }
         if sender.isRunning { sender.terminate() }
         sender.waitUntilExit()
-        try expect(sender.terminationStatus == 0 && delivered == [.mocha, .storm], "theme did not follow another app")
+        try expect(sender.terminationStatus == 0 && delivered == [.mocha, .ivory, .storm], "theme did not follow another app")
         try expect(unrelated == 0 && second.current == .storm, "second profile changed")
         try expect(modes == [.off, .on] && other.current == .on && focus.current == .on,
                    "outline and theme crossed profiles")
@@ -99,7 +99,7 @@ extension Checks {
         listener.stop()
         try expect(selection(root).choose(.mocha), "fixture save")
         listener.refresh()
-        try expect(listener.current == .mocha && delivered.count == 2, "stale observer")
+        try expect(listener.current == .mocha && delivered.count == 3, "stale observer")
         try expect(selection(root).current == .mocha, "relaunch lost theme")
         try Data("unsupported".utf8).write(to: root.appendingPathComponent("choice"))
         listener.refresh()

@@ -89,6 +89,7 @@ extension Panels {
             self.closeDetails()
         }
         details = panel
+        surface.view.openPanel = .module(.clock)
         panel.ignoresMouseEvents = false
         panel.orderFrontRegardless()
     }

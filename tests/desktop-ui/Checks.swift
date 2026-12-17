@@ -49,6 +49,7 @@ enum Checks {
             try lanes()
             try panels()
             try outline(save)
+            try rooftops(save)
             try policy(temp)
             try delivery(temp)
             try pictures(temp, save: save)

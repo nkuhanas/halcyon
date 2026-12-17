@@ -106,7 +106,9 @@ extension Checks {
 
     static func memoryImage(_ directory: URL, theme: DesktopTheme = .standard) throws {
         if theme == .standard {
-            try memoryImage(directory.appendingPathComponent(DesktopTheme.mocha.rawValue), theme: .mocha)
+            for option in DesktopTheme.allCases where option != .standard {
+                try memoryImage(directory.appendingPathComponent(option.rawValue), theme: option)
+            }
         }
         let app = NSApplication.shared
         guard app.activationPolicy() != .regular || app.setActivationPolicy(.accessory) else {

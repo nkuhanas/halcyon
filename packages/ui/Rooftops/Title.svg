@@ -1,0 +1,461 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="46" viewBox="0 0 600 46" role="img" aria-labelledby="title desc">
+  <title id="title">Rooftops · Title</title>
+  <desc id="desc">A flooded city with a linked stone arch and gilded trees. The ends have lower contrast to allow for a title and close button.</desc>
+  <defs>
+    <g id="crown0">
+      <path d="M51 0 44 5 46 11 45 17 31 16 26 20 24 27 20 34 9 30 1 29 -6 28 -14 27 -22 28 -31 27 -34 21 -29 12 -43 12 -54 8 -41 2 -40 -3 -44 -9 -40 -13 -41 -20 -37 -25 -25 -24 -17 -24 -13 -32 -4 -34 4 -28 10 -26 21 -30 22 -22 34 -23 39 -18 45 -15 36 -7 47 -4Z" />
+      <path d="M34.7 14l4 -2l-1 4l-4 1ZM22.3 -19.6l4 -2l-1 4l-4 1ZM-26.6 24.9l4 -2l-1 4l-4 1ZM-28.3 22.3l4 -2l-1 4l-4 1ZM30.3 17.3l4 -2l-1 4l-4 1ZM32.4 -25.6l4 -2l-1 4l-4 1ZM8.7 29l4 -2l-1 4l-4 1ZM9.7 -28.4l4 -2l-1 4l-4 1ZM-21.5 35.1l4 -2l-1 4l-4 1Z" />
+    </g>
+    <g id="crown1">
+      <path d="M45 0 53 6 46 11 44 16 33 18 24 18 28 30 18 30 8 26 1 30 -7 33 -15 31 -23 29 -32 28 -32 20 -33 14 -40 11 -53 8 -48 2 -38 -3 -38 -7 -38 -12 -42 -20 -34 -23 -27 -26 -18 -26 -12 -29 -4 -32 4 -28 12 -31 20 -30 22 -21 36 -24 41 -20 40 -13 32 -6 47 -4Z" />
+      <path d="M47.1 10.2l4 -2l-1 4l-4 1ZM41 -17.4l4 -2l-1 4l-4 1ZM30 -20.3l4 -2l-1 4l-4 1ZM-13.7 -24.2l4 -2l-1 4l-4 1ZM-42.6 -15.1l4 -2l-1 4l-4 1ZM-39.7 -3.5l4 -2l-1 4l-4 1ZM35 11.8l4 -2l-1 4l-4 1ZM-10.1 -32.9l4 -2l-1 4l-4 1ZM-33.8 31.9l4 -2l-1 4l-4 1Z" />
+    </g>
+    <g id="crown2">
+      <path d="M50 0 44 5 47 11 40 15 32 18 28 21 27 30 20 34 9 29 1 30 -6 28 -15 30 -24 31 -28 24 -33 20 -34 15 -44 12 -53 8 -44 2 -43 -3 -40 -8 -41 -13 -38 -18 -38 -26 -28 -27 -16 -22 -11 -27 -5 -37 4 -32 10 -26 19 -27 26 -25 35 -24 40 -19 41 -13 33 -6 47 -4Z" />
+      <path d="M-37 -19.2l4 -2l-1 4l-4 1ZM-49.3 -6.3l4 -2l-1 4l-4 1ZM-41.1 -3.4l4 -2l-1 4l-4 1ZM-1.4 28.1l4 -2l-1 4l-4 1ZM55 9.3l4 -2l-1 4l-4 1ZM-43.2 -4.1l4 -2l-1 4l-4 1ZM-46.5 -2l4 -2l-1 4l-4 1ZM45.2 -1.9l4 -2l-1 4l-4 1ZM16.8 -29.3l4 -2l-1 4l-4 1Z" />
+    </g>
+    <g id="bough0">
+      <path d="M-7 0Q0 -14 -2 -49Q-4 -69 -31 -78L-29 -82L-9 -72L-10 -102L-6 -99L-4 -71L0 -61L13 -85L12 -106L17 -111L17 -91L37 -110L38 -105L18 -83L6 -59L3 -48L31 -63L41 -81L44 -79L34 -61L4 -39L4 -15L10 0Z" />
+      <path d="M-3 -89 -6 -83 -14 -80 -17 -74 -25 -72 -33 -73 -42 -72 -49 -76 -54 -80 -53 -86 -55 -92 -54 -98 -45 -100 -39 -105 -30 -103 -21 -105 -13 -101 -7 -97 -6 -91Z" />
+      <path d="M11 -103 12 -98 5 -93 3 -87 -7 -88 -15 -83 -24 -84 -29 -89 -33 -93 -38 -97 -33 -103 -36 -109 -29 -113 -21 -116 -12 -116 -4 -118 5 -116 7 -110 12 -106Z" />
+      <path d="M38 -118 34 -112 23 -110 18 -104 7 -108 -2 -112 -14 -113 -18 -122 -23 -129 -21 -136 -16 -141 -13 -147 -5 -151 6 -147 16 -147 24 -141 34 -136 35 -128 37 -121Z" />
+      <path d="M57 -114 53 -108 45 -107 40 -102 32 -102 25 -104 16 -105 10 -110 6 -115 8 -120 8 -126 10 -132 19 -133 26 -136 34 -132 43 -132 50 -127 55 -122 55 -116Z" />
+      <path d="M61 -85 59 -80 52 -79 48 -74 40 -79 32 -78 25 -82 22 -88 20 -93 18 -98 24 -101 24 -107 32 -108 39 -107 46 -104 54 -103 60 -98 60 -92 62 -87Z" />
+      <path d="M39 -101 40 -95 33 -89 32 -82 23 -80 15 -78 7 -74 0 -78 -6 -80 -8 -85 -8 -91 -8 -96 -4 -102 4 -105 11 -110 19 -110 28 -111 33 -106 37 -102Z" />
+      <path d="M-28 -94 -31 -91 -36 -91 -40 -88 -45 -89 -50 -91 -55 -93 -59 -97 -61 -101 -59 -104 -59 -108 -56 -111 -51 -111 -46 -112 -41 -109 -35 -108 -31 -104 -28 -100 -29 -96Z" />
+      <path d="M11 -131 10 -126 4 -124 0 -120 -8 -124 -15 -123 -21 -127 -24 -131 -26 -136 -29 -141 -23 -144 -23 -150 -16 -150 -10 -150 -3 -147 4 -146 10 -142 10 -137 12 -132Z" />
+    </g>
+    <g id="bough1">
+      <path d="M-6 0Q3 -17 0 -43L-27 -63L-38 -87L-31 -83L-23 -67L-3 -53L-10 -87L-28 -105L-26 -108L-10 -97L-1 -122L1 -120L-7 -91L3 -57L15 -98L20 -103L14 -75L33 -86L29 -79L10 -66L5 -44Q4 -19 9 0Z" />
+      <path d="M-6 -90 -8 -85 -15 -82 -18 -77 -26 -76 -33 -77 -41 -77 -46 -80 -51 -84 -50 -89 -51 -94 -50 -100 -42 -102 -36 -105 -28 -103 -20 -104 -14 -101 -8 -97 -7 -92Z" />
+      <path d="M11 -112 12 -107 5 -102 4 -95 -8 -95 -15 -90 -24 -91 -30 -96 -35 -100 -40 -104 -35 -110 -38 -117 -31 -121 -23 -124 -14 -125 -5 -127 4 -125 7 -119 11 -115Z" />
+      <path d="M45 -120 43 -112 32 -107 27 -98 14 -99 3 -100 -11 -98 -17 -107 -25 -113 -25 -121 -22 -128 -20 -135 -12 -142 0 -142 12 -145 23 -141 35 -138 39 -130 43 -123Z" />
+      <path d="M51 -117 49 -112 42 -110 38 -105 32 -104 25 -106 18 -106 12 -109 8 -113 10 -118 8 -123 10 -128 17 -129 23 -133 30 -131 38 -131 44 -128 48 -124 49 -119Z" />
+      <path d="M63 -82 63 -76 56 -74 52 -68 42 -72 33 -69 25 -73 21 -79 18 -84 15 -89 21 -93 20 -100 28 -102 36 -102 45 -100 53 -100 61 -95 62 -89 65 -84Z" />
+      <path d="M42 -80 39 -74 29 -72 24 -66 14 -69 5 -72 -6 -74 -10 -81 -15 -88 -13 -94 -9 -99 -7 -105 1 -108 11 -106 20 -106 28 -101 37 -97 39 -89 41 -83Z" />
+      <path d="M-34 -91 -36 -88 -41 -87 -44 -84 -50 -83 -55 -85 -60 -86 -64 -89 -66 -92 -65 -96 -65 -99 -64 -103 -58 -103 -54 -105 -48 -103 -42 -103 -38 -100 -35 -97 -35 -93Z" />
+      <path d="M11 -141 14 -137 9 -132 9 -126 1 -125 -4 -119 -12 -118 -17 -121 -22 -123 -26 -125 -24 -131 -27 -135 -22 -140 -17 -144 -10 -146 -4 -150 4 -150 7 -146 12 -143Z" />
+    </g>
+    <g id="bough2">
+      <path d="M-12 0L1 -21L-4 -47L-26 -69L-26 -75L-4 -58L3 -90L-10 -120L-3 -115L6 -98L25 -112L25 -107L8 -91L2 -57L17 -65L38 -93L38 -86L18 -59L4 -48L8 -21L6 -12L15 0Z" />
+      <path d="M-8 -92 -9 -87 -16 -84 -18 -79 -25 -77 -31 -77 -38 -77 -44 -79 -48 -83 -48 -87 -50 -92 -49 -97 -42 -99 -37 -103 -30 -102 -22 -104 -16 -102 -11 -99 -10 -94Z" />
+      <path d="M5 -109 7 -104 1 -99 -1 -92 -11 -93 -18 -87 -27 -88 -32 -92 -37 -95 -42 -99 -38 -105 -41 -111 -34 -116 -27 -119 -19 -120 -11 -122 -2 -121 1 -116 6 -112Z" />
+      <path d="M39 -121 37 -114 27 -110 24 -103 12 -104 2 -105 -10 -104 -15 -111 -22 -117 -22 -123 -19 -130 -17 -136 -10 -141 1 -141 11 -144 20 -140 31 -137 34 -130 38 -124Z" />
+      <path d="M56 -113 52 -108 44 -107 39 -103 32 -103 25 -106 17 -108 12 -113 9 -118 11 -123 11 -129 14 -134 22 -134 29 -136 36 -132 45 -131 50 -126 55 -121 54 -115Z" />
+      <path d="M62 -94 62 -89 56 -86 53 -80 44 -83 37 -80 29 -82 25 -86 22 -91 18 -95 23 -99 22 -105 29 -108 36 -109 44 -108 51 -109 58 -105 60 -100 63 -96Z" />
+      <path d="M48 -77 45 -72 35 -71 30 -65 21 -69 13 -72 3 -73 0 -81 -5 -87 -3 -93 1 -97 4 -102 11 -106 20 -103 29 -103 36 -97 44 -93 46 -86 47 -80Z" />
+      <path d="M-31 -99 -32 -95 -38 -92 -40 -88 -45 -86 -51 -86 -57 -86 -62 -88 -66 -91 -65 -95 -67 -99 -66 -103 -60 -105 -56 -109 -50 -108 -43 -109 -38 -107 -34 -104 -32 -100Z" />
+      <path d="M19 -128 18 -123 11 -121 7 -116 -1 -120 -9 -119 -16 -122 -19 -128 -21 -133 -24 -138 -19 -141 -19 -147 -11 -148 -4 -148 3 -145 11 -144 17 -140 18 -134 20 -129Z" />
+    </g>
+    <g id="strand1">
+      <path d="M2 0l4.5 1.1l0.5 4.4l-3.7 -1.1ZM2 0l1 0l-1 16l-1 -1ZM2.2 2.6l-3 0.7l-0.4 2.9l2.4 -0.7ZM2.1 5.1l5.1 1.2l0.6 5l-4.1 -1.2ZM1.8 7.7l-3.4 0.8l-0.4 3.4l2.8 -0.8ZM1.3 10.2l4 0.9l0.5 3.9l-3.2 -0.9ZM0.8 12.8l-5.3 1.3l-0.6 5.2l4.3 -1.3ZM0.2 15.4l2.4 0.6l0.3 2.3l-1.9 -0.6ZM0.2 15.4l1 0l-1 16l-1 -1ZM-0.4 17.9l-4.1 1l-0.5 4l3.3 -1ZM-0.9 20.5l2.7 0.7l0.3 2.7l-2.2 -0.7ZM-1.2 23l-3.6 0.9l-0.4 3.5l2.9 -0.9ZM-1.4 25.6l4.1 1l0.5 4l-3.4 -1ZM-1.4 28.2l-4.6 1.1l-0.5 4.5l3.7 -1.1ZM-1.4 30.7l2.6 0.6l0.3 2.5l-2.1 -0.6ZM-1.4 30.7l1 0l-1 16l-1 -1ZM-1.2 33.3l-4.5 1.1l-0.5 4.3l3.6 -1.1ZM-1 35.8l4.3 1l0.5 4.2l-3.5 -1ZM-0.7 38.4l-4.5 1.1l-0.5 4.4l3.6 -1.1ZM-0.5 41l2.2 0.5l0.3 2.2l-1.8 -0.5ZM-0.3 43.5l-4.9 1.2l-0.6 4.8l4 -1.2ZM-0.1 46.1l3.4 0.8l0.4 3.3l-2.7 -0.8ZM-0.1 46.1l1 0l-1 16l-1 -1ZM0.1 48.6l-4.4 1l-0.5 4.3l3.6 -1ZM0.3 51.2l2.2 0.5l0.3 2.2l-1.8 -0.5ZM0.4 53.8l-2.5 0.6l-0.3 2.5l2 -0.6ZM0.6 56.3l2.1 0.5l0.2 2l-1.7 -0.5ZM0.8 58.9l-3.4 0.8l-0.4 3.3l2.7 -0.8ZM0.9 61.4l2 0.5l0.2 1.9l-1.6 -0.5ZM0.9 61.4l1 0l-1 16l-1 -1ZM1.1 64l-2.5 0.6l-0.3 2.5l2 -0.6ZM1.2 66.6l2.1 0.5l0.3 2.1l-1.7 -0.5ZM1.3 69.1l-3.1 0.7l-0.4 3l2.5 -0.7ZM1.2 71.7l2.9 0.7l0.3 2.9l-2.4 -0.7ZM1 74.2l-1.9 0.5l-0.2 1.9l1.6 -0.5ZM0.7 76.8l2.7 0.6l0.3 2.6l-2.2 -0.6ZM0.7 76.8l1 0l-1 16l-1 -1ZM0.3 79.4l-2 0.5l-0.2 2l1.6 -0.5ZM-0.2 81.9l3.3 0.8l0.4 3.2l-2.7 -0.8ZM-0.8 84.5l-3.2 0.8l-0.4 3.1l2.6 -0.8ZM-1.3 87l2 0.5l0.2 2l-1.6 -0.5ZM-1.7 89.6l-1.3 0.3l-0.2 1.3l1.1 -0.3ZM-2 92.2l1.6 0.4l0.2 1.6l-1.3 -0.4ZM-2 92.2l1 0l-1 16l-1 -1ZM-2.1 94.7l-1.6 0.4l-0.2 1.5l1.3 -0.4ZM-2 97.3l1.7 0.4l0.2 1.6l-1.3 -0.4Z" />
+    </g>
+    <g id="strand2">
+      <path d="M2.2 0l6.1 1.4l0.7 5.9l-4.9 -1.4ZM2.2 0l1 0l-1 16l-1 -1ZM1.9 2.6l-6.2 1.5l-0.7 6.1l5 -1.5ZM1.4 5.1l5.8 1.4l0.7 5.6l-4.7 -1.4ZM0.7 7.7l-3 0.7l-0.4 3l2.5 -0.7ZM-0 10.2l3.6 0.9l0.4 3.5l-2.9 -0.9ZM-0.7 12.8l-5.6 1.3l-0.7 5.5l4.6 -1.3ZM-1.4 15.4l3.8 0.9l0.5 3.7l-3.1 -0.9ZM-1.4 15.4l1 0l-1 16l-1 -1ZM-1.8 17.9l-4.7 1.1l-0.6 4.6l3.8 -1.1ZM-2.1 20.5l5.1 1.2l0.6 5l-4.1 -1.2ZM-2.2 23l-3 0.7l-0.4 2.9l2.4 -0.7ZM-2 25.6l4.1 1l0.5 4l-3.3 -1ZM-1.6 28.2l-3.4 0.8l-0.4 3.3l2.8 -0.8ZM-1.1 30.7l3 0.7l0.4 2.9l-2.4 -0.7ZM-1.1 30.7l1 0l-1 16l-1 -1ZM-0.6 33.3l-2.3 0.5l-0.3 2.2l1.8 -0.5ZM0 35.8l2.9 0.7l0.3 2.9l-2.4 -0.7ZM0.6 38.4l-2 0.5l-0.2 1.9l1.6 -0.5ZM1 41l4.4 1l0.5 4.3l-3.5 -1ZM1.3 43.5l-1.9 0.4l-0.2 1.8l1.5 -0.4ZM1.4 46.1l4.5 1.1l0.5 4.4l-3.6 -1.1ZM1.4 46.1l1 0l-1 16l-1 -1ZM1.4 48.6l-2.4 0.6l-0.3 2.3l1.9 -0.6ZM1.3 51.2l2.6 0.6l0.3 2.6l-2.1 -0.6ZM1.1 53.8l-1.9 0.4l-0.2 1.8l1.5 -0.4ZM0.9 56.3l3.8 0.9l0.5 3.7l-3.1 -0.9ZM0.6 58.9l-3.4 0.8l-0.4 3.3l2.8 -0.8ZM0.4 61.4l3.3 0.8l0.4 3.2l-2.7 -0.8ZM0.4 61.4l1 0l-1 16l-1 -1ZM0.2 64l-2 0.5l-0.2 1.9l1.6 -0.5ZM0 66.6l3.8 0.9l0.5 3.7l-3.1 -0.9ZM-0.2 69.1l-2.4 0.6l-0.3 2.3l1.9 -0.6ZM-0.3 71.7l3.8 0.9l0.5 3.7l-3.1 -0.9ZM-0.5 74.2l-1.9 0.4l-0.2 1.8l1.5 -0.4ZM-0.6 76.8l1.4 0.3l0.2 1.4l-1.1 -0.3ZM-0.6 76.8l1 0l-1 16l-1 -1ZM-0.8 79.4l-2.7 0.6l-0.3 2.7l2.2 -0.6ZM-1 81.9l1.6 0.4l0.2 1.6l-1.3 -0.4ZM-1.2 84.5l-2.6 0.6l-0.3 2.5l2.1 -0.6ZM-1.2 87l2.3 0.5l0.3 2.2l-1.9 -0.5ZM-1.3 89.6l-2.5 0.6l-0.3 2.4l2 -0.6ZM-1.2 92.2l1.8 0.4l0.2 1.7l-1.4 -0.4ZM-1.2 92.2l1 0l-1 16l-1 -1ZM-0.9 94.7l-1.4 0.3l-0.2 1.4l1.2 -0.3ZM-0.6 97.3l2.3 0.5l0.3 2.2l-1.9 -0.5Z" />
+    </g>
+    <g id="swallow">
+      <path d="M-15 -6Q-5 -7 0 1Q7 -4 17 -1Q7 -1 0 5Q-3 -2 -15 -6Z" />
+    </g>
+    <linearGradient id="quiet-band" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#41495C" stop-opacity="0.88" />
+      <stop offset="0.35" stop-color="#41495C" stop-opacity="0.87" />
+      <stop offset="0.39" stop-color="#41495C" stop-opacity="0.8" />
+      <stop offset="0.475" stop-color="#41495C" stop-opacity="0.205" />
+      <stop offset="0.72" stop-color="#41495C" stop-opacity="0.09" />
+      <stop offset="0.84" stop-color="#41495C" stop-opacity="0.36" />
+      <stop offset="0.91" stop-color="#41495C" stop-opacity="0.86" />
+      <stop offset="1" stop-color="#41495C" stop-opacity="0.83" />
+    </linearGradient>
+    <clipPath id="town-clip">
+      <rect width="600" height="46" />
+    </clipPath>
+  </defs>
+  <g id="title-13" aria-label="Title">
+    <g id="skyline-title-band-14" aria-label="Skyline title band">
+      <rect x="0" y="0" width="600" height="46" fill="#41495C" />
+      <g class="ridge">
+        <g transform="translate(0 0) scale(1 1)">
+          <g aria-label="Reclaimed city" clip-path="url(#town-clip)">
+            <rect x="0" y="0" width="600" height="46" fill="#41495C" />
+            <rect x="274" y="37" width="17" height="9" fill="#6F7889" />
+            <rect x="276" y="34" width="5" height="5" fill="#6F7889" />
+            <rect x="29" y="26" width="13" height="20" fill="#6F7889" />
+            <rect x="466" y="34" width="12" height="12" fill="#6F7889" />
+            <rect x="393" y="26" width="21" height="20" fill="#6F7889" />
+            <rect x="395" y="23" width="5" height="5" fill="#6F7889" />
+            <rect x="97" y="23" width="14" height="23" fill="#6F7889" />
+            <rect x="572" y="25" width="17" height="21" fill="#6F7889" />
+            <rect x="99" y="23" width="18" height="23" fill="#6F7889" />
+            <rect x="101" y="20" width="5" height="5" fill="#6F7889" />
+            <rect x="359" y="26" width="19" height="20" fill="#6F7889" />
+            <rect x="368" y="39" width="11" height="7" fill="#6F7889" />
+            <rect x="118" y="38" width="9" height="8" fill="#6F7889" />
+            <rect x="120" y="35" width="5" height="5" fill="#6F7889" />
+            <rect x="522" y="26" width="17" height="20" fill="#6F7889" />
+            <rect x="189" y="34" width="20" height="12" fill="#6F7889" />
+            <rect x="368" y="25" width="20" height="21" fill="#6F7889" />
+            <rect x="370" y="22" width="5" height="5" fill="#6F7889" />
+            <rect x="552" y="25" width="18" height="21" fill="#6F7889" />
+            <rect x="492" y="23" width="11" height="23" fill="#6F7889" />
+            <rect x="547" y="38" width="11" height="8" fill="#6F7889" />
+            <rect x="549" y="35" width="5" height="5" fill="#6F7889" />
+            <rect x="278" y="32" width="13" height="14" fill="#6F7889" />
+            <rect x="187" y="36" width="9" height="10" fill="#6F7889" />
+            <rect x="181" y="38" width="21" height="8" fill="#6F7889" />
+            <rect x="183" y="35" width="5" height="5" fill="#6F7889" />
+            <rect x="226" y="27" width="19" height="19" fill="#6F7889" />
+            <rect x="66" y="25" width="22" height="21" fill="#6F7889" />
+            <rect x="303" y="33" width="13" height="13" fill="#6F7889" />
+            <rect x="305" y="30" width="5" height="5" fill="#6F7889" />
+            <rect x="492" y="24" width="10" height="22" fill="#6F7889" />
+            <rect x="170" y="38" width="22" height="8" fill="#6F7889" />
+            <rect x="90" y="32" width="21" height="14" fill="#6F7889" />
+            <rect x="92" y="29" width="5" height="5" fill="#6F7889" />
+            <rect x="124" y="34" width="12" height="12" fill="#6F7889" />
+            <rect x="215" y="30" width="14" height="16" fill="#6F7889" />
+            <rect x="275" y="28" width="20" height="18" fill="#6F7889" />
+            <rect x="277" y="25" width="5" height="5" fill="#6F7889" />
+            <rect x="489" y="23" width="20" height="23" fill="#6F7889" />
+            <rect x="161" y="35" width="11" height="11" fill="#6F7889" />
+            <rect x="326" y="40" width="18" height="6" fill="#6F7889" />
+            <rect x="328" y="37" width="5" height="5" fill="#6F7889" />
+            <rect x="355" y="26" width="17" height="20" fill="#6F7889" />
+            <rect x="113" y="23" width="12" height="23" fill="#6F7889" />
+            <rect x="477" y="33" width="9" height="13" fill="#6F7889" />
+            <rect x="479" y="30" width="5" height="5" fill="#6F7889" />
+            <rect x="112" y="24" width="16" height="22" fill="#6F7889" />
+            <rect x="515" y="33" width="15" height="13" fill="#6F7889" />
+            <rect x="269" y="29" width="11" height="17" fill="#6F7889" />
+            <rect x="271" y="26" width="5" height="5" fill="#6F7889" />
+            <rect x="79" y="33" width="21" height="13" fill="#6F7889" />
+            <rect x="314" y="24" width="21" height="22" fill="#6F7889" />
+            <rect x="303" y="40" width="18" height="6" fill="#6F7889" />
+            <rect x="305" y="37" width="5" height="5" fill="#6F7889" />
+            <rect x="467" y="33" width="10" height="13" fill="#6F7889" />
+            <rect x="328" y="35" width="17" height="11" fill="#6F7889" />
+            <rect x="89" y="31" width="16" height="15" fill="#6F7889" />
+            <rect x="91" y="28" width="5" height="5" fill="#6F7889" />
+            <rect x="404" y="28" width="14" height="18" fill="#6F7889" />
+            <rect x="400" y="33" width="13" height="13" fill="#6F7889" />
+            <rect x="458" y="26" width="15" height="20" fill="#6F7889" />
+            <rect x="460" y="23" width="5" height="5" fill="#6F7889" />
+            <rect x="507" y="31" width="14" height="15" fill="#6F7889" />
+            <rect x="126" y="31" width="14" height="15" fill="#6F7889" />
+            <rect x="299" y="31" width="11" height="15" fill="#6F7889" />
+            <rect x="301" y="28" width="5" height="5" fill="#6F7889" />
+            <rect x="535" y="23" width="17" height="23" fill="#6F7889" />
+            <rect x="335" y="38" width="21" height="8" fill="#6F7889" />
+            <rect x="350" y="30" width="16" height="16" fill="#6F7889" />
+            <rect x="352" y="27" width="5" height="5" fill="#6F7889" />
+            <rect x="385" y="35" width="15" height="11" fill="#6F7889" />
+            <rect x="130" y="39" width="21" height="7" fill="#6F7889" />
+            <rect x="422" y="39" width="18" height="7" fill="#6F7889" />
+            <rect x="424" y="36" width="5" height="5" fill="#6F7889" />
+            <rect x="575" y="29" width="12" height="17" fill="#6F7889" />
+            <rect x="370" y="33" width="11" height="13" fill="#6F7889" />
+            <g transform="translate(6 46) rotate(-6)">
+              <path d="M0 0V-22h15V0ZM2 -19v4h3v-4ZM2 -13v4h3v-4ZM2 -7v4h3v-4ZM7 -13v4h3v-4ZM7 -7v4h3v-4ZM12 -19v4h3v-4ZM12 -13v4h3v-4ZM12 -7v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(7.5 -22) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(9.8 -22) scale(0.063)" fill="#A4AFBD" xlink:href="#bough0" />
+              <use transform="translate(2 -22) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(41 46) rotate(6)">
+              <path d="M0 0V-12h15V0ZM2 -9v4h3v-4ZM12 -9v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(7.5 -12) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(9.8 -12) scale(0.063)" fill="#A4AFBD" xlink:href="#bough0" />
+              <use transform="translate(2 -12) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(85 46) rotate(-5)">
+              <path d="M0 0V-24h25V0ZM2 -21v4h3v-4ZM2 -15v4h3v-4ZM2 -9v4h3v-4ZM7 -21v4h3v-4ZM7 -15v4h3v-4ZM7 -9v4h3v-4ZM12 -21v4h3v-4ZM12 -15v4h3v-4ZM12 -9v4h3v-4ZM17 -21v4h3v-4ZM22 -21v4h3v-4ZM22 -15v4h3v-4ZM22 -9v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(12.5 -24) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(16.2 -24) scale(0.063)" fill="#A4AFBD" xlink:href="#bough1" />
+              <use transform="translate(2 -24) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(121 46) rotate(1)">
+              <path d="M0 0V-21h15V0ZM2 -18v4h3v-4ZM2 -12v4h3v-4ZM2 -6v4h3v-4ZM7 -18v4h3v-4ZM7 -12v4h3v-4ZM7 -6v4h3v-4ZM12 -12v4h3v-4ZM12 -6v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(7.5 -21) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(9.8 -21) scale(0.063)" fill="#A4AFBD" xlink:href="#bough0" />
+              <use transform="translate(2 -21) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(169 46) rotate(7)">
+              <path d="M0 0V-16h11V0ZM2 -13v4h3v-4ZM7 -7v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(5.5 -16) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(7.2 -16) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+            </g>
+            <g transform="translate(203 46) rotate(-8)">
+              <path d="M0 0V-25h14V0ZM2 -22v4h3v-4ZM2 -16v4h3v-4ZM2 -10v4h3v-4ZM7 -16v4h3v-4ZM7 -10v4h3v-4ZM12 -22v4h3v-4ZM12 -16v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(7 -25) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(9.1 -25) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+              <use transform="translate(2 -25) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(227 46) rotate(6)">
+              <path d="M0 0V-32h20V0ZM2 -29v4h3v-4ZM2 -23v4h3v-4ZM2 -17v4h3v-4ZM2 -11v4h3v-4ZM2 -5v4h3v-4ZM7 -29v4h3v-4ZM7 -23v4h3v-4ZM7 -17v4h3v-4ZM7 -11v4h3v-4ZM7 -5v4h3v-4ZM12 -29v4h3v-4ZM12 -23v4h3v-4ZM12 -17v4h3v-4ZM12 -11v4h3v-4ZM12 -5v4h3v-4ZM17 -29v4h3v-4ZM17 -23v4h3v-4ZM17 -17v4h3v-4ZM17 -11v4h3v-4ZM17 -5v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(10 -32) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(13 -32) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+              <use transform="translate(2 -32) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(250 46) rotate(6)">
+              <path d="M0 0V-22h11V0ZM2 -7v4h3v-4ZM7 -13v4h3v-4ZM7 -7v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(5.5 -22) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(7.2 -22) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+            </g>
+            <g transform="translate(276 46) rotate(-7)">
+              <path d="M0 0V-27h16V0ZM2 -24v4h3v-4ZM2 -18v4h3v-4ZM2 -12v4h3v-4ZM2 -6v4h3v-4ZM7 -24v4h3v-4ZM7 -18v4h3v-4ZM7 -12v4h3v-4ZM7 -6v4h3v-4ZM12 -18v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(8 -27) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(10.4 -27) scale(0.063)" fill="#A4AFBD" xlink:href="#bough1" />
+              <use transform="translate(2 -27) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(385 46) rotate(4)">
+              <path d="M0 0V-21h19V0ZM2 -18v4h3v-4ZM2 -12v4h3v-4ZM2 -6v4h3v-4ZM7 -18v4h3v-4ZM7 -12v4h3v-4ZM7 -6v4h3v-4ZM12 -18v4h3v-4ZM12 -12v4h3v-4ZM17 -12v4h3v-4ZM17 -6v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(9.5 -21) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(12.3 -21) scale(0.063)" fill="#A4AFBD" xlink:href="#bough1" />
+              <use transform="translate(2 -21) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(407 46) rotate(3)">
+              <path d="M0 0V-29h13V0ZM2 -26v4h3v-4ZM2 -20v4h3v-4ZM2 -14v4h3v-4ZM2 -8v4h3v-4ZM7 -26v4h3v-4ZM7 -20v4h3v-4ZM7 -14v4h3v-4ZM7 -8v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(6.5 -29) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(8.5 -29) scale(0.063)" fill="#A4AFBD" xlink:href="#bough1" />
+              <use transform="translate(2 -29) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(429 46) rotate(-5)">
+              <path d="M0 0V-33h23V0ZM2 -30v4h3v-4ZM2 -24v4h3v-4ZM2 -18v4h3v-4ZM2 -12v4h3v-4ZM2 -6v4h3v-4ZM7 -30v4h3v-4ZM7 -24v4h3v-4ZM7 -18v4h3v-4ZM7 -6v4h3v-4ZM12 -30v4h3v-4ZM12 -24v4h3v-4ZM12 -18v4h3v-4ZM12 -12v4h3v-4ZM17 -30v4h3v-4ZM17 -24v4h3v-4ZM17 -18v4h3v-4ZM17 -12v4h3v-4ZM17 -6v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(11.5 -33) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(15 -33) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+              <use transform="translate(2 -33) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(458 46) rotate(-8)">
+              <path d="M0 0V-21h11V0ZM2 -18v4h3v-4ZM2 -12v4h3v-4ZM7 -18v4h3v-4ZM7 -12v4h3v-4ZM7 -6v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(5.5 -21) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(7.2 -21) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+            </g>
+            <g transform="translate(497 46) rotate(5)">
+              <path d="M0 0V-26h16V0ZM2 -23v4h3v-4ZM2 -11v4h3v-4ZM2 -5v4h3v-4ZM7 -23v4h3v-4ZM7 -17v4h3v-4ZM7 -11v4h3v-4ZM12 -23v4h3v-4ZM12 -17v4h3v-4ZM12 -5v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(8 -26) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(10.4 -26) scale(0.063)" fill="#A4AFBD" xlink:href="#bough1" />
+              <use transform="translate(2 -26) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(522 46) rotate(-6)">
+              <path d="M0 0V-14h11V0ZM2 -11v4h3v-4ZM2 -5v4h3v-4ZM7 -11v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(5.5 -14) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(7.2 -14) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+            </g>
+            <g transform="translate(556 46) rotate(5)">
+              <path d="M0 0V-18h18V0ZM2 -15v4h3v-4ZM2 -9v4h3v-4ZM7 -15v4h3v-4ZM7 -9v4h3v-4ZM12 -15v4h3v-4ZM12 -9v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(9 -18) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(11.7 -18) scale(0.063)" fill="#A4AFBD" xlink:href="#bough0" />
+              <use transform="translate(2 -18) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g transform="translate(590 46) rotate(9)">
+              <path d="M0 0V-31h17V0ZM2 -28v4h3v-4ZM2 -22v4h3v-4ZM2 -16v4h3v-4ZM7 -28v4h3v-4ZM7 -22v4h3v-4ZM7 -16v4h3v-4ZM7 -10v4h3v-4ZM12 -28v4h3v-4ZM12 -22v4h3v-4ZM12 -16v4h3v-4ZM12 -10v4h3v-4Z" fill="#A4AFBD" fill-rule="evenodd" />
+              <use transform="translate(8.5 -31) scale(0.2 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+              <use transform="translate(11.1 -31) scale(0.063)" fill="#A4AFBD" xlink:href="#bough2" />
+              <use transform="translate(2 -31) scale(0.19 0.13)" fill="#A4AFBD" xlink:href="#strand1" />
+            </g>
+            <g id="linked-arches-7" aria-label="Linked arches" transform="translate(344 45) scale(0.7)">
+              <g class="coast-detail">
+                <path d="M-4 -47Q16 -43 60 -61" fill="none" stroke="#ECD494" stroke-width="1.2" opacity="0.85" />
+                <path d="M-4 -47Q20 -43 74 -61" fill="none" stroke="#ECD494" stroke-width="0.72" opacity="0.85" />
+                <path d="M-4 -47Q24 -43 88 -61" fill="none" stroke="#ECD494" stroke-width="0.72" opacity="0.85" />
+                <g id="link-8" aria-label="Link" transform="translate(-10 -58) rotate(-29)">
+                  <path d="M0 -12.7A5.5 12.7 0 0 1 0 12.7" fill="none" stroke="#41495C" stroke-width="5.8" opacity="1" />
+                  <path d="M0 -12.7A5.5 12.7 0 0 1 0 12.7" fill="none" stroke="#ECD494" stroke-width="3.4" opacity="1" />
+                  <path d="M0 -12.7A5.5 12.7 0 0 1 0 12.7" fill="none" stroke="#41495C" stroke-width="1.428" opacity="0.62" />
+                  <path d="M0 -12.7A5.5 12.7 0 0 1 0 12.7" fill="none" stroke="#FAEBBD" stroke-width="0.544" opacity="1" />
+                </g>
+                <g id="link-9" aria-label="Link" transform="translate(-1 -40) rotate(-26)">
+                  <path d="M0 -14.9A10.5 14.9 0 0 1 0 14.9" fill="none" stroke="#41495C" stroke-width="6.4" opacity="1" />
+                  <path d="M0 -14.9A10.5 14.9 0 0 1 0 14.9" fill="none" stroke="#ECD494" stroke-width="4" opacity="1" />
+                  <path d="M0 -14.9A10.5 14.9 0 0 1 0 14.9" fill="none" stroke="#41495C" stroke-width="1.68" opacity="0.62" />
+                  <path d="M0 -14.9A10.5 14.9 0 0 1 0 14.9" fill="none" stroke="#FAEBBD" stroke-width="0.64" opacity="1" />
+                </g>
+                <g id="link-10" aria-label="Link">
+                  <path d="M-26 0A26 32 0 0 1 26 -0" fill="none" stroke="#41495C" stroke-width="8.1" opacity="1" />
+                  <path d="M-26 0A26 32 0 0 1 26 -0" fill="none" stroke="#ECD494" stroke-width="5.7" opacity="1" />
+                  <path d="M-26 0A26 32 0 0 1 26 -0" fill="none" stroke="#41495C" stroke-width="2.394" opacity="0.62" />
+                  <path d="M-26 0A26 32 0 0 1 26 -0" fill="none" stroke="#FAEBBD" stroke-width="0.912" opacity="1" />
+                </g>
+                <path d="M-23.6 -13.5A26 32 0 0 1 -20.8 -19.3" fill="none" stroke="#41495C" stroke-width="9" opacity="1" />
+                <path d="M-23.1 -14.8A26 32 0 0 1 -21.4 -18.1" fill="none" stroke="#ECD494" stroke-width="8" opacity="1" />
+                <path d="M-9.7 -29.7A26 32 0 0 1 -4.5 -31.5" fill="none" stroke="#41495C" stroke-width="9" opacity="1" />
+                <path d="M-8.7 -30.2A26 32 0 0 1 -5.6 -31.2" fill="none" stroke="#ECD494" stroke-width="8" opacity="1" />
+                <path d="M19 -21.8A26 32 0 0 1 22.3 -16.5" fill="none" stroke="#41495C" stroke-width="9" opacity="1" />
+                <path d="M19.8 -20.8A26 32 0 0 1 21.7 -17.7" fill="none" stroke="#ECD494" stroke-width="8" opacity="1" />
+                <g id="link-11" aria-label="Link" transform="translate(-1 -40) rotate(-26)">
+                  <path d="M0 14.9A10.5 14.9 0 0 1 -0 -14.9" fill="none" stroke="#41495C" stroke-width="6.4" opacity="1" />
+                  <path d="M0 14.9A10.5 14.9 0 0 1 -0 -14.9" fill="none" stroke="#ECD494" stroke-width="4" opacity="1" />
+                  <path d="M0 14.9A10.5 14.9 0 0 1 -0 -14.9" fill="none" stroke="#41495C" stroke-width="1.68" opacity="0.62" />
+                  <path d="M0 14.9A10.5 14.9 0 0 1 -0 -14.9" fill="none" stroke="#FAEBBD" stroke-width="0.64" opacity="1" />
+                </g>
+                <g id="link-12" aria-label="Link" transform="translate(-10 -58) rotate(-29)">
+                  <path d="M0 12.7A5.5 12.7 0 0 1 -0 -12.7" fill="none" stroke="#41495C" stroke-width="5.8" opacity="1" />
+                  <path d="M0 12.7A5.5 12.7 0 0 1 -0 -12.7" fill="none" stroke="#ECD494" stroke-width="3.4" opacity="1" />
+                  <path d="M0 12.7A5.5 12.7 0 0 1 -0 -12.7" fill="none" stroke="#41495C" stroke-width="1.428" opacity="0.62" />
+                  <path d="M0 12.7A5.5 12.7 0 0 1 -0 -12.7" fill="none" stroke="#FAEBBD" stroke-width="0.544" opacity="1" />
+                </g>
+                <path d="M-23 -47.7l1.7 1.7l-1.7 1.7l-1.7 -1.7Z" fill="#ECD494" />
+                <path d="M30 -39.15l1.15 1.15l-1.15 1.15l-1.15 -1.15Z" fill="#ECD494" />
+                <path d="M38 -33.15l1.15 1.15l-1.15 1.15l-1.15 -1.15Z" fill="#ECD494" />
+                <path d="M54 -24.15l1.15 1.15l-1.15 1.15l-1.15 -1.15Z" fill="#ECD494" />
+              </g>
+            </g>
+            <g class="coast-detail">
+              <use transform="translate(287 20) scale(0.081)" fill="#EDD087" xlink:href="#bough1" />
+              <use transform="translate(288 9.3) scale(0.056 0.025)" fill="#F3DC9F" xlink:href="#crown2" />
+            </g>
+            <g class="coast-detail">
+              <use transform="translate(305 39) scale(0.11)" fill="#EDD087" xlink:href="#bough1" />
+              <use transform="translate(306.3 24.5) scale(0.076 0.034)" fill="#F3DC9F" xlink:href="#crown2" />
+            </g>
+            <g class="coast-detail">
+              <use transform="translate(370 39) scale(0.14)" fill="#EDD087" xlink:href="#bough1" />
+              <use transform="translate(371.7 20.5) scale(0.097 0.043)" fill="#F3DC9F" xlink:href="#crown2" />
+            </g>
+            <g class="coast-detail">
+              <use transform="translate(401 31) scale(0.113)" fill="#EDD087" xlink:href="#bough1" />
+              <use transform="translate(402.4 16.1) scale(0.078 0.035)" fill="#F3DC9F" xlink:href="#crown2" />
+            </g>
+            <g class="coast-detail">
+              <use transform="translate(465 40) scale(0.155)" fill="#EDD087" xlink:href="#bough1" />
+              <use transform="translate(466.9 19.5) scale(0.107 0.048)" fill="#F3DC9F" xlink:href="#crown2" />
+            </g>
+            <rect x="292" y="32" width="100" height="2" fill="#A4AFBD" />
+            <path d="M295 34h11l-3 4v8h-5v-8Z" fill="#A4AFBD" />
+            <path d="M300 23L300 33" fill="none" stroke="#A4AFBD" stroke-width="0.9" />
+            <path d="M300 24q14 6 28 0" fill="none" stroke="#A4AFBD" stroke-width="0.95" />
+            <use transform="translate(295 33) scale(0.16 0.07)" fill="#A4AFBD" xlink:href="#strand2" />
+            <path d="M323 34h11l-3 4v8h-5v-8Z" fill="#A4AFBD" />
+            <path d="M328 23L328 33" fill="none" stroke="#A4AFBD" stroke-width="0.9" />
+            <path d="M328 24q14 6 28 0" fill="none" stroke="#A4AFBD" stroke-width="0.95" />
+            <use transform="translate(323 33) scale(0.16 0.07)" fill="#A4AFBD" xlink:href="#strand2" />
+            <path d="M351 34h11l-3 4v8h-5v-8Z" fill="#A4AFBD" />
+            <path d="M356 23L356 33" fill="none" stroke="#A4AFBD" stroke-width="0.9" />
+            <path d="M356 24q14 6 28 0" fill="none" stroke="#A4AFBD" stroke-width="0.95" />
+            <use transform="translate(351 33) scale(0.16 0.07)" fill="#A4AFBD" xlink:href="#strand2" />
+            <path d="M379 34h11l-3 4v8h-5v-8Z" fill="#A4AFBD" />
+            <path d="M384 23L384 33" fill="none" stroke="#A4AFBD" stroke-width="0.9" />
+            <use transform="translate(379 33) scale(0.16 0.07)" fill="#A4AFBD" xlink:href="#strand2" />
+            <use transform="translate(360 12) scale(0.25)" fill="#A4AFBD" xlink:href="#swallow" />
+            <use transform="translate(346 17) scale(0.16)" fill="#A4AFBD" xlink:href="#swallow" />
+            <use transform="translate(367 18) scale(0.12)" fill="#A4AFBD" xlink:href="#swallow" />
+            <use transform="translate(209 10) scale(0.2)" fill="#A4AFBD" xlink:href="#swallow" />
+            <use transform="translate(475 19) scale(0.17)" fill="#A4AFBD" xlink:href="#swallow" />
+            <use transform="translate(0 46) scale(0.27 0.06)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(9 46) scale(0.27 0.07)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(18 46) scale(0.27 0.05)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(27 46) scale(0.27 0.08)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(36 46) scale(0.27 0.08)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(45 46) scale(0.27 0.11)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(54 46) scale(0.27 0.13)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(63 46) scale(0.27 0.17)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(72 46) scale(0.27 0.11)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(81 46) scale(0.27 0.13)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(90 46) scale(0.27 0.18)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(99 46) scale(0.27 0.14)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(108 46) scale(0.27 0.12)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(117 46) scale(0.27 0.04)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(126 46) scale(0.27 0.14)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(135 46) scale(0.27 0.12)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(144 46) scale(0.27 0.17)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(153 46) scale(0.27 0.05)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(162 46) scale(0.27 0.13)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(171 46) scale(0.27 0.2)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(180 46) scale(0.27 0.14)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(189 46) scale(0.27 0.19)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(198 46) scale(0.27 0.19)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(207 46) scale(0.27 0.07)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(216 46) scale(0.27 0.13)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(225 46) scale(0.27 0.05)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(234 46) scale(0.27 0.12)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(243 46) scale(0.27 0.17)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(252 46) scale(0.27 0.1)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(261 46) scale(0.27 0.09)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(270 46) scale(0.27 0.04)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(279 46) scale(0.27 0.12)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(288 46) scale(0.27 0.13)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(297 46) scale(0.27 0.19)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(306 46) scale(0.27 0.18)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(315 46) scale(0.27 0.18)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(324 46) scale(0.27 0.18)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(333 46) scale(0.27 0.18)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(342 46) scale(0.27 0.13)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(351 46) scale(0.27 0.11)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(360 46) scale(0.27 0.16)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(369 46) scale(0.27 0.14)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(378 46) scale(0.27 0.15)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(387 46) scale(0.27 0.1)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(396 46) scale(0.27 0.06)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(405 46) scale(0.27 0.06)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(414 46) scale(0.27 0.18)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(423 46) scale(0.27 0.14)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(432 46) scale(0.27 0.2)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(441 46) scale(0.27 0.17)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(450 46) scale(0.27 0.05)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(459 46) scale(0.27 0.12)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(468 46) scale(0.27 0.09)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(477 46) scale(0.27 0.06)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(486 46) scale(0.27 0.14)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(495 46) scale(0.27 0.06)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(504 46) scale(0.27 0.1)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(513 46) scale(0.27 0.11)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(522 46) scale(0.27 0.13)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(531 46) scale(0.27 0.11)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(540 46) scale(0.27 0.12)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(549 46) scale(0.27 0.17)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(558 46) scale(0.27 0.11)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(567 46) scale(0.27 0.12)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(576 46) scale(0.27 0.05)" fill="#A4AFBD" xlink:href="#crown1" />
+            <use transform="translate(585 46) scale(0.27 0.18)" fill="#A4AFBD" xlink:href="#crown0" />
+            <use transform="translate(594 46) scale(0.27 0.07)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(603 46) scale(0.27 0.16)" fill="#A4AFBD" xlink:href="#crown2" />
+            <use transform="translate(27 46) scale(0.062)" fill="#A4AFBD" xlink:href="#bough0" />
+            <use transform="translate(56 46) scale(0.139)" fill="#A4AFBD" xlink:href="#bough2" />
+            <use transform="translate(73 46) scale(0.094)" fill="#A4AFBD" xlink:href="#bough1" />
+            <use transform="translate(112 46) scale(0.086)" fill="#A4AFBD" xlink:href="#bough1" />
+            <use transform="translate(159 46) scale(0.141)" fill="#A4AFBD" xlink:href="#bough0" />
+            <use transform="translate(181 46) scale(0.121)" fill="#A4AFBD" xlink:href="#bough1" />
+            <use transform="translate(217 46) scale(0.122)" fill="#A4AFBD" xlink:href="#bough1" />
+            <use transform="translate(267 46) scale(0.082)" fill="#A4AFBD" xlink:href="#bough0" />
+            <use transform="translate(309 46) scale(0.094)" fill="#A4AFBD" xlink:href="#bough0" />
+            <use transform="translate(373 46) scale(0.1)" fill="#A4AFBD" xlink:href="#bough1" />
+            <use transform="translate(402 46) scale(0.059)" fill="#A4AFBD" xlink:href="#bough0" />
+            <use transform="translate(476 46) scale(0.065)" fill="#A4AFBD" xlink:href="#bough2" />
+            <use transform="translate(484 46) scale(0.152)" fill="#A4AFBD" xlink:href="#bough1" />
+            <use transform="translate(543 46) scale(0.094)" fill="#A4AFBD" xlink:href="#bough0" />
+            <use transform="translate(583 46) scale(0.118)" fill="#A4AFBD" xlink:href="#bough1" />
+            <g class="coast-detail">
+              <path d="M150 45h110l31 -1h33l14 -2h36l16 1h22l24 2h53" fill="none" stroke="#DAB979" stroke-width="1.6" />
+              <circle cx="308" cy="21" r="0.867" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="333" cy="28" r="0.68" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="281" cy="28" r="0.796" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="271" cy="36" r="0.597" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="304" cy="20" r="0.535" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="370" cy="13" r="0.786" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="420" cy="19" r="0.531" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="429" cy="36" r="0.837" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="436" cy="14" r="0.978" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="283" cy="27" r="0.781" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="281" cy="10" r="0.81" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="379" cy="20" r="0.518" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="318" cy="13" r="0.697" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="364" cy="3" r="0.715" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="277" cy="34" r="0.663" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="298" cy="5" r="0.943" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="393" cy="27" r="0.602" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="294" cy="25" r="0.698" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="276" cy="23" r="0.789" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="412" cy="32" r="0.669" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="282" cy="36" r="0.68" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="286" cy="19" r="0.847" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="445" cy="13" r="0.685" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="368" cy="36" r="0.718" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="399" cy="6" r="0.722" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="411" cy="34" r="0.732" fill="#FAEBBD" opacity="0.57" />
+              <circle cx="280" cy="35" r="0.773" fill="#FAEBBD" opacity="0.57" />
+            </g>
+            <rect x="0" y="0" width="600" height="46" fill="url(#quiet-band)" />
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
