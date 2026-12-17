@@ -22,6 +22,7 @@ package struct SettingsSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     switch model.section {
                     case .input: Inputs(model: model, ink: ink)
+                    case .keyboard: KeyboardPage(model: model.keyboard, ink: ink)
                     case .appearance: AppearancePage(model: model, ink: ink)
                     case .desktop: DesktopPage(model: model, ink: ink)
                     case .activity: ActivityPage(model: model, ink: ink)
@@ -62,7 +63,7 @@ package struct SettingsSheet: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(Array(Section.allCases.enumerated()), id: \.offset) { index, page in
+            ForEach(Section.allCases, id: \.self) { page in
                 let active = model.section == page
                 Button {
                     model.section = page
@@ -76,7 +77,7 @@ package struct SettingsSheet: View {
                         }
                         Text(page.rawValue).font(.system(size: 13.5, weight: active ? .semibold : .regular))
                         Spacer(minLength: 0)
-                        if page == .input && model.dirty {
+                        if (page == .input && model.dirty) || (page == .keyboard && model.keyboard.dirty) {
                             Circle().fill(ink.warning).frame(width: 6, height: 6).accessibilityLabel("Unsaved")
                         }
                     }
@@ -90,8 +91,8 @@ package struct SettingsSheet: View {
                 }
                 .accessibilityAddTraits(active ? [.isSelected] : [])
                 .buttonStyle(.plain)
-                .keyboardShortcut(KeyEquivalent(Character("\(index+1)")), modifiers: .command)
-                .help("\(page.rawValue)  ⌘\(index + 1)")
+                .keyboardShortcut(KeyEquivalent(Character("\(page.number)")), modifiers: .command)
+                .help("\(page.rawValue)  ⌘\(page.number)")
             }
             Spacer()
             Rectangle().fill(ink.line.opacity(0.6)).frame(height: 1)

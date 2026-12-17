@@ -16,6 +16,7 @@ final class Session: NSObject {
     private let outline: OutlineSelection
     private let revision: String
     private let files: FilesSettings
+    private let keyboard: KeyboardSettings
 
     private struct DeviceReading: Sendable {
         let input: PointerPreferences
@@ -57,6 +58,7 @@ final class Session: NSObject {
         model = Preferences(input: reading.input, theme: appearance.current, outlined: outline.current == .on,
                             banks: p.banks, focusFollowsPointer: p.focusFollowsPointer,
                             cursorFollowsWorkspace: p.cursorFollowsWorkspace == true, shortcuts: p.bindings.count)
+        keyboard = KeyboardSettings(model.keyboard, snapshot)
         files = FilesSettings(model.files, profile: p.id, revision: snapshot.revision)
         model.status = reading.status
         if unavailable { model.unavailable(profileChanged: false) }
@@ -105,6 +107,7 @@ final class Session: NSObject {
                 NSWorkspace.shared.open(url)
             }
         }
+        keyboard.start()
         readings.start { [weak self] next in
             guard let self, !model.saving else { return }
             switch next {
@@ -135,6 +138,7 @@ final class Session: NSObject {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         if app?.bundleIdentifier == "io.halcyon.input" {
             model.status = nil
+            model.keyboard.report = nil
             readings.refresh()
         }
     }
@@ -169,12 +173,14 @@ final class Session: NSObject {
         appearance.refresh()
         outline.refresh()
         if model.section == .files { files.refresh() }
+        keyboard.refresh()
         readings.refresh()
         journal.refresh()
     }
 
     func stop() {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        keyboard.stop()
         readings.stop()
         journal.stop()
         appearance.stop()

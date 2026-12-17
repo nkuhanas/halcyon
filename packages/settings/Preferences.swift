@@ -5,10 +5,22 @@ import Observation
 import PointerPolicy
 
 package enum Section: String, CaseIterable {
-    case input = "Input", appearance = "Appearance", desktop = "Workspaces", activity = "Activity", files = "Files"
+    case input = "Input", keyboard = "Keyboard", appearance = "Appearance", desktop = "Workspaces", activity = "Activity", files = "Files"
+    // Keep the existing navigation shortcuts when adding a page.
+    var number: Int {
+        switch self {
+        case .input: 1
+        case .appearance: 2
+        case .desktop: 3
+        case .activity: 4
+        case .files: 5
+        case .keyboard: 6
+        }
+    }
     var icon: String {
         switch self {
         case .input: "computermouse"
+        case .keyboard: "keyboard"
         case .appearance: "paintpalette"
         case .desktop: "rectangle.split.2x1"
         case .activity: "waveform.path.ecg"
@@ -42,6 +54,7 @@ package final class Preferences {
     package let focusFollowsPointer, cursorFollowsWorkspace: Bool
     package let shortcuts: Int
     package let files = FilePreferences()
+    package let keyboard = KeyboardEditor()
     package var recent: [ActivityNote] = []
     package var activityMessage: String?
     package var appearanceMessage: String?

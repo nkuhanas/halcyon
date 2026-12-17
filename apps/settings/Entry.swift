@@ -114,10 +114,10 @@ private final class PanelController: NSObject, NSApplicationDelegate, NSWindowDe
     }
 
     private func canClose() -> Bool {
-        guard !session.model.saving else { NSSound.beep(); return false }
-        guard !discard, session.model.dirty else { return true }
+        guard !session.model.saving, !session.model.keyboard.saving else { NSSound.beep(); return false }
+        guard !discard, session.model.dirty || session.model.keyboard.dirty else { return true }
         let dialog = NSAlert()
-        dialog.messageText = "Discard unapplied device changes?"
+        dialog.messageText = "Discard unapplied input changes?"
         dialog.informativeText = "Saved settings and appearance choices will stay in place."
         dialog.addButton(withTitle: "Keep editing")
         dialog.addButton(withTitle: "Discard changes")

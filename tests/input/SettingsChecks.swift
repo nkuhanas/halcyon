@@ -16,6 +16,27 @@ private func fixture(_ palette: DesktopTheme) throws -> Preferences {
     let model = Preferences(input: input, theme: palette, outlined: true,
                             banks: [Array(1...10), Array(11...20)],
                             focusFollowsPointer: true, cursorFollowsWorkspace: true, shortcuts: 12)
+    let keyboard = #"""
+    {"version":1,"devices":[],"applications":{},"rules":[
+      {"keys":["caps"],"allow":["any"],"emit":"hold.superKey"},
+      {"keys":["leftCommand"],"allow":["any"],"emit":"hold.alt"},
+      {"keys":["b"],"active":["superKey"],"emit":"wm.app.firefox"},
+      {"keys":["b"],"require":["option"],"emit":"wm.app.firefox"},
+      {"keys":["s"],"active":["superKey"],"emit":"capture.still"},
+      {"keys":["r"],"active":["superKey"],"emit":"capture.video"},
+      {"keys":["1"],"active":["alt"],"emit":"wm.workspace.1"},
+      {"keys":["2"],"active":["alt"],"emit":"wm.workspace.2"},
+      {"keys":["f"],"active":["superKey"],"emit":"wm.window.fullscreen"},
+      {"keys":["w"],"active":["alt"],"emit":"wm.window.close"}
+    ]}
+    """#
+    let image = try KeyboardPreferences(Data(keyboard.utf8), profile: "test",
+        routes: ["workspace.1", "workspace.2", "window.fullscreen", "window.close", "app.firefox"])
+    model.keyboard.receive(image)
+    var report = KeyboardReport(profile: "fixture", revision: image.base, mode: .ready)
+    report.devices = 1
+    report.connected = true
+    model.keyboard.report = report
     model.status = PointerStatus(profile: "qualification", settings: "", states: [.verified, .offline, .verified], wheel: .ready)
     model.recent = [
         ActivityNote(id: 2, app: "Input", title: "Settings applied", time: "14:21", issue: false),
@@ -27,6 +48,13 @@ private func fixture(_ palette: DesktopTheme) throws -> Preferences {
 @MainActor
 func settingsState() throws {
     let m = try fixture(.storm)
+    m.keyboard.choose("capture.still")
+    m.keyboard.choose("wm.app.firefox")
+    check(m.keyboard.dirty && m.keyboard.draft?.replacements.count == 2, "two keyboard shortcuts swapped")
+    m.keyboard.receive(m.keyboard.saved)
+    check(m.keyboard.dirty && !m.keyboard.conflict, "incoming state preserves keyboard draft")
+    m.keyboard.revert()
+    check(!m.keyboard.dirty, "cancel keyboard changes")
     var submissions = [PointerPreferences]()
     m.onSave = { submissions.append($0) }
     m.submit()
