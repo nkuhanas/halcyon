@@ -234,5 +234,23 @@ private func checkSettledSelections() throws {
         check(queue.counts.cursorWithheld == 1 && queue.counts.cursorUnconfirmed == 1)
         check(tx.repeatsSelection(select(tx.desk.layout.version.revision)))
     }
+    // A fresh worker can observe a stable but half-parked page from
+    // its predecessor. Seeing the selected number is insufficient.
+    let rig = try Rig()
+    let sink = Simulation()
+    sink.frames = rig.frames
+    sink.frames[rig.c] = try rig.screens[0].park(rig.frames[rig.c]!, avoiding: rig.screens)
+    sink.frames[rig.a] = try rig.screens[0].park(rig.frames[rig.a]!, avoiding: rig.screens)
+    let tx = Transactions(rig.desk, sink)
+    try tx.rejoin()
+    let queue = OwnerInbox()
+    func repeated() -> Sample {
+        check(queue.offer(.workspace(1), at: 100, pointer: nil, focus: FocusStamp(tx.desk.selection, activation: 0),
+                          home: 1, revision: tx.desk.layout.version.revision))
+        return queue.take()!
+    }
+    check(!tx.repeatsSelection(repeated()) && sink.submitted == 0)
+    check(try tx.navigate(1, current: { true }) != nil)
+    check(!Screen.parked(sink.frames[rig.a]!, on: rig.screens) && tx.repeatsSelection(repeated()))
     print("PASS · 20,000 settled repeats, zero frame reads, writes or commits, latest selection repairs interrupted moves")
 }

@@ -24,6 +24,7 @@ package final class Transactions {
     package private(set) var commits = 0
     package private(set) var visibleSplits = 0
     package private(set) var uncertain = false
+    private var visibilitySettled = false
     private let port: any FramePort
 
     package init(_ initial: OwnerDesk, _ port: any FramePort) {
@@ -42,6 +43,14 @@ package final class Transactions {
         try port.authorized()
         let split = ledger?.revealedSplit(in: desk, observed: after)
         try desk.rejoin(first, after, observedSplit: split)
+        // Rejoining records lifetimes without repairing interrupted moves.
+        // An identical number can still require a first real reveal.
+        visibilitySettled = true
+        desk.layout.forEachPlacement { item, _ in
+            if let frame = after.frames[item.window], Screen.parked(frame, on: desk.screens) == item.visible {
+                visibilitySettled = false
+            }
+        }
         if split != nil { recovery.observedSplit = true }
         commits += 1
         checkpoint?(desk, after)
@@ -77,7 +86,7 @@ package final class Transactions {
     // lag behind an interrupted layout, so only this state owner may
     // declare an unchanged selection. Never bypass redirect settlement.
     package func repeatsSelection(_ sample: Sample) -> Bool {
-        guard let slot = sample.destination, slot == sample.home, commits > 0,
+        guard let slot = sample.destination, slot == sample.home, visibilitySettled,
               !uncertain, redirect == nil, sample.revision == desk.layout.version.revision,
               desk.layout.selected == Slot.id(slot) else { return false }
         return sample.focus.selected == desk.selection
@@ -345,6 +354,7 @@ package final class Transactions {
         try port.authorized()
         try check()
         try desk.commit(proposal, observed: after)
+        visibilitySettled = true
         if case .arrived(let new, let slot, _, false, _) = change,
            desk.exposed(new), let tree = desk.layout.trees[Slot.id(slot)],
            tree.mask == nil, tree.leaves.count >= 2, tree.bounds[new.id] != nil {
