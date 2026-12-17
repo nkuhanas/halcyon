@@ -31,13 +31,13 @@ package struct Selection {
     package var buttons: [(Tap, CGRect)] {
         guard let rect, ready else { return [] }
         let audio = kind == .video
-        let width: CGFloat = audio ? 328 : 200
+        let width: CGFloat = audio ? 348 : 220
         let x = max(8, min(screen.bounds.width - width - 8, rect.midX - width / 2))
         let y = rect.maxY + 55 < screen.bounds.height ? rect.maxY + 10 : max(45, rect.minY - 51)
         var items: [(Tap, CGRect)] = []
         if audio { items.append((.audio, CGRect(x: x + 5, y: y + 5, width: 120, height: 30))) }
-        items.append((.cancel, CGRect(x: x + width - 189, y: y + 5, width: 74, height: 30)))
-        items.append((.record, CGRect(x: x + width - 109, y: y + 5, width: 104, height: 30)))
+        items.append((.record, CGRect(x: x + width - 215, y: y + 5, width: 130, height: 30)))
+        items.append((.cancel, CGRect(x: x + width - 79, y: y + 5, width: 74, height: 30)))
         return items
     }
 
@@ -117,10 +117,10 @@ package struct Selection {
     }
 
     @MainActor
-    package func draw(theme: DesktopTheme, window: CGRect?, picking: Bool, instructions: Bool) {
-        let palette = theme.colors
-        let bright = NSColor.ink(palette.green), text = NSColor.ink(palette.text)
-        let bg = NSColor.ink(palette.crust)
+    package func draw(theme: DesktopTheme, window: CGRect?, picking: Bool, instructions: Bool,
+                      hover: Tap? = nil, pressed: Tap? = nil) {
+        let palette = PanelPalette(theme)
+        let bright = theme == .ivory ? palette.selectedText : palette.selected
         let area = screen.bounds
         let selected = picking ? window : rect
         let path = NSBezierPath(rect: area)
@@ -129,6 +129,10 @@ package struct Selection {
         NSColor.black.withAlphaComponent(0.38).setFill()
         path.fill()
         if let selected, !selected.isEmpty {
+            NSColor.black.withAlphaComponent(0.76).setStroke()
+            let seam = NSBezierPath(rect: selected.insetBy(dx: -1, dy: -1))
+            seam.lineWidth = 3
+            seam.stroke()
             bright.setStroke()
             let border = NSBezierPath(rect: selected.insetBy(dx: -0.8, dy: -0.8))
             border.lineWidth = 1.6
@@ -136,27 +140,28 @@ package struct Selection {
             if ready {
                 for x in [selected.minX, selected.maxX] {
                     for y in [selected.minY, selected.maxY] {
-                        Paint.fill(CGRect(x: x - 4, y: y - 4, width: 8, height: 8), bright, radius: 3)
+                        Paint.fill(CGRect(x: x - 5, y: y - 5, width: 10, height: 10), .black, radius: 0)
+                        Paint.fill(CGRect(x: x - 4, y: y - 4, width: 8, height: 8), bright, radius: 0)
                     }
                 }
             }
             if !picking, let badge, let plan = try? screen.plan(kind, selected) {
-                Paint.fill(badge, bg, radius: 8)
-                Paint.text(plan.output.description, badge, 12, text, weight: .semibold, align: .center, digits: true)
+                palette.drawPanel(badge)
+                Paint.text(plan.output.description, badge, 12, palette.text, weight: .semibold, align: .center, digits: true)
             }
         }
         if ready, let first = buttons.first?.1, let last = buttons.last?.1 {
-            Paint.fill(first.union(last).insetBy(dx: -5, dy: -5), bg, radius: 13)
+            palette.drawPanel(first.union(last).insetBy(dx: -5, dy: -5))
             for (action, box) in buttons {
-                let title: String
-                switch action {
-                case .audio: title = audio ? "Mac audio on" : "Mac audio off"
-                case .record: title = "●  Record " + kind.label
-                case .cancel: title = "Cancel"
+                let over = hover == action, down = pressed == action
+                if action == .record {
+                    palette.ticket(box, title: "Record " + kind.label, symbol: "video.fill", hover: over, pressed: down)
+                } else {
+                    let label = action == .cancel ? "Cancel" : audio ? "Mac audio on" : "Mac audio off"
+                    let (area, ink) = palette.face(box, action == .audio && audio ? .selected : .utility,
+                                                   hover: over, pressed: down)
+                    Paint.text(label, area, 12, ink, weight: .semibold, align: .center)
                 }
-                let on = action == .record || action == .audio && audio
-                Paint.fill(box, on ? bright : .ink(palette.occupied), radius: 9)
-                Paint.text(title, box, 12, on ? bg : text, weight: .semibold, align: .center)
             }
         }
         guard instructions && (selected == nil || ready || picking) else { return }
@@ -167,7 +172,7 @@ package struct Selection {
         else if kind == .gif { hint = "Drag for GIF    ·    Up to 60 seconds    ·    Esc to cancel" }
         else { hint = "Drag for MP4    ·    Choose audio before recording    ·    Esc to cancel" }
         guard let frame = hintFrame else { return }
-        Paint.fill(frame, bg, radius: 15)
-        Paint.text(hint, frame, 12, text, align: .center)
+        palette.drawPanel(frame)
+        Paint.text(hint, frame, 12, palette.text, align: .center)
     }
 }

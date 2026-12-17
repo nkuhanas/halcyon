@@ -6,7 +6,7 @@ import HalcyonAppearance
 @MainActor
 enum Render {
     static func screen(_ theme: DesktopTheme, zoom: Int = 1) throws -> CGImage {
-        let width = 1000, height = 774
+        let width = 1000, height = 837
         guard let ctx = CGContext(data: nil, width: width * zoom, height: height * zoom, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw CaptureIssue.encoder }
@@ -24,11 +24,11 @@ enum Render {
             .launch, .permission(requested: false),
         ]
         for (i, card) in items.enumerated() {
-            let x = i % 2 * 500, y = [0, 128, 285][i / 2]
+            let x = i % 2 * 500, y = [0, 128, 321][i / 2]
             ctx.saveGState()
             ctx.translateBy(x: CGFloat(x), y: CGFloat(y))
             NSColor(srgbRed: 0.20, green: 0.32, blue: 0.38, alpha: 1).setFill()
-            CGRect(x: 0, y: 0, width: 500, height: 481 - y).fill()
+            CGRect(x: 0, y: 0, width: 500, height: 544 - y).fill()
             NSColor(srgbRed: 0.14, green: 0.16, blue: 0.21, alpha: 1).setFill()
             CGRect(x: 0, y: 0, width: 500, height: 34).fill()
             let attached = i % 2 == 0
@@ -40,7 +40,7 @@ enum Render {
             card.draw(theme: theme, attached: attached)
             ctx.restoreGState()
         }
-        ctx.translateBy(x: 0, y: 481)
+        ctx.translateBy(x: 0, y: 544)
         ctx.draw(thumb, in: CGRect(x: 0, y: 0, width: 1000, height: 293))
         let screen = Surface(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 293), scale: 2)
         var selection = Selection(.video, screen: screen)
@@ -53,10 +53,12 @@ enum Render {
 
     static func check(_ directory: URL?) throws {
         let storm = try ImageCodec.png(screen(.storm)), mocha = try ImageCodec.png(screen(.mocha))
+        let ivory = try ImageCodec.png(screen(.ivory))
         let again = try ImageCodec.png(screen(.storm))
-        try expect(again == storm && storm != mocha, "palette round trip")
+        try expect(again == storm && storm != mocha && ivory != storm && ivory != mocha, "palette round trip")
         if let directory {
             try storm.write(to: directory.appendingPathComponent("storm.png"))
+            try ivory.write(to: directory.appendingPathComponent("ivory.png"))
             try mocha.write(to: directory.appendingPathComponent("mocha.png"))
         }
     }

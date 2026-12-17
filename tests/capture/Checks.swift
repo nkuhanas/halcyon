@@ -40,11 +40,12 @@ struct Checks {
             let out = args.isEmpty ? nil : URL(fileURLWithPath: args[1])
             try geometry()
             try controls()
+            try modeRail(out)
             try await gates(temp)
             try lifecycle()
             try await media(temp, out)
             try Render.check(out)
-            print("PASS · both palettes, compact and expanded states, synthetic render round trip")
+            print("PASS · three palettes, compact and expanded states, synthetic render round trip")
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
             exit(1)

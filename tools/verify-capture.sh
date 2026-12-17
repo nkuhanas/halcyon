@@ -17,7 +17,7 @@ for mode in debug release; do
     "$bin/halcyon-capture-check" verify "$scratch/$mode"
     python3 -B tests/verify_capture.py "$bin" "$scratch/$mode"
 done
-for item in storm.png mocha.png chart.png; do
+for item in storm.png ivory.png mocha.png chart.png mode-{poimandres-storm,ivory,catppuccin-mocha}-{0,1,2,3}.png; do
     cmp "$scratch/debug/$item" "$scratch/release/$item"
 done
 export MACOSX_DEPLOYMENT_TARGET=26.0

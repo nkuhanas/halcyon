@@ -133,6 +133,7 @@ final class Picker {
 final class RegionView: NSView {
     private weak var picker: Picker?
     var selection: Selection
+    private var hovered: Selection.Tap?
     private var pressed: Selection.Tap?
     private var picked: WindowPick?
     override var isFlipped: Bool { true }
@@ -160,7 +161,8 @@ final class RegionView: NSView {
         let origin = picker.cut.bounds(screen).origin
         let target = picker.target?.frame.offsetBy(dx: -origin.x, dy: -origin.y).intersection(bounds)
         selection.draw(theme: picker.theme, window: target?.isEmpty == false ? target : nil,
-                       picking: picker.picking, instructions: picker.instructions(screen))
+                       picking: picker.picking, instructions: picker.instructions(screen),
+                       hover: hovered, pressed: pressed)
     }
 
     override func resetCursorRects() {
@@ -170,7 +172,10 @@ final class RegionView: NSView {
     private func local(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
 
     override func mouseMoved(with event: NSEvent) {
-        picker?.follow(selection.screen, local(event), immediate: false)
+        let point = local(event)
+        let target = selection.hit(point)
+        if hovered != target { hovered = target; needsDisplay = true }
+        picker?.follow(selection.screen, point, immediate: false)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -187,7 +192,7 @@ final class RegionView: NSView {
             return
         }
         pressed = selection.hit(point)
-        guard pressed == nil else { return }
+        guard pressed == nil else { needsDisplay = true; return }
         picker.reset(except: self)
         selection.begin(point)
         needsDisplay = true
