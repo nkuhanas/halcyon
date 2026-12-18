@@ -9,12 +9,11 @@ package final class Directory {
     private let path: String
     private var held = false
     private var boundEndpoint: (dev_t, ino_t)?
-    // Only qualification hosts supply an isolated namespace. The CLI always selects the login.
-    package init(isolated: UUID? = nil) throws {
+    // Qualification hosts only. Each run gets its own namespace, never the login's.
+    package init(isolated: UUID) throws {
         let id = try PeerIdentity()
         identity = id
-        let suffix = isolated.map { "." + $0.uuidString.lowercased() } ?? ""
-        let directory = "/private/tmp/halcyon.\(id.login.user).\(id.login.audit)" + suffix
+        let directory = "/private/tmp/halcyon.\(id.login.user).\(id.login.audit)." + isolated.uuidString.lowercased()
         path = directory + "/observer"
         guard mkdir(directory, 0o700) == 0 || errno == EEXIST else { throw Reason.unauthorized }
         let opened = Darwin.open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)

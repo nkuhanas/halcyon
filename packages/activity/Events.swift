@@ -2,8 +2,9 @@ import Foundation
 
 /// A controlled vocabulary at the write boundary, including failure paths.
 /// Never persist an Error description, title, filename, argument or arbitrary message.
+// observer is retired. It stays so older journal rows still decode.
 package enum Product: String, Codable, CaseIterable, Sendable {
-    case wm, bar, capture, preview, shadow, profile, activity, input, settings, files
+    case wm, bar, capture, preview, shadow, observer, profile, activity, input, settings, files
 }
 
 package enum Severity: String, Codable, CaseIterable, Sendable {
