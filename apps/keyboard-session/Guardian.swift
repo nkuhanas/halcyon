@@ -100,13 +100,9 @@ enum Guardian {
                     guard release() else { return }
                     devices = allowed
                 }
-                if Incumbent.active() {
-                    reply = KeyReply(state: .incumbent, services: [])
-                } else {
-                    let hardware = try HIDKeyboards(allowed: devices)
-                    try lease.reconcile(hardware)
-                    reply = KeyReply(state: hardware.list.isEmpty ? .waiting : .ready, services: hardware.list)
-                }
+                let hardware = try HIDKeyboards(allowed: devices)
+                try lease.reconcile(hardware)
+                reply = KeyReply(state: hardware.list.isEmpty ? .waiting : .ready, services: hardware.list)
             } catch KeyIssue.collision {
                 reply = KeyReply(state: .unrecognized, services: [])
             } catch {}

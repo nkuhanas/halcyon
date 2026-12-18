@@ -12,8 +12,8 @@ private struct Evaluation: Sendable {
     let policy: PointerPolicy
 }
 
-/// One owner and one slow lane. A newer device inventory, user session,
-/// profile or incumbent invalidates the older result before publication.
+/// One owner and one slow lane. A newer device inventory, user session or
+/// profile invalidates the older result before publication.
 @MainActor
 final class Service: NSObject {
     private let store = PointerStore.installed
@@ -35,10 +35,6 @@ final class Service: NSObject {
     private var last: PointerStatus?
     private var retries = 0
 
-    static var conflict: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.lujjjh.LinearMouse").isEmpty
-    }
-
     func run() throws {
         let lease = try store.claim()
         defer { close(lease) }
@@ -54,8 +50,7 @@ final class Service: NSObject {
         stop.resume()
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
-                     NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.sessionDidResignActiveNotification,
-                     NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+                     NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.sessionDidResignActiveNotification] {
             center.addObserver(self, selector: #selector(system(_:)), name: name, object: nil)
         }
         token = EventSignal(.pointerPreferences).observe { [weak self] in self?.refresh() }
@@ -90,9 +85,7 @@ final class Service: NSObject {
         case NSWorkspace.didWakeNotification: awake = true
         case NSWorkspace.sessionDidBecomeActiveNotification: local = true
         case NSWorkspace.sessionDidResignActiveNotification: local = false
-        default:
-            guard let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier == "com.lujjjh.LinearMouse" else { return }
+        default: return
         }
         attachmentChanged()
     }
@@ -153,9 +146,9 @@ final class Service: NSObject {
     private func evaluate() {
         guard !stopping else { return }
         if busy { dirty = true; return }
-        guard local && awake && !Self.conflict else {
+        guard local && awake else {
             wheel.stop()
-            publish(local && awake ? .conflict : .paused)
+            publish(.paused)
             return
         }
         busy = true
@@ -166,7 +159,7 @@ final class Service: NSObject {
             DispatchQueue.main.async { [self] in
                 busy = false
                 if dirty { dirty = false; evaluate(); return }
-                guard !stopping, stamp == generation.withLock({ $0 }), local, awake, !Self.conflict else { return }
+                guard !stopping, stamp == generation.withLock({ $0 }), local, awake else { return }
                 // A profile change is a privacy boundary even when the
                 // Input process itself stays alive.
                 clipboard.bind(snapshot?.revision)
@@ -200,7 +193,6 @@ final class Service: NSObject {
             switch state {
             case .needsAccess: Activity.record(.warning, .accessNeeded, .access)
             case .unsupported, .unavailable: Activity.record(.error, .failed, .unavailable)
-            case .conflict: Activity.record(.warning, .requestHeld, .busy)
             case .interrupted, .paused: break
             case .inactive, .ready:
                 if report.states.contains(.refused) { Activity.record(.warning, .controlFailed, .writeRefused) }

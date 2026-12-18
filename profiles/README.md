@@ -64,7 +64,7 @@ tools/apps.sh keyboard apply     # publish an edited base and wait for an enable
 tools/apps.sh keyboard bypass    # leave ordinary keys, keep the pointer service running
 ```
 
-Use the command you need. These are separate operations. On first setup, enroll the [Input service](#installation-on-an-enrolled-desktop), install the current WM and select a compatible desktop profile first. A profile that needs no pointer rules can explicitly set `"pointers": []`. Keyboard handling needs the signed Input app's Accessibility grant and available sender identification. Only enable after the prior remapper is inactive. This creates no additional login item and installs no system extension. Release held keys before applying an edit. The tap waits for tracked presses to clear before replacing its compiled rules.
+Use the command you need. These are separate operations. On first setup, enroll the [Input service](#installation-on-an-enrolled-desktop), install the current WM and select a compatible desktop profile first. A profile that needs no pointer rules can explicitly set `"pointers": []`. Keyboard handling needs the signed Input app's Accessibility grant and available sender identification. Input does not detect other remappers. Quit any other remapper first. This creates no additional login item and installs no system extension. Release held keys before applying an edit. The tap waits for tracked presses to clear before replacing its compiled rules.
 
 ### Map and storage
 
@@ -75,20 +75,9 @@ Use `profiles/local/keyboard.json`. The [portable example](keyboard.example.json
 - `emit` selects one typed operation such as `hold.control`, `key.left`, `wm.workspace.2`, `capture.still`, `pass` or `block`. A forwarded or translated event can `add` sided flags. [The compiler](../packages/keyboard/Map.swift) rejects unknown fields, arbitrary commands and unavailable desktop routes. It allows four direct WM nudges. [Physical positions](../packages/keyboard/Physical.swift) are independent of the character layout.
 - Settings stores an action permutation under `~/Library/Application Support/Halcyon/Input/` tied to the profile ID and exact base digest. Changing any base bytes makes earlier swaps inapplicable. A concurrent edit must refresh. Back up the private checkout and those preferences separately. A deployment reads the installed copy, never the source checkout.
 - The temporary HID mappings reserve F19 for Caps and F18 for built-in Globe. Eligible external keyboards reserve F16 for Print Screen. Hardware that emits those same codes independently can be ambiguous. Secure entry, an unavailable private lookup and a disconnected or unidentified device limit coverage. Use ordinary keys in secure fields. Do not test with secrets.
+- The native `confirmRestart` action asks first, with Cancel selected. `pasteFiles` uses a one-use ticket from the installed Input client. `toggleSleep` requires `sleepMode` in the active desktop profile and a running bar. Old private hook copies are inert. The installer no longer publishes them.
 
-### Rebuild a historical map offline
-
-The one-way importer accepts the original ordered format. It evaluates no shell command and starts no remapper. Use an explicitly supplied source and a new private staging directory. For this historical reconstruction `SOURCE` names the dotfiles checkout's `macos` directory. No build or login needs it.
-
-```sh
-umask 077
-stage="$(mktemp -d)"
-python3 -IB tools/keyboard_import.py "$SOURCE/karabiner/karabiner.json" profiles/local/profile.json > "$stage/keyboard.json"
-tools/build.sh release halcyon-keyboard-check
-python3 -IB tools/keyboard_compare.py "$SOURCE/karabiner/karabiner.json" profiles/local/profile.json "$stage/keyboard.json" .build/release/halcyon-keyboard-check
-```
-
-Review the result before copying it to the ignored source. Existing installations need no reimport. The native `confirmRestart` action asks first, with Cancel selected. `pasteFiles` uses a one-use ticket from the installed Input client. `toggleSleep` requires `sleepMode` in the active desktop profile and a running bar. Old private hook copies are inert. The installer no longer publishes them.
+The one-way Karabiner importer and its comparison checker were removed on 2026-12-18. The [last revision with them](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tools/keyboard_import.py) can rebuild the historical map.
 
 [Live evidence and limitations](../docs/deltas/HAL-DELTA-0030.md) · [Cost comparison](../docs/performance/keyboard/README.md)
 
@@ -130,7 +119,7 @@ tools/apps.sh input enable       # explicit one-writer login job and current ses
 tools/apps.sh input verify       # compare each configured rule with the active service
 ```
 
-If wheel reversal is configured, enable the installed **Halcyon Input** once in **Privacy & Security → Accessibility**. A refused filter leaves scrolling unchanged. The service coalesces device changes, makes one follow-up check after enumeration settles and rechecks on wake. It pauses for a competing LinearMouse process. After a crash use `tools/apps.sh input enable`. Use `tools/apps.sh repair input` for a damaged bundle or `tools/apps.sh update input` for a new build. Quit Settings before updating its bundle.
+If wheel reversal is configured, enable the installed **Halcyon Input** once in **Privacy & Security → Accessibility**. A refused filter leaves scrolling unchanged. The service coalesces device changes, makes one follow-up check after enumeration settles and rechecks on wake. It does not detect other pointer utilities. Quit them first. After a crash use `tools/apps.sh input enable`. Use `tools/apps.sh repair input` for a damaged bundle or `tools/apps.sh update input` for a new build. Quit Settings before updating its bundle.
 
 Open **Halcyon Settings** from the clock. Device changes stay in a draft until **Apply changes**. **Revert** drops the draft. **Retry Input** asks the running service to recheck saved values after an interrupted driver or permission check. It is unavailable during edits. **Profile defaults** resets the selected device in the draft. An applied change for a disconnected device waits for reconnection. For an independent check use `input verify` above. Its results follow rule order. The driver's acceleration and mouse resolution are checked separately from the wheel filter. The Settings confirmation uses the faster service property readback.
 

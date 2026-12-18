@@ -25,7 +25,7 @@ def command(app, mode, directory):
             print(f"Keyboard · {report.get('mode', 'offline')} · WM "
                   + ("connected" if report.get("connected") else "disconnected"))
             print(f"Hardware · {view['eligible']} eligible · {view['external']} external · "
-                  f"{view['occupied']} with mappings · legacy owner {'present' if view['incumbent'] else 'absent'}")
+                  f"{view['occupied']} with mappings")
             if report:
                 print(f"Requests · {report['admitted']} admitted · {report['refused']} refused · "
                       f"{report['uncertain']} uncertain · {report.get('pending', 0)} pending · "
@@ -73,7 +73,6 @@ def command(app, mode, directory):
             return
         require(app.registered() and app.host.loaded(INPUT) and app.ready(), "Start the existing Input login app first")
         device = inspect()
-        require(not device["incumbent"], "Quit Karabiner-Elements first. No second remapper will run.")
         require(device["eligible"] > 0 and (not device["occupied"] or device["enabled"]), "Check physical service mappings")
         access = app.assess()
         require(access.get("keyboard") and access["access"] and access["sender"], "Input preflight unavailable")

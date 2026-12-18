@@ -68,7 +68,7 @@ assert not re.search(r"\.keyDown|\.keyUp|\.flagsChanged|\.mouseMoved|\.post\(|NS
 assert 'IOHIDEventGetSenderID' in source and 'CGEventCopyIOHIDEvent' in source
 assert 'IOHIDEventSystemClientCreate' in source and "guard !matches.isEmpty" in source
 assert "if builtIn { return pad" in source and 'case "USB"' in source
-assert "Self.identify(handle) == target" in source and 'Self.conflict' in source
+assert "Self.identify(handle) == target" in source
 assert "profiles/local" not in source and "linearmouse.json" not in source
 keyboard = swift("apps/keyboard-session")
 engine = swift("packages/keyboard")
@@ -79,7 +79,7 @@ assert "IsSecureEventInputEnabled()" in keyboard and "AXIsProcessTrusted()" in k
 assert keyboard.count("IOHIDServiceClientSetProperty(") == 1 and 'try mapping(info) == previous' in keyboard
 assert "profile.keyboardEnrolled" in (root / "apps/wm-session/KeyboardServer.swift").read_text()
 assert "KeyChannel.accept" in (root / "apps/wm-session/KeyboardServer.swift").read_text()
-assert "snapshot.keyboardEnrolled" in keyboard and "Incumbent.active()" in keyboard
+assert "snapshot.keyboardEnrolled" in keyboard
 assert "KeyFilter.preflight()" in keyboard and "lease.release(hardware)" in keyboard
 assert "IOHIDServiceClientConformsTo(handle, 1, 6)" in keyboard
 assert '["--key-guardian"]' in keyboard

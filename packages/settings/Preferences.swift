@@ -143,7 +143,7 @@ package final class Preferences {
         switch status.wheel {
         case .interrupted, .needsAccess, .unavailable, .unsupported: return true
         case .ready, .inactive: return state(selected) == .unconfirmed || state(selected) == .refused
-        case .conflict, .paused: return false
+        case .paused: return false
         }
     }
 
@@ -164,7 +164,7 @@ package final class Preferences {
         guard let status else { return "Input offline" }
         switch status.wheel {
         case .needsAccess: return "Access needed"
-        case .conflict, .paused: return "Input paused"
+        case .paused: return "Input paused"
         case .interrupted, .unavailable, .unsupported: return "Check Input"
         default: return ready ? "Input running" : "Updating…"
         }
@@ -174,7 +174,6 @@ package final class Preferences {
         if conflict && status == nil { return "Device edits are paused until the saved settings can be read." }
         guard let status else { return "Input is offline. Saved changes wait for the next start." }
         switch status.wheel {
-        case .conflict: return "Another mouse utility is running. Input is paused."
         case .interrupted: return "macOS interrupted the wheel filter. Scrolling passes through."
         case .paused: return "Input is suspended for this session."
         case .unsupported: return "Device lookup unavailable. Wheel direction is unchanged."

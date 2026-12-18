@@ -317,12 +317,3 @@ package struct KeyPlan: Sendable {
         return list.first { $0.matches(layers, flags, app) }
     }
 }
-
-extension KeyPlan {
-    /// Explain an explicitly supplied chord, never a recording. The editor
-    /// can use the same compiled precedence as the live path.
-    package func resolveIndex(_ key: PhysicalKey, flags: KeyFlags, layers: [Layer],
-                              app: ApplicationMatch = .other) -> Int? {
-        resolve(key, flags: flags, layers: layers.reduce(0) { $0 | $1.bit }, app: app)?.index
-    }
-}

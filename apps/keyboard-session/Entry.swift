@@ -39,7 +39,7 @@ import PointerPolicy
         case "--keyboard-enable", "--keyboard-bypass":
             let enable = argument == "--keyboard-enable"
             if enable {
-                guard !Incumbent.active(), store.status() != nil,
+                guard store.status() != nil,
                       try store.keyboard(profile.id, routes: routes) != nil else { throw KeyIssue.profile }
             }
             try store.enrollKeyboard(profile.id, routes: routes, enabled: enable)
@@ -71,7 +71,7 @@ import PointerPolicy
             let board = try HIDKeyboards(allowed: Set(ids))
             let occupied = board.list.filter { (try? board.mapping($0).isEmpty) != true }
             try output(["eligible":board.list.count, "external":board.list.filter { !$0.integrated }.count,
-                        "occupied":occupied.count, "incumbent":Incumbent.active() ? 1 : 0,
+                        "occupied":occupied.count,
                         "enabled":snapshot.keyboardEnrolled ? 1 : 0])
         default: exit(64)
         }

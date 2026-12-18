@@ -100,7 +100,6 @@ package final class KeyboardEditor {
             return report.devices == 1 ? "1 keyboard connected" : "\(report.devices) keyboards connected"
         case .inactive: return "Native keys off"
         case .preparing: return "Checking keyboard"
-        case .incumbent: return "Another remapper is active"
         case .suspended: return "Session paused"
         case .unavailable: return "Device lookup unavailable"
         case .access: return "Accessibility required"

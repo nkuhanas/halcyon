@@ -6,7 +6,7 @@ package struct PointerStatus: Codable, Sendable, Equatable {
         case offline, ambiguous, verified, unconfirmed, refused, paused
     }
     package enum Wheel: String, Codable, Sendable {
-        case inactive, ready, needsAccess, unsupported, interrupted, paused, conflict, unavailable
+        case inactive, ready, needsAccess, unsupported, interrupted, paused, unavailable
     }
     package let pid: pid_t
     package let birth: UInt64

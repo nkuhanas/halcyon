@@ -41,8 +41,6 @@ do {
         try benchmark(inspect(describe: false), target: key("7"))
     } else if CommandLine.arguments.dropFirst() == ["check"] {
         _ = try inspect()
-    } else if CommandLine.arguments.dropFirst() == ["compare"] {
-        try compare()
     } else { exit(64) }
 } catch {
     print("Invalid keyboard map · \((error as? KeyIssue)?.rawValue ?? "document")")

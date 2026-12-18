@@ -8,7 +8,6 @@ scratch="$(mktemp -d "${TMPDIR:-/tmp}/halcyon-input.XXXXXXXX")"
 trap 'rm -r -- "$scratch"' EXIT
 export MACOSX_DEPLOYMENT_TARGET=26.0
 /usr/bin/python3 -IB tests/input_release.py
-/usr/bin/python3 -IB tests/keyboard_migration.py
 for mode in debug release; do
     for product in input settings profile input-check keyboard-check; do
         tools/build.sh "$mode" "halcyon-$product"

@@ -88,11 +88,8 @@ private struct Configuration: Sendable {
                 }
             }) { observations.append(item) }
         }
-        let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
-                     NSWorkspace.didTerminateApplicationNotification] {
-            center.addObserver(self, selector: #selector(application(_:)), name: name, object: nil)
-        }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(application(_:)),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
         refresh()
     }
 
@@ -121,12 +118,7 @@ private struct Configuration: Sendable {
 
     @objc private func application(_ event: Notification) {
         let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-        if event.name == NSWorkspace.didActivateApplicationNotification {
-            if filter != nil { match(app ?? NSWorkspace.shared.frontmostApplication) }
-        } else if let bundle = app?.bundleIdentifier, bundle.hasPrefix("org.pqrs.") {
-            if event.name == NSWorkspace.didLaunchApplicationNotification && filter != nil { tearDown(.incumbent) }
-            refresh(after: 300)
-        }
+        if filter != nil { match(app ?? NSWorkspace.shared.frontmostApplication) }
     }
 
     private func match(_ app: NSRunningApplication?) {
@@ -158,13 +150,11 @@ private struct Configuration: Sendable {
         readInFlight = true
         lane.async {
             let result = Result { try Configuration() }
-            let blocked = (try? result.get()) != nil && Incumbent.active()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 readInFlight = false
                 if dirty { dirty = false; refresh(); return }
                 guard alive, active, !bypassed, generation == ticket else { return }
-                if blocked { tearDown(.incumbent); return }
                 switch result {
                 case .failure: tearDown(.invalid)
                 case .success(nil): tearDown(.inactive)

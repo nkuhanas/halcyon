@@ -17,7 +17,7 @@ Each row averages two consecutive intervals of about 60 seconds. Each interval h
 
 The final two Input intervals peaked at 15.03 and 14.72 MiB. Of the final 14.67 MiB average, the guardian accounted for 5.02 MiB. It blocks on the lifetime pipe and recorded zero CPU at the sampler's resolution. [The collector](../../../tests/bench/desktop.py) requires the same members before and after, a ready keyboard link, the same desktop revision and both rails confirmed. It rejects incomplete cohorts.
 
-The [separate system sampler](../../../tests/bench/keyboard_services.py) reads three fixed service names outside the login UID, using cumulative CPU in 10 ms increments and RSS at three boundaries. Before migration those services used 0.9573% CPU and 20.05–20.11 MiB RSS. They still used 0.1665% CPU during the switch, with RSS of 30.64, 15.58 and 15.52 MiB. Both subsequent runs saw zero services. These intervals are independent of the login sampler. Neither physical footprint nor wakeup data was available for those services.
+The [separate system sampler](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/keyboard_services.py) reads three fixed service names outside the login UID, using cumulative CPU in 10 ms increments and RSS at three boundaries. Before migration those services used 0.9573% CPU and 20.05–20.11 MiB RSS. They still used 0.1665% CPU during the switch, with RSS of 30.64, 15.58 and 15.52 MiB. Both subsequent runs saw zero services. These intervals are independent of the login sampler. Neither physical footprint nor wakeup data was available for those services.
 
 ## Whole observed desktop
 
@@ -73,14 +73,13 @@ print(json.dumps(dict(keyboard=json.loads((p/"keyboard.json").read_bytes()),
 done
 ```
 
-On an enrolled desktop, the following commands explicitly observe the running cohort. The first two each take about two minutes. Collect them concurrently for adjacent sampling windows. Use the final command after normal navigation. No collector starts a missing service.
+On an enrolled desktop, the following commands explicitly observe the running cohort. The first takes about two minutes. Use the final command after normal navigation. No collector starts a missing service.
 
 ```sh
-python3 -IB tests/bench/keyboard_services.py --live &
-services=$!
 tools/profile-desktop.sh --live --keyboard
-wait "$services"
 tools/apps.sh keyboard status
 ```
+
+The archived service rows came from a sampler for the retired Karabiner daemons. The [last revision with it](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/keyboard_services.py) can read them again.
 
 Use the archived before data for future comparisons. The original `--karabiner` collector requires the retired installation. Never restart a vendor to rerun a baseline. The checksums and accounting checks establish artifact integrity and coverage only. The [original budgets](../../phases/G0.T/budgets.md) remain unchanged.

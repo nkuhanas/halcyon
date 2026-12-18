@@ -17,7 +17,6 @@ import personal_release as keys
 class Host:
     def __init__(self, product):
         self.identifier = product
-        self.incumbent = False
         self.live = False
         self.events = []
         self.reject = False
@@ -51,7 +50,7 @@ class Host:
         return self.live
 
     def running(self, name):
-        return self.incumbent if name == "LinearMouse" else self.live
+        return self.live
 
     def unload(self, label):
         keys.require(self.live and label == keys.INPUT, "already stopped")
@@ -104,11 +103,7 @@ class Bundles(unittest.TestCase):
                     target.maintain("update", self.source)
         self.assertEqual(self.host.events, [])
 
-    def test_enrollment_requires_single_owner_and_complete_grant(self):
-        self.host.incumbent = True
-        with self.assertRaises(keys.Failure):
-            self.service.enable()
-        self.host.incumbent = False
+    def test_enrollment_requires_complete_grant(self):
         for flag in ("access", "sender", "tap"):
             readiness = dict(access=True, sender=True, tap=True)
             readiness[flag] = False
@@ -166,7 +161,7 @@ class Bundles(unittest.TestCase):
         with self.assertRaises(keys.Failure):
             self.service.enable()
         self.assertEqual(self.host.events, [])
-        for state in (None, dict(profile="old", wheel="ready"), dict(profile=self.revision, wheel="conflict")):
+        for state in (None, dict(profile="old", wheel="ready"), dict(profile=self.revision, wheel="paused")):
             with patch.object(self.service, "current", return_value=state):
                 self.assertFalse(self.service.ready())
         keys.put(self.service.agent, b"foreign")

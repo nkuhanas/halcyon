@@ -34,7 +34,7 @@ The [earlier normal sleep sample](before-normal.jsonl) measured 64.277 MiB acros
 | Installed Input status | 22.765 | 27.551 | 38.423 |
 | Installed Settings status | 19.683 | 23.391 | 25.401 |
 
-Swift finished sooner in 40 of 40 [paired publisher tests](private-copy.jsonl). Both launched a new executable, wrote the same eight synthetic paths with Unicode and spaces, counted the resulting items and released a unique board. The [comparison](../../../tests/bench/private_copy.py) accepts the hash of one reviewed AppleScript, substitutes the private board and removes its keyboard invocation. Swift reads a NUL stream and exercises the same native publisher as Input. Neither side measures browser interaction, Yazi expansion, actual clipboard access, picker arming or authenticated IPC. The [signed trials](signed.jsonl) measure separate status commands. Their time cannot be added to the private timings to reconstruct a physical keypress.
+Swift finished sooner in 40 of 40 [paired publisher tests](private-copy.jsonl). Both launched a new executable, wrote the same eight synthetic paths with Unicode and spaces, counted the resulting items and released a unique board. The [comparison](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/private_copy.py) accepts the hash of one reviewed AppleScript, substitutes the private board and removes its keyboard invocation. Swift reads a NUL stream and exercises the same native publisher as Input. Neither side measures browser interaction, Yazi expansion, actual clipboard access, picker arming or authenticated IPC. The [signed trials](signed.jsonl) measure separate status commands. Their time cannot be added to the private timings to reconstruct a physical keypress.
 
 ## Installed recheck
 
@@ -81,14 +81,12 @@ The separate [installed status workload](../../../tests/bench/services.py) rejec
 
 ## Reproducing the comparison
 
-From the suite checkout, use the path to the companion Git repository for `DOTFILES`. This is an offline comparison. A missing or changed predecessor fails the hash check. No legacy installation or service is needed.
+The publisher rows came from a comparison with the dotfiles AppleScript at `7b8a6402218fa1db3e644d3b09beaec4b312ae11`. The [last revision with that harness](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/private_copy.py) can repeat it. These commands check the suite and the stored evidence:
 
 ```sh
 tools/verify-services.sh
-git -C "$DOTFILES" show 7b8a6402218fa1db3e644d3b09beaec4b312ae11:macos/yazi/copy-files-to-clipboard.applescript |
-  python3 -IB tests/bench/private_copy.py --private-boards
 python3 -B tests/services_cost.py
 (cd docs/performance/services && shasum -a 256 -c SHA256SUMS)
 ```
 
-The last two commands check only the stored evidence. For separate measurements on a running signed installation, `python3 -IB tests/bench/services.py --live-status` times the aggregate status clients. `tools/profile-desktop.sh --live --native-awake` measures the current cohort while the existing display hold is active. The historical `--legacy-awake` cohort requires its original live helper. Use the archived intervals for that comparison after migration. Do not re-enable an old service to regenerate a baseline.
+For separate measurements on a running signed installation, `python3 -IB tests/bench/services.py --live-status` times the aggregate status clients. `tools/profile-desktop.sh --live --native-awake` measures the current cohort while the existing display hold is active. The historical `--legacy-awake` cohort requires its original live helper. Use the archived intervals for that comparison after migration. Do not re-enable an old service to regenerate a baseline.

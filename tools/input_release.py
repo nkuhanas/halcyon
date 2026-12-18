@@ -150,7 +150,6 @@ class Input(App):
             file = self.root.parent / "Profiles" / selected / "profile.json"
             rules = json.loads(checked(file).read_bytes()).get("pointers")
             require(rules is not None, "Select a native pointer profile first")
-            require(not self.host.running("LinearMouse"), "Close LinearMouse before enabling Input")
             if any(rule["tuning"]["reverseVertical"] for rule in rules):
                 result = self.assess()
                 require(result["sender"], "This macOS build cannot attribute wheel events")

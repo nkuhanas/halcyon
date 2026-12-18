@@ -87,7 +87,7 @@ package struct AdmissionWindow: Sendable {
 
 package struct KeyboardReport: Codable, Equatable, Sendable {
     package enum Mode: String, Codable, Sendable {
-        case inactive, preparing, ready, incumbent, suspended, unavailable, interrupted
+        case inactive, preparing, ready, suspended, unavailable, interrupted
         case access, mapping, unrecognized, invalid, bypass, waiting
     }
 

@@ -38,26 +38,6 @@ package struct KeyService: Codable, Equatable, Sendable {
     }
 }
 
-/// Refuse a competing remapper even if the console agent has no visible app.
-/// Root driver services alone are not the user-session rule evaluator.
-enum Incumbent {
-    static func active() -> Bool {
-        var pids = [Int32](repeating: 0, count: 8192)
-        let capacity = Int32(pids.count * MemoryLayout<Int32>.size)
-        let length = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), &pids, capacity)
-        guard length > 0, length < capacity else { return true }
-        var path = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
-        for pid in pids.prefix(Int(length) / MemoryLayout<Int32>.size) where pid > 1 {
-            guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
-            let image = String(decoding: path.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            if image.hasSuffix("/Karabiner-Core-Service") || image.hasSuffix("/Karabiner-Console-User-Server") {
-                return true
-            }
-        }
-        return false
-    }
-}
-
 typealias ServiceMapping = [[String: UInt64]]
 
 /// No shared or persistent preference setter. The owning helper only
