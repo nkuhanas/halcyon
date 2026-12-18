@@ -77,7 +77,7 @@ package struct Footprints: Sendable {
     }
 
     private static let protected: Set<String> = [
-        "halcyon-bar", "halcyon-wm", "caffeinate", "launchd", "loginwindow", "WindowServer",
+        "halcyon-bar", "halcyon-wm", "launchd", "loginwindow", "WindowServer",
         "WindowManager", "Dock", "ControlCenter", "SystemUIServer", "Finder", "kernel_task"
     ]
 
@@ -86,7 +86,7 @@ package struct Footprints: Sendable {
         return uid != 0 && record.pid > 1 && record.pid != getpid() && record.pid != getppid() &&
             record.birth != 0 && record.owner == uid && real == uid && saved == uid &&
             flags & UInt32(PROC_FLAG_SYSTEM | PROC_FLAG_INEXIT) == 0 &&
-            !record.name.isEmpty && !protected.contains(record.name) && !record.name.hasPrefix("karabiner_")
+            !record.name.isEmpty && !protected.contains(record.name)
     }
 
     // Eligibility is a hint. The ticket repeats this check against an

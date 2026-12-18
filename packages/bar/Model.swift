@@ -74,8 +74,7 @@ package enum ReadingJob: CaseIterable, Sendable {
     }
 }
 
-// Keep meter state independent of the current display palette. The
-// legacy five-meter adapter still needs its original wire-format colors.
+// Keep meter state independent of the current display palette.
 package enum Ink: Sendable {
     case text, subtle, dim, blue, lavender, yellow, green, red, peach, maroon
 

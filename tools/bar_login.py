@@ -14,7 +14,6 @@ from personal_release import (BAR, Failure, MacHost, checked, digest, private_di
                               require, run, shared_pin, signing_certificate, wait_for)
 
 NATIVE = BAR
-PREVIOUS = "homebrew.mxcl.sketchybar"
 
 
 class Mac(MacHost):
@@ -43,7 +42,6 @@ class Mac(MacHost):
         def ready():
             return self.ready(self.report(binary), self.running("halcyon-wm"))
         wait_for(ready, 29, "Could not verify the panels, navigation or awake policy")
-        require(not self.loaded(PREVIOUS) and not self.running("sketchybar"), "Another bar is running")
 
     def stop(self, binary):
         if binary and self.running("halcyon-bar"):
@@ -61,7 +59,6 @@ class Install:
         self.agents = library / "LaunchAgents"
         self.root = library / "Application Support" / "Halcyon" / "Bar"
         self.native = self.agents / (NATIVE + ".plist")
-        self.previous = self.agents / (PREVIOUS + ".plist")
 
     @contextlib.contextmanager
     def exclusive(self):
@@ -150,7 +147,6 @@ class Install:
     def repair(self):
         binary = self.installed()
         self.verify_binary(binary)
-        require(not self.mac.running("sketchybar"), "Previous bar is running")
         if not self.mac.loaded(NATIVE):
             require(not self.mac.running("halcyon-bar"), "Unmanaged native bar")
             self.mac.load(self.native)
@@ -160,8 +156,6 @@ class Install:
 
     def enable(self, binary):
         has_native = os.path.lexists(self.native)
-        require(not os.path.lexists(self.previous) and not self.mac.loaded(PREVIOUS)
-                and not self.mac.running("sketchybar"), "A different bar is configured or running")
         require(has_native or not self.mac.loaded(NATIVE), "Unmanaged native login item")
         old = None
         if has_native:

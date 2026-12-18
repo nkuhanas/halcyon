@@ -4,7 +4,7 @@ import Foundation
 package enum SessionError: String, Error, CustomStringConvertible {
     case busy = "Another instance owns the bar. Check tools/bar.sh status."
     case storage = "Cannot validate the temporary bar session."
-    case incompatible = "Check the installed controls and stop any earlier trial with its original tool."
+    case incompatible = "Check the installed controls and profile."
     case notReady = "The native panels did not become ready."
     case failed = "The native handoff did not complete. Check tools/bar.sh status."
     case recovery = "A previous session has not retired. Run tools/bar.sh stop to retry."
@@ -54,10 +54,9 @@ package struct Health: Codable, Equatable, Sendable {
 }
 
 package struct Lease: Codable, Equatable, Sendable {
-    package enum Phase: String, Codable, Sendable { case preparing, switching, active, restoring }
+    package enum Phase: String, Codable, Sendable { case preparing, switching, active }
     package enum Mode: String, Codable, Sendable { case login, manual }
-    // A missing mode identifies a legacy handoff. Never erase its recovery record.
-    package let mode: Mode?
+    package let mode: Mode
     package let id: UUID
     package let start: UInt64
     package let end: UInt64?

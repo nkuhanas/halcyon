@@ -52,13 +52,12 @@ assert targets == {
     "BarChild": set(), "BarHardware": {"SuiteModel", "DesktopProfile", "NativeBar", "BarChild"},
     "StatusBar": {"MachineServices", "SuiteModel", "FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
-    "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarTrial", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
+    "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
     "HalcyonNotifications": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents"},
     "DesktopUIChecks": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications", "OfflineMetrics"},
     "HalcyonUI": {"HalcyonAppearance"},
     "HalcyonAppearance": {"HalcyonEvents"}, "NativeBar": {"SuiteModel", "SystemMeters", "HalcyonUI", "HalcyonAppearance"},
-    "SystemMeters": set(), "BarTrial": {"SystemMeters", "BarChild"},
-    "Meters": {"SystemMeters", "BarTrial"}, "MeterChecks": {"SystemMeters", "BarTrial"},
+    "SystemMeters": set(), "MeterChecks": {"SystemMeters", "BarChild"},
     "NativeObservation": {"WindowInventory", "DesktopCore", "SystemMeters"},
     "InventoryChecks": {"NativeObservation", "WindowInventory", "DesktopCore", "OfflineMetrics"},
     "ShadowPlanning": {"DesktopCore", "WindowInventory", "WindowPlanner"},
@@ -88,7 +87,7 @@ for path in (root / "packages/core").glob("*.swift"):
 
 # Review guardrails, not a proof of purity. Command vectors are independently compared
 # with a language-neutral allowlist in the Swift executable.
-for group in ["apps/meters", "packages", "integrations"]:
+for group in ["packages", "integrations"]:
     for path in (root / group).rglob("*.swift"):
         text = path.read_text()
         if path == root / "integrations/bar/Hardware.swift":

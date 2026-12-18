@@ -28,8 +28,7 @@ package enum Hardware {
         return nil
     }
 
-    // Read the policy itself. Do not touch power assertions or run the
-    // predecessor's synchronizing callback from a read path.
+    // Read the policy itself. Never touch power assertions from a read path.
     package static func sleepDisabled() -> Bool? {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
         guard service != 0 else { return nil }

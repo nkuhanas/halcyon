@@ -1,12 +1,11 @@
-import BarTrial
+import BarChild
 import Darwin
 import Foundation
 
 extension MeterChecks {
-    // Exercise the production reader and reaper against disposable direct
-    // children. The live SketchyBar launcher has no test path override.
+    // Exercise the production reader and reaper against disposable direct children.
     static func transport() throws {
-        let cases: [(String, String?, BarError?)] = [
+        let cases: [(String, String?, ChildError?)] = [
             ("/usr/bin/printf", "ok", nil),
             ("/usr/bin/false", nil, .failed),
             ("/usr/bin/yes", "oversized", .invalid),
@@ -33,12 +32,12 @@ extension MeterChecks {
             try check(result == 0 && pid > 1, "fixture spawn")
             close(pipeEnds[1])
             pipeEnds[1] = -1
-            let deadline = SketchyBar.now + (expected == .timeout ? 100_000_000 : 2_000_000_000)
-            var errorSeen: BarError?
+            let deadline = BarChild.now + (expected == .timeout ? 100_000_000 : 2_000_000_000)
+            var errorSeen: ChildError?
             var output = Data()
             do {
-                output = try SketchyBar.collect(pid: pid, source: pipeEnds[0], deadline: deadline)
-            } catch let error as BarError { errorSeen = error }
+                output = try BarChild.collect(pid: pid, source: pipeEnds[0], deadline: deadline, limit: 64 * 1024)
+            } catch let error as ChildError { errorSeen = error }
             var status: Int32 = 0
             let reaped = waitpid(pid, &status, WNOHANG)
             let gone = reaped == -1 && errno == ECHILD
@@ -50,7 +49,7 @@ extension MeterChecks {
             try check(errorSeen == expected, "unexpected collector result \(path)")
             if expected == nil { try check(output == Data("ok".utf8), "lost reply") }
             if expected == .timeout {
-                try check(SketchyBar.now < deadline + 1_000_000_000, "stalled client delayed recovery")
+                try check(BarChild.now < deadline + 1_000_000_000, "stalled client delayed recovery")
             }
         }
         print("PASS · bounded replies, nonzero exit, oversize and stalled child reaped")

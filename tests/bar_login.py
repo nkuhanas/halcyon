@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from bar_login import Failure, Install, Mac, NATIVE, PREVIOUS
+from bar_login import Failure, Install, Mac, NATIVE
 from personal_release import digest, enroll_signer, shared_pin
 
 
@@ -23,7 +23,7 @@ class Host:
         return self.owner == label
 
     def running(self, name):
-        return {NATIVE: "halcyon-bar", PREVIOUS: "sketchybar"}.get(self.owner) == name
+        return self.owner == NATIVE and name == "halcyon-bar"
 
     def verify(self, binary):
         if not binary.read_bytes().startswith(b"signed"):
@@ -87,11 +87,8 @@ class Login(unittest.TestCase):
         redirects.enter_context(contextlib.redirect_stderr(io.StringIO()))
 
     def native(self):
-        self.assertFalse(self.cut.previous.exists())
         self.assertEqual(self.host.owner, NATIVE)
         self.assertEqual(self.cut.installed(), self.binary)
-        for removed in ["prior-login.plist", "prior.sha256", "recover.py"]:
-            self.assertFalse((self.cut.root / removed).exists())
         profile = plistlib.loads(self.cut.native.read_bytes())
         self.assertEqual(profile["ProgramArguments"], [str(self.binary), "login"])
         self.assertEqual(profile["KeepAlive"], {"SuccessfulExit": False})
@@ -196,17 +193,6 @@ class Login(unittest.TestCase):
         self.cut.native.symlink_to(self.source)
         with self.assertRaises(Failure):
             self.cut.enable(self.binary)
-        self.assertEqual(self.host.history, [])
-
-    def test_predecessor_is_never_managed(self):
-        self.host.owner = PREVIOUS
-        with self.assertRaises(Failure):
-            self.cut.enable(self.binary)
-        self.host.owner = None
-        self.cut.previous.write_bytes(b"not our service")
-        with self.assertRaises(Failure):
-            self.cut.enable(self.binary)
-        self.assertEqual(self.cut.previous.read_bytes(), b"not our service")
         self.assertEqual(self.host.history, [])
 
 

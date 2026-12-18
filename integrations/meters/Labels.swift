@@ -1,17 +1,11 @@
 import Foundation
 
-// The five readouts that can migrate without changing any click behavior.
 // A label is constrained to a typed measurement or a fixed unavailable state.
-package enum Meter: String, CaseIterable, Codable, Sendable {
-    case cpu, memory, disk, battery, clock
+package enum Tint: Sendable {
+    case yellow, peach, red, green, maroon, subtext, dim, lavender
 }
 
-package enum Tint: String, Sendable, Codable {
-    case yellow = "0xfff9e2af", peach = "0xfffab387", red = "0xfff38ba8", green = "0xffa6e3a1"
-    case maroon = "0xffeba0ac", subtext = "0xffa6adc8", dim = "0xff6c7086", lavender = "0xffb4befe"
-}
-
-package struct Label: Encodable, Equatable, Sendable {
+package struct Label: Equatable, Sendable {
     package let text: String
     package let color: Tint
     package let available: Bool

@@ -29,7 +29,6 @@ package final class Supervisor {
     package static func recover(_ id: UUID, files: SessionFiles) throws {
         try files.claim()
         guard let record = try files.lease(), record.id == id else { return }
-        guard record.mode != nil else { throw SessionError.incompatible }
         try files.clear(id)
     }
 
@@ -50,7 +49,6 @@ package final class Supervisor {
         // A launchd restart can follow a hard kill of both processes.
         // The exclusive lock proves no other supervisor is publishing.
         if let orphan = try files.lease() {
-            guard orphan.mode != nil else { throw SessionError.incompatible }
             try files.clear(orphan.id)
             observe(.previousLease)
         }

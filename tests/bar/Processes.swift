@@ -19,7 +19,7 @@ extension Checks {
         try expect(rank.rows.map(\.id.pid) == [10, 8, 9], "footprint order and deterministic tie")
         try expect(rank.rows[0].size == "1.25 GiB" && rank.rows[1].size == "12.0 MiB", "memory units")
         for item in [entry(1, "test", 1), entry(getpid(), "test", 1), entry(getppid(), "test", 1),
-                     entry(200, "halcyon-wm", 1), entry(200, "halcyon-bar", 1), entry(200, "caffeinate", 1)] {
+                     entry(200, "halcyon-wm", 1), entry(200, "halcyon-bar", 1), entry(200, "launchd", 1)] {
             try expect(!Footprints.permitted(item.id, real: getuid(), saved: getuid(), flags: 0), "protected target")
         }
         let mine = entry(400, "worker", 5)

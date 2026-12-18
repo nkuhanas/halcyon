@@ -22,10 +22,8 @@ enum MeterChecks {
     static func run() throws {
         try counters()
         try labels()
-        try bar()
-        try runtime()
         try transport()
-        print("PASS · five meters, CPU wrap, pressure, shared storage, adapter, time zones and color thresholds")
+        print("PASS · five meters, CPU wrap, pressure, time zones and color thresholds")
     }
 
     static func counters() throws {

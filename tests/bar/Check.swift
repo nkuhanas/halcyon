@@ -64,7 +64,7 @@ enum Checks {
             try hardware()
             try processes()
             try layout()
-            try presentation()
+            try timing()
             try supervision()
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))

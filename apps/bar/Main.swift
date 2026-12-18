@@ -44,8 +44,7 @@ enum Bar {
                 guard isSocket(STDIN_FILENO), isSocket(STDOUT_FILENO), let id = UUID(uuidString: args[0]),
                       let marker = try SessionFiles.local().lease(), marker.id == id, marker.phase == .preparing
                 else { throw SessionError.transport }
-                guard let mode = marker.mode else { throw SessionError.incompatible }
-                try Panels.run(id: id, mode: mode)
+                try Panels.run(id: id, mode: marker.mode)
             default: print(usage); exit(64)
             }
         } catch {
@@ -126,7 +125,6 @@ enum Bar {
             print("Halcyon bar is already stopped. No changes made.")
             return
         }
-        guard record.mode != nil else { throw SessionError.incompatible }
         try files.requestStop(record.id)
         let end = BarChild.now + 12_000_000_000
         repeat {
@@ -171,8 +169,7 @@ enum Bar {
         let health = session?.health
         let state: String
         if let session {
-            if session.mode == nil { state = "earlierTrial" }
-            else if !running { state = "recoveryRequired" }
+            if !running { state = "recoveryRequired" }
             else if session.phase == .active && (age ?? .max > 26) { state = "unconfirmed" }
             else { state = session.phase.rawValue }
         } else { state = "stopped" }

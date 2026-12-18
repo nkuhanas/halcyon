@@ -54,7 +54,7 @@ notices = (root / "apps/bar/Notifications.swift").read_text()
 assert notices.count("Inbox(journal: .local)") == 1 and "role: .notice" in notices and "role: .popover" in notices
 assert "NSApp.activate" not in notices and "io.halcyon.capture" in notices
 for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
-              "integrations/sketchybar", "integrations/publication", "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
+              "integrations/publication", "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
     for path in (root / group).glob("*.swift"):
         text = path.read_text()
         assert not re.search(r"@unchecked|@preconcurrency|\b(?:NSAppleScript|CGEvent\w*|IOHID\w*|"
@@ -62,8 +62,7 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
                              r"SCStream|SCScreenshot\w*|dlopen|dlsym)\b|"
                              r"list-(windows|workspaces|monitors|apps)|--(reload|update|trigger)\b|"
                              r"addGlobalMonitor|addLocalMonitor|makeKeyAndOrderFront|\.activate\(", text), path
-        if group != "integrations/sketchybar":
-            assert "sketchybar" not in text.lower() and "BarTrial" not in text
+        assert "sketchybar" not in text.lower()
         if path.name != "Actions.swift":
             assert not re.search(r"NSWorkspace\.shared\.open|Clients\.toggleSleep\(|Audio\.change\(", text), path
         assert not re.search(r"NWListener|CFSocket|Darwin\.(?:bind|listen)\(", text), path

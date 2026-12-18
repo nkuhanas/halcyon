@@ -49,7 +49,7 @@ Run from the Halcyon checkout as the logged-in owner. The qualified setup uses A
 | `tools/apps.sh repair bar` | Verify the installed release and start it if absent |
 | `tools/apps.sh profile apply` | Select a validated snapshot for the running suite |
 
-The [installer](../../../tools/bar_login.py) manages only Halcyon releases. A conflicting bar blocks installation. Late failures leave the selected release available for diagnosis and explicit repair. The owner retired the SketchyBar recovery command, saved login item, digest and standalone recovery script on 2026-12-15 Pacific.
+The [installer](../../../tools/bar_login.py) manages only Halcyon releases. Late failures leave the selected release available for diagnosis and explicit repair. The owner retired the SketchyBar recovery command, saved login item, digest and standalone recovery script on 2026-12-15 Pacific.
 
 ## What replaced the hidden bar
 
@@ -57,7 +57,7 @@ The [installer](../../../tools/bar_login.py) manages only Halcyon releases. A co
 - **Native workspaces.** [The writer](../../../apps/wm-session/RailServer.swift) publishes occupancy, visibility and selection. The private local connection checks both peers. Releases bind to a display, session and current page. On one display the selected bank changes when navigation crosses banks. As of [D35](../../deltas/HAL-DELTA-0014.md) the bar has no AeroSpace client, watcher, focus hint or second workspace source. The R1 passive observer remains a separate product.
 - **Interrupted feeds.** The [rail link](../../../integrations/bar-session/NativeRail.swift) keeps its last numbers marked stale and disables clicks until a newly authenticated page matches the displays. It schedules at most one retry at a time with delays of 45, 95, 160, 210, 320 and 520 ms. After the burst it waits for ordinary meter updates. A new connection invalidates old retries. See [D50](../../deltas/HAL-DELTA-0029.md).
 - **Power.** The [shared feed](../../../apps/bar/Feed.swift) reconciles [IOKit assertions](../../../integrations/machine/Power.swift) every five seconds and on power changes. The login bar verifies the IDs it created and applies a 15-second retry interval after a failed creation. Unknown ownership does not authorize another hold. Polling never changes the system sleep setting. The historical companion tests below describe the earlier job.
-- **Dependencies.** The [graph check](../../../tests/verify_bar.py) excludes the old SketchyBar adapter, planner, agent executor, capture and global input. The older five-meter trial remains a separate historical target. The login bar uses native macOS sensors and the selected integration adapters. The owner's profile enables the local sleep helper and bounded Tailscale reads.
+- **Dependencies.** The [graph check](../../../tests/verify_bar.py) excludes the planner, agent executor, capture and global input. The SketchyBar adapter and five-meter trial were removed on 2026-12-18. The login bar uses native macOS sensors and the selected integration adapters. The owner's profile enables the local sleep helper and bounded Tailscale reads.
 
 ## Verification
 

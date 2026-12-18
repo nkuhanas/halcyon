@@ -68,7 +68,7 @@ for mode in address thread; do
 done
 
 symbols="$(xcrun nm .build/release/halcyon-bar)"
-if grep -Eq 'BarTrial|SketchyBar|BarChecks|MeterChecks|WindowPlanner|NativeObservation|DelegationBroker|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_task_for_pid|_proc_terminate|_IOPMAssertionDeclare|_IOPMAssertionSet|_CGConfigureDisplay' <<<"$symbols"; then
+if grep -Eq 'SketchyBar|BarChecks|MeterChecks|WindowPlanner|NativeObservation|DelegationBroker|_AXUIElement|_CGEvent|_SCStream|_SCScreenshot|_CGWindowListCreateImage|_CGDisplayCreateImage|_task_for_pid|_proc_terminate|_IOPMAssertionDeclare|_IOPMAssertionSet|_CGConfigureDisplay' <<<"$symbols"; then
     echo 'Unexpected status bar dependency' >&2
     exit 1
 fi

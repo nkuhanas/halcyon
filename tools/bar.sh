@@ -9,10 +9,6 @@ esac
 if [[ -f "$HOME/Library/LaunchAgents/io.halcyon.bar.plist" ]]; then
     exec /usr/bin/python3 -IB tools/bar_login.py control "$@"
 fi
-if [[ "$1" == start ]] && /usr/bin/pgrep -x -U "$UID" sketchybar >/dev/null; then
-    echo 'Another bar is still active. Stop that bar before starting Halcyon.' >&2
-    exit 1
-fi
 binary=".build/release/halcyon-bar"
 if [[ "$1" == start || ! -x "$binary" ]]; then
     build_log="$(tools/build.sh release halcyon-bar 2>&1)" || {
