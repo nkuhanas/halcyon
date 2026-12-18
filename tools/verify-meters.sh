@@ -30,7 +30,7 @@ done
 binary=".build/release/halcyon-meters"
 codesign --verify --strict "$binary"
 symbols="$(xcrun nm "$binary")"
-if grep -Eq 'AeroSpaceReader|NativeObservation|WindowPlanner|MeterChecks|_socket$|_CGWindow|_CGEvent|_AXUIElement|_NSWorkspace|_SCStream' <<<"$symbols"; then
+if grep -Eq 'NativeObservation|WindowPlanner|MeterChecks|_socket$|_CGWindow|_CGEvent|_AXUIElement|_NSWorkspace|_SCStream' <<<"$symbols"; then
     echo 'Unexpected meter dependency' >&2
     exit 1
 fi

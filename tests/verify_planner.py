@@ -55,7 +55,7 @@ def main(exes):
         for path in (ROOT / folder).glob("*.swift"):
             code = path.read_text()
             assert set(re.findall(r"\bimport\s+(\w+)", code)) <= imports, path
-            assert not re.search(r"\b(Process|NSTask|Date|ContinuousClock|DispatchTime|AeroSpaceReader|"
+            assert not re.search(r"\b(Process|NSTask|Date|ContinuousClock|DispatchTime|"
                                  r"NSApplication|NSScreen|CGEvent|posix_spawn|system|dlopen)\b", code), path
     reference = None
     seeds = (0, 1, 14891, 271828, 4294967295)
@@ -64,7 +64,7 @@ def main(exes):
         nm = run("xcrun", "nm", binary)
         libraries = run("xcrun", "otool", "-L", binary)
         assert b"WindowPlanner" in nm and b"DesktopCore" in nm
-        for forbidden in (b"AeroSpaceReader", b"LocalSystem", b"Observer", b"Qualification",
+        for forbidden in (b"LocalSystem",
                           b"AppKit", b"PlatformSimulator", b"Delegation", b"OfflineDesktop",
                           b"_AXUIElement", b"_posix_spawn", b"_CGEvent", b"_NSScreen"):
             assert forbidden not in nm + libraries, forbidden

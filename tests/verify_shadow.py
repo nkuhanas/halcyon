@@ -80,7 +80,7 @@ def check_products(folder):
                                                        "_CGConfigure", "_CGRequest", "_CGPreflight"))}
         assert readers == (READERS if name in {"shadow", "inventory-check"} else set()), (name, readers)
         linked = run("xcrun", "nm", exe) + run("xcrun", "otool", "-L", exe)
-        for bad in [b"BarTrial", b"AeroSpaceReader", b"ScreenCaptureKit", b"_SCStream", b"_NSPasteboard", b"CGVirtualDisplay"]:
+        for bad in [b"BarTrial", b"ScreenCaptureKit", b"_SCStream", b"_NSPasteboard", b"CGVirtualDisplay"]:
             assert bad not in linked, (name, bad)
         if name != "delegation-ipc-check":
             for bad in (b"LocalSystem", b"DelegationIPCChecks", b"_socket", b"_posix_spawn", b"_execve", b"_kill"):

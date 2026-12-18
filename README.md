@@ -102,30 +102,9 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The later installed WM decisions govern the current desktop. The R1 observer remains passive.
 
-## Use the observer
+## Project history
 
-**Historical R1 tool.** The native bar and WM do not require this separate tool. On a migrated desktop use `tools/apps.sh status` for current health. Legacy publisher data may be absent. Never restart the old manager to populate this observer.
-
-On an Apple Silicon Mac running macOS 26 with Swift 6.3.3 and the macOS 26.5 SDK, build in Terminal. Use the same executable from the current local graphical login. No installation or configuration change is required.
-
-```sh
-tools/build.sh
-.build/release/halcyon capabilities
-.build/release/halcyon status
-.build/release/halcyon snapshot --bank 1 --json
-.build/release/halcyon observe
-```
-
-`observe` stays in the foreground. In another terminal in this checkout run any of these commands. Ctrl-C in the first terminal stops collection. A standalone read uses a temporary reader when the owner is absent. No unattended service starts.
-
-```sh
-.build/release/halcyon health
-.build/release/halcyon explain --json
-.build/release/halcyon watch --json --limit 4 --seconds 10
-printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon batch --json
-```
-
-**Passive reads only.** The supported AeroSpace 0.22.1-Beta CLI must match the pinned Homebrew build. This separate program inspects the original watcher's optional publications, display state and provider hints. Window membership is incomplete by design. Missing data stays unknown. `--fresh` requests another passive check. A report may be stale, partial or unavailable. After loss of a reported count, `?` means unknown. A standalone read invalidated in flight returns `invalidated` without publishing the torn view. Shared clients can still read aged evidence while `health.retiring` indicates worker cleanup. Check field quality before using a result. No observer command accepts desktop effects. See the [owner's decision](docs/phases/R1/04-delta-register.md) before running any historical code.
+The R1 passive observer and its AeroSpace reader were removed once the native suite took over. Their design, contracts and measurements remain below as records.
 
 | Start here | Purpose |
 | --- | --- |
@@ -143,14 +122,6 @@ printf '%s\n' '["status"]' '["snapshot","--bank","2"]' | .build/release/halcyon 
 | [Phase register](docs/phases/README.md) · [Delta register](docs/deltas/README.md) | Current and superseded scope |
 | [Contracts](contracts/README.md) · [Glossary](docs/ontology/glossary.md) | Original invariants, definitions and examples |
 | [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) | Review and development workflow |
-
-## Check R1 offline
-
-```sh
-tools/verify.sh
-```
-
-The offline suite builds debug and release, checks replay against an independent oracle, verifies wait and admission bounds and audits the read profile. See [corrective qualification](docs/phases/R1-review/qualification.md) for the separate clean-checkout, sanitizer, isolated worker and strict archive commands. The historical archive has known numerical misses. Keep live tests gated.
 
 ## Check the historical bundles
 

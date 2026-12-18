@@ -11,7 +11,7 @@ package enum CrashReports {
         "halcyon-input": .input, "Halcyon Input": .input,
         "halcyon-settings": .settings, "Halcyon Settings": .settings,
         "halcyon-preview": .preview, "halcyon-shadow": .shadow, "halcyon-profile": .profile,
-        "halcyon": .observer, "halcyon-activity": .activity
+        "halcyon-activity": .activity
     ]
 
     private struct Header: Decodable {

@@ -35,7 +35,6 @@ package struct ActivityLine: Equatable, Sendable {
         case .capture: "Capture"
         case .preview: "Preview"
         case .shadow: "Shadow"
-        case .observer: "Observer"
         case .profile: "Profile"
         case .activity: "Activity"
         }

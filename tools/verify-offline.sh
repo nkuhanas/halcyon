@@ -1,14 +1,23 @@
 #!/bin/bash
-# Headless qualification. Synthetic state, private R1 test endpoints and
-# software bitmaps only. This script never calls the window launcher.
+# Headless qualification. Synthetic state and software bitmaps only.
+# This script never calls the window launcher.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if (( $# )); then
     printf 'usage: tools/verify-offline.sh\n' >&2
     exit 64
 fi
-printf '\n== Strict debug and release builds, R1 and archived integrity ==\n'
-tools/verify.sh
+printf '\n== Strict debug and release builds, package boundaries and archived integrity ==\n'
+xcrun swiftc --version
+xcrun swift package --version
+xcrun --sdk macosx --show-sdk-build-version
+tools/build.sh debug
+tools/build.sh release
+python3 -B tests/verify.py
+python3 -B tests/graphics/scenario.py
+# Check the historical R1 aggregate archives. Use --require-targets separately
+# to enforce measured budgets, including the recorded admission misses.
+python3 -B tests/evidence.py
 python3 -B docs/phases/R1-review/verify.py
 
 printf '\n== Offline planner, broker, executor, desktop and native rendering ==\n'
@@ -27,12 +36,6 @@ for cohort in docs/phases/Offline/{measurements,repeat}.jsonl; do
     printf 'Checking %s\n' "$cohort"
     python3 -B tests/bench/offline.py --verify "$cohort"
 done
-
-printf '\n== Private R1 test namespaces and worker regressions ==\n'
-python3 -B tests/bench/corrections.py
-python3 -B tests/bench/isolated.py --check .build/release/halcyon-check
-python3 -B tests/bench/load.py --check .build/release/halcyon-check overload
-python3 -B tests/bench/build_identity.py --other .build/debug/halcyon-check
 
 printf '\n== Sanitizers ==\n'
 tools/sanitize-offline.sh

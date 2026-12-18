@@ -14,7 +14,7 @@ for item in ("_CGPreflightScreenCaptureAccess", "_CGRequestScreenCaptureAccess",
              "_SCStream", "_SCRecordingOutput", "_SCShareableContent"):
     assert item in symbols and item not in private, item
 for item in ("CaptureChecks", "_posix_spawn", "_AXUIElement", "_RegisterEventHotKey", "_CGEventPost",
-             "_CGEventTapCreate", "NativeObservation", "AeroSpaceReader", "WindowSession", "_listen", "_system\n"):
+             "_CGEventTapCreate", "NativeObservation", "WindowSession", "_listen", "_system\n"):
     assert item not in symbols, item
 controller = Path("apps/capture/Controller.swift").read_text()
 assert controller.count("CGRequestScreenCaptureAccess()") == 1

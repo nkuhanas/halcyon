@@ -34,8 +34,6 @@ let package = Package(
         .executable(name: "halcyon-simulator-check", targets: ["SimulatorChecks"]),
         .executable(name: "halcyon-desktop-check", targets: ["DesktopChecks"]),
         .executable(name: "halcyon-preview", targets: ["DesktopPreview"]),
-        .executable(name: "halcyon-check", targets: ["Qualification"]),
-        .executable(name: "halcyon", targets: ["Halcyon"]),
     ],
     targets: [
         .target(name: "SuiteModel", path: "packages/suite"),
@@ -160,17 +158,6 @@ let package = Package(
             name: "LocalSystem", dependencies: ["DesktopCore"], path: "packages/system",
             linkerSettings: [.linkedLibrary("bsm")]),
         .target(name: "WorkspaceReports", dependencies: ["DesktopCore"], path: "integrations/publication"),
-        .target(
-            name: "AeroSpaceReader", dependencies: ["DesktopCore", "LocalSystem", "WorkspaceReports"],
-            path: "integrations/aerospace"),
-        .target(name: "Observer", dependencies: ["DesktopCore", "LocalSystem"], path: "packages/runtime"),
-        .executableTarget(
-            name: "Halcyon", dependencies: ["DesktopCore", "LocalSystem", "Observer", "AeroSpaceReader"],
-            path: "apps/cli"),
-        .executableTarget(
-            name: "Qualification",
-            dependencies: ["DesktopCore", "AeroSpaceReader", "LocalSystem", "Observer"],
-            path: "tests/qualification"),
         .target(
             name: "OfflineMetrics", dependencies: [],
             path: "tests/metrics"),

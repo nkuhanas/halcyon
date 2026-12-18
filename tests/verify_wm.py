@@ -88,7 +88,7 @@ for symbol in ("_CGEventPost", "_CGEventCreateMouseEvent", "_CGAssociateMouseAnd
                "_CGWindowListCreateImage", "_CGDisplayCreateImage", "_CGConfigureDisplay",
                "_task_for_pid", "_proc_terminate", "_NSAppleScript", "_CGEventTapCreate"):
     assert symbol not in symbols, symbol
-for name in ("halcyon", "halcyon-bar", "halcyon-shadow", "halcyon-preview", "halcyon-capture"):
+for name in ("halcyon-bar", "halcyon-shadow", "halcyon-preview", "halcyon-capture"):
     symbols = run("xcrun", "nm", "-u", folder / name)
     assert all(s not in symbols for s in ("_RegisterEventHotKey", "_AXUIElementSetAttributeValue",
                                           "_AXUIElementPerformAction", "_CGWarpMouseCursorPosition",

@@ -12,7 +12,7 @@ Use the repository root on an Apple Silicon Mac with macOS 26, Apple Swift 6.3.3
 tools/preview.sh
 ```
 
-**Verify headlessly** with Python 3.11+ and Git. The [script](../../../tools/verify-offline.sh) builds both configurations, checks isolated R1 regressions, replay, rendering, the measurement archive and both sanitizers. The two strict R1 performance verifiers run separately and report their known numerical misses. They remain open. For the optional legacy P0 schema checks use an existing `.venv/bin/python` with the [archived requirements](../P0.0/requirements.txt) or set `HALCYON_HISTORY_PY` to its absolute path. The script reports a skip if neither exists. The new checks require no downloads. [Fresh benchmarks](performance.md) are separate from correctness verification.
+**Verify headlessly** with Python 3.11+ and Git. The [script](../../../tools/verify-offline.sh) builds both configurations, checks the package graph, replay, rendering, the measurement archive and both sanitizers. The two strict R1 performance verifiers run separately and report their known numerical misses. They remain open. For the optional legacy P0 schema checks use an existing `.venv/bin/python` with the [archived requirements](../P0.0/requirements.txt) or set `HALCYON_HISTORY_PY` to its absolute path. The script reports a skip if neither exists. The new checks require no downloads. [Fresh benchmarks](performance.md) are separate from correctness verification.
 
 ```sh
 tools/verify-offline.sh

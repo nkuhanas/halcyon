@@ -1,10 +1,8 @@
 #!/bin/bash
-# Use the same sanitizer binaries for R1 worker regressions and for the
-# in-memory suites. Never run the observer CLI or the graphical app loop.
+# Run the in-memory suites under both sanitizers. Never run the graphical app loop.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=26.0
-tools/sanitize.sh
 for mode in address thread; do
     printf '\n== Offline checks with %s sanitizer ==\n' "$mode"
     directory=".build/qualified-$mode"

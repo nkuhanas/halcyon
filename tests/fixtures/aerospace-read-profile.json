@@ -1,4 +1,0 @@
-{
-  "version": ["--version"],
-  "hints": ["subscribe", "focus-changed", "focused-workspace-changed", "focused-monitor-changed", "window-detected"]
-}

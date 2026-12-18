@@ -1,6 +1,6 @@
 # AeroSpace stabilization · 2026-12-14
 
-**R1 update · 2026-12-15 UTC.** Keep this incident record as historical evidence. The server can lay out windows and synchronize focus after inspection commands. The owner [requires passive production reads](../phases/R1/04-delta-register.md). Use [the current observer](../../README.md#use-the-observer) for a bounded health check. The old procedure and manual recovery below are outside R1 authority.
+**R1 update · 2026-12-15 UTC.** Keep this incident record as historical evidence. The server can lay out windows and synchronize focus after inspection commands. The owner [requires passive production reads](../phases/R1/04-delta-register.md). Use [the current observer](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/README.md#use-the-observer) for a bounded health check. The old procedure and manual recovery below are outside R1 authority.
 
 ## Incident
 

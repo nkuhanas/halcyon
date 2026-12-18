@@ -1,4 +1,4 @@
-"""Fast regression gates. No desktop or AeroSpace access."""
+"""Fast regression gates for the package graph and source boundaries. No desktop access."""
 from pathlib import Path
 import json
 import re
@@ -13,9 +13,6 @@ def run(*args):
     return sub.run(args, check=True, cwd=root, capture_output=True, text=True, timeout=90).stdout
 
 
-# Compile the opt-in native comparator without executing it or sampling a display.
-run("xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete",
-    "-typecheck", "-warnings-as-errors", "tests/bench/ScreenOrder.swift")
 pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
 targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
@@ -84,17 +81,14 @@ assert targets == {
     "DesktopPreview": {"HalcyonActivity", "DesktopPresentation", "OfflineDesktop", "OfflineMetrics", "DesktopCore",
                        "WindowInventory", "WindowPlanner", "ShadowPlanning"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
-    "Observer": {"DesktopCore", "LocalSystem"},
-    "WorkspaceReports": {"DesktopCore"}, "AeroSpaceReader": {"DesktopCore", "LocalSystem", "WorkspaceReports"},
-    "Halcyon": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"},
-    "Qualification": {"DesktopCore", "Observer", "AeroSpaceReader", "LocalSystem"}
+    "WorkspaceReports": {"DesktopCore"},
 }
 for path in (root / "packages/core").glob("*.swift"):
     assert not re.search(r"\bimport\s|\bAeroSpace\b", path.read_text()), path.name
 
 # Review guardrails, not a proof of purity. Command vectors are independently compared
 # with a language-neutral allowlist in the Swift executable.
-for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
+for group in ["apps/meters", "packages", "integrations"]:
     for path in (root / group).rglob("*.swift"):
         text = path.read_text()
         if path == root / "integrations/bar/Hardware.swift":
@@ -149,44 +143,6 @@ for group in ["apps/cli", "apps/meters", "packages", "integrations"]:
         if path == root / "integrations/bar-session/Supervisor.swift":
             assert "waitpid(child" in text
             text = text.replace("kill(child, SIGKILL)", "")
-        if path not in {root / "integrations/aerospace/Launch.swift", root / "integrations/bar-child/Launch.swift"}:
+        if path not in {root / "integrations/bar-child/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
-nm = run("xcrun", "nm", ".build/release/halcyon")
-for name in ["SuiteModel", "SuiteLink", "MachineServices", "ClipboardServices", "ServiceChecks",
-             "KeyboardSession", "KeyboardPolicy", "KeyboardLink", "FilesLink", "FileSession", "FileDefaults", "FilesApp", "FilesChecks", "PointerPolicy", "PointerSession", "SettingsUI", "InputApp", "SettingsApp", "_CGEventTapCreate",
-             "HalcyonNotifications", "DesktopUIChecks", "HalcyonUI", "HalcyonEvents", "HalcyonActivity", "CaptureMedia", "CaptureUI", "CaptureApp", "_CGRequestScreenCaptureAccess", "DesktopProfile", "ProfileTool", "OwnerDesktop", "WindowSession", "WindowManager", "_RegisterEventHotKey",
-             "_AXUIElementSetAttributeValue", "WindowPlanner", "PlannerFixtures", "OfflineDesktop", "PlatformSimulator", "DelegationBroker",
-             "ShadowPlanning", "ShadowChecks", "WindowInventory", "NativeObservation", "InventoryChecks", "HalcyonAppearance", "BarHardware", "BarChild", "BarMemory", "NativeBar", "StatusBar", "BarSession", "SystemMeters", "MeterChecks", "BarTrial", "6Meters",
-             "AppWorkflows", "DelegationIPCChecks", "DesktopPreview", "DesktopPresentation", "ShadowDesktop",
-             "OfflineMetrics", "Qualification", "LabPort", "measurePressure", "Injector", "syntheticEffect",
-             "TimedPort", "fixtureWorker", "FiniteInput", "watchdogCase",
-             "_proc_signal_with_audittoken", "_task_name_for_pid", "_CGEventPost", "_AXUIElementPerformAction", "_CGConfigureDisplayOrigin", "_SCStream"]:
-    assert name not in nm, f"unexpected production symbol {name}"
-assert "_posix_spawn" in nm
-vectors = json.loads((root / "tests/fixtures/aerospace-read-profile.json").read_text())
-assert vectors == {"version": ["--version"], "hints": ["subscribe", "focus-changed",
-                  "focused-workspace-changed", "focused-monitor-changed", "window-detected"]}
-# Only the two fixed read vectors are accepted. Scan for the prefix too so a
-# newly added list verb cannot escape the individual binary-string checks.
-for name in ["list-", "list-monitors", "list-windows", "list-workspaces"]:
-    assert name.encode() not in (root/".build/release/halcyon").read_bytes()
-    for group in ["apps/cli", "apps/meters", "packages", "integrations", "tests/bench"]:
-        for path in (root / group).rglob("*"):
-            if path.suffix in {".swift", ".py"}:
-                assert name not in path.read_text(), "command that can trigger vendor layout"
-print("PASS · dependency direction, read profile and production symbol guards")
-
-measurements = run(".build/release/halcyon-check", "costs")
-rows = list(map(json.loads, measurements.splitlines()))
-assert len(rows) == 4
-for level, data in enumerate(rows[:-1]):
-    assert data["level"] == level and data["lookupNs"]["count"] == 4096
-    if level == 0:
-        assert data["lookupNs"]["p95"] <= 50_000 and data["lookupNs"]["p99"] <= 250_000
-last = rows[-1]
-assert last["obsoleteIssued"] == 0
-assert last["preemptToLastInvalidationNs"]["p99"] <= 5_000_000
-assert last["admissionNs"]["p95"] < 1_000_000 and last["admissionNs"]["p99"] <= 3_000_000
-assert last["totals"]["unresolved"] == 0 and last["totals"]["offered"] == 153600
-print(measurements, end="")
-print("PASS · native lookup, pressure accounting, scheduling and intent invalidation")
+print("PASS · dependency direction and source guards")

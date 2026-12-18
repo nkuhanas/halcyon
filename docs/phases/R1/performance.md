@@ -8,7 +8,7 @@ All results below refer to the same optimized source, [fef346f](https://github.c
 
 ## Production process against the real provider
 
-[Live results](evidence/live.jsonl) · [Driver](../../../tests/bench/production.py) · [Task counters](../../../tests/bench/meter.py)
+[Live results](evidence/live.jsonl) · [Driver](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/production.py) · [Task counters](../../../tests/bench/meter.py)
 
 | Path | n | p50 | p95 | p99 | Max | Target and interpretation |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -68,7 +68,7 @@ All three meet the 0.2% one-core, one interrupt wakeup/s and 48 MiB physical ste
 
 ## Isolated production runtime
 
-[Results](evidence/isolated.jsonl) · [Synthetic source](../../../tests/qualification/LocalLab.swift) · [Native clients](../../../tests/qualification/LoadClient.swift)
+[Results](evidence/isolated.jsonl) · [Synthetic source](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/qualification/LocalLab.swift) · [Native clients](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/qualification/LoadClient.swift)
 
 The test-only port replaces AeroSpace with synthetic data and a controllable descriptor. The real host loop, peer authentication, admission, deadlines, projection cache, framing and delivery run in optimized Swift. The synthetic populations are 30/150/1,000 windows, 20/60/200 logical workspaces, 2/4/16 logical displays and 6/24/100 processes. No corresponding windows or displays were created. These scales exercise complete fixtures, whereas the live adapter has explicitly incomplete membership.
 
@@ -80,9 +80,9 @@ The test-only port replaces AeroSpace with synthetic data and a controllable des
 | Heavy | 0.125 / 0.167 / 0.291 / 2.500 | 24.459 / 26.125 / 27.083 / 50.125 | 159,792 |
 | Stress | 0.125 / 0.209 / 0.417 / 43.417 | 111.167 / 144.708 / 275.250 / 8,414.292 | 52,144 |
 
-[Costs](../../../tests/qualification/Costs.swift) alternates prebuilt samples. Ordinary scoped lookup meets 50/250 µs p95/p99. Clock-pair p95 was 42 ns. Retain it in the samples. Timings near the tick resolution are approximate. A 64-lookup batch gave 19.125 µs p95 total at ordinary scale. Heap deltas include test storage and warm-up. Individual outliers such as the 8.4 ms stress commit remain visible. No BSP, human input, backend dispatch, WindowServer effect or frame deadline was exercised.
+[Costs](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/qualification/Costs.swift) alternates prebuilt samples. Ordinary scoped lookup meets 50/250 µs p95/p99. Clock-pair p95 was 42 ns. Retain it in the samples. Timings near the tick resolution are approximate. A 64-lookup batch gave 19.125 µs p95 total at ordinary scale. Heap deltas include test storage and warm-up. Individual outliers such as the 8.4 ms stress commit remain visible. No BSP, human input, backend dispatch, WindowServer effect or frame deadline was exercised.
 
-One real admission structure, 1,200 saturated rounds, 128 offers per round, populations rotating every 10 rounds and costs of 1–4 credits. A separate native Dispatch lane invalidates synthetic foreground intent during service. The issue check waits for that invalidation and tests the supersession fence. This controls the race. The [separate fixture](../../../tests/qualification/Scheduling.swift) also treats an already-issued result as uncertain. Neither is an input tap.
+One real admission structure, 1,200 saturated rounds, 128 offers per round, populations rotating every 10 rounds and costs of 1–4 credits. A separate native Dispatch lane invalidates synthetic foreground intent during service. The issue check waits for that invalidation and tests the supersession fence. This controls the race. The [separate fixture](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/qualification/Scheduling.swift) also treats an already-issued result as uncertain. Neither is an input tap.
 
 | Workload | Offered | Admitted | Rejected | Completed | Cancelled | Unresolved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -165,7 +165,7 @@ The 2/6/15% observer CPU limits held. Worst observer lifetime physical peaks wer
 
 In [18 additional trials](evidence/mixed.jsonl), combine a healthy subscriber cohort, one deliberately unread socket and three reusable authenticated clients asking for snapshot, status and health respectively. Each trial drives 10 s of the same hint rates. At 1 s, stall the synthetic provider. At 1.75 s, check status from a new client before releasing the stall. Healthy watchers remain through wind-down. All run on the production session and transport in an isolated namespace. No live WM traffic.
 
-[Driver](../../../tests/bench/contention.py) spacing is 6 ms between the first reads, with periods of 500 or 20 ms per connection. Three runs at each rate per tier, reversing the rate order for the middle pair. The first 50 Hz sequence prompted this paired follow-up and counts once. Observer CPU includes injection handling and the three request streams, excluding clients. The cost interval includes 100 ms of initial scheduling lead-in through the post-injection health sample, approximately 10.1 s. Compare against the same 2/6/15% observer CPU envelopes for visibility. These short combined trials complement the 60 s event-only windows above.
+[Driver](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/contention.py) spacing is 6 ms between the first reads, with periods of 500 or 20 ms per connection. Three runs at each rate per tier, reversing the rate order for the middle pair. The first 50 Hz sequence prompted this paired follow-up and counts once. Observer CPU includes injection handling and the three request streams, excluding clients. The cost interval includes 100 ms of initial scheduling lead-in through the post-injection health sample, approximately 10.1 s. Compare against the same 2/6/15% observer CPU envelopes for visibility. These short combined trials complement the 60 s event-only windows above.
 
 For each cell except median CPU, take the worst individual trial statistic. Read and admission columns take the worst over all three actions as well. Each action has 20 samples per slow-rate trial or 500 at the higher rate. The stalled probe is a separate single cached read per trial. Notice p95 counts only the healthy watches.
 
