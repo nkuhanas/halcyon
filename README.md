@@ -98,13 +98,13 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 [Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. [D32](docs/deltas/HAL-DELTA-0011.md) extends the [D31](docs/deltas/HAL-DELTA-0010.md) trials to native login. [D35](docs/deltas/HAL-DELTA-0014.md) retires AeroSpace at cutover. It remains a historical reference. Its import path was removed on 2026-12-18. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. Remote clients have no process controls.
+[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. [D32](docs/deltas/HAL-DELTA-0011.md) extends the [D31](docs/deltas/HAL-DELTA-0010.md) trials to native login. [D35](docs/deltas/HAL-DELTA-0014.md) retires AeroSpace at cutover. It remains a historical reference. [D53](docs/deltas/HAL-DELTA-0032.md) removed its import path. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. Remote clients have no process controls.
 
-P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The later installed WM decisions govern the current desktop. The R1 observer remains passive.
+P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The later installed WM decisions govern the current desktop.
 
 ## Project history
 
-The R1 passive observer and its AeroSpace reader were removed once the native suite took over. Their design, contracts and measurements remain below as records.
+[D53](docs/deltas/HAL-DELTA-0032.md) removed the R1 passive observer and its AeroSpace reader once the native suite took over. Their design, contracts and measurements remain below as records.
 
 | Start here | Purpose |
 | --- | --- |
