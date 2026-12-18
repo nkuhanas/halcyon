@@ -108,7 +108,7 @@ package enum WindowSession {
         try TrialChild(Lifetime(getpid()).executable(), ["--controller"])
     }
 
-    @MainActor static func eligible(resuming order: Commission? = nil) throws {
+    @MainActor static func eligible(resuming: Bool = false) throws {
         guard !IsSecureEventInputEnabled(),
               NSEvent.pressedMouseButtons == 0,
               NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
@@ -119,10 +119,7 @@ package enum WindowSession {
             throw TrialError.unsafeSession
         }
         let role = ForegroundGuard(front.bundleIdentifier)
-        if role == .stream, let order,
-           role.canRejoin(order, checkpoint: LoginWM.hasCheckpoint()) {
-            return
-        }
+        if resuming, role.canRejoin(checkpoint: LoginWM.hasCheckpoint()) { return }
         if let issue = role.refusal() { throw issue }
     }
 }

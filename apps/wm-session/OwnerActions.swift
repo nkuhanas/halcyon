@@ -35,7 +35,7 @@ extension Executor {
     }
 
     func primary() throws -> (NativeFrames, Transactions) {
-        guard order.kind == .desktop, let port, let transactions else { throw TrialError.lease }
+        guard let port, let transactions else { throw TrialError.lease }
         try port.authorized()
         return (port, transactions)
     }
@@ -67,7 +67,7 @@ extension Executor {
             guard reply.navigationVerified else { return (.applied(reply), nil) }
             response = .applied(reply)
         }
-        guard cursor, order.resident, order.kind == .desktop, sample.sequence == intent,
+        guard cursor, sample.sequence == intent,
               let tx = transactions, !tx.uncertain, let frames = port,
               let transfer = WorkspaceCursor(sample, committed: tx.desk),
               !frames.hasStream(in: tx.desk.selected, desk: tx.desk),
@@ -200,7 +200,7 @@ extension Executor {
     func focus(_ item: NativeWindow, in frames: NativeFrames, sequence: UInt64, before: pid_t?,
                workspace: Bool = false) throws -> Bool {
         try frames.grant.check(item)
-        guard order.kind == .desktop, sequence == intent, fences.inbox.current(sequence) else { return false }
+        guard sequence == intent, fences.inbox.current(sequence) else { return false }
         guard ForegroundGuard.current.allowsFocus(onStream: item.isStream, workspace: workspace) else { return false }
         if item.ownsFocus() { return true }
         guard intent == sequence else { return false }

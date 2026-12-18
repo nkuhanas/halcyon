@@ -15,16 +15,6 @@ extension DisplayCut {
     }
 }
 
-/// A native login has no other writer to pause.
-final class IndependentStart: Pausable {
-    let pid: pid_t = 0
-    let birth: UInt64 = 0
-
-    func confirm() throws {}
-    func pause() throws {}
-    func checkRelease() throws {}
-}
-
 struct SessionHealth: Codable {
     enum Phase: String, Codable { case checking, starting, active, waiting, stopped, failed }
     var phase: Phase
@@ -179,7 +169,7 @@ enum LoginWM {
         // Files still reads this field from the health record.
         record.independent = true
         let writer = try WindowSession.worker()
-        let guardian = Guardian(locks, IndependentStart(), writer)
+        let guardian = Guardian(locks, writer)
         record.phase = .starting
         record.save()
         var counters: [Sampler] = []
@@ -188,11 +178,11 @@ enum LoginWM {
         func meters() -> [Sampler] {
             [Sampler("guard-and-writer", [getpid(), writer.pid])].compactMap { $0 }
         }
-        try guardian.run(.desktop, seconds: 0, expectedShortcuts: Shortcut.installed.count,
-                         profileRevision: snapshot.revision, resident: true, stop: stop, report: { event in
+        try guardian.run(expectedShortcuts: Shortcut.installed.count, profileRevision: snapshot.revision,
+                         stop: stop, report: { event in
             let now = Clock.now
             switch event {
-            case .ready(let screens, _):
+            case .ready(let screens):
                 record.screens = screens
             case .active(let count):
                 if let issue = record.problem {

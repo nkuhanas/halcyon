@@ -25,19 +25,13 @@ final class Grant {
     let interlock: Interlock
     let peer: Lifetime
     let displays: DisplayCut
-    let until: UInt64
     let fences: Fences
-    let kind: TrialKind
 
-    init(_ order: Commission, peer: Lifetime, interlock: Interlock,
-         displays: DisplayCut, until: UInt64, fences: Fences) throws {
+    init(peer: Lifetime, interlock: Interlock, displays: DisplayCut, fences: Fences) throws {
         self.interlock = interlock
         self.peer = peer
         self.displays = displays
-        self.until = until
         self.fences = fences
-        kind = order.kind
-        guard order.resident, order.valid else { throw TrialError.lease }
         try check()
     }
 
@@ -45,9 +39,9 @@ final class Grant {
         if let target, !target.life.current { throw WMFailure.identityChanged }
         guard !fences.revoked.load(ordering: .acquiring),
               !fences.suspended.load(ordering: .acquiring) else { throw TrialError.lost }
-        guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
+        guard peer.current, getppid() == peer.pid, !Wire.stopped,
               !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
-        if let issue = ForegroundGuard.current.refusal(during: kind) { throw issue }
+        if let issue = ForegroundGuard.current.refusal(running: true) { throw issue }
         try interlock.ensure(.armed)
         try displays.validate()
     }
@@ -84,7 +78,7 @@ final class NativeFrames: FramePort {
     // Install on the AX lane in small batches, after the first verified
     // layout. Unsupported notifications never prevent fallback discovery.
     func registerSignals() {
-        guard grant.kind == .desktop, subscribed.count < windows.count else { return }
+        guard subscribed.count < windows.count else { return }
         let budget = Clock.now + 8 * Clock.ms
         for (id, item) in windows where !subscribed.contains(id) {
             guard Clock.now < budget, (try? grant.check(item)) != nil else { break }
@@ -137,7 +131,7 @@ final class NativeFrames: FramePort {
                         // A different window can disappear between the
                         // census and an implicit focus update. Hand the
                         // loss back to reconciliation only before writes.
-                        if submitted.isEmpty, grant.kind == .desktop,
+                        if submitted.isEmpty,
                            let status = item.departure(in: server, suspect: true) {
                             guard status != .reused else { throw TrialError.reusedWindow }
                             suspect.insert(id)

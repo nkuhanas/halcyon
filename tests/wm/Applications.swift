@@ -128,17 +128,11 @@ private func checkMoonlight() throws {
     let locked = ForegroundGuard("com.apple.loginwindow")
     check(ForegroundGuard("com.moonlight-stream.MoonlightHelper") == .local)
     check(local.refusal() == nil && stream.refusal() == .remoteInput)
-    check(stream.refusal(during: .proof) == .remoteInput)
-    let native = Commission(.desktop, "epoch", seconds: 0, fixture: nil, resident: true, independent: true)
-    let transfer = Commission(.desktop, "epoch", seconds: 0, fixture: nil, resident: true)
-    let proof = Commission(.proof, "epoch", seconds: 10, fixture: 2)
-    for order in [native, transfer, proof] {
-        for recorded in [false, true] {
-            check(stream.canRejoin(order, checkpoint: recorded) == (order.independent && recorded))
-            check(!locked.canRejoin(order, checkpoint: recorded))
-        }
+    for recorded in [false, true] {
+        check(stream.canRejoin(checkpoint: recorded) == recorded)
+        check(!locked.canRejoin(checkpoint: recorded) && !local.canRejoin(checkpoint: recorded))
     }
-    check(locked.refusal() == .unsafeSession && locked.refusal(during: .desktop) == .unsafeSession)
+    check(locked.refusal() == .unsafeSession && locked.refusal(running: true) == .unsafeSession)
     check(!stream.allowsFocus(onStream: false, workspace: false))
     check(!local.allowsFocus(onStream: true, workspace: false))
     check(!locked.allowsFocus(onStream: true, workspace: true))
@@ -191,14 +185,14 @@ private func checkMoonlight() throws {
             let committed = tx.commits, writes = frames.submitted
             // The previous check terminated on the first active tick.
             for _ in 0..<60 {
-                check(stream.refusal(during: .desktop) == nil)
+                check(stream.refusal(running: true) == nil)
                 check(!stream.allows(.close) && !stream.allows(.launch(.yazi)))
             }
             check(tx.commits == committed && frames.submitted == writes)
             check(stream.allows(.workspace(1)) && stream.allowsFocus(onStream: false, workspace: true))
             let leave = try tx.apply(.owner(OwnerIntent(.workspace(1))))
             check(leave.attention == r.a && tx.desk.exposed(r.a) && !tx.uncertain)
-            check(frames.frames == baseline && local.refusal(during: .desktop) == nil)
+            check(frames.frames == baseline && local.refusal(running: true) == nil)
             check(tx.desk.home(r.d) == Slot.id(11) && tx.desk.exposed(r.d) == !fold)
         }
     }

@@ -38,10 +38,10 @@ final class Shortcuts {
 
     init(_ route: @escaping (Command) -> Bool) { self.route = route }
 
-    func install(until: UInt64, resident: Bool) throws -> Int {
-        guard Self.active == nil, refs.isEmpty, Clock.now < until,
+    func install() throws -> Int {
+        guard Self.active == nil, refs.isEmpty,
               let target = GetApplicationEventTarget(), !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
-        if resident, let profile = ProfileSnapshot.installed {
+        if let profile = ProfileSnapshot.installed {
             keyboard = try KeyboardServer(profile, connected: { [weak self] in self?.releaseTransport() }, offer: route)
             if profile.keyboardEnrolled { return Shortcut.installed.count }
         }
@@ -60,7 +60,7 @@ final class Shortcuts {
         for shortcut in Shortcut.installed {
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature: Self.signature, id: UInt32(shortcut.id))
-            guard Clock.now < until, !Wire.stopped,
+            guard !Wire.stopped,
                   RegisterEventHotKey(shortcut.code, shortcut.modifiers, id, target, 0, &ref) == noErr,
                   let ref else {
                 uninstall()

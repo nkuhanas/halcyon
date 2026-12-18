@@ -20,6 +20,7 @@ package enum ActivityEvent: String, Codable, Sendable {
     case dropped, report
 }
 
+// Retired WM causes such as pauseFailed and fixture stay decodable for older journal rows.
 package enum Cause: String, Codable, Sendable {
     case none, unknown, overflow, storage, integrity, runtime, unavailable, transport, unresponsive
     case process, channel, timeout, incompatible, busy, writerCrash, lease, cancelled, disabled, pauseFailed

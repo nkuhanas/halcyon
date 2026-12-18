@@ -12,7 +12,6 @@ final class Controller {
     private let order: Commission
     private let topology: DisplayCut
     private let fences = Fences()
-    private var end: UInt64 = 0
     private var heartbeat: UInt64 = 0
     private var sampled: UInt64 = 0
     private var rest = SessionRest()
@@ -48,10 +47,8 @@ final class Controller {
         guard try peer.executable() == Lifetime(getpid()).executable(),
               case .prepare(let order) = try Wire.next(until: Clock.now + 2 * Clock.second)
         else { throw TrialError.channel }
-        if order.resident {
-            guard let snapshot = ProfileSnapshot.installed, order.profileRevision == snapshot.revision,
-                  !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
-        }
+        guard let snapshot = ProfileSnapshot.installed, order.profileRevision == snapshot.revision,
+              !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
         self.order = order
         parent = peer
         topology = try DisplayCut(session: SessionID(UUID().uuidString))
@@ -60,67 +57,65 @@ final class Controller {
 
     func run() async {
         do {
-            if order.resident { try WindowSession.eligible(resuming: order) }
+            try WindowSession.eligible(resuming: true)
             try await executor.prepare()
-            end = try await executor.waitForRelease()
+            try await executor.waitForRelease()
             guard !closing else { return }
             try await executor.check()
             // Recheck eligibility and the complete AppKit/Quartz cut in
             // this fresh process. No old screen list crosses the lease.
-            if order.resident { try WindowSession.eligible(resuming: order) }
+            try WindowSession.eligible(resuming: true)
             try topology.confirmCurrent()
-            let count = try keys.install(until: end, resident: order.resident)
+            let count = try keys.install()
             observeChanges()
             let state = try await executor.start()
             guard !closing else { return }
             try topology.confirmCurrent()
-            if let state, order.kind == .desktop {
+            if let state {
                 try attachRail(state)
             }
             railState = state
             lastPointer = topology.pointer()
             try Wire.report(.active(shortcuts: count))
             active = true
-            if order.resident, let profile = ProfileSnapshot.installed?.profile {
+            if let profile = ProfileSnapshot.installed?.profile {
                 decoration = FocusDecoration(profile) { [weak self] in self?.changed() }
             }
-            if order.kind == .desktop {
-                // A movement hint brings forward a hit test. No key events,
-                // interception or stored paths. The heartbeat also detects
-                // movement over our own windows and missing notifications.
-                motionMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
-                    .mouseMoved, .leftMouseDragged, .leftMouseDown, .rightMouseDown, .otherMouseDown,
-                    .leftMouseUp, .rightMouseUp, .otherMouseUp
-                ]) { [weak self] event in
-                    MainActor.assumeIsolated {
-                        guard let self, self.active, !self.closing, !self.rest.suspended, !self.streaming else { return }
-                        if self.cursorIntent != nil &&
-                            (event.type != .mouseMoved || event.deltaX != 0 || event.deltaY != 0) {
-                            self.cursorIntent = nil
-                        }
-                        if event.type == .mouseMoved {
-                            guard self.followsPointer, !self.hover.needsSample else { return }
-                            self.hover.moved(at: Clock.now)
-                            self.armWake()
-                        } else if event.type == .leftMouseDragged {
-                            // A selection drag need not move the window. Sample
-                            // actual geometry at a bounded rate until it changes.
-                            if self.decoration?.checkDrag(at: Clock.now) == true { self.changed() }
-                        } else {
-                            self.resetHover()
-                            // macOS may lift the pressed window over a decoration.
-                            // Inspect on down as well as up. Never raise the app.
-                            let released = NSEvent.pressedMouseButtons == 0
-                            if self.decoration?.displayed == true ||
-                                (released && (self.railState?.hasFloatLayer == true || self.decoration?.enabled == true)) {
-                                self.changed()
-                            }
+            // A movement hint brings forward a hit test. No key events,
+            // interception or stored paths. The heartbeat also detects
+            // movement over our own windows and missing notifications.
+            motionMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
+                .mouseMoved, .leftMouseDragged, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                .leftMouseUp, .rightMouseUp, .otherMouseUp
+            ]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, self.active, !self.closing, !self.rest.suspended, !self.streaming else { return }
+                    if self.cursorIntent != nil &&
+                        (event.type != .mouseMoved || event.deltaX != 0 || event.deltaY != 0) {
+                        self.cursorIntent = nil
+                    }
+                    if event.type == .mouseMoved {
+                        guard self.followsPointer, !self.hover.needsSample else { return }
+                        self.hover.moved(at: Clock.now)
+                        self.armWake()
+                    } else if event.type == .leftMouseDragged {
+                        // A selection drag need not move the window. Sample
+                        // actual geometry at a bounded rate until it changes.
+                        if self.decoration?.checkDrag(at: Clock.now) == true { self.changed() }
+                    } else {
+                        self.resetHover()
+                        // macOS may lift the pressed window over a decoration.
+                        // Inspect on down as well as up. Never raise the app.
+                        let released = NSEvent.pressedMouseButtons == 0
+                        if self.decoration?.displayed == true ||
+                            (released && (self.railState?.hasFloatLayer == true || self.decoration?.enabled == true)) {
+                            self.changed()
                         }
                     }
                 }
-                notices = Task { [weak self, events = fences.invalidations.stream] in
-                    for await _ in events { self?.changed() }
-                }
+            }
+            notices = Task { [weak self, events = fences.invalidations.stream] in
+                for await _ in events { self?.changed() }
             }
             heartbeat = Clock.now
             timer = Timer(timeInterval: 0.10, repeats: true) { [weak self] _ in
@@ -162,8 +157,7 @@ final class Controller {
     private func foreground() -> ForegroundGuard? {
         guard !rest.suspended else { return nil }
         let role = ForegroundGuard.current
-        if order.resident && role == .locked { suspendSession(); return nil }
-        if let issue = role.refusal(during: order.kind) { finish(issue, hard: true); return nil }
+        if role == .locked { suspendSession(); return nil }
         if role == .stream { observedStream = true }
         if streaming != (role == .stream) {
             streaming = role == .stream
@@ -177,7 +171,7 @@ final class Controller {
     }
 
     @objc private func launched(_ note: Notification) {
-        if order.resident, active, !closing, !rest.suspended, !streaming,
+        if active, !closing, !rest.suspended, !streaming,
            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
            app.activationPolicy == .regular {
             applications.launched(at: Clock.now)
@@ -197,7 +191,7 @@ final class Controller {
         changed()
     }
     @objc private func changed() {
-        guard active, !closing, !rest.suspended, order.kind == .desktop else { return }
+        guard active, !closing, !rest.suspended else { return }
         if started != nil { decoration?.invalidate() }
         schedule.request(Clock.now)
         armWake()
@@ -226,7 +220,7 @@ final class Controller {
         RunLoop.main.add(timer, forMode: .common)
     }
     @objc private func suspendSession() {
-        guard order.resident, active else { finish(.topology, hard: true); return }
+        guard active else { finish(.topology, hard: true); return }
         guard !closing else { return }
         rest.sleep()
         applications = ApplicationProbe()
@@ -277,7 +271,6 @@ final class Controller {
     @discardableResult
     private func input(_ command: Command) -> Bool {
         guard !closing, active, !rest.suspended else { return false }
-        guard order.kind == .desktop else { finish(.cancelled); return false }
         guard let role = foreground(), role.allows(command) else { return false }
         let focus = FocusStamp(railState?.selection, activation: fences.generation.load(ordering: .acquiring))
         // A quick terminal chord can follow an in-flight selection before
@@ -296,7 +289,7 @@ final class Controller {
         rebaseHover(on: pointer)
         cursorIntent = nil
         if case .workspace(let slot) = command {
-            if followsWorkspace && order.resident && role == .local && NSEvent.pressedMouseButtons == 0 {
+            if followsWorkspace && role == .local && NSEvent.pressedMouseButtons == 0 {
                 cursorIntent = requests.intent
             }
             if slot != railState?.selected {
@@ -409,7 +402,6 @@ final class Controller {
     private func tick() {
         guard active, !closing else { return }
         let now = Clock.now
-        guard now < end else { finish(nil, endedBy: .timer); return }
         guard parent.current, !Wire.stopped else { finish(nil, endedBy: .supervisor); return }
         if rest.suspended {
             if now >= heartbeat + 300 * Clock.ms {
@@ -421,7 +413,7 @@ final class Controller {
         }
         guard let role = foreground() else { return }
         decoration?.expire(now)
-        if role == .local && order.kind == .desktop && landing.presented && navigatingTo == nil && !requests.waiting {
+        if role == .local && landing.presented && navigatingTo == nil && !requests.waiting {
             switch landing.check(at: now, fences: fences) {
             case .none, .awaitLaunch: break
             case .reconcile: schedule.request(Clock.now)
@@ -437,7 +429,7 @@ final class Controller {
             do { try Wire.report(.beat) } catch { finish(.channel); return }
             heartbeat = now
             rail?.pulse(now)
-            if order.resident && now >= sampled + 15 * Clock.second && started == nil {
+            if now >= sampled + 15 * Clock.second && started == nil {
                 sampled = now
                 Task {
                     if let receipt = await executor.sample(outline: decoration?.health, observedStream: observedStream), !closing {
@@ -446,7 +438,6 @@ final class Controller {
                 }
             }
         }
-        guard order.kind == .desktop else { return }
         let point = topology.pointer()
         let moved = point?.x != lastPointer?.x || point?.y != lastPointer?.y || point?.display != lastPointer?.display
         lastPointer = point
@@ -516,7 +507,7 @@ final class Controller {
         case is PlanError: issue = .refused
         default: issue = .controller
         }
-        if active, order.resident, await executor.contain(issue) {
+        if active, await executor.contain(issue) {
             // Consume this intent. Only the next passive census is scheduled.
             schedule.request(Clock.now + 150 * Clock.ms)
         } else if issue == .cancelled && active {

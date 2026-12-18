@@ -2,32 +2,6 @@ import Darwin
 import Foundation
 import WindowSession
 
-private final class FakeOwner: Pausable {
-    private var native: Bool { fault == "independent" || fault.hasPrefix("dock-") }
-    var pid: pid_t { native ? 0 : getpid() }
-    var birth: UInt64 { native ? 0 : 12 }
-    let actor: TrialChild
-    let fault: String
-    var outcome = ""
-
-    init(_ actor: TrialChild, _ fault: String) {
-        self.actor = actor
-        self.fault = fault
-    }
-    func confirm() throws {
-        outcome += "C"
-        if fault == "absent" { throw TrialError.disabled }
-    }
-    func pause() throws {
-        outcome += "P"
-        if fault == "uncertain" { throw TrialError.pauseFailed }
-    }
-    func checkRelease() throws {
-        if fault == "changed" { throw TrialError.lost }
-    }
-
-}
-
 func peer(_ fault: String, _ path: String) throws {
     signal(SIGPIPE, SIG_IGN)
     let base = open(path, O_DIRECTORY | O_NOFOLLOW | O_RDONLY)
@@ -41,21 +15,12 @@ func peer(_ fault: String, _ path: String) throws {
         _ = write(STDOUT_FILENO, "!\n", 2)
         exit(1)
     }
-    let docking = fault.hasPrefix("dock-")
-    if docking {
-        check(grant.resident && grant.independent)
-        if fault == "dock-between" {
-            try Wire.report(.failed(.topology))
-            return
-        }
+    if fault == "dock-between" {
+        try Wire.report(.failed(.topology))
+        return
     }
-    let screens = fault.hasSuffix("-one") ? 1 : 2
-    try Wire.report(.ready(screens: screens, joined: grant.independent ? 0 : 8))
-    guard case .begin(let until) = try Wire.next(until: end),
-          grant.accepts(until, now: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) else { exit(74) }
-    if grant.resident {
-        check(grant.independent == (fault == "independent" || docking) && until == Commission.running)
-    }
+    try Wire.report(.ready(screens: fault.hasSuffix("-one") ? 1 : 2))
+    guard case .begin = try Wire.next(until: end) else { exit(74) }
     try lock.ensure(.armed)
     if fault == "died" { exit(75) }
     if fault == "crashed" { _ = raise(SIGKILL) }
@@ -63,8 +28,8 @@ func peer(_ fault: String, _ path: String) throws {
         try Wire.report(.active(shortcuts: 55))
         exit(76)
     }
-    try Wire.report(.active(shortcuts: fault == "independent" ? 12 : 56))
-    if docking {
+    try Wire.report(.active(shortcuts: 56))
+    if fault.hasPrefix("dock-") {
         try Wire.report(.beat)
         try Wire.report(.finished(WriterReceipt(writes: 0, frames: 1,
             failure: fault.contains("-detach-") ? .topology : nil)))
@@ -72,15 +37,10 @@ func peer(_ fault: String, _ path: String) throws {
     }
     if fault == "noReceipt" { exit(0) }
     if fault == "stall" { while true { usleep(50_000) } }
-    if grant.resident {
+    if fault != "simultaneous" {
         try Wire.report(.sample(WriterReceipt(writes: 0, frames: 1)))
         try Wire.report(.beat)
-    }
-    if grant.resident || fault == "stopped" || fault == "expiry" || fault == "cleanup" {
         guard case .stop = try Wire.next(until: end) else { exit(77) }
-    }
-    if fault == "partial" {
-        try Wire.report(.verified(.tile, changed: 1, microseconds: 12))
     }
     let terminal = WriterReceipt(writes: 2, frames: 2, stream: true, interrupted: fault == "interrupted",
                                  failure: fault == "cleanup" ? .readback : nil)
@@ -96,11 +56,11 @@ func checkRecovery() throws {
     check(base >= 0)
     defer { close(base) }
     let exe = Bundle.main.executableURL!.resolvingSymlinksInPath().path
-    // Each row launches a real, unprivileged, headless peer. No incumbent,
-    // accessibility APIs or global session files in the qualification graph.
-    for fault in ["normal", "stopped", "absent", "preflight", "uncertain", "died", "registration", "changed",
-                  "malformed", "stall", "partial", "crashed", "expiry", "simultaneous", "noReceipt",
-                  "interrupted", "cleanup", "resident", "independent"] {
+    // Each row launches a real, unprivileged, headless peer. No accessibility
+    // APIs or global session files in the qualification graph.
+    let rows = ["normal", "died", "registration", "malformed", "stall", "crashed", "simultaneous", "noReceipt",
+                "interrupted", "cleanup"]
+    for fault in rows {
         let folder = tmp.appendingPathComponent(fault)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
@@ -108,20 +68,13 @@ func checkRecovery() throws {
         defer { close(root) }
         let lock = try Interlock(directory: root)
         let child = try TrialChild(exe, ["--peer", fault, folder.path])
-        let owner = FakeOwner(child, fault)
-        let guardian = Guardian(lock, owner, child, heartbeatMS: fault == "expiry" ? 1_500 : 85)
-        let resident = ["resident", "independent"].contains(fault)
+        let guardian = Guardian(lock, child, heartbeatMS: 85)
         var active = false, succeeded = false, sampled = false
         var terminal: WriterReceipt?, failure: TrialError?
         do {
-            try guardian.run(fault == "partial" ? .proof : .desktop, seconds: resident ? 0 : fault == "expiry" ? 1 : 2,
-                             expectedShortcuts: fault == "independent" ? 12 : 56, resident: resident,
-                             stop: { sampled || ["stopped", "simultaneous", "cleanup"].contains(fault) && active },
-                             beforePause: {
-                if fault == "preflight" { throw TrialError.inventory }
-            }) { event in
+            try guardian.run(expectedShortcuts: 56, stop: { sampled || fault == "simultaneous" && active }) { event in
                 if case .sample(let sample) = event {
-                    check(resident && sample.writes == 0)
+                    check(sample.writes == 0)
                     sampled = true
                 }
                 if case .finished(let receipt) = event {
@@ -144,12 +97,10 @@ func checkRecovery() throws {
             check(failure == (fault == "cleanup" ? .readback : .interruptedLayout))
             check(terminal?.stream == true && terminal?.frames == 2 && terminal?.issue == failure)
         }
-        check(sampled == resident)
-        guard succeeded == (resident || ["normal", "stopped", "expiry", "simultaneous"].contains(fault)) else {
-            fatalError("Unexpected handoff outcome for \(fault)")
+        check(sampled == ["normal", "interrupted", "cleanup"].contains(fault))
+        guard succeeded == ["normal", "simultaneous"].contains(fault) else {
+            fatalError("Unexpected session outcome for \(fault)")
         }
-        let paused = !["absent", "malformed", "preflight"].contains(fault)
-        check(owner.outcome == (paused ? "CP" : "C"))
         check(child.pollExit() != nil)
         var status: Int32 = 0
         check(waitpid(child.pid, &status, WNOHANG) == -1 && errno == ECHILD)
@@ -158,7 +109,7 @@ func checkRecovery() throws {
             fatalError("\(fault) was \(String(describing: failure)) with status \(child.pollExit() ?? -1)")
         }
         if fault == "stall" { check(failure == .timeout && child.pollExit() == SIGKILL) }
-        check(try lock.state() == (paused ? .dormant : .clean))
+        check(try lock.state() == .dormant)
     }
     try checkDocking(tmp, exe)
     try checkInterlock(base)
@@ -175,19 +126,14 @@ func checkRecovery() throws {
     check(rest.ready(650_000_100))
     rest.resumed()
     check(!rest.suspended && !rest.ready(1_000_000_000))
-    check(!Commission(.desktop, "", seconds: 0, fixture: nil).valid)
-    check(!Commission(.proof, "", seconds: 0, fixture: nil, resident: true).valid)
-    check(!Commission(.desktop, "", seconds: 0, fixture: 99, resident: true).valid)
-    check(!Commission(.desktop, "", seconds: 7, fixture: nil, independent: true).valid)
-    check(!Commission(.desktop, "", seconds: 2, fixture: nil).accepts(Commission.running, now: 1))
-    print("PASS · independent guard, 19 process paths including simultaneous exit, expiry, stalled/dead writer, blocked authority and no vendor return")
+    print("PASS · login guard, \(rows.count) process paths including simultaneous exit, stalled/dead writer and missing receipt")
 }
 
 private func checkInterlock(_ base: Int32) throws {
     let leader = try Interlock(directory: base)
-    let id = try leader.prepare(pid: getpid(), birth: 17)
+    let id = try leader.prepare()
     let contender = try Interlock(directory: base)
-    refuses { _ = try contender.prepare(pid: getpid(), birth: 18) }
+    refuses { _ = try contender.prepare() }
     let peer = try Interlock(directory: base)
     try peer.enter(id)
     try leader.arm()
@@ -211,9 +157,8 @@ func checkAbandoned() throws {
     defer { close(fd) }
     try checkInterlock(fd)
     let next = try Interlock(directory: fd)
-    check(try !next.held())
-    refuses { _ = try next.prepare(pid: getpid(), birth: 17) }
-    let token = try next.prepare(pid: 0, birth: 0)
+    check(try !next.held() && next.state() == .armed)
+    let token = try next.prepare()
     check(try next.state() == .preparing)
     let writer = try Interlock(directory: fd)
     try writer.enter(token)
@@ -223,9 +168,9 @@ func checkAbandoned() throws {
     let another = try Interlock(directory: fd)
     withExtendedLifetime(writer) {
         check((try? another.held()) == true)
-        refuses { _ = try another.prepare(pid: 0, birth: 0) }
+        refuses { _ = try another.prepare() }
     }
-    print("PASS · exclusive native reacquisition, stale cancellation fenced, missing guardian and writer")
+    print("PASS · exclusive reacquisition, stale cancellation fenced, missing guardian and writer")
 }
 
 // One login lock directory across a real sequence of worker processes.
@@ -244,14 +189,13 @@ private func checkDocking(_ root: URL, _ exe: String) throws {
         let inspector = try Interlock(directory: base)
         check(try !inspector.held())
         let child = try TrialChild(exe, ["--peer", fault, directory.path])
-        let owner = FakeOwner(child, fault)
         var pages = 0, active = false
         do {
             let lock = try Interlock(directory: base)
-            let guardProcess = Guardian(lock, owner, child)
-            try guardProcess.run(.desktop, seconds: 0, expectedShortcuts: 56, resident: true, report: { event in
+            let guardProcess = Guardian(lock, child)
+            try guardProcess.run(expectedShortcuts: 56, report: { event in
                 switch event {
-                case .ready(let count, 0): pages = count
+                case .ready(let count): pages = count
                 case .active(56):
                     check(pages > 0 && !active && (try? inspector.held()) == true)
                     active = true
@@ -265,7 +209,6 @@ private func checkDocking(_ root: URL, _ exe: String) throws {
             check(e == .topology && fault != "dock-ok-one")
             check(policy.next(e, wasActive: active) == (active ? 250 : 500) * 1_000_000)
         }
-        check(owner.outcome == (fault == "dock-between" ? "C" : "CP"))
         check(child.pollExit() != nil && (try? inspector.held()) == false)
         check(try inspector.state() == .dormant)
     }

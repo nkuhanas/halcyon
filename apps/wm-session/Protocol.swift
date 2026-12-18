@@ -2,45 +2,21 @@ import BarSession
 import Darwin
 import Foundation
 
-package enum TrialKind: String, Codable, Sendable { case proof, desktop }
-
+// Only the installed login guardian issues a commission. It holds until
+// either process stops or the guardian requests a stop.
 package struct Commission: Codable, Sendable {
-    package let kind: TrialKind
     package let session: String
-    package let seconds: Int
-    package let fixture: pid_t?
-    package let resident: Bool
-    package let independent: Bool
     package let profileRevision: String?
 
-    // A resident commission is issued only by the installed login guardian.
-    // Timed requests, including a malformed zero, can never turn into one.
-    package init(_ kind: TrialKind, _ session: String, seconds: Int, fixture: pid_t?,
-                 resident: Bool = false, independent: Bool = false, profileRevision: String? = nil) {
-        self.kind = kind
+    package init(_ session: String, profileRevision: String? = nil) {
         self.session = session
-        self.seconds = seconds
-        self.fixture = fixture
-        self.resident = resident
-        self.independent = independent
         self.profileRevision = profileRevision
-    }
-
-    package static let running = UInt64.max - 60 * Clock.second
-    package var valid: Bool {
-        if resident { return kind == .desktop && seconds == 0 && fixture == nil }
-        return !independent && (1...300).contains(seconds)
-    }
-
-    package func accepts(_ end: UInt64, now: UInt64) -> Bool {
-        guard valid, now < end else { return false }
-        return resident ? end == Self.running : end - now <= UInt64(seconds) * Clock.second
     }
 }
 
 package enum Direction: Codable, Sendable {
     case prepare(Commission)
-    case begin(until: UInt64)
+    case begin
     case stop
 }
 
@@ -127,17 +103,12 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
 // Fixed enums and aggregate counters are the *only* output of the writer.
 // Never print third-party messages or identifiers from an IPC channel.
 package enum Progress: Codable, Sendable, Equatable {
-    case ready(screens: Int, joined: Int)
+    case ready(screens: Int)
     case active(shortcuts: Int)
     case beat
     case sample(WriterReceipt)
-    case verified(ProofStep, changed: Int, microseconds: UInt64)
     case finished(WriterReceipt)
     case failed(TrialError)
-}
-
-package enum ProofStep: String, Codable, CaseIterable, Sendable {
-    case tile, split, swap, solo, restore, send, reveal, back, reunite, full, unmask, float, retile
 }
 
 package enum Wire {

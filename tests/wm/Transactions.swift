@@ -163,3 +163,27 @@ private func checkTimings() throws {
     let decoded = try JSONDecoder().decode(Progress.self, from: wire)
     check(wire.count <= 1_024 && decoded == final)
 }
+
+// The scripted sequence from the retired timed proof. Each step is one edit.
+private enum ProofStep: CaseIterable {
+    case tile, split, swap, solo, restore, send, reveal, back, reunite, full, unmask, float, retile
+
+    func edit(_ first: ManagedWindow, _ second: ManagedWindow) -> DesktopEdit {
+        func key(_ command: Command, _ target: ManagedWindow? = nil) -> DesktopEdit {
+            .owner(OwnerIntent(command, target: target))
+        }
+        switch self {
+        case .tile: return .acquire
+        case .split:
+            return .arrived(second, 1, Placement(direction: .right, anchor: first.id, required: true), floating: false)
+        case .swap: return key(.move(.right), first)
+        case .solo, .restore: return key(.solo, first)
+        case .send: return key(.send(2), second)
+        case .reveal: return key(.workspace(2))
+        case .back: return key(.send(1), second)
+        case .reunite: return key(.workspace(1))
+        case .full, .unmask: return key(.fullscreen, first)
+        case .float, .retile: return key(.float, second)
+        }
+    }
+}

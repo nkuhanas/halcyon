@@ -76,7 +76,7 @@ extension Executor {
     /// Inspect the existing inventory. At most one app request for a changed
     /// layer per observation, no extra AX reads while its level is correct.
     func reconcileLayers(_ server: ServerCut, _ frames: NativeFrames, _ tx: Transactions, sequence: UInt64) {
-        guard order.resident, !tx.uncertain, launching == nil, arrival == nil,
+        guard !tx.uncertain, launching == nil, arrival == nil,
               sequence == intent, NSEvent.pressedMouseButtons == 0 else { return }
         layers.prune { frames.windows[$0] != nil }
         for (id, item) in frames.windows {

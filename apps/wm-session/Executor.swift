@@ -93,24 +93,19 @@ actor Executor {
         let lock = try Interlock()
         try lock.enter(order.session)
         guardFile = lock
-        guard order.valid, !order.resident || LoginWM.installedParent(parent) else { throw TrialError.lease }
-        guard order.independent else { throw TrialError.lease }
-        guard order.session.hasSuffix("/0/0"), NativeWindow.trusted else { throw TrialError.access }
+        guard LoginWM.installedParent(parent) else { throw TrialError.lease }
+        guard NativeWindow.trusted else { throw TrialError.access }
         try lock.ensure(.preparing)
         try topology.validate()
         _ = try topology.newDesktop()
-        try Wire.report(.ready(screens: topology.screens.count, joined: 0))
+        try Wire.report(.ready(screens: topology.screens.count))
     }
 
-    func waitForRelease() throws -> UInt64 {
-        guard let lock = guardFile,
-              case .begin(let deadline) = try Wire.next(until: Clock.now + 6 * Clock.second),
-              order.resident, order.accepts(deadline, now: Clock.now) else {
+    func waitForRelease() throws {
+        guard let lock = guardFile, case .begin = try Wire.next(until: Clock.now + 6 * Clock.second) else {
             throw TrialError.cancelled
         }
-        grant = try Grant(order, peer: parent, interlock: lock,
-                          displays: topology, until: deadline, fences: fences)
-        return deadline
+        grant = try Grant(peer: parent, interlock: lock, displays: topology, fences: fences)
     }
 
     func start() throws -> RailState? {
@@ -156,7 +151,7 @@ actor Executor {
     }
 
     func sample(outline: OutlineHealth?, observedStream: Bool) -> WriterReceipt? {
-        guard let tx = transactions, !tx.uncertain, order.resident else { return nil }
+        guard let tx = transactions, !tx.uncertain else { return nil }
         launches.input = fences.inbox.launchInput
         launches.discovery = discovery.summary
         return WriterReceipt(writes: tx.writes, frames: tx.commits, visibleSplits: tx.visibleSplits,
@@ -192,8 +187,8 @@ actor Executor {
                                     stream: observedStream, interrupted: interrupted,
                                     failure: failure,
                                     launches: launches, endedBy: endedBy, tiling: tiling.report,
-                                    hover: order.kind == .desktop ? hoverCosts.summary : nil,
-                                    navigation: order.kind == .desktop ? fences.inbox.counts : nil, recovery: recovery,
+                                    hover: hoverCosts.summary,
+                                    navigation: fences.inbox.counts, recovery: recovery,
                                     floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
                                     unmatched: unmatched, checkpointFailed: checkpoints?.failed,
                                     heldArrivals: admissions.count > 0 ? admissions.count : nil)

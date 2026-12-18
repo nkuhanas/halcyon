@@ -42,7 +42,7 @@ extension Executor {
         }
         let now = Clock.now
         if arrival != nil { requestCut(launchProbe.next(after: now)) }
-        if order.resident, let port, let transactions {
+        if let port, let transactions {
             try maintainFloatOrder(port, transactions, sequence: sequence)
         }
         // Leave the split path clear for its next observation.
@@ -65,11 +65,11 @@ extension Executor {
         let stream = ForegroundGuard.current == .stream
         if stream && !fences.inbox.awaitingNavigation(sequence) {
             departures.pause()
-            return order.resident ? try observeStream(frames, tx, sequence) : nil
+            return try observeStream(frames, tx, sequence)
         }
         streamFit.reset()
         let server = try ServerCut()
-        if order.resident && !stream {
+        if !stream {
             let revision = fences.inventoryEpoch.load(ordering: .acquiring)
             freshWindows.observe(server.rows.mapValues(\.pid), desk: tx.desk, at: Clock.now,
                                  generation: revision) { alias, pid in
@@ -242,8 +242,8 @@ extension Executor {
             let newborn = freshWindows.origin(row.alias, pid: row.pid)
             if let newborn { requestCut(newborn.next(after: now)) }
             if row.pid != active && newborn == nil && pending.sibling == nil &&
-                !(order.resident && row.workspaceFloat && pending.newFloat != nil) {
-                return order.resident && now - first >= 150 * Clock.ms &&
+                !(row.workspaceFloat && pending.newFloat != nil) {
+                return now - first >= 150 * Clock.ms &&
                     ProfileSnapshot.installed?.profile.home(for:
                         NSRunningApplication(processIdentifier: row.pid)?.bundleIdentifier) != nil
             }
@@ -370,7 +370,7 @@ extension Executor {
 
         guard sequence == intent, !additions.isEmpty else { return nil }
         let visibleFloats = additions.compactMap { item -> (ManagedWindow, Int)? in
-            guard order.resident, let hint = pendingCandidates[item.number]?.newFloat,
+            guard let hint = pendingCandidates[item.number]?.newFloat,
                   server.rows[item.number]?.workspaceFloat == true, item.workspaceClient,
                   ProfileSnapshot.installed?.profile.floats(item.bundle) == true,
                   let slot = hint.destination(item.initial, birth: item.life.birth, desk: tx.desk)
@@ -384,14 +384,14 @@ extension Executor {
         }
         let choices = additions.compactMap { item -> ArrivalChoice? in
             let focused = item.ownsFocus()
-            let free = order.resident && arrival == nil
+            let free = arrival == nil
             let float = (focused || (free && visibleFloats.count == 1))
                 ? visibleFloats.first(where: { $0.0 == item.id })?.1 : nil
             let sibling = (focused || (free && siblings.count == 1))
                 ? siblings.first(where: { $0.0 == item.id })?.1 : nil
-            let origin = order.resident && !item.isStream && server.rows[item.number]?.layer == 0
+            let origin = !item.isStream && server.rows[item.number]?.layer == 0
                 ? freshWindows.origin(item.number, pid: item.life.pid) : nil
-            let routed = (focused || order.resident) ? ProfileSnapshot.installed?.profile.home(for: item.bundle) : nil
+            let routed = ProfileSnapshot.installed?.profile.home(for: item.bundle)
             return ArrivalChoice(window: item.id, focused: focused, home: routed, utility: float, sibling: sibling,
                                  origin: origin, desk: tx.desk, pointer: pointer, now: Clock.now)
         }
@@ -432,11 +432,7 @@ extension Executor {
             // Focus can discover a regular app with the same size limits
             // as a launched one. Both use the same settlement and never
             // repeat a rejected resize on the incoming window.
-            if order.resident {
-                outcome = try tx.discovered(item.id, slot: slot, hint: hint, floating: floating, holds: &admissions)
-            } else {
-                outcome = try tx.apply(.arrived(item.id, slot, hint, floating: floating))
-            }
+            outcome = try tx.discovered(item.id, slot: slot, hint: hint, floating: floating, holds: &admissions)
         } catch is WindowTransition {
             // The new handle was never committed. Leave the original
             // launch ticket in place. This never resubmits the launch.

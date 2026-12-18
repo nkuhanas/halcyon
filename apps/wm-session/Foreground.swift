@@ -19,10 +19,10 @@ package enum ForegroundGuard: Sendable {
 
     // Start the session in a local app. Once an interactive session is
     // running, a change of keyboard recipient never revokes the WM lease.
-    package func refusal(during mode: TrialKind? = nil) -> TrialError? {
+    package func refusal(running: Bool = false) -> TrialError? {
         switch self {
         case .locked: .unsafeSession
-        case .stream where mode != .desktop: .remoteInput
+        case .stream where !running: .remoteInput
         default: nil
         }
     }
@@ -30,8 +30,8 @@ package enum ForegroundGuard: Sendable {
     // A running stream must not lock the owner out of the local workspace
     // receiver on native rebind. This only permits a read-only rejoin of a
     // login-local checkpoint. A cold start still waits.
-    package func canRejoin(_ order: Commission, checkpoint: Bool) -> Bool {
-        self == .stream && order.valid && order.resident && order.independent && checkpoint
+    package func canRejoin(checkpoint: Bool) -> Bool {
+        self == .stream && checkpoint
     }
 
     package func allows(_ command: Command) -> Bool {
