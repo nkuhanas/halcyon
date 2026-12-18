@@ -52,7 +52,7 @@ assert targets == {
     "BarChild": set(), "BarHardware": {"SuiteModel", "DesktopProfile", "NativeBar", "BarChild"},
     "StatusBar": {"MachineServices", "SuiteModel", "FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
-    "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"},
+    "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "HalcyonNotifications": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents"},
     "DesktopUIChecks": {"HalcyonUI", "HalcyonAppearance", "HalcyonActivity", "HalcyonEvents", "HalcyonNotifications", "OfflineMetrics"},
     "HalcyonUI": {"HalcyonAppearance"},
@@ -80,7 +80,6 @@ assert targets == {
     "DesktopPreview": {"HalcyonActivity", "DesktopPresentation", "OfflineDesktop", "OfflineMetrics", "DesktopCore",
                        "WindowInventory", "WindowPlanner", "ShadowPlanning"},
     "DesktopCore": set(), "LocalSystem": {"DesktopCore"},
-    "WorkspaceReports": {"DesktopCore"},
 }
 for path in (root / "packages/core").glob("*.swift"):
     assert not re.search(r"\bimport\s|\bAeroSpace\b", path.read_text()), path.name

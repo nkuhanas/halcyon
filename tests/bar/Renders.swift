@@ -6,7 +6,7 @@ import HalcyonAppearance
 extension Checks {
     static func layout() throws {
         let painter = Painter()
-        let report = try Banks(report(), displays: [55, 7])
+        let first = page(1), second = page(11)
         try expect(DesktopTheme.standard == .storm && DesktopTheme.decode(nil) == .storm &&
                    DesktopTheme.decode("unsupported") == .storm, "default theme")
         for choice in DesktopTheme.allCases {
@@ -34,7 +34,7 @@ extension Checks {
             DisplayFrame(id: 2, bounds: CGRect(x: -width, y: -640, width: width, height: 640),
                          scale: width % 3 == 0 ? 2 : 1, notch: nil)
         }) {
-            for bank in [report.bank(55, elapsed: 1), report.bank(7, elapsed: 1), .unavailable] {
+            for bank in [first, second, .unavailable] {
                 for values in [sample(), sample(maximum: true), [:]] {
                     guard let fitted = painter.layout(screen, values: values, bank: bank) else {
                         throw Failure("cannot fit \(screen.bounds.width) pt")
@@ -75,8 +75,8 @@ extension Checks {
             }
         }
         try expect(external.rail == CGRect(x: -1048, y: 2388, width: 2560, height: 34), "negative origin")
-        guard let a = painter.layout(laptop, values: sample(), bank: report.bank(55, elapsed: 1)),
-              let b = painter.layout(laptop, values: sample(), bank: report.bank(7, elapsed: 1)),
+        guard let a = painter.layout(laptop, values: sample(), bank: first),
+              let b = painter.layout(laptop, values: sample(), bank: second),
               let slot = a.pills.first(where: { $0.key == .slot(4) }) else { throw Failure("slot") }
         for (layout, start) in [(a, 1), (b, 11)] {
             let modules: [Destination] = [.volume(11), .openVPN, .sleep(disabled: true), .about, .memory]
@@ -109,13 +109,13 @@ extension Checks {
         var changed = sample()
         changed[.cpu] = .cpu(29)
         changed[.volume] = .volume(Output(device: 22, percent: 38, muted: false, canMute: true, canAdjust: true))
-        guard let c = painter.layout(laptop, values: changed, bank: report.bank(55, elapsed: 1)),
+        guard let c = painter.layout(laptop, values: changed, bank: first),
               let audio = a.pills.first(where: { $0.key == .module(.volume) }) else { throw Failure("audio") }
         let point = CGPoint(x: audio.frame.midX, y: audio.frame.midY)
         let down = Gesture(in: a, at: point, generation: 4)
         try expect(down?.release(in: c, at: point, generation: 4) == nil, "changed output device")
         try expect(c.damage(since: a).count == 2, "unexpected full repaint")
-        guard let stress = painter.layout(laptop, values: sample(maximum: true), bank: report.bank(55, elapsed: 0))
+        guard let stress = painter.layout(laptop, values: sample(maximum: true), bank: first)
         else { throw Failure("stress indicators") }
         let ink = DesktopTheme.storm.colors
         let normal: [Module: UInt32] = [.cpu: ink.yellow, .memory: ink.yellow, .gpu: ink.peach, .disk: ink.subtle,
@@ -179,14 +179,14 @@ extension Checks {
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let painter = Painter(theme: theme)
-        let report = try Banks(report(), displays: [55, 7])
+        let first = page(1), second = page(11)
         for (name, surface, bank, values) in [
-            ("built-in", laptop, report.bank(55, elapsed: 0), sample()),
-            ("external", external, report.bank(7, elapsed: 0), sample()),
-            ("second-bank", laptop, report.bank(7, elapsed: 0), sample(maximum: true)),
-            ("stale", laptop, report.bank(55, elapsed: .max), [:]),
+            ("built-in", laptop, first, sample()),
+            ("external", external, second, sample()),
+            ("second-bank", laptop, second, sample(maximum: true)),
+            ("stale", laptop, first.stale, [:]),
             ("compact", DisplayFrame(id: 5, bounds: CGRect(x: 0, y: 0, width: 920, height: 720), scale: 1, notch: nil),
-             report.bank(7, elapsed: 0), sample(maximum: true))] {
+             second, sample(maximum: true))] {
             guard let layout = painter.layout(surface, values: values, bank: bank) else { throw Failure("layout") }
             let scale = surface.scale
             let width = Int(surface.bounds.width * scale), height = Int(Layout.height * scale)

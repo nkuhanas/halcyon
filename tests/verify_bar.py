@@ -54,7 +54,7 @@ notices = (root / "apps/bar/Notifications.swift").read_text()
 assert notices.count("Inbox(journal: .local)") == 1 and "role: .notice" in notices and "role: .popover" in notices
 assert "NSApp.activate" not in notices and "io.halcyon.capture" in notices
 for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
-              "integrations/publication", "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
+              "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
     for path in (root / group).glob("*.swift"):
         text = path.read_text()
         assert not re.search(r"@unchecked|@preconcurrency|\b(?:NSAppleScript|CGEvent\w*|IOHID\w*|"

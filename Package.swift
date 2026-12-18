@@ -106,7 +106,7 @@ let package = Package(
         .target(name: "BarMemory", dependencies: ["HalcyonUI"], path: "integrations/bar-memory"),
         .target(name: "BarChild", path: "integrations/bar-child"),
         .target(name: "BarHardware", dependencies: ["SuiteModel", "DesktopProfile", "NativeBar", "BarChild"], path: "integrations/bar"),
-        .executableTarget(name: "BarChecks", dependencies: ["SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "WorkspaceReports"], path: "tests/bar"),
+        .executableTarget(name: "BarChecks", dependencies: ["SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"], path: "tests/bar"),
         .target(name: "HalcyonUI", dependencies: ["HalcyonAppearance"], path: "packages/ui",
                 resources: [.embedInCode("Rooftops/Title.svg"), .embedInCode("Rooftops/Rail.svg"),
                             .embedInCode("Rooftops/Links.svg")]),
@@ -154,7 +154,6 @@ let package = Package(
         .target(
             name: "LocalSystem", dependencies: ["DesktopCore"], path: "packages/system",
             linkerSettings: [.linkedLibrary("bsm")]),
-        .target(name: "WorkspaceReports", dependencies: ["DesktopCore"], path: "integrations/publication"),
         .target(
             name: "OfflineMetrics", dependencies: [],
             path: "tests/metrics"),

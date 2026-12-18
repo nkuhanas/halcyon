@@ -3,7 +3,6 @@ import Foundation
 import HalcyonAppearance
 import NativeBar
 import SystemMeters
-import WorkspaceReports
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
@@ -57,9 +56,7 @@ enum Checks {
                 return
             }
             guard args.isEmpty else { throw Failure("unknown fixture mode") }
-            try banks()
             try nativeRail()
-            try watcher()
             try labels()
             try hardware()
             try processes()
@@ -76,56 +73,10 @@ enum Checks {
                                      scale: 2, notch: Cutout(left: 656, right: 858))
     static let external = DisplayFrame(id: 7, bounds: CGRect(x: -1048, y: 982, width: 2560, height: 1440),
                                        scale: 1, notch: nil)
-    static func report(folded: Bool = false, current: Int = 4, occupancy: String? = " 1 2 2 6 9 13 16 17 19 \n",
-                       placementAge: UInt64 = 0, countsAge: UInt64 = 0, alter: (String) -> String = { $0 }) -> Publication {
-        var tsv = ""
-        for i in (1...20).reversed() {
-            let focused = i == current
-            let visible = focused || (!folded && i == (current > 10 ? 4 : 12))
-            tsv += "\(i)\t\(i <= 10 || folded ? 1 : 2)\t\(visible)\t\(focused)\n"
-        }
-        return Publication(Publication.File(Data(alter(tsv).utf8), age: placementAge),
-                           counts: occupancy.map { Publication.File(Data($0.utf8), age: countsAge) })
-    }
-    static func banks() throws {
-        let two = try Banks(report(), displays: [55, 7])
-        let a = two.bank(55, elapsed: 0), b = two.bank(7, elapsed: 0)
-        try expect(a.slots.map(\.number) == Array(1...10) && b.slots.map(\.number) == Array(11...20), "reordered banks")
-        try expect(a.slots[3].style == .focused && b.slots[1].style == .visible, "visibility collapsed")
-        try expect(a.slots[1].style == .occupied && a.slots[2].style == .empty, "repeated report labels")
-        for n in 1...20 {
-            let folded = try Banks(report(folded: true, current: n), displays: [7])
-            let active = folded.bank(7, elapsed: 0)
-            try expect(active.slots.count == 10 && active.slots.first(where: { $0.style == .focused })?.number == n,
-                       "folded navigation")
-            try expect(!folded.bank(55, elapsed: 0).canNavigate, "disconnected controls")
-        }
-        let hidden = report(folded: true) {
-            $0.replacingOccurrences(of: "\ttrue\ttrue", with: "\tfalse\tfalse") + "solo9\t1\ttrue\ttrue\n"
-        }
-        let internalBank = try Banks(hidden, displays: [9]).bank(9, elapsed: 0)
-        try expect(internalBank.slots.first?.number == 1 && !internalBank.slots.contains { $0.style == .focused },
-                   "internal workspace claimed owner focus")
-        for counts in [nil, "bad", " 0 \n", " 02 \n", " 21 \n"] as [String?] {
-            let value = try Banks(report(occupancy: counts), displays: [1, 2]).bank(1, elapsed: 1)
-            try expect(value.canNavigate && value.slots[0].style == .unknown && value.slots[3].style == .focused,
-                       "missing count erased assignment or became zero")
-        }
-        let aged = try Banks(report(countsAge: Banks.lifetime - 1), displays: [1, 2])
-        try expect(aged.bank(1, elapsed: 1).slots[0].style == .unknown, "expired count remained valid")
-        let old = two.bank(55, elapsed: Banks.lifetime)
-        try expect(!old.canNavigate && old.slots.allSatisfy { $0.style == .stale }, "expired controls")
-        try refusal { _ = try Banks(report(placementAge: Banks.lifetime), displays: [1, 2]) }
-        for ids in [[0, 1], [7, 7], [], [7]] as [[UInt32]] {
-            try refusal { _ = try Banks(report(), displays: ids) }
-        }
-        for bad in ["1\t1\tfalse\tfalse\n", "X\t1\ttrue\tfalse\n", "X\t1\tfalse\ttrue\n",
-                    "bad\t8\tfalse\tfalse\n", "bad\t0\tfalse\tfalse\n", "opaque\n"] {
-            try refusal { _ = try Banks(report { $0 + bad }, displays: [1, 2]) }
-        }
-        try refusal { _ = try Banks(report { $0.replacingOccurrences(of: "20\t2", with: "20\t1") }, displays: [1, 2]) }
-        try refusal { _ = try Banks(report { String($0.dropFirst(17)) }, displays: [1, 2]) }
-        print("PASS · both banks, folded navigation, internal fallback, screen order, missing, malformed and stale reports")
+    // The fixture desk: 4 selected, 12 visible on the second display.
+    static func page(_ first: Int) -> Bank {
+        Bank.page(Array(first..<first + 10), selected: 4, visible: [4, 12],
+                  occupied: [1, 2, 6, 9, 13, 16, 17, 19], fresh: true)
     }
 
     static func sample(maximum: Bool = false) -> [Module: Value] {
