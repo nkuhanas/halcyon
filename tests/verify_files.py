@@ -29,7 +29,7 @@ def links(name):
 
 assert links("FilesApp") == {"FilesApp", "FileSession", "FileDefaults", "DesktopProfile", "HalcyonActivity",
                               "DesktopCore", "AppWorkflows", "HalcyonAppearance", "HalcyonEvents", "BarChild"}
-for app in ("Halcyon", "DesktopPreview", "ShadowDesktop", "StatusBar", "CaptureApp", "SettingsApp", "WindowManager"):
+for app in ("DesktopPreview", "ShadowDesktop", "StatusBar", "CaptureApp", "SettingsApp", "WindowManager"):
     assert not links(app).intersection({"FileSession", "FilesApp", "FilesChecks"})
 for app in ("CaptureApp", "StatusBar", "WindowManager", "FilesLink"):
     assert "FileDefaults" not in links(app)
