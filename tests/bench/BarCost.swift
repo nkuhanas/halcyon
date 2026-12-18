@@ -1,7 +1,7 @@
 // Opt-in, read-only. Sample independently of the pre-draw heartbeat.
-// --live retains the two-process D27 workload. --cohort adds a matched
-// comparison of both sides of the D28 migration. --desktop also measures
-// the actual WM, bar and retained standby processes in the same samples.
+// --live retains the two-process D27 workload. --cohort samples the same
+// bar pair for ten intervals. --desktop also measures the WM, and --input,
+// --keyboard or --native-awake the Input processes, in the same samples.
 import Darwin
 import Foundation
 
@@ -55,7 +55,6 @@ private func usage(_ pid: pid_t) -> rusage_info_v6 {
 
 private struct Window: Encodable {
     let native: Summary
-    let predecessor: Summary?
     let combined: Summary
     var components: [String: Summary]?
 }
@@ -63,34 +62,15 @@ private struct Window: Encodable {
 private func verify(_ pids: [pid_t]) {
     let ids = pids.prefix(2).map { identity($0, executable: "halcyon-bar") }
     guard ids[0].path == ids[1].path, ids[0].parent == pids[1] || ids[1].parent == pids[0] else { fail() }
-    if [4, 5, 6, 7, 10].contains(pids.count) {
-        let wm = identity(pids[2], executable: "halcyon-wm")
-        let worker = identity(pids[3], executable: "halcyon-wm")
-        guard wm.parent == 1, worker.parent == pids[2], worker.path == wm.path else { fail() }
-        if legacyAwake {
-            let assertion = identity(pids[6], executable: "caffeinate")
-            guard assertion.parent == 1, assertion.path == "/usr/bin/caffeinate" else { fail() }
-        } else if pids.count == 7 {
-            _ = identity(pids[5], executable: "Karabiner-Console-User-Server")
-            _ = identity(pids[6], executable: "Karabiner-Core-Service")
-        }
-        if let pointer {
-            let input = identity(pids[4], executable: pointer)
-            if pids.count == 6 || legacyAwake {
-                let child = identity(pids[5], executable: pointer)
-                guard input.parent == 1, input.path == child.path, child.parent == pids[4] else { fail() }
-            }
-        }
-        if pids.count == 10 {
-            guard identity(pids[4], executable: "aerospace").parent == pids[2],
-                  identity(pids[5], executable: "aerospace").parent == pids[3],
-                  identity(pids[6], executable: "AeroSpace").parent == 1,
-                  identity(pids[7], executable: "bash").parent == 1,
-                  identity(pids[8], executable: "bash").parent == pids[7],
-                  identity(pids[9], executable: "aerospace").parent == pids[8] else { fail() }
-        }
-    } else if pids.count == 3 {
-        guard identity(pids[2], executable: "sketchybar").parent == 1 else { fail() }
+    guard pids.count >= 4 else { return }
+    let wm = identity(pids[2], executable: "halcyon-wm")
+    let worker = identity(pids[3], executable: "halcyon-wm")
+    guard wm.parent == 1, worker.parent == pids[2], worker.path == wm.path else { fail() }
+    guard pids.count >= 5 else { return }
+    let input = identity(pids[4], executable: "halcyon-input")
+    if pids.count == 6 {
+        let child = identity(pids[5], executable: "halcyon-input")
+        guard input.parent == 1, input.path == child.path, child.parent == pids[4] else { fail() }
     }
 }
 
@@ -140,35 +120,22 @@ private func measure(_ pids: [pid_t], since birth: [UInt64], steps: Int) -> Wind
     }
     if pids.count >= 4 {
         var components = ["bar": group(0..<2), "wm": group(2..<4)]
-        if pids.count == 6 || legacyAwake {
+        if pids.count == 6 {
             components["input"] = group(4..<6)
             components["mappingGuard"] = group(5..<6) // subset, never sum with input
-        } else if pointer != nil { components["pointer"] = group(4..<5) }
-        if legacyAwake { components["displayGuard"] = group(6..<7) }
-        else if pids.count == 7 { components["keyboardUser"] = group(5..<7) }
-        if pids.count == 10 {
-            components["modeStreams"] = group(4..<6)
-            components["standby"] = group(6..<7)
-            components["watcher"] = group(7..<10)
-        }
-        let boundary = pids.count == 7 ? (legacyAwake ? 6 : 5) : (pids.count == 10 || pointer == "LinearMouse" ? 4 : pids.count)
-        return Window(native: group(0..<boundary), predecessor: boundary < pids.count ? group(boundary..<pids.count) : nil,
-                      combined: group(0..<pids.count), components: components)
+        } else if pids.count == 5 { components["pointer"] = group(4..<5) }
+        let all = group(0..<pids.count)
+        return Window(native: all, combined: all, components: components)
     }
     let native = group(0..<2)
-    return Window(native: native, predecessor: pids.count == 3 ? group(2..<3) : nil,
-                  combined: pids.count == 3 ? group(0..<3) : native)
+    return Window(native: native, combined: native)
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
 let cohort = args.first == "--cohort"
-let legacyAwake = args.first == "--legacy-awake"
-let pointer = ["--legacy-awake": "halcyon-input", "--native-awake": "halcyon-input",
-               "--karabiner": "halcyon-input", "--keyboard": "halcyon-input",
-               "--input": "halcyon-input", "--linearmouse": "LinearMouse"][args.first ?? ""]
-let desktop = args.first == "--desktop" || pointer != nil
-let counts = ["--legacy-awake": [8], "--native-awake": [7], "--karabiner": [8], "--keyboard": [7], "--input": [6, 7], "--linearmouse": [6]]
-guard (desktop && (counts[args.first ?? ""] ?? [5, 11]).contains(args.count)) || (cohort && [3, 4].contains(args.count)) ||
+let counts = ["--desktop": [5], "--input": [6, 7], "--keyboard": [7], "--native-awake": [7]]
+let desktop = counts[args.first ?? ""] != nil
+guard (desktop && counts[args[0]]!.contains(args.count)) || (cohort && args.count == 3) ||
     (args.first == "--live" && args.count == 3) else { exit(64) }
 let pids = args.dropFirst().compactMap { pid_t($0) }
 guard Set(pids).count == args.count - 1 else { exit(64) }

@@ -82,4 +82,4 @@ tools/apps.sh keyboard status
 
 The archived service rows came from a sampler for the retired Karabiner daemons. The [last revision with it](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/keyboard_services.py) can read them again.
 
-Use the archived before data for future comparisons. The original `--karabiner` collector requires the retired installation. Never restart a vendor to rerun a baseline. The checksums and accounting checks establish artifact integrity and coverage only. The [original budgets](../../phases/G0.T/budgets.md) remain unchanged.
+Use the archived before data for future comparisons. The original `--karabiner` collector was removed on 2026-12-18. The [last revision with it](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/desktop.py) recorded the before rows. Never restart a vendor to rerun a baseline. The checksums and accounting checks establish artifact integrity and coverage only. The [original budgets](../../phases/G0.T/budgets.md) remain unchanged.

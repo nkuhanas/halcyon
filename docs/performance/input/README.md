@@ -44,4 +44,4 @@ tools/verify-input.sh
 tools/profile-desktop.sh --live --input
 ```
 
-The archive checker verifies file digests, exact workload sizes, time windows, quantile order, cohort membership and additive rate accounting. It does not launch apps or grade targets. Use `--linearmouse` only where that earlier utility is already the sole active pointer process. Never turn it back on for benchmarking.
+The archive checker verifies file digests, exact workload sizes, time windows, quantile order, cohort membership and additive rate accounting. It does not launch apps or grade targets. The `--linearmouse` collector was removed on 2026-12-18. The [last revision with it](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/desktop.py) recorded the before rows.

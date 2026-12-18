@@ -56,12 +56,11 @@ The unit of comparison is the active login desktop. The before cohort contains t
 ```sh
 # Explicit, read-only. Use only the command matching the running desktop.
 tools/profile-desktop.sh --live --keyboard      # six native processes
-tools/profile-desktop.sh --live --legacy-awake  # earlier release with active helper
-tools/profile-desktop.sh --live --native-awake  # new release, held, old helper absent
+tools/profile-desktop.sh --live --native-awake  # six native processes, display held
 python3 -IB tests/bench/services.py --live-status
 ```
 
-The sampler never toggles sleep, starts a predecessor or restarts the desktop. The legacy mode exists solely for measurements on an earlier installation. CPU percentages refer to one core. Child CPU covers reaped children. Memory uses the median of pointwise physical footprint sums per interval, with RSS separate. Differences can include unrelated UI work and different process lifetimes. The counters exclude WindowServer, Tailscale itself, apps in the startup policy, external terminals and any nonresident client. No power draw or causal speedup follows from these measurements.
+The sampler never toggles sleep, starts a predecessor or restarts the desktop. The `--legacy-awake` before cohort was measured with a collector removed on 2026-12-18. The [last revision with it](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/desktop.py) recorded those rows. CPU percentages refer to one core. Child CPU covers reaped children. Memory uses the median of pointwise physical footprint sums per interval, with RSS separate. Differences can include unrelated UI work and different process lifetimes. The counters exclude WindowServer, Tailscale itself, apps in the startup policy, external terminals and any nonresident client. No power draw or causal speedup follows from these measurements.
 
 ## Isolated work
 
@@ -89,4 +88,4 @@ python3 -B tests/services_cost.py
 (cd docs/performance/services && shasum -a 256 -c SHA256SUMS)
 ```
 
-For separate measurements on a running signed installation, `python3 -IB tests/bench/services.py --live-status` times the aggregate status clients. `tools/profile-desktop.sh --live --native-awake` measures the current cohort while the existing display hold is active. The historical `--legacy-awake` cohort requires its original live helper. Use the archived intervals for that comparison after migration. Do not re-enable an old service to regenerate a baseline.
+For separate measurements on a running signed installation, `python3 -IB tests/bench/services.py --live-status` times the aggregate status clients. `tools/profile-desktop.sh --live --native-awake` measures the current cohort while the existing display hold is active. Use the archived intervals for the `--legacy-awake` comparison. Do not re-enable an old service to regenerate a baseline.

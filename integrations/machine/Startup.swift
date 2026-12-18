@@ -19,8 +19,7 @@ final class ServiceGate: Sendable {
 package enum LoginClaim: Equatable, Sendable {
     case skipped, acquired, blocked
 
-    /// The empty directory is shared with earlier login versions. Atomic
-    /// creation also fences a second renderer after a crash in mid-launch.
+    /// Atomic creation fences a second renderer after a crash in mid-launch.
     package static func claim(root: String, session: String, skip: String) -> Self {
         guard session != skip else { return .skipped }
         guard session.range(of: #"\A[A-Fa-f0-9-]{36}-[0-9]{1,10}\z"#, options: .regularExpression) != nil
