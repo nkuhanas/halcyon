@@ -14,7 +14,7 @@ for folder in ["packages/activity", "tools/activity-read", "apps/activity"]:
 
 for folder in ["apps/capture", "apps/wm-session", "apps/bar", "apps/preview", "apps/shadow"]:
     assert any("Activity.start(" in p.read_text() for p in Path(folder).glob("*.swift")), folder
-for file, name in [("apps/wm-session/Incumbent.swift", "TrialError"), ("apps/wm-session/Protocol.swift", "Withheld")]:
+for file, name in [("apps/wm-session/Errors.swift", "TrialError"), ("apps/wm-session/Protocol.swift", "Withheld")]:
     definition = Path(file).read_text().split(f"enum {name}:", 1)[1].split("}", 1)[0].split("package static", 1)[0]
     causes = Path("packages/activity/Events.swift").read_text().split("enum Cause:", 1)[1].split("}", 1)[0]
     for line in re.findall(r"^\s*case ([a-zA-Z, ]+)", definition, re.M):

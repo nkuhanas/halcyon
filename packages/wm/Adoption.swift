@@ -1,8 +1,8 @@
 import DesktopCore
 import WindowPlanner
 
-// The import is a seed for a new, explicitly bounded management domain. It
-// doesn't establish that the old manager knew every window on the machine.
+// A checkpoint is a seed for a new, explicitly bounded management domain. It
+// doesn't establish that an earlier session knew every window on the machine.
 package struct Resident: Sendable {
     package let window: ManagedWindow
     package let slot: Int
@@ -68,7 +68,7 @@ extension OwnerDesk {
 
     // Cut only within an already assigned home. Recover spatial ordering
     // and proportions where rows separate. Overlap is not evidence of a
-    // particular vendor split. Use a stable balanced cut in that case.
+    // particular earlier split. Use a stable balanced cut in that case.
     private static func seed(_ slot: Int, _ group: [Resident], focused: ManagedWindow?) -> WorkspaceTree {
         var nodes: [Int: Node] = [:], nextKey = 2
         var stack = [(1, group)]

@@ -61,8 +61,8 @@ package struct Screen: Equatable, Sendable {
             min(work.bottom, r.bottom) - max(work.y, r.y) > 1
     }
 
-    // Some imported windows retain the previous manager's one- or
-    // two-point excess height. Only the outer edge can absorb it. Never
+    // Some windows keep a one- or two-point excess height from an earlier
+    // layout. Only the outer edge can absorb it. Never
     // consume another tile, the top rail, or an adjacent display.
     package static func clippedAtEdge(_ frame: Rect, target: Rect, on screens: [Screen]) -> Bool {
         guard frame.valid, target.valid, frame.x == target.x, frame.y == target.y,

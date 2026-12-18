@@ -64,7 +64,6 @@ def cohort(pointer=None):
     supervisor = one("halcyon-bar", "1")
     result = [supervisor, one("halcyon-bar", supervisor), guard, worker]
     if pointer:
-        needed(wm["incumbent"] == "absent")
         chosen, absent = ("LinearMouse", "halcyon-input") if pointer == "--linearmouse" else ("halcyon-input", "LinearMouse")
         needed(not members(absent))
         if chosen == "halcyon-input":
@@ -90,13 +89,6 @@ def cohort(pointer=None):
                 users = ids.stdout.split()
                 needed(len(users) == (1 if pointer == "--karabiner" else 0))
                 result += users
-    elif wm["incumbent"] == "disabled":
-        watch = one("bash", "1", r"dwindle-watch\.sh")
-        shell = one("bash", watch, r"dwindle-watch\.sh")
-        result += [one("aerospace", guard), one("aerospace", worker), one("AeroSpace", "1"),
-                   watch, shell, one("aerospace", shell)]
-    else:
-        needed(wm["incumbent"] == "absent")
     if hold:
         monitor_hold(requested, view, result)
     return result

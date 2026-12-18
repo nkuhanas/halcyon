@@ -133,12 +133,9 @@ private func checkMoonlight() throws {
     let transfer = Commission(.desktop, "epoch", seconds: 0, fixture: nil, resident: true)
     let proof = Commission(.proof, "epoch", seconds: 10, fixture: 2)
     for order in [native, transfer, proof] {
-        for absent in [false, true] {
-            for recorded in [false, true] {
-                check(stream.canRejoin(order, nativeOnly: absent, checkpoint: recorded) ==
-                    (order.independent && absent && recorded))
-                check(!locked.canRejoin(order, nativeOnly: absent, checkpoint: recorded))
-            }
+        for recorded in [false, true] {
+            check(stream.canRejoin(order, checkpoint: recorded) == (order.independent && recorded))
+            check(!locked.canRejoin(order, checkpoint: recorded))
         }
     }
     check(locked.refusal() == .unsafeSession && locked.refusal(during: .desktop) == .unsafeSession)

@@ -33,12 +33,8 @@ case "${1:-}" in
             exit 1
         fi
         ;;
-    check|rehearse|baseline)
-        echo "Checking release build…" >&2
-        build_product halcyon-wm
-        ;;
     *)
-        echo "usage: tools/wm.sh check | rehearse | status | baseline SECONDS | prepare [--local-signing] | login-check | enable | relaunch | update | login-status" >&2
+        echo "usage: tools/wm.sh status | prepare [--local-signing] | login-check | enable | relaunch | update | login-status" >&2
         exit 64
         ;;
 esac

@@ -3,7 +3,6 @@ import HalcyonUI
 import CoreGraphics
 import Foundation
 import OwnerDesktop
-import WorkspaceReports
 
 // Metadata only. No names, titles, screenshots or foreground requests.
 struct ServerCut {
@@ -68,49 +67,5 @@ struct ServerCut {
         rows = result
         order = z
         self.byPID = byPID
-    }
-}
-
-struct ImportCut: Equatable, Sendable {
-    struct Hint: Equatable, Sendable {
-        let slot: Int
-        let pid: pid_t
-    }
-    let claims: [UInt32: Hint]
-    let visible: [Int]
-    let selected: Int
-    let tick: UInt64
-
-    init(_ topology: DisplayCut, _ server: ServerCut) throws {
-        let watcher = try Watcher(Publication.inputs())
-        let entries = try watcher.project(screenCount: topology.screens.count, builtIn: topology.builtIn,
-                                          live: nil).entries()
-        let candidates = try watcher.candidates()
-        guard entries.filter(\.visible).count == topology.screens.count else { throw TrialError.missingVisibility }
-        guard entries.count == 20, candidates.count <= OwnerDesk.limit,
-              entries.filter(\.focused).count == 1, let focus = entries.first(where: \.focused),
-              let n = Int(focus.label), focus.visible else { throw TrialError.inventory }
-        for (index, entry) in entries.enumerated() {
-            guard entry.label == String(index + 1), entry.ordinal == topology.destination(index + 1)
-            else { throw TrialError.topology }
-        }
-        visible = entries.filter(\.visible).compactMap { Int($0.label) }.sorted()
-        selected = n
-        tick = watcher.tick
-        var found: [UInt32: Hint] = [:]
-        for row in candidates {
-            guard let matched = server.rows[row.number], matched.pid == row.pid, matched.layer == 0,
-                  matched.onScreen, found[row.number] == nil else { throw TrialError.inventory }
-            let display = topology.screens[topology.destination(row.slot) - 1]
-            if visible.contains(row.slot) {
-                guard matched.frame.intersection(display.work) > 64 else { throw TrialError.inventory }
-            } else if !Screen.parked(matched.frame, on: topology.screens) { throw TrialError.inventory }
-            found[row.number] = Hint(slot: row.slot, pid: row.pid)
-        }
-        claims = found
-    }
-
-    func sameHomes(as other: ImportCut) -> Bool {
-        claims == other.claims && selected == other.selected && visible == other.visible
     }
 }

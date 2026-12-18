@@ -7,7 +7,7 @@ import Foundation
 import OwnerDesktop
 
 package enum WindowSession {
-    private static let usage = "halcyon-wm status | check | rehearse | baseline SECONDS"
+    private static let usage = "halcyon-wm status"
 
     @MainActor package static func run(_ args: [String]) -> Int32 {
         signal(SIGPIPE, SIG_IGN)
@@ -53,14 +53,6 @@ package enum WindowSession {
                                          timeout: 5 * Clock.second, limit: 4096)
                 return 0
             }
-            if args == ["check"] || args == ["rehearse"] {
-                try check(peer: args == ["rehearse"])
-                return 0
-            }
-            if args.count == 2, args[0] == "baseline", let seconds = Int(args[1]), (5...300).contains(seconds) {
-                try baseline(seconds)
-                return 0
-            }
             print(usage)
             return args == ["help"] ? 0 : 64
         } catch {
@@ -72,22 +64,19 @@ package enum WindowSession {
             switch error {
             case TrialError.unsafeSession: reason = "Use an unlocked local desktop with secure entry off and keys released."
             case TrialError.access: reason = "Accessibility unavailable in this launch context. No permission was requested."
-            case TrialError.remoteInput: reason = "Start the handoff from a local app. You can return to Moonlight once Halcyon is active."
-            case TrialError.sharedStream: reason = "Moonlight needs a workspace of its own during import."
+            case TrialError.remoteInput: reason = "Start Halcyon WM from a local app. You can return to Moonlight once it is active."
             case TrialError.busy: reason = "A window manager session already owns this desktop."
             case TrialError.writerCrash: reason = "Writer crashed. Open Halcyon WM or run tools/wm.sh relaunch."
-            case TrialError.disabled: reason = "AeroSpace must be in main mode before a one-time import."
             case TrialError.reusedWindow: reason = "A window identity was reused. The replacement was left alone."
             case TrialError.unconfirmedClose: reason = "The app did not confirm a close. The request was not repeated."
             case TrialError.unsettledWindow: reason = "WindowServer and Accessibility did not agree on a closing window."
-            case TrialError.missingVisibility: reason = "Select an occupied workspace on each display and wait for the bar to settle."
-            case TrialError.inventory: reason = "Window evidence changed or is incomplete. Retry check once the bar settles."
+            case TrialError.inventory: reason = "Window evidence changed or is incomplete."
             case TrialError.topology: reason = "Need a stable, unlocked desktop with one or two independent displays."
-            case TrialError.incompatible: reason = "The running installation or mode did not match the qualified build."
+            case TrialError.incompatible: reason = "The installed profile does not match this build."
             case TrialError.timeout: reason = "Timed out waiting for a response. Check tools/wm.sh status."
-            case TrialError.cancelled: reason = "Cancelled before the handoff finished."
+            case TrialError.cancelled: reason = "Cancelled before the session started."
             case TrialError.shortcut: reason = "Could not reserve every shortcut. Check tools/wm.sh status."
-            case TrialError.lost: reason = "Lost contact with the original session. Check tools/wm.sh status."
+            case TrialError.lost: reason = "Lost the writer lease. Check tools/wm.sh status."
             case TrialError.interruptedLayout: reason = "An interrupted layout could not be verified. No command was replayed."
             case TrialError.landingLost: reason = "The empty workspace lost keyboard focus without a matching launch."
             case TrialError.landingLaunchExpired: reason = "The new process took focus but placement was still unconfirmed after 1.2 s."
@@ -119,51 +108,6 @@ package enum WindowSession {
         try TrialChild(Lifetime(getpid()).executable(), ["--controller"])
     }
 
-    @MainActor private static func check(peer: Bool) throws {
-        let inc = try Incumbent()
-        guard try inc.mode() == .enabled else { throw TrialError.disabled }
-        let displays = try DisplayCut(session: SessionID(UUID().uuidString))
-        let inventory = try Inventory(displays: displays)
-        let state = inventory.summary
-        let cut = try ServerCut()
-        let desk = try inventory.proposed(cut)
-        print("Read only · AeroSpace enabled · AX available · \(state.displays) displays")
-        print("\(state.joined) matched windows · 20 slots · visible \(state.visible) · selected \(desk.selected)")
-        print("Publisher age \(state.ageMS) ms · partial coverage · no hotkeys or writes")
-        if peer {
-            try eligible()
-            let lock = try Interlock()
-            let token = try lock.prepare(pid: inc.lifetime.pid, birth: inc.lifetime.birth)
-            defer { try? lock.release() }
-            let child = try worker()
-            defer { child.stop(graceMS: 400) }
-            let request = Commission(.desktop, token, seconds: 5, fixture: nil)
-            try child.send(Wire.encode(Direction.prepare(request)))
-            let reply = try child.line(until: Clock.now + 6 * Clock.second)
-            let event = try JSONDecoder().decode(Progress.self, from: reply)
-            if case .failed(let issue) = event { throw issue }
-            guard event == .ready(screens: state.displays, joined: state.joined) else { throw TrialError.inventory }
-            try child.send(Wire.encode(Direction.stop))
-            let result = try child.line(until: Clock.now + Clock.second)
-            guard try JSONDecoder().decode(Progress.self, from: result) == .failed(.cancelled),
-                  child.stop(graceMS: 400) != -1, try inc.mode() == .enabled else { throw TrialError.lost }
-            print("PASS · separate controller agreed, cancelled and reaped before release")
-        }
-    }
-
-    private static func baseline(_ seconds: Int) throws {
-        let vendor = try Incumbent()
-        let stream = try vendor.monitor(.enabled)
-        guard let sampler = Sampler("incumbent", [vendor.lifetime.pid]) else { throw TrialError.process }
-        for i in 0...(seconds * 4) {
-            if i != 0 { usleep(250_000) }
-            guard stream.quiet else { throw TrialError.lost }
-            sampler.read()
-        }
-        guard let result = sampler.report(), result.samples == seconds * 4 + 1 else { throw TrialError.process }
-        try publish(result)
-    }
-
     @MainActor static func eligible(resuming order: Commission? = nil) throws {
         guard !IsSecureEventInputEnabled(),
               NSEvent.pressedMouseButtons == 0,
@@ -176,7 +120,7 @@ package enum WindowSession {
         }
         let role = ForegroundGuard(front.bundleIdentifier)
         if role == .stream, let order,
-           role.canRejoin(order, nativeOnly: IndependentStart.absent, checkpoint: LoginWM.hasCheckpoint()) {
+           role.canRejoin(order, checkpoint: LoginWM.hasCheckpoint()) {
             return
         }
         if let issue = role.refusal() { throw issue }

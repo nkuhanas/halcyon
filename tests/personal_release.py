@@ -71,15 +71,6 @@ class Suite(unittest.TestCase):
         self.apps.bar.enable.assert_not_called()
         self.assertEqual(self.apps.wm.mock_calls, [])
 
-    def test_no_maintenance_handoff(self):
-        release.enroll_signer(self.root, self.host, self.pin)
-        self.apps.wm.current.return_value = "native"
-        self.apps.wm.host.status.return_value = {"incumbent": "enabled"}
-        with self.assertRaises(release.Failure):
-            self.apps.maintain("repair", "wm")
-        self.apps.wm.enable.assert_not_called()
-        self.apps.wm.prepare.assert_not_called()
-
     def profile_setup(self, loaded, revision):
         release.enroll_signer(self.root, self.host, self.pin)
         self.apps.wm.current.return_value = "native"

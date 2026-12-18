@@ -23,7 +23,7 @@ The application support directory `~/Library/Application Support/Halcyon/Profile
 | Field | Meaning |
 | --- | --- |
 | `version`, `id` | Version 1 and a stable lowercase identifier for preferences |
-| `banks` | Two ordered lists, one to ten distinct slot numbers per list, 1–20 overall. The first bank follows the built-in display where present. With one display the selected bank is drawn. The migration importer supports the original two ten-slot banks only. A registered WM cannot switch bank definitions until a separate migration can preserve every parked home. |
+| `banks` | Two ordered lists, one to ten distinct slot numbers per list, 1–20 overall. The first bank follows the built-in display where present. With one display the selected bank is drawn. A registered WM cannot switch bank definitions until a separate migration can preserve every parked home. |
 | `bindings` | Qualified transport names to registered actions. Modifier groups are `ctrl-alt`, `ctrl-alt-shift`, `ctrl-alt-cmd`, `ctrl-alt-cmd-shift`, `ctrl-cmd`, `ctrl-cmd-shift`, `alt-cmd` and `alt-cmd-shift` followed by `-f13` through `-f20`. Values authorize WM destinations. [Keyboard](#keyboard) turns physical positions into those actions directly. Only an unenrolled WM uses the named legacy transport registrations. |
 | Actions | `workspace.N`, `send.N` for assigned slots, `focus.SIDE` and `move.SIDE` for left, right, up or down, `window.solo`, `window.fullscreen`, `window.float`, `window.close` and `app.ghostty`, `app.yazi`, `app.firefox`, `app.obsidian` |
 | `applicationHomes`, `floating`, `preserveOnClose` | Exact bundle ID to slot map, initial floating rules and additional close exclusions. A match never overrides lifetime checks, remote ownership or attention fences. |

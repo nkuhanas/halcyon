@@ -88,12 +88,6 @@ func peer(_ fault: String, _ path: String) throws {
 }
 
 func checkRecovery() throws {
-    check(try Mode.read(Data(#"{"_event":"mode-changed"}"#.utf8)) == .disabled)
-    check(try Mode.read(Data(#"{"_event":"mode-changed","mode":"main"}"#.utf8)) == .enabled)
-    for s in ["", "{}", #"{"_event":"mode-changed","mode":null}"#, #"{"_event":"mode-changed","mode":"other"}"#,
-              #"{"_event":"mode-changed","_event":"mode-changed"}"#] {
-        refuses { _ = try Mode.read(Data(s.utf8)) }
-    }
     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: false,
                                             attributes: [.posixPermissions: 0o700])

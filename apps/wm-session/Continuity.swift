@@ -90,7 +90,7 @@ package struct Refusals: Codable, Sendable, Equatable {
         guard !uncertain else { return false }
         switch issue {
         case .noTarget, .focusChanged, .changedFrame, .inventory, .parking, .refused, .unsupported,
-             .readback, .capacity, .writeRefused, .sharedStream, .unsettledWindow, .unverified,
+             .readback, .capacity, .writeRefused, .unsettledWindow, .unverified,
              .sizeMismatch, .originMismatch, .frameMismatch, .writeTimeout, .parkMismatch, .streamMismatch:
             count += 1
             last = issue

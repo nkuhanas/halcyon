@@ -55,8 +55,8 @@ struct Cost: Codable {
     let physicalBytes, residentBytes: Ranges
 }
 
-// Only known child processes or the pinned incumbent. No names, command
-// lines, titles or OS identifiers leave this sampler.
+// Only known child processes. No names, command lines, titles or OS
+// identifiers leave this sampler.
 final class Sampler {
     let name: String
     private let members: [Lifetime]
@@ -73,14 +73,6 @@ final class Sampler {
         guard !ids.isEmpty, ids.count == Set(ids).count, let lives = try? ids.map(Lifetime.init) else { return nil }
         self.name = name
         members = lives
-    }
-
-    static func stream(of child: pid_t) -> pid_t? {
-        var ids = [pid_t](repeating: 0, count: 8)
-        let n = proc_listchildpids(child, &ids, Int32(ids.count * MemoryLayout<pid_t>.size))
-        guard n == 1, let current = try? Lifetime(ids[0]),
-              (try? current.executable().hasSuffix("/bin/aerospace")) == true else { return nil }
-        return ids[0]
     }
 
     func read() {
@@ -122,11 +114,4 @@ final class Sampler {
                     interruptsPerSecond: delta { $0.interrupts } * 1e9, idleWakeupsPerSecond: delta { $0.wakeups } * 1e9,
                     physicalBytes: Ranges(physical), residentBytes: Ranges(resident))
     }
-}
-
-func publish(_ result: some Encodable) throws {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    let data = try encoder.encode(result)
-    print(String(decoding: data, as: UTF8.self))
 }

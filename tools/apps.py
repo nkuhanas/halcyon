@@ -126,8 +126,7 @@ class Apps:
                     require(target.current() == "native", "Missing WM login registration")
                     snapshot = target.host.status(target.binary)
                     login = snapshot.get("login") or {}
-                    healthy = (target.host.loaded(WM) and snapshot.get("active") and
-                               snapshot.get("incumbent") == "absent" and wm.routes_ready(login))
+                    healthy = (target.host.loaded(WM) and snapshot.get("active") and wm.routes_ready(login))
                     loaded = login.get("profileRevision")
                     details = f"{login.get('shortcuts', 0)} shortcuts"
                 else:
@@ -247,8 +246,6 @@ class Apps:
                 with self.wm.lock():
                     self.wm.verify()
                     require(self.wm.current() == "native", "The WM is not registered")
-                    require(self.wm.host.status(self.wm.binary)["incumbent"] == "absent",
-                            "Another WM is present. No handoff during maintenance.")
                     self.wm.bar()
                     if name in sources:
                         self.wm.prepare(sources[name], update=True)

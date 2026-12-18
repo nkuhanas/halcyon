@@ -16,7 +16,6 @@ class Fixtures:
     def __init__(self):
         self.registered = False
         self.crashed = False
-        self.owner = "enabled"
         self.history = []
         self.fail = None
 
@@ -45,11 +44,6 @@ class Fixtures:
         if self.fail == "profile":
             raise wm.Failure("profile preflight failed")
 
-    def stage(self, binary):
-        self.history.append("rehearse")
-        if self.fail == "stage":
-            raise wm.Failure("not ready")
-
     def probe(self, path):
         record = plistlib.loads(path.read_bytes())
         assert record["Label"] == wm.CHECK and record["ProgramArguments"][1] == "login-check"
@@ -61,14 +55,13 @@ class Fixtures:
             raise wm.Failure("denied")
 
     def status(self, binary):
-        live = self.registered and self.owner == "absent" and not self.crashed
-        state = "armed" if live or self.crashed else "clean" if self.owner == "enabled" else "dormant"
-        return {"state": state, "active": live, "held": live, "incumbent": self.owner}
+        live = self.registered and not self.crashed
+        state = "armed" if live or self.crashed else "dormant" if "login" in self.history else "clean"
+        return {"state": state, "active": live, "held": live}
 
     def start(self):
         assert self.registered
         self.crashed = False
-        self.owner = "absent"
         self.history.append("relaunch")
 
     def loaded(self, label):
@@ -83,19 +76,18 @@ class Fixtures:
         self.history.append("login")
         if self.fail == "bootstrap":
             raise wm.Failure("job failed")
-        self.owner = "absent"
         self.crashed = False
         self.registered = True
 
     def unload(self, label):
-        assert self.registered and label == wm.LABEL and self.owner == "absent"
+        assert self.registered and label == wm.LABEL
         self.history.append("unload")
         self.registered = False
 
     def active(self, binary, bar):
         if self.fail == "rail":
             raise wm.Failure("no authenticated rail")
-        return self.registered and self.owner == "absent" and not self.crashed
+        return self.registered and not self.crashed
 
 
 class LoginTests(unittest.TestCase):
@@ -108,8 +100,6 @@ class LoginTests(unittest.TestCase):
         target.app.parent.mkdir()
         target.agents.mkdir(parents=True)
         target.root.parent.mkdir(parents=True, mode=0o700)
-        target.conf.parent.mkdir(parents=True)
-        target.conf.write_text("start-at-login = false\n")
         bar = target.root.parent / "Bar/releases" / wm.digest(b"bar") / "halcyon-bar"
         bar.parent.mkdir(parents=True)
         bar.write_bytes(b"bar")
@@ -137,26 +127,23 @@ class LoginTests(unittest.TestCase):
         self.assertFalse(t.agent.exists())
         t.enable()
         self.assertEqual(t.current(), "native")
-        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        self.assertEqual(self.host.history, ["check", "login"])
         t.enable()
-        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
-        self.assertEqual(self.host.owner, "absent")
+        self.assertEqual(self.host.history, ["check", "login"])
         t.enable(relaunch=True)
-        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        self.assertEqual(self.host.history, ["check", "login"])
         self.host.crashed = True
         t.enable(relaunch=True)
         self.assertEqual(self.host.history[-2:], ["check", "relaunch"])
-        self.assertEqual(self.host.owner, "absent")
         self.assertNotIn("unload", self.host.history)
         self.assertFalse(hasattr(t, "rollback"))
 
     def test_explicit_repair_waiting_for_display(self):
-        self.host.owner = "absent"
         self.target.enable()
         old = self.host.status
-        stalled = {"active": False, "held": False, "state": "dormant", "incumbent": "absent",
+        stalled = {"active": False, "held": False, "state": "dormant",
                    "login": {"shortcuts": 0, "problem": "topology", "rebinds": 10, "phase": "waiting"}}
-        for changes in ({"held": True}, {"active": True}, {"incumbent": "enabled"},
+        for changes in ({"held": True}, {"active": True},
                         {"state": "armed"}, {"login": dict(stalled["login"], rebinds=1)}):
             self.assertFalse(wm.waiting_for_topology(dict(stalled, **changes)))
         self.host.history.clear()
@@ -169,13 +156,6 @@ class LoginTests(unittest.TestCase):
             self.target.enable(relaunch=True)
         self.assertEqual(self.host.history, ["check", "unload", "login"])
         self.assertTrue(self.host.registered)
-
-    def test_cold_login(self):
-        self.host.owner = "absent"
-        self.target.conf.unlink()
-        self.target.enable()
-        self.assertEqual(self.target.current(), "native")
-        self.assertEqual(self.host.history, ["check", "login"])
 
     def test_reopen_after_patch(self):
         self.target.prepare(self.source, local_signing=True)
@@ -193,24 +173,18 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(self.target.binary.read_bytes(), b"patch")
 
     def test_ineligible(self):
-        for cause in ["permission", "stage"]:
-            self.host.fail = cause
-            with self.assertRaises(wm.Failure):
-                self.target.enable()
-            self.assertFalse(self.target.agent.exists())
-            self.assertFalse(self.host.registered)
-        self.host.fail = None
-        self.target.conf.write_text("start-at-login = true\n")
+        self.host.fail = "permission"
         with self.assertRaises(wm.Failure):
             self.target.enable()
-        self.assertEqual(self.host.owner, "enabled")
+        self.assertFalse(self.target.agent.exists())
+        self.assertFalse(self.host.registered)
 
     def test_bootstrap_fault(self):
         self.host.fail = "bootstrap"
         with self.assertRaises(wm.Failure):
             self.target.enable()
         self.assertEqual(self.target.current(), "native")
-        self.assertEqual(self.host.owner, "enabled")
+        self.assertFalse(self.host.registered)
 
     def test_rail_fault(self):
         self.host.fail = "rail"
@@ -218,11 +192,10 @@ class LoginTests(unittest.TestCase):
             self.target.enable()
         self.assertEqual(self.target.current(), "native")
         self.assertTrue(self.host.registered)
-        self.assertEqual(self.host.owner, "absent")
-        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        self.assertEqual(self.host.history, ["check", "login"])
         self.host.fail = None
         self.target.enable(relaunch=True)
-        self.assertEqual(self.host.history, ["check", "rehearse", "login"])
+        self.assertEqual(self.host.history, ["check", "login"])
 
     def test_profile_refusal_keeps_writer(self):
         t = self.target
@@ -250,7 +223,6 @@ class LoginTests(unittest.TestCase):
         t.prepare(self.source, update=True)
         t.enable(relaunch=True)
         self.assertEqual(self.host.history[-5:], ["local", "check", "unload", "check", "login"])
-        self.assertEqual(self.host.history.count("rehearse"), 1)
         self.assertEqual(t.binary.read_bytes(), b"second")
         self.assertEqual(t.current(), "native")
 
@@ -275,7 +247,6 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(self.host.history[-5:], ["local", "check", "unload", "check", "login"])
         self.assertTrue(self.host.registered)
         self.assertEqual(t.binary.read_bytes(), b"second")
-        self.assertEqual(self.host.history.count("rehearse"), 1)
 
     def test_busy_is_not_a_permission_or_first_login_exception(self):
         host = MagicMock()
@@ -295,11 +266,6 @@ class LoginTests(unittest.TestCase):
         self.host.unload(wm.LABEL)
         self.host.fail = "permission"
         with self.assertRaisesRegex(wm.Failure, "denied"):
-            self.target.enable(relaunch=True)
-        self.assertFalse(self.host.registered)
-        self.host.owner = "enabled"
-        self.host.fail = "busy"
-        with self.assertRaises(wm.SessionBusy):
             self.target.enable(relaunch=True)
         self.assertFalse(self.host.registered)
 

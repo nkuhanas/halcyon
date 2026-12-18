@@ -39,7 +39,6 @@ actor Executor {
     let fences: Fences
     let order: Commission
     private var guardFile: Interlock?
-    private var initial: Inventory?
     private var grant: Grant?
     var port: NativeFrames?
     var transactions: Transactions?
@@ -95,28 +94,12 @@ actor Executor {
         try lock.enter(order.session)
         guardFile = lock
         guard order.valid, !order.resident || LoginWM.installedParent(parent) else { throw TrialError.lease }
-        if order.independent {
-            guard order.session.hasSuffix("/0/0"), NativeWindow.trusted else { throw TrialError.access }
-            if !IndependentStart.absent {
-                guard try Incumbent().mode() == .disabled else { throw TrialError.lost }
-            }
-            try lock.ensure(.preparing)
-            try topology.validate()
-            _ = try topology.newDesktop()
-            try Wire.report(.ready(screens: topology.screens.count, joined: 0))
-            return
-        }
-        let owner = try Incumbent()
-        guard order.session.hasSuffix("/\(owner.lifetime.pid)/\(owner.lifetime.birth)") else {
-            throw TrialError.process
-        }
-        let inventory = try Inventory(displays: topology)
-        initial = inventory
-        _ = try inventory.proposed(ServerCut())
+        guard order.independent else { throw TrialError.lease }
+        guard order.session.hasSuffix("/0/0"), NativeWindow.trusted else { throw TrialError.access }
         try lock.ensure(.preparing)
-        guard try owner.mode() == .enabled, parent.current,
-              !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.lost }
-        try Wire.report(.ready(screens: topology.screens.count, joined: inventory.residents.count))
+        try topology.validate()
+        _ = try topology.newDesktop()
+        try Wire.report(.ready(screens: topology.screens.count, joined: 0))
     }
 
     func waitForRelease() throws -> UInt64 {
@@ -137,70 +120,34 @@ actor Executor {
         port = frames
         let cache = try Checkpoints()
         checkpoints = cache
-        if order.independent {
-            let desk: OwnerDesk
-            var gaps: [NativeLedger.Gap] = []
-            let checkpoint = NativeLedger.read(cache.url, login: cache.login)
-            if let ledger = checkpoint {
-                admissions = ledger.admissions(guardian: parent.pid, birth: parent.birth)
-                let result = try ledger.matching(topology, generation: &generation)
-                let matches = result.matches
-                gaps = result.gaps
-                let page = try ledger.page(screens: topology.screens, banks: topology.banks)
-                for (window, _) in matches {
-                    try frames.admit(window)
-                    known.insert(window.number)
-                }
-                let homes = matches.map { $0.1 }
-                let focused = front(frames)?.id
-                let selection = homes.first { $0.slot == page.selected && $0.window == focused }?.window
-                desk = try OwnerDesk(session: topology.session, screens: topology.screens,
-                                     visible: page.visible, selected: page.selected, adopting: homes, focused: selection,
-                                     banks: topology.banks, rememberedSlots: page.remembered)
-            } else {
-                guard ForegroundGuard.current != .stream else { throw TrialError.remoteInput }
-                desk = try topology.newDesktop()
+        let desk: OwnerDesk
+        var gaps: [NativeLedger.Gap] = []
+        let checkpoint = NativeLedger.read(cache.url, login: cache.login)
+        if let ledger = checkpoint {
+            admissions = ledger.admissions(guardian: parent.pid, birth: parent.birth)
+            let result = try ledger.matching(topology, generation: &generation)
+            let matches = result.matches
+            gaps = result.gaps
+            let page = try ledger.page(screens: topology.screens, banks: topology.banks)
+            for (window, _) in matches {
+                try frames.admit(window)
+                known.insert(window.number)
             }
-            let run = Transactions(desk, frames)
-            transactions = run
-            run.checkpoint = cache.submit
-            try run.rejoin(following: checkpoint, gaps: gaps)
-            return RailState(run.desk, "Native WM")
+            let homes = matches.map { $0.1 }
+            let focused = front(frames)?.id
+            let selection = homes.first { $0.slot == page.selected && $0.window == focused }?.window
+            desk = try OwnerDesk(session: topology.session, screens: topology.screens,
+                                 visible: page.visible, selected: page.selected, adopting: homes, focused: selection,
+                                 banks: topology.banks, rememberedSlots: page.remembered)
+        } else {
+            guard ForegroundGuard.current != .stream else { throw TrialError.remoteInput }
+            desk = try topology.newDesktop()
         }
-        guard let initial else { throw TrialError.lease }
-        let stable = try settled(initial)
-        for item in initial.residents.values {
-            _ = try item.read(stable)
-            try frames.admit(item)
-            generation = max(generation, item.id.id.generation)
-        }
-        known = Set(stable.rows.keys)
-        let run = try Transactions(initial.proposed(stable), frames)
+        let run = Transactions(desk, frames)
         transactions = run
         run.checkpoint = cache.submit
-        try run.apply(.acquire)
+        try run.rejoin(following: checkpoint, gaps: gaps)
         return RailState(run.desk, "Native WM")
-    }
-
-    private func settled(_ initial: Inventory) throws -> ServerCut {
-        let deadline = Clock.now + 800 * Clock.ms
-        var prior: [UInt32: Rect] = [:]
-        repeat {
-            try port?.authorized()
-            let server = try ServerCut()
-            do {
-                var frames: [UInt32: Rect] = [:]
-                for item in initial.residents.values {
-                    let frame = try item.read(server)
-                    if Screen.parked(frame, on: topology.screens) { throw WMFailure.noReadback }
-                    frames[item.number] = frame
-                }
-                if prior == frames { return server }
-                prior = frames
-            } catch WMFailure.noReadback { prior.removeAll() }
-            usleep(25_000)
-        } while Clock.now < deadline
-        throw TrialError.inventory
     }
 
     func check() throws {

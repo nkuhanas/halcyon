@@ -89,10 +89,10 @@ let package = Package(
         .executableTarget(name: "ProfileTool", dependencies: ["DesktopProfile", "OwnerDesktop"], path: "apps/profile"),
         .target(name: "OwnerDesktop", dependencies: ["DesktopCore", "WindowPlanner"], path: "packages/wm"),
         .target(name: "WindowSession", dependencies: ["HalcyonActivity", "HalcyonAppearance", "HalcyonUI", "DesktopProfile", "OwnerDesktop", "DesktopCore", "WindowPlanner",
-            "WorkspaceReports", "BarChild", "BarSession", "KeyboardLink"], path: "apps/wm-session"),
+            "BarChild", "BarSession", "KeyboardLink"], path: "apps/wm-session"),
         .executableTarget(name: "WindowManager", dependencies: ["WindowSession"], path: "apps/wm"),
         .executableTarget(name: "WindowManagerChecks", dependencies: ["DesktopProfile", "OwnerDesktop", "WindowPlanner",
-            "DesktopCore", "WindowSession", "WorkspaceReports", "OfflineMetrics"], path: "tests/wm"),
+            "DesktopCore", "WindowSession", "OfflineMetrics"], path: "tests/wm"),
         .target(
             name: "WindowInventory",
             dependencies: ["DesktopCore"],

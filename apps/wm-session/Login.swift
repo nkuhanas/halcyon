@@ -15,22 +15,14 @@ extension DisplayCut {
     }
 }
 
-/// A native login starts without a vendor or a prior desktop to import.
-/// Distinguish that from a failed connection to a running application.
+/// A native login has no other writer to pause.
 final class IndependentStart: Pausable {
     let pid: pid_t = 0
     let birth: UInt64 = 0
 
-    static var absent: Bool {
-        NSRunningApplication.runningApplications(withBundleIdentifier: "bobko.aerospace").isEmpty
-    }
-    static func exclusive() throws {
-        guard absent else { throw TrialError.lost }
-    }
-
-    func confirm() throws { try Self.exclusive() }
-    func pause() throws { try Self.exclusive() }
-    func checkRelease() throws { try Self.exclusive() }
+    func confirm() throws {}
+    func pause() throws {}
+    func checkRelease() throws {}
 }
 
 struct SessionHealth: Codable {
@@ -42,7 +34,6 @@ struct SessionHealth: Codable {
     var expectedShortcuts: Int?
     var profileRevision: String?
     var screens = 0
-    var imported = 0
     var costs: [Cost] = []
     var latest: WriterReceipt?
     var problem: TrialError?
@@ -132,10 +123,9 @@ enum LoginWM {
         let interrupts = Interrupts()
         let stop = { interrupts.cancelled.load(ordering: .acquiring) }
         var lifecycle = ResidentLifecycle()
-        var started = false
         while !stop() {
             do {
-                try session(&record, started: &started, stop: stop)
+                try session(&record, stop: stop)
                 if !stop() { throw TrialError.controller }
             } catch {
                 if stop() { break }
@@ -177,35 +167,19 @@ enum LoginWM {
         record.save()
     }
 
-    @MainActor private static func session(_ record: inout SessionHealth, started: inout Bool,
-                                           stop: () -> Bool) throws {
+    @MainActor private static func session(_ record: inout SessionHealth, stop: () -> Bool) throws {
         try checkInstallation()
         guard let snapshot = ProfileSnapshot.installed else { throw TrialError.shortcut }
         record.profileRevision = snapshot.revision
         record.expectedShortcuts = Shortcut.installed.count
         let locks = try Interlock()
-        let seed: Inventory?
-        let authority: any Pausable
-        if IndependentStart.absent {
-            // This process blocks in the watchdog and does not pump AppKit.
-            // After docking its NSScreen cache can describe the *old* desk
-            // indefinitely. Only the new controller may sample AppKit here.
-            seed = nil
-            authority = IndependentStart()
-        } else {
-            // Only the initial migration may retire a running incumbent.
-            // Never fight a different WM started after the native cut.
-            guard !started else { throw TrialError.lost }
-            let inc = try Incumbent()
-            let mode = try inc.mode()
-            try WindowSession.eligible()
-            seed = mode == .enabled
-                ? try Inventory(displays: DisplayCut(session: SessionID(UUID().uuidString))) : nil
-            authority = Migration(inc, mode: mode)
-        }
-        record.independent = seed == nil
+        // This process blocks in the watchdog and does not pump AppKit.
+        // After docking its NSScreen cache can describe the *old* desk
+        // indefinitely. Only the new controller may sample AppKit here.
+        // Files still reads this field from the health record.
+        record.independent = true
         let writer = try WindowSession.worker()
-        let guardian = Guardian(locks, authority, writer)
+        let guardian = Guardian(locks, IndependentStart(), writer)
         record.phase = .starting
         record.save()
         var counters: [Sampler] = []
@@ -215,31 +189,11 @@ enum LoginWM {
             [Sampler("guard-and-writer", [getpid(), writer.pid])].compactMap { $0 }
         }
         try guardian.run(.desktop, seconds: 0, expectedShortcuts: Shortcut.installed.count,
-                         profileRevision: snapshot.revision, resident: true, stop: stop, beforePause: {
-            // A one-time transfer must also revalidate the imported census
-            // in its original process before relinquishing the old writer.
-            if authority is Migration { try WindowSession.eligible() }
-            if let seed {
-                try seed.displays.validate()
-                let server = try ServerCut()
-                let after = try seed.compare(server)
-                guard after.homes, after.front, after.frames == seed.residents.count else {
-                    throw TrialError.inventory
-                }
-                // Seed even if the first native layout is interrupted or
-                // constrained. The future writer must re-match every row.
-                let cache = try Checkpoints()
-                let desk = try seed.proposed(server)
-                var observed: [ManagedWindow: Rect] = [:]
-                for item in seed.residents.values { observed[item.id] = try item.read(server) }
-                try NativeLedger(desk, frames: observed, login: cache.login).save(cache.url)
-            }
-        }, report: { event in
+                         profileRevision: snapshot.revision, resident: true, stop: stop, report: { event in
             let now = Clock.now
             switch event {
-            case .ready(let screens, let count):
+            case .ready(let screens, _):
                 record.screens = screens
-                record.imported = count
             case .active(let count):
                 if let issue = record.problem {
                     Activity.record(.info, .recovered, Cause(rawValue: issue.rawValue) ?? .unknown)
@@ -249,7 +203,6 @@ enum LoginWM {
                 record.problem = nil
                 record.latest = nil
                 record.costs = []
-                started = true
                 counters = meters()
                 counters.forEach { $0.read() }
                 lastSample = now
@@ -282,7 +235,6 @@ enum LoginWM {
 
 extension WindowSession {
     private struct LiveStatus: Encodable {
-        let incumbent: String
         let state: String
         let held: Bool
         let secondsAgo: Double?
@@ -292,7 +244,6 @@ extension WindowSession {
 
     static func status(json: Bool) throws {
         let lock = try Interlock()
-        let incumbent = IndependentStart.absent ? "absent" : String(describing: try Incumbent().mode())
         let state = try lock.state()
         let held = try lock.held()
         let record = SessionHealth.read()
@@ -300,18 +251,18 @@ extension WindowSession {
         let age = record.flatMap { $0.checked <= now ? Double(now - $0.checked) / 1e9 : nil }
         let active = held && record?.phase == .active && state == .armed
             && (record?.shortcuts ?? 0) > 0 && record?.shortcuts == record?.expectedShortcuts &&
-            (age ?? .infinity) < 35 && incumbent == "absent"
+            (age ?? .infinity) < 35
         if json {
-            let value = LiveStatus(incumbent: incumbent, state: String(describing: state),
+            let value = LiveStatus(state: String(describing: state),
                                    held: held, secondsAgo: age, active: active, login: record)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             print(String(decoding: try encoder.encode(value), as: UTF8.self))
         } else {
-            print("AeroSpace · \(incumbent)   Halcyon WM · \(active ? "active" : String(describing: state))")
+            print("Halcyon WM · \(active ? "active" : String(describing: state))")
             if active, let record {
                 let display = record.screens == 1 ? "display" : "displays"
-                print("\(record.screens) \(display) · \(record.shortcuts) shortcuts · \(record.independent ? "native login" : "imported desktop")")
+                print("\(record.screens) \(display) · \(record.shortcuts) shortcuts")
                 if let outline = record.latest?.outline {
                     print("Focus outline · \(outline.phase.rawValue) at last sample · \(outline.confirmations) confirmed · \(outline.holds) held")
                 }

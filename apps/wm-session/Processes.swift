@@ -47,11 +47,11 @@ package final class TrialChild {
     private var closed = false
     private var pending = Data()
 
-    package init(_ path: String, _ args: [String], subscription: Bool = false) throws {
+    package init(_ path: String, _ args: [String]) throws {
         let (host, peer) = try Channel.pair()
         defer { close(peer) }
         do {
-            pid = try BarChild.launch(path, args, input: subscription ? nil : peer, output: peer)
+            pid = try BarChild.launch(path, args, input: peer, output: peer)
             fd = host
         } catch {
             close(host)

@@ -30,9 +30,9 @@ manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
 graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
 assert dependencies("WindowManager") == {
     "WindowManager", "WindowSession", "HalcyonEvents", "HalcyonActivity", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
-    "BarSession", "KeyboardLink", "WorkspaceReports", "DesktopProfile", "HalcyonUI", "HalcyonAppearance",
+    "BarSession", "KeyboardLink", "DesktopProfile", "HalcyonUI", "HalcyonAppearance",
 }
-for name in ("StatusBar", "Halcyon", "ShadowDesktop", "DesktopPreview", "PlannerFixtures"):
+for name in ("StatusBar", "ShadowDesktop", "DesktopPreview", "PlannerFixtures"):
     assert not dependencies(name).intersection({"WindowSession", "OwnerDesktop", "WindowManager"})
 for name in ("halcyon-wm", "halcyon-wm-check"):
     run("codesign", "--verify", "--strict", folder / name)
@@ -96,9 +96,10 @@ for name in ("halcyon-bar", "halcyon-shadow", "halcyon-preview", "halcyon-captur
 run(binary, "help")
 for args in [[], ["trial", "5"], ["trial", "5", "--stats"], ["prove"], ["restore"], ["rollback"], ["login"], ["login-check"], ["trial"], ["trial", "0"], ["trial", "301"], ["trial", "10", "more"], ["prove", "5"],
              ["enable", "off"], ["run", "arbitrary"], ["baseline", "5", "--stats"], ["trial", "0", "--stats"],
-             ["trial", "5", "--stats", "--more"], ["restore", "--stats"], ["trial", "-1"], ["--help"]]:
+             ["trial", "5", "--stats", "--more"], ["restore", "--stats"], ["trial", "-1"], ["--help"],
+             ["check"], ["rehearse"], ["baseline", "30"]]:
     run(binary, *args, expected=64)
-for args in [["trial", "5"], ["prove"], ["restore"], ["rollback"]]:
+for args in [["trial", "5"], ["prove"], ["restore"], ["rollback"], ["check"], ["rehearse"], ["baseline", "30"]]:
     run(root / "tools/wm.sh", *args, expected=64)
 
 # A blocking guardian cannot own the AppKit screen list. The fresh worker
@@ -106,9 +107,7 @@ for args in [["trial", "5"], ["prove"], ["restore"], ["rollback"]]:
 # immediately before the authenticated rail becomes available.
 session = root / "apps/wm-session"
 login = (session / "Login.swift").read_text().split("private static func session(", 1)[1]
-independent = login.split("} else {", 1)[0]
-assert "if IndependentStart.absent" in independent
-assert not re.search(r"\b(?:preflight|DisplayCut)\(", independent)
+assert not re.search(r"\b(?:preflight|DisplayCut)\(", login.split("\nextension WindowSession", 1)[0])
 worker = (session / "Controller.swift").read_text().split("func run() async", 1)[1].split("private func attachRail", 1)[0]
 offset = 0
 for step in ["WindowSession.eligible(resuming: order)", "executor.prepare()", "executor.waitForRelease()",
@@ -186,25 +185,17 @@ for path in session.glob("*.swift"):
         assert not re.search(r"\bkill\(", source), path
     if path.name != "Accessibility.swift":
         assert not re.search(r"AXUIElement(SetAttributeValue|PerformAction)\(", source), path
-    if path.name != "Incumbent.swift":
-        assert ".terminate(" not in source
-        if path.name == "Entry.swift":
-            assert source.count("BarChild.capture(") == 1
-            assert 'BarChild.capture("/bin/launchctl", ["kickstart", "gui/\\(getuid())/io.halcyon.wm"]' in source
-        else:
-            assert "BarChild.capture" not in source
+    assert ".terminate(" not in source
+    if path.name == "Entry.swift":
+        assert source.count("BarChild.capture(") == 1
+        assert 'BarChild.capture("/bin/launchctl", ["kickstart", "gui/\\(getuid())/io.halcyon.wm"]' in source
+    else:
+        assert "BarChild.capture" not in source
     assert "openBackup" not in source and "Restore AeroSpace" not in source
     assert '["enable", "on"]' not in source and '"/usr/bin/open"' not in source
 link = (root / "integrations/keyboard-link/Commands.swift").read_text()
 assert link.count("Darwin.bind(") == link.count("Darwin.listen(") == 1
 assert not re.search(r"\bsocket\(|AF_INET|NWListener|URLSession|CGEvent|NSAppleScript|AXUIElement", link)
 assert link.count("sameSigner: true") == 2 and "expecting: .input" in link and "expecting: .writer" in link
-incumbent = (root / "apps/wm-session/Incumbent.swift").read_text()
-assert re.findall(r'client\.path, (\[.*?\])', incumbent) == [
-    '["subscribe", "mode-changed"]', '["subscribe", "mode-changed"]',
-    '["enable", "--fail-if-noop", "off"]',
-]
-assert incumbent.count("app.terminate()") == 1 and "guard try mode() == .disabled" in incumbent
-assert "app.bundleIdentifier ==" in incumbent and "lifetime.current" in incumbent
 assert '["enable", "on"]' not in binary.read_text(errors="ignore")
-print("PASS · isolated binaries, fixed handoff vocabulary, 83 reference emissions → 56 receivers, one scoped cursor transfer, no event injection")
+print("PASS · isolated binaries, fixed command vocabulary, 83 reference emissions → 56 receivers, one scoped cursor transfer, no event injection")

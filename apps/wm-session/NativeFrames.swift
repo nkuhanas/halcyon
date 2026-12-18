@@ -45,7 +45,6 @@ final class Grant {
         if let target, !target.life.current { throw WMFailure.identityChanged }
         guard !fences.revoked.load(ordering: .acquiring),
               !fences.suspended.load(ordering: .acquiring) else { throw TrialError.lost }
-        try IndependentStart.exclusive()
         guard Clock.now < until, peer.current, getppid() == peer.pid, !Wire.stopped,
               !fences.cancelled.load(ordering: .acquiring) else { throw TrialError.cancelled }
         if let issue = ForegroundGuard.current.refusal(during: kind) { throw issue }

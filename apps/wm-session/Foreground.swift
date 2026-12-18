@@ -17,7 +17,7 @@ package enum ForegroundGuard: Sendable {
 
     static var current: Self { Self(NSWorkspace.shared.frontmostApplication?.bundleIdentifier) }
 
-    // Start the handoff in a local app. Once an interactive session is
+    // Start the session in a local app. Once an interactive session is
     // running, a change of keyboard recipient never revokes the WM lease.
     package func refusal(during mode: TrialKind? = nil) -> TrialError? {
         switch self {
@@ -29,9 +29,9 @@ package enum ForegroundGuard: Sendable {
 
     // A running stream must not lock the owner out of the local workspace
     // receiver on native rebind. This only permits a read-only rejoin of a
-    // login-local checkpoint. A cold start or vendor import still waits.
-    package func canRejoin(_ order: Commission, nativeOnly: Bool, checkpoint: Bool) -> Bool {
-        self == .stream && order.valid && order.resident && order.independent && nativeOnly && checkpoint
+    // login-local checkpoint. A cold start still waits.
+    package func canRejoin(_ order: Commission, checkpoint: Bool) -> Bool {
+        self == .stream && order.valid && order.resident && order.independent && checkpoint
     }
 
     package func allows(_ command: Command) -> Bool {

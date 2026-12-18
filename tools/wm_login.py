@@ -53,7 +53,7 @@ def waiting_for_topology(state):
     # launchctl kickstart alone has no effect on a running, waiting guard.
     login = state.get("login") or {}
     return (state.get("state") == "dormant" and state.get("active") is False
-            and state.get("held") is False and state.get("incumbent") == "absent"
+            and state.get("held") is False
             and login.get("phase") == "waiting" and login.get("problem") == "topology"
             and login.get("shortcuts") == 0 and type(login.get("rebinds")) is int and login["rebinds"] >= 3)
 
@@ -100,19 +100,15 @@ class Host(MacHost):
         require(result.returncode == 0 and result.stdout.strip() == selected.encode("ascii"),
                 "The new WM could not load the selected profile. Existing writer unchanged.")
 
-    def stage(self, binary):
-        self.verify(binary)
-        run(str(binary), "rehearse", timeout=15)
-
     def active(self, binary, bar):
         row = self.status(binary)
-        if not row.get("active") or row["incumbent"] != "absent":
+        if not row.get("active"):
             return False
         login = row["login"]
         report = self.report(bar)
         view = report.get("view") or {}
         count = view.get("panels", 0)
-        return (routes_ready(login) and login["screens"] == count and (login["independent"] or login["imported"] > 0)
+        return (routes_ready(login) and login["screens"] == count
                 and report.get("mode") == "login" and report.get("state") == "active"
                 and report["checkedSecondsAgo"] <= 12 and view.get("nativeWM") is True
                 and count == view["confirmed"] == view["freshCounts"] == view["banks"] and
@@ -132,7 +128,6 @@ class Install:
         self.manifest = self.root / "installation.json"
         self.agents = home / "Library/LaunchAgents"
         self.agent = self.agents / (LABEL + ".plist")
-        self.conf = home / ".config/aerospace/aerospace.toml"
 
     @contextlib.contextmanager
     def lock(self):
@@ -203,10 +198,8 @@ class Install:
             prior = existing.get("signer")
             if existing["source"] == fresh and (prior or not local_signing):
                 return
-            state = self.host.status(self.binary)
-            if update:
-                require(state["incumbent"] == "absent", "Another WM is present")
-            else:
+            if not update:
+                state = self.host.status(self.binary)
                 require(not state.get("active") and not state.get("held") and
                         state["state"] in ("clean", "dormant", "armed", "preparing"),
                         "The current native writer still owns the desktop. Use tools/wm.sh update")
@@ -237,7 +230,6 @@ class Install:
                     # boot it out until the replacement signature verifies.
                     status = self.host.status(self.binary)
                     if update:
-                        require(status["incumbent"] == "absent", "Another WM became active")
                         if status.get("active") or status.get("held"):
                             self.check_refresh()
                     else:
@@ -271,7 +263,7 @@ class Install:
         # current login context while the existing shortcuts still work.
         self._check_login()
         status = self.host.status(self.binary)
-        require(status.get("active") and status.get("held") and status["incumbent"] == "absent",
+        require(status.get("active") and status.get("held"),
                 "WM ownership changed during preflight. Update deferred.")
 
     def _check_login(self):
@@ -297,8 +289,8 @@ class Install:
                 # A key press, lock or Moonlight activation can race the
                 # handoff. Keep an existing native registration supervised.
                 # The controller will wait for eligibility before arming.
-                # No such exception for first install, migration, or AX denial.
-                if not (relaunch and old == "native" and state["incumbent"] == "absent"):
+                # No such exception for first install or AX denial.
+                if not (relaunch and old == "native"):
                     raise
             if relaunch and loaded and waiting_for_topology(state):
                 # The independent login-context probe passed on the current
@@ -317,12 +309,6 @@ class Install:
                     return
                 else:
                     raise Failure("WM state changed during repair. Check tools/wm.sh status")
-            if state["incumbent"] == "enabled":
-                self.host.stage(self.binary)
-            if state["incumbent"] != "absent" and self.conf.exists():
-                lines = checked(self.conf.resolve()).read_text().splitlines()
-                require([x for x in lines if x.startswith("start-at-login")] == ["start-at-login = false"],
-                        "Disable incumbent autostart in the managed dotfiles before enabling the login WM")
             if old is None:
                 put(self.agent, job(self.binary))
             if loaded:

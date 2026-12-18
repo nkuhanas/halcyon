@@ -11,36 +11,6 @@ package protocol Pausable: AnyObject {
     func checkRelease() throws
 }
 
-final class Migration: Pausable {
-    let incumbent: Incumbent
-    let initialMode: Mode
-    var pid: pid_t { initialMode == .enabled ? incumbent.lifetime.pid : 0 }
-    var birth: UInt64 { initialMode == .enabled ? incumbent.lifetime.birth : 0 }
-    private var subscription: TrialChild?
-    init(_ incumbent: Incumbent, mode: Mode) {
-        self.incumbent = incumbent
-        initialMode = mode
-    }
-
-    func confirm() throws { subscription = try incumbent.monitor(initialMode) }
-
-    func pause() throws {
-        guard let subscription, subscription.quiet else { throw TrialError.lost }
-        if initialMode == .enabled {
-            try incumbent.pause()
-            guard try Mode.read(subscription.line(until: Clock.now + 1_000 * Clock.ms)) == .disabled else {
-                throw TrialError.pauseFailed
-            }
-        }
-        guard subscription.quiet, incumbent.lifetime.current else { throw TrialError.lost }
-        subscription.stop()
-        self.subscription = nil
-        try incumbent.retire()
-    }
-
-    func checkRelease() throws { try IndependentStart.exclusive() }
-}
-
 final class Interrupts {
     let cancelled = Atomic<Bool>(false)
     private var sources = [any DispatchSourceSignal]()

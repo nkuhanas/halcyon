@@ -88,8 +88,10 @@ The additional [restart cases](../../../../tests/wm/ParkedSplit.swift) use indep
 python3 -B tests/wm_cutover.py                    # archival integrity only
 python3 -B tests/wm_cutover.py --require-targets  # ordinary synthetic plan p95
 tools/build.sh release halcyon-wm-check
-python3 -IB tests/bench/wm.py --compare /path/to/arch-hyprland-dotfiles/macos/scripts
+python3 -IB tests/bench/wm.py
 ```
+
+The archived legacy rows came from the `--compare` mode in the [last revision with it](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tests/bench/wm.py). It was removed on 2026-12-18.
 
 For live measurements use `tools/apps.sh status` first, `tools/profile-desktop.sh --live` twice if repeating the pair, and `tools/wm.sh status --json` for aggregate counters before and after each pair. Each sampler invocation covers two minutes and requires the same process graph at both ends. Only whitelisted numeric observations belong here. Never archive the complete health file, a private profile, a live window map, a screenshot or signing material.
 

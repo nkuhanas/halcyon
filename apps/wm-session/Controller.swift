@@ -78,10 +78,6 @@ final class Controller {
                 try attachRail(state)
             }
             railState = state
-            if order.kind == .desktop, !order.independent, ForegroundGuard.current == .local,
-               let state, !state.occupied.contains(state.selected) {
-                landing.show(state.selected, on: topology)
-            }
             lastPointer = topology.pointer()
             try Wire.report(.active(shortcuts: count))
             active = true
