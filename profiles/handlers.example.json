@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "handlers": [
+    { "app": "com.example.mail", "schemes": ["mailto"], "extensions": ["eml"] },
+    { "app": "com.example.viewer", "extensions": ["png", "jpg", "webp"] }
+  ]
+}

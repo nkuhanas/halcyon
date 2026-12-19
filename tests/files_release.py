@@ -5,7 +5,7 @@ import plistlib
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import apps
@@ -90,6 +90,38 @@ class FileRelease(unittest.TestCase):
                 self.install.command(["folder-default"])
             commands.assert_not_called()
 
+    def test_handlers(self):
+        self.install.maintain("install", self.source)
+        plan = b'{"version": 1}'
+        binary = str(self.image)
+
+        def outcome(check, applied=0):
+            def run(*args, **options):
+                self.assertEqual(options.get("data"), plan if args[0] == binary else None)
+                code = check if args[1:] == ("handlers",) else applied if args[0] == binary else 0
+                return MagicMock(returncode=code, stdout=b"fake")
+            return run
+
+        with patch.object(files, "run", side_effect=outcome(1)) as commands, patch("builtins.print"):
+            with self.assertRaises(SystemExit):
+                self.install.handlers(plan, apply=False)
+            self.assertEqual(commands.call_count, 1)
+            commands.side_effect = outcome(0)
+            self.install.handlers(plan, apply=True)
+            self.assertEqual(commands.call_count, 2)  # already current, so no backup or change
+            commands.reset_mock()
+            commands.side_effect = outcome(1)
+            self.install.handlers(plan, apply=True)
+            calls = [call.args[:3] for call in commands.call_args_list]
+            self.assertEqual(calls[0], (binary, "handlers"))
+            self.assertEqual(calls[1][:2], ("/usr/bin/defaults", "export"))
+            self.assertEqual(calls[2], (binary, "handlers", "--apply"))
+            self.image.write_bytes(b"unsigned")
+            commands.reset_mock()
+            with self.assertRaises(release.Failure):
+                self.install.handlers(plan, apply=True)
+            commands.assert_not_called()
+
     def test_dispatch(self):
         with patch.object(apps.Apps, "maintain") as maintain:
             apps.main(["install", "files"])
@@ -97,6 +129,12 @@ class FileRelease(unittest.TestCase):
         with patch.object(files.Install, "command") as request:
             apps.main(["files", "folder-default"])
             request.assert_called_once_with(["folder-default"])
+        with patch.object(files.Install, "handlers") as request:
+            apps.main(["files", "handlers", "check", str(self.source.resolve())])
+            request.assert_called_once_with(b"first", False)
+            with self.assertRaises(release.Failure):  # apply reads only the private plan
+                apps.main(["files", "handlers", "apply", str(self.source.resolve())])
+            request.assert_called_once()
 
 
 if __name__ == "__main__":

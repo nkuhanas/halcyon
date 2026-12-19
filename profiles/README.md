@@ -50,6 +50,18 @@ tools/apps.sh system status                              # read aggregate state,
 
 The checked plan is private to the user and profile ID. Staging records the current boot and login. The next bar start reads it. Only a new login runs the enabled actions automatically. Changing the plan requires staging it again. Turning off login actions in **Settings → System** persists for that profile, without disabling the bar or changing an active connection. See [migration, recovery and verification](../docs/phases/Services/README.md).
 
+## File handlers
+
+List the app that opens each document extension and URL scheme in `profiles/local/handlers.json`. Start with the structure of the [public fixture](handlers.example.json). Give each app's bundle ID once, with lowercase `extensions` without the dot and optional `schemes`. An extension or scheme belongs to one app. Web schemes such as `http` and `https` remain the browser choice and are refused.
+
+```sh
+tools/apps.sh files handlers check profiles/handlers.example.json  # read-only comparison
+tools/apps.sh files handlers check                                 # the private plan
+tools/apps.sh files handlers apply                                 # save prior handlers, apply and confirm
+```
+
+The plan lists extensions, not type identifiers. Each check uses the type macOS currently declares for the extension. Each listed app must declare that type. A broad or executable type is refused, including a macro-enabled Office document that macOS treats as executable. Apply changes nothing while any entry is unavailable or refused. Handlers that later drift, for example after a new app claims a type, show as `change` in the next check.
+
 ## Keyboard
 
 Open **Clock → Halcyon Settings → Keyboard**. Search for an action or shortcut. Select two actions to swap their shortcuts, then **Apply changes**. For example, swapping two workspaces exchanges every alias for those actions, including their application exceptions. **Revert** drops the draft. **Profile defaults** prepares a reset that still needs Apply. The editor supports desktop and capture actions. Edit physical roles, device matches and app conditions in the private base map.

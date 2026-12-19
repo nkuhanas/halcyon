@@ -21,6 +21,7 @@ enum Offline {
         try routing()
         try targets(root)
         try palettes(root)
+        try handlers()
         try require(FileDefaults.Viewer(preference: nil) == .system &&
                     FileDefaults.Viewer(preference: "com.apple.finder") == .system &&
                     FileDefaults.Viewer(preference: "io.halcyon.files") == .halcyon &&
@@ -37,6 +38,28 @@ enum Offline {
         try require(DesktopTerminal.browseHome(home: root, host: host) == ["-e", host.path, "host", "home"],
                     "one literal host path and no extra shell")
         print("PASS · native document type guard, standalone Yazi and managed Caps+E")
+    }
+
+    static func handlers() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../profiles/handlers.example.json")
+        let plan = try HandlerPlan.decode(Data(contentsOf: fixture))
+        try require(plan.targets.map(\.target.name) == [".eml", "mailto:", ".png", ".jpg", ".webp"], "fixture targets")
+        let one = #"{ "app": "com.example.one", "extensions": ["pdf"] }"#
+        for (name, rows) in [("version", nil), ("unknown key", #"{ "app": "com.example.a", "types": ["public.png"] }"#),
+                             ("shared extension", #"{ "app": "com.example.two", "extensions": ["pdf"] }"#),
+                             ("same app twice", #"{ "app": "com.example.one", "schemes": ["mailto"] }"#),
+                             ("browser scheme", #"{ "app": "com.example.b", "schemes": ["https"] }"#),
+                             ("upper case", #"{ "app": "com.example.c", "extensions": ["PNG"] }"#),
+                             ("dotted extension", #"{ "app": "com.example.c", "extensions": [".png"] }"#),
+                             ("newline", #"{ "app": "com.example.c", "extensions": ["png\n"] }"#),
+                             ("bundle", #"{ "app": "example", "extensions": ["png"] }"#),
+                             ("empty", #"{ "app": "com.example.d", "extensions": [], "schemes": [] }"#)] {
+            let version = rows == nil ? 2 : 1
+            let json = #"{ "version": \#(version), "handlers": [\#(one)\#(rows.map { ", " + $0 } ?? "")] }"#
+            try rejects("handler plan · " + name) { _ = try HandlerPlan.decode(Data(json.utf8)) }
+        }
+        _ = try HandlerPlan.decode(Data(#"{ "version": 1, "handlers": [\#(one)] }"#.utf8))
     }
 
     static func workspace() throws {

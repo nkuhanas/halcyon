@@ -68,7 +68,7 @@ package enum FileDefaults {
         else { throw Failure.unconfirmed }
     }
 
-    package enum Failure: Error { case unavailable, unconfirmed }
+    package enum Failure: Error { case unavailable, unconfirmed, invalid }
 
     package static func allowed(_ type: UTType) -> Bool {
         type.isDeclared && !type.isDynamic && type.conforms(to: .data) && type.preferredFilenameExtension != nil
@@ -91,5 +91,97 @@ package enum FileDefaults {
         guard candidates(type).contains(app) else { throw Failure.unavailable }
         try await NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type)
         guard handler(type) == app else { throw Failure.unconfirmed }
+    }
+}
+
+/// Which installed app opens each listed extension and URL scheme. Extensions,
+/// never type identifiers: each check resolves the type the system declares now.
+package struct HandlerPlan: Codable, Equatable, Sendable {
+    package struct Entry: Codable, Equatable, Sendable {
+        package let app: String
+        package let extensions: [String]?
+        package let schemes: [String]?
+    }
+    package let version: Int
+    package let handlers: [Entry]
+
+    package enum Target: Hashable, Sendable {
+        case file(String), scheme(String)
+        package var name: String {
+            switch self { case .file(let name): "." + name; case .scheme(let name): name + ":" }
+        }
+    }
+
+    /// Refused: a broad or executable type, such as a macro-enabled document, that Halcyon never assigns.
+    package enum State: String, Sendable { case current, change, unavailable, refused }
+
+    // Web and file schemes stay the owner's browser choice.
+    private static let reserved: Set = ["http", "https", "file", "ftp", "about", "data", "blob", "javascript"]
+
+    package var targets: [(app: String, target: Target)] {
+        handlers.flatMap { entry in
+            (entry.extensions ?? []).map { (entry.app, Target.file($0)) } + (entry.schemes ?? []).map { (entry.app, .scheme($0)) }
+        }
+    }
+
+    package static func decode(_ data: Data) throws -> Self {
+        guard (1...65_536).contains(data.count),
+              let plan = try? JSONDecoder().decode(Self.self, from: data),
+              let original = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
+              let normalized = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(plan)) as? NSDictionary,
+              original == normalized, plan.version == 1, (1...32).contains(plan.handlers.count),
+              Set(plan.handlers.map(\.app)).count == plan.handlers.count,
+              plan.handlers.allSatisfy({ entry in
+                  (try? /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/.wholeMatch(in: entry.app)) != nil
+                      && !((entry.extensions ?? []) + (entry.schemes ?? [])).isEmpty }) else { throw FileDefaults.Failure.invalid }
+        let targets = plan.targets.map(\.target)
+        guard targets.count <= 512, Set(targets).count == targets.count, targets.allSatisfy({ target in
+            switch target {
+            case .file(let name): (try? /[a-z0-9]{1,16}/.wholeMatch(in: name)) != nil
+            case .scheme(let name): (try? /[a-z][a-z0-9+.-]{0,31}/.wholeMatch(in: name)) != nil && !reserved.contains(name)
+            }
+        }) else { throw FileDefaults.Failure.invalid }
+        return plan
+    }
+
+    @MainActor
+    private static func resolve(_ app: String, _ target: Target) -> (state: State, candidate: URL?) {
+        func id(_ url: URL?) -> String? { url.flatMap { Bundle(url: $0)?.bundleIdentifier } }
+        let handler: String?, candidate: URL?
+        switch target {
+        case .file(let name):
+            guard let type = UTType(filenameExtension: name), type.isDeclared else { return (.unavailable, nil) }
+            guard FileDefaults.allowed(type) else { return (.refused, nil) }
+            (handler, candidate) = (id(FileDefaults.handler(type)), FileDefaults.candidates(type).first { id($0) == app })
+        case .scheme(let name):
+            guard let url = URL(string: name + ":") else { return (.unavailable, nil) }
+            (handler, candidate) = (id(NSWorkspace.shared.urlForApplication(toOpen: url)),
+                                    NSWorkspace.shared.urlsForApplications(toOpen: url).first { id($0) == app })
+        }
+        return (handler == app ? .current : candidate == nil ? .unavailable : .change, candidate)
+    }
+
+    @MainActor
+    package func check() -> [(app: String, target: Target, state: State)] {
+        targets.map { ($0.app, $0.target, Self.resolve($0.app, $0.target).state) }
+    }
+
+    /// Checks every target before changing any, then confirms the whole plan.
+    @MainActor
+    package func apply() async throws -> Int {
+        let pending = targets.map { ($0, Self.resolve($0.app, $0.target)) }.filter { $0.1.state != .current }
+        guard pending.allSatisfy({ $0.1.state == .change }) else { throw FileDefaults.Failure.unavailable }
+        for ((_, target), found) in pending {
+            guard let app = found.candidate else { continue }
+            switch target {
+            case .file(let name):
+                guard let type = UTType(filenameExtension: name) else { throw FileDefaults.Failure.unavailable }
+                try await NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type)
+            case .scheme(let name):
+                try await NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: name)
+            }
+        }
+        guard check().allSatisfy({ $0.state == .current }) else { throw FileDefaults.Failure.unconfirmed }
+        return pending.count
     }
 }

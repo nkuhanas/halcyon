@@ -65,9 +65,10 @@ def put(path, data, mode=0o600):
         Path(tmp).unlink(missing_ok=True)
 
 
-def run(*args, codes=(0,), timeout=6):
+def run(*args, codes=(0,), timeout=6, data=None):
+    stdin = {"stdin": subprocess.DEVNULL} if data is None else {"input": data}
     try:
-        result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+        result = subprocess.run(args, **stdin, capture_output=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise Failure("Could not finish " + Path(args[0]).name) from err
     require(result.returncode in codes, f"{Path(args[0]).name} {args[1]} failed ({result.returncode})")

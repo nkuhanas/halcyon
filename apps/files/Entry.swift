@@ -15,6 +15,7 @@ enum FilesMain {
       browse /folder [--json]    Open in Yazi
       reveal /file [--json]      Hover a file in its parent without opening it
       theme                      Refresh registered Yazi palettes
+      handlers [--apply] < plan  Check or apply the default apps a handler plan lists
     Folder registration is separate from installation. Use Halcyon Settings → Files.
     """
 
@@ -35,6 +36,39 @@ enum FilesMain {
         return fd
     }
 
+    private static func handlers(apply: Bool) -> Never {
+        guard let data = try? FileHandle.standardInput.readToEnd(),
+              let plan = try? HandlerPlan.decode(data) else {
+            print("Invalid handler plan")
+            exit(65)
+        }
+        let report = { (rows: [(app: String, target: HandlerPlan.Target, state: HandlerPlan.State)]) in
+            for row in rows where row.state != .current { print("\(row.state.rawValue) · \(row.target.name) · \(row.app)") }
+            let count = { (state: HandlerPlan.State) in rows.filter { $0.state == state }.count }
+            print("File handlers · \(count(.current)) current · \(count(.change)) to change · \(count(.unavailable)) unavailable"
+                  + (count(.refused) > 0 ? " · \(count(.refused)) refused as executable or broad types" : ""))
+        }
+        let rows = plan.check()
+        guard apply else {
+            report(rows)
+            exit(rows.allSatisfy { $0.state == .current } ? 0 : 1)
+        }
+        Task { @MainActor in
+            do {
+                let changed = try await plan.apply()
+                print("File handlers · \(changed) changed · \(rows.count) verified")
+                exit(0)
+            } catch {
+                report(plan.check())
+                print(error as? FileDefaults.Failure == .unavailable
+                      ? "Nothing changed. Install each unavailable app or remove refused entries, then retry."
+                      : "File handlers not confirmed. Run the check again.")
+                exit(1)
+            }
+        }
+        dispatchMain()
+    }
+
     static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
         if args == ["--help"] { print(help); return }
@@ -43,6 +77,7 @@ enum FilesMain {
             exit(75)
         }
         defer { close(lease) }
+        if args == ["handlers"] || args == ["handlers", "--apply"] { handlers(apply: args.count == 2) }
         guard let profile = ProfileSnapshot.installed?.profile else {
             print("Halcyon Files needs an installed desktop profile.")
             exit(78)

@@ -55,7 +55,9 @@ tools/apps.sh update files        # subsequent signed release
 tools/apps.sh files status
 ```
 
-`tools/apps.sh files folder-default` makes one explicit [macOS association request](https://developer.apple.com/documentation/appkit/nsworkspace/setdefaultapplication%28at%3Atoopen%3Acompletion%3A%29). This is a separate owner action. Settings exposes that choice and the separate viewer switch. No install command silently claims a handler. Updates to Capture, Settings, the bar and the WM follow their existing release paths.
+`tools/apps.sh files folder-default` makes one explicit [macOS association request](https://developer.apple.com/documentation/appkit/nsworkspace/setdefaultapplication%28at%3Atoopen%3Acompletion%3A%29). This is a separate owner action. Settings exposes that choice and the separate viewer switch. No install command silently claims a handler.
+
+`tools/apps.sh files handlers check` compares the [handler plan](../../../profiles/README.md#file-handlers) with Launch Services without changing it. `tools/apps.sh files handlers apply` saves the prior handlers privately, applies the plan and confirms it. Like `folder-default`, this is a separate owner action. See [D55](../../deltas/HAL-DELTA-0034.md). Updates to Capture, Settings, the bar and the WM follow their existing release paths.
 
 [The overlay](../../../apps/files-session/Palette.swift) lives in `~/Library/Application Support/Halcyon/Files/<profile digest>/`. It links to the normal config, openers, plugins and keymap. The original `~/.config/yazi/theme.toml` remains available for standalone use. Registered sessions read the new theme on a clock or Settings change. Color reload does not reassign a tab. Use `tools/apps.sh files theme` to retry a missed palette refresh.
 

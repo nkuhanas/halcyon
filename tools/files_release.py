@@ -1,6 +1,7 @@
 """On-demand directory handler. Installation alone never claims a default."""
 from pathlib import Path
 import plistlib
+import time
 
 import bundle_release as bundle
 from personal_release import FILES, MacHost, require, run
@@ -44,5 +45,21 @@ class Install(bundle.Install):
         result = run(str(self.app / self.binary), *args, timeout=150 if args == ["folder-default"] else 12,
                      codes=(0, 1, 2))
         print(result.stdout.decode().strip())
+        if result.returncode:
+            raise SystemExit(result.returncode)
+
+    def handlers(self, plan, apply):
+        with self.exclusive():
+            self.verify()
+        binary = str(self.app / self.binary)
+        result = run(binary, "handlers", data=plan, timeout=12, codes=(0, 1, 65))
+        print(result.stdout.decode().strip())
+        if result.returncode == 1 and apply:
+            # Launch Services has no transaction. Keep the prior handlers privately.
+            backup = self.root / time.strftime("launchservices-%Y%m%dT%H%M%S.plist")
+            run("/usr/bin/defaults", "export", "com.apple.LaunchServices/com.apple.launchservices.secure", str(backup))
+            print("Prior handlers · " + str(backup))
+            result = run(binary, "handlers", "--apply", data=plan, timeout=150, codes=(0, 1))
+            print(result.stdout.decode().strip())
         if result.returncode:
             raise SystemExit(result.returncode)

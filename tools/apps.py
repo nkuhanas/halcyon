@@ -23,7 +23,7 @@ from personal_release import (BAR, WM, INPUT, SETTINGS, PRODUCTS, Failure, enrol
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "profiles/local/profile.json"
 USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install {capture|input|settings|files} | "
-         "files {status|theme|folder-default|browse /folder|reveal /file} | "
+         "files {status|theme|folder-default|handlers {check [FILE]|apply}|browse /folder|reveal /file} | "
          "keyboard {check|install|apply|status|enable|bypass} | "
          "input {check|verify|enable} | {update|repair} {bar|wm|capture|input|settings|files|all} | "
          "system {check [FILE]|install|status} | profile {check [FILE]|install|apply}")
@@ -291,6 +291,9 @@ def main(args):
         apps.signing_check(pin)
     elif args == ["enroll"]:
         apps.enroll()
+    elif args[:2] == ["files", "handlers"] and (args[2:] in (["check"], ["apply"]) or len(args) == 4 and args[2] == "check"):
+        source = Path(args[3]) if len(args) == 4 else PROFILE.parent / "handlers.json"
+        apps.files.handlers(profiles.read_file(source, 65536), args[2] == "apply")
     elif len(args) >= 2 and args[0] == "files":
         apps.files.command(args[1:])
     elif len(args) == 2 and args[0] == "keyboard":
