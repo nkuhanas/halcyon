@@ -61,6 +61,45 @@ class Suite(unittest.TestCase):
         self.assertEqual(self.apps.bar.mock_calls, [])
         self.assertEqual(self.apps.wm.mock_calls, [])
 
+    def test_update_all_selects_a_new_profile_format(self):
+        release.enroll_signer(self.root, self.host, self.pin)
+        order = []
+        for name in ("files", "settings", "capture", "input"):
+            target = MagicMock()
+            target.enrolled.return_value = True
+            target.maintain.side_effect = lambda *_, name=name: order.append(name) or {"installed": name}
+            setattr(self.apps, name, target)
+        self.apps.input.summary.return_value = "ready"
+        self.apps.bar.stage.side_effect = lambda _: order.append("bar")
+        self.apps.bar.verify_binary.return_value = {"installed": "bar"}
+        self.apps.wm.enable.side_effect = lambda **_: order.append("wm")
+        self.apps.wm.verify.return_value = {"installed": "wm"}
+        self.apps.wm.current.return_value = "native"
+        candidate = MagicMock()
+        old = release.Failure("Invalid profile · version")
+        with patch.object(apps, "build", side_effect=lambda name: Path(name)), patch("builtins.print"), \
+                patch.object(apps.profiles, "current", side_effect=old), \
+                patch.object(apps.profiles, "validate", return_value=candidate) as validate, \
+                patch.object(self.apps, "select_profile", side_effect=lambda *_: order.append("profile")):
+            self.apps.maintain("update", "all")
+            validate.assert_called_once_with(Path("profile"), apps.PROFILE)
+        # Input last: its readiness needs a WM on the selected profile.
+        self.assertEqual(order, ["profile", "files", "settings", "capture", "bar", "wm", "input"])
+        # An unedited private profile, any other unreadable profile, or a single app, changes nothing.
+        order.clear()
+        with patch.object(apps, "build", side_effect=lambda name: Path(name)), \
+                patch.object(apps.profiles, "current", side_effect=old), \
+                patch.object(apps.profiles, "validate", side_effect=old), \
+                self.assertRaisesRegex(release.Failure, "Edit profiles/local/profile.json"):
+            self.apps.maintain("update", "all")
+        self.assertEqual(order, [])
+        for scope, error in (("all", release.Failure("Invalid profile · banks")), ("wm", old)):
+            order.clear()
+            with patch.object(apps, "build", side_effect=lambda name: Path(name)), \
+                    patch.object(apps.profiles, "current", side_effect=error), self.assertRaises(release.Failure):
+                self.apps.maintain("update", scope)
+            self.assertEqual(order, [])
+
     def test_repair_is_local(self):
         release.enroll_signer(self.root, self.host, self.pin)
         self.apps.bar.verify_binary.return_value = {"installed": "fixture"}

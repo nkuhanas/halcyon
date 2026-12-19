@@ -254,7 +254,14 @@ class Install:
     def check_refresh(self):
         # The candidate has already been signed and checked. Probe the
         # current login context while the existing shortcuts still work.
-        self._check_login()
+        # A WM that cannot read the selected profile can neither run that
+        # probe nor restart. The replacement probes before it starts.
+        try:
+            self.host.check_profile(self.binary, self.root.parent)
+        except Failure:
+            pass
+        else:
+            self._check_login()
         status = self.host.status(self.binary)
         require(status.get("active") and status.get("held"),
                 "WM ownership changed during preflight. Update deferred.")

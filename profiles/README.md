@@ -20,6 +20,8 @@ The application support directory `~/Library/Application Support/Halcyon/Profile
 
 ## Version 2
 
+A release that changes the format refuses the earlier profile with `Invalid profile · version`. Edit `profiles/local/profile.json` for the new format, then run `tools/apps.sh update all`. It builds everything first, selects the edited profile and then replaces each app, with Input last. The WM shortcuts pause only while the WM and Input restart.
+
 | Field | Meaning |
 | --- | --- |
 | `version`, `id` | Version 2 and a stable lowercase identifier for preferences |

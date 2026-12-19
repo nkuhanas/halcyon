@@ -217,16 +217,28 @@ class Apps:
     def maintain(self, operation, scope):
         selected = (scope,)
         if scope == "all":
-            selected = ("bar", "wm")
-            for name in ("capture", "settings", "input", "files"):
-                if getattr(self, name).enrolled():
-                    selected = (name, *selected)
+            # Input goes last: it is ready only once linked to a WM on the selected profile.
+            selected = (*(name for name in ("files", "settings", "capture") if getattr(self, name).enrolled()),
+                        "bar", "wm", *(("input",) if self.input.enrolled() else ()))
         require(shared_pin(self.root), "First enroll the existing signed WM with tools/apps.sh enroll")
         # Build every selected target before interrupting either. Upgrade one
         # at a time so a verified bar is available for the WM health check.
         sources = {name: build(name) for name in selected} if operation in ("update", "install") else {}
         if sources:
-            profiles.current(build("profile"), self.root)
+            tool = build("profile")
+            try:
+                profiles.current(tool, self.root)
+            except Failure as error:
+                # A new profile format. Select the edited private profile now,
+                # just before the apps that can read it replace the old ones.
+                advice = f"{error}. Edit profiles/local/profile.json for this build, then run tools/apps.sh update all"
+                require(str(error) == "Invalid profile · version" and scope == "all", advice)
+                try:
+                    candidate = profiles.validate(tool, PROFILE)
+                except Failure as invalid:
+                    raise Failure(advice) from invalid
+                self.select_profile("install", tool, candidate)
+                print("Profile selected for the new format · " + candidate.summary())
         for name in selected:
             if name in ("capture", "input", "settings", "files"):
                 record = getattr(self, name).maintain(operation, sources.get(name))

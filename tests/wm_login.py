@@ -41,7 +41,7 @@ class Fixtures:
 
     def check_profile(self, binary, root):
         self.verify(binary)
-        if self.fail == "profile":
+        if self.fail == "profile" or (self.fail == "format" and binary.read_bytes() == b"first"):
             raise wm.Failure("profile preflight failed")
 
     def probe(self, path):
@@ -225,6 +225,18 @@ class LoginTests(unittest.TestCase):
         self.assertEqual(self.host.history[-5:], ["local", "check", "unload", "check", "login"])
         self.assertEqual(t.binary.read_bytes(), b"second")
         self.assertEqual(t.current(), "native")
+
+    def test_update_across_a_profile_format(self):
+        t = self.target
+        t.prepare(self.source, local_signing=True)
+        t.enable()
+        self.source.write_bytes(b"second")
+        # The running WM cannot read the newly selected profile. Only the replacement probes.
+        self.host.fail = "format"
+        t.prepare(self.source, update=True)
+        t.enable(relaunch=True)
+        self.assertEqual(self.host.history[-4:], ["local", "unload", "check", "login"])
+        self.assertEqual(t.binary.read_bytes(), b"second")
 
     def test_moonlight_before_or_during_signed_refresh(self):
         t = self.target

@@ -43,9 +43,11 @@ The owner has not yet confirmed everyday typing, shortcuts or a new login.
 
 ### Open
 
-The updater has no path for a profile format change. Both its Input gate and its WM pre-check assume the running apps can read the newly selected profile. Until that is fixed, a future format change needs this order:
+The updater had no path for a profile format change. Both its Input gate and its WM pre-check assumed the running apps could read the newly selected profile. This deployment therefore needed a manual order:
 
 1. Install the profile.
 2. Update Files, Input, the bar, Settings and Capture.
 3. Stop the WM login job.
 4. Update the WM.
+
+The owner then asked for a one-step path, added later on 2026-12-18. If the new build reports `Invalid profile · version` for the selected profile, `tools/apps.sh update all` now selects the edited private profile after its builds. It updates Input last, after the WM. It skips the old WM's login probe when that WM cannot read the selected profile, because the replacement probes before it starts. A single-app update still refuses an unreadable profile.
