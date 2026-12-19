@@ -27,4 +27,25 @@ Install the new profile, then update all apps straight away. The running apps ca
 
 ## Evidence and limits
 
-Offline checks are recorded in the commit history. A passing suite does not establish acceptance. Deployment evidence is recorded below once observed.
+At `4b06b2e`, in a separate checkout, all nine `tools/verify-*.sh` suites passed, as did `tools/verify-offline.sh`. The one exception was `tools/verify-activity.sh`, which failed once while release builds were loading the CPU and then passed three reruns. D54 does not touch Activity. A passing suite does not establish acceptance.
+
+### Deployment · 2026-12-18 Pacific
+
+- The private profile moved to version 2 by deleting its 56 bindings. A backup stays beside it in the ignored directory.
+- The private keyboard map compiled against the new routes: 711 positions, 203 rules and 60 WM actions.
+- `tools/apps.sh update all` stopped after Files. Its Input step waits for Input to link to the WM, and the running WM could not read the new profile.
+- The bar, Settings and Capture were updated one at a time.
+- The in-place WM update first runs the installed WM's login check, which failed for the same reason. The owner approved stopping the old WM login job, then `tools/apps.sh update wm` installed, checked and started the new one.
+- WM shortcuts were unavailable from the Input update until the new WM started.
+- Afterwards every app reported the new profile, Input reported **keys + WM ready** and the WM admitted keyboard requests. The installed WM imports no hotkey registration symbols.
+
+The owner has not yet confirmed everyday typing, shortcuts or a new login.
+
+### Open
+
+The updater has no path for a profile format change. Both its Input gate and its WM pre-check assume the running apps can read the newly selected profile. Until that is fixed, a future format change needs this order:
+
+1. Install the profile.
+2. Update Files, Input, the bar, Settings and Capture.
+3. Stop the WM login job.
+4. Update the WM.
