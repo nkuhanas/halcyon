@@ -205,7 +205,9 @@ private final class Connection {
     deinit { sqlite3_close_v2(handle) }
 
     func configure() throws {
-        sqlite3_busy_timeout(handle, 100)
+        // Writers run on a background drain and would otherwise drop events
+        // whenever several apps log at once under load. Readers stay short.
+        sqlite3_busy_timeout(handle, writable ? 2000 : 100)
         sqlite3_limit(handle, SQLITE_LIMIT_LENGTH, 32_768)
         try run("PRAGMA trusted_schema=OFF; PRAGMA cache_size=-128; PRAGMA temp_store=MEMORY;")
         if writable {
