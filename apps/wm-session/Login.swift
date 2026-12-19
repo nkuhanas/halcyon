@@ -20,8 +20,6 @@ struct SessionHealth: Codable {
     var phase: Phase
     var checked = Clock.now
     var independent = false
-    var shortcuts = 0
-    var expectedShortcuts: Int?
     var profileRevision: String?
     var screens = 0
     var costs: [Cost] = []
@@ -91,7 +89,7 @@ enum LoginWM {
 
     @MainActor private static func checkInstallation() throws {
         guard installed else { throw TrialError.lease }
-        guard !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
+        guard ProfileSnapshot.installed != nil else { throw TrialError.incompatible }
         guard NativeWindow.trusted else { throw TrialError.access }
     }
 
@@ -131,7 +129,6 @@ enum LoginWM {
                     // last frame issue can predate the interruption.
                     record.lastWorkerFrameIssue = record.latest?.failure == issue ? record.latest?.recovery?.lastIssue : nil
                 }
-                record.shortcuts = 0
                 guard let wait = lifecycle.next(issue, wasActive: record.phase == .active) else {
                     Activity.record(issue == .writerCrash ? .crash : .error, .failed, cause)
                     record.phase = .failed
@@ -153,15 +150,13 @@ enum LoginWM {
         }
         record.phase = .stopped
         record.problem = nil
-        record.shortcuts = 0
         record.save()
     }
 
     @MainActor private static func session(_ record: inout SessionHealth, stop: () -> Bool) throws {
         try checkInstallation()
-        guard let snapshot = ProfileSnapshot.installed else { throw TrialError.shortcut }
+        guard let snapshot = ProfileSnapshot.installed else { throw TrialError.incompatible }
         record.profileRevision = snapshot.revision
-        record.expectedShortcuts = Shortcut.installed.count
         let locks = try Interlock()
         // This process blocks in the watchdog and does not pump AppKit.
         // After docking its NSScreen cache can describe the *old* desk
@@ -178,18 +173,16 @@ enum LoginWM {
         func meters() -> [Sampler] {
             [Sampler("guard-and-writer", [getpid(), writer.pid])].compactMap { $0 }
         }
-        try guardian.run(expectedShortcuts: Shortcut.installed.count, profileRevision: snapshot.revision,
-                         stop: stop, report: { event in
+        try guardian.run(profileRevision: snapshot.revision, stop: stop, report: { event in
             let now = Clock.now
             switch event {
             case .ready(let screens):
                 record.screens = screens
-            case .active(let count):
+            case .active:
                 if let issue = record.problem {
                     Activity.record(.info, .recovered, Cause(rawValue: issue.rawValue) ?? .unknown)
                 } else { Activity.record(.info, .ready) }
                 record.phase = .active
-                record.shortcuts = count
                 record.problem = nil
                 record.latest = nil
                 record.costs = []
@@ -239,9 +232,7 @@ extension WindowSession {
         let record = SessionHealth.read()
         let now = Clock.now
         let age = record.flatMap { $0.checked <= now ? Double(now - $0.checked) / 1e9 : nil }
-        let active = held && record?.phase == .active && state == .armed
-            && (record?.shortcuts ?? 0) > 0 && record?.shortcuts == record?.expectedShortcuts &&
-            (age ?? .infinity) < 35
+        let active = held && record?.phase == .active && state == .armed && (age ?? .infinity) < 35
         if json {
             let value = LiveStatus(state: String(describing: state),
                                    held: held, secondsAgo: age, active: active, login: record)
@@ -252,7 +243,7 @@ extension WindowSession {
             print("Halcyon WM · \(active ? "active" : String(describing: state))")
             if active, let record {
                 let display = record.screens == 1 ? "display" : "displays"
-                print("\(record.screens) \(display) · \(record.shortcuts) shortcuts")
+                print("\(record.screens) \(display)")
                 if let outline = record.latest?.outline {
                     print("Focus outline · \(outline.phase.rawValue) at last sample · \(outline.confirmations) confirmed · \(outline.holds) held")
                 }

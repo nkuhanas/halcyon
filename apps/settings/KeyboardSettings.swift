@@ -22,7 +22,7 @@ import SettingsUI
             let selected = try ProfileSnapshot.current()
             guard selected.revision == snapshot.revision else { throw PointerFailure.conflict }
             return (true, try PointerStore.installed.keyboard(selected.profile.id,
-                routes: Set(selected.profile.bindings.values)))
+                routes: selected.profile.routes))
         }
     }
 
@@ -55,7 +55,7 @@ import SettingsUI
                 Result {
                     let current = try ProfileSnapshot.current()
                     guard current.revision == revision, current.profile.id == draft.profile,
-                          Set(current.profile.bindings.values) == draft.routes else { throw PointerFailure.conflict }
+                          current.profile.routes == draft.routes else { throw PointerFailure.conflict }
                     return try PointerStore.installed.saveKeyboard(draft)
                 }
             }.value

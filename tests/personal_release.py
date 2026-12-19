@@ -79,10 +79,10 @@ class Suite(unittest.TestCase):
         self.apps.wm.host.active.return_value = True
         self.apps.wm.host.status.side_effect = [
             {"login": {"profileRevision": loaded}}, {"held": False},
-            {"active": True, "login": {"profileRevision": revision, "shortcuts": 12}}]
+            {"active": True, "login": {"profileRevision": revision}}]
         self.apps.bar.mac.report.side_effect = [
             {"view": {"profileRevision": loaded}}, {"view": {"profileRevision": revision}}]
-        return MagicMock(revision=revision, shortcuts=12)
+        return MagicMock(revision=revision)
 
     def test_profile_refresh_does_not_build_or_sign(self):
         candidate = self.profile_setup("a" * 64, "b" * 64)
@@ -120,7 +120,7 @@ class Suite(unittest.TestCase):
         candidate = self.profile_setup("a" * 64, "a" * 64)
         self.apps.wm.host.status.side_effect = None
         self.apps.wm.host.status.return_value = {
-            "active": True, "login": {"profileRevision": candidate.revision, "shortcuts": 12}}
+            "active": True, "login": {"profileRevision": candidate.revision}}
         with patch.object(apps.profiles, "install"), patch.object(apps, "run") as run:
             run.return_value.stdout = candidate.revision.encode()
             self.apps.apply_profile("tool", candidate)

@@ -16,7 +16,7 @@ private func fixture(_ palette: DesktopTheme) throws -> Preferences {
     ])
     let model = Preferences(input: input, theme: palette, outlined: true,
                             banks: [Array(1...10), Array(11...20)],
-                            focusFollowsPointer: true, cursorFollowsWorkspace: true, shortcuts: 12)
+                            focusFollowsPointer: true, cursorFollowsWorkspace: true)
     let keyboard = #"""
     {"version":1,"devices":[],"applications":{},"rules":[
       {"keys":["caps"],"allow":["any"],"emit":"hold.superKey"},

@@ -68,7 +68,7 @@ for i in 1 2 3; do
   python3 -IB -c 'import json, pathlib
 p = pathlib.Path("profiles/local")
 print(json.dumps(dict(keyboard=json.loads((p/"keyboard.json").read_bytes()),
-    routes=list(json.loads((p/"profile.json").read_bytes())["bindings"].values()))))' |
+    profile=json.loads((p/"profile.json").read_bytes()))))' |
     .build/release/halcyon-keyboard-check benchmark-map
 done
 ```

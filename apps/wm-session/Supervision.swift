@@ -43,7 +43,7 @@ package final class Guardian {
         return event
     }
 
-    private func watch(expectedShortcuts: Int, stop: () -> Bool, report: (Progress) -> Void) throws {
+    private func watch(stop: () -> Bool, report: (Progress) -> Void) throws {
         // Count awake time for the watchdog. A suspended machine cannot
         // emit heartbeats.
         func watchdogClock() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
@@ -62,8 +62,8 @@ package final class Guardian {
             if try !worker.waiting(Clock.wait(Clock.now + (next - awake), atMost: 350)) { continue }
             let event = try receive(Clock.now + 200 * Clock.ms)
             switch event {
-            case .active(let routes):
-                guard !active, routes == expectedShortcuts else { throw TrialError.shortcut }
+            case .active:
+                guard !active else { throw TrialError.channel }
                 active = true
             case .sample, .beat:
                 guard active else { throw TrialError.channel }
@@ -89,9 +89,8 @@ package final class Guardian {
         throw TrialError.timeout
     }
 
-    package func run(expectedShortcuts: Int, profileRevision: String? = nil, stop: () -> Bool = { false },
+    package func run(profileRevision: String? = nil, stop: () -> Bool = { false },
                      report: (Progress) -> Void = { _ in }) throws {
-        guard (1...64).contains(expectedShortcuts) else { throw TrialError.lease }
         let grant = Commission(try interlock.prepare(), profileRevision: profileRevision)
         let result: Result<Void, Error> = Result {
             try worker.send(Wire.encode(Direction.prepare(grant)))
@@ -102,7 +101,7 @@ package final class Guardian {
             try interlock.arm()
             guard !stop() else { throw TrialError.cancelled }
             try worker.send(Wire.encode(Direction.begin))
-            try watch(expectedShortcuts: expectedShortcuts, stop: stop, report: report)
+            try watch(stop: stop, report: report)
         }
         // A controlled, failed transaction has a report. A disappearing
         // process has none. Never turn a crash into an implicit restart.

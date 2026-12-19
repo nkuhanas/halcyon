@@ -6,9 +6,8 @@ import WindowSession
 
 func checkProfile() throws {
     let fixture = """
-        {"version":1,"id":"lab","theme":"catppuccin-mocha","banks":[[1,16],[2,13]],
+        {"version":2,"id":"lab","theme":"catppuccin-mocha","banks":[[1,16],[2,13]],
          "bar":{"left":["clock"],"right":[]},"focusFollowsPointer":false,
-         "bindings":{"ctrl-alt-f13":"workspace.2","alt-cmd-shift-f20":"send.16"},
          "applicationHomes":{"com.example.test":16},"floating":["com.example.settings"],
          "preserveOnClose":["com.example.chat"],"ghosttyConfig":"application","integrations":[]}
         """
@@ -16,20 +15,27 @@ func checkProfile() throws {
     let profile = try DesktopProfile.decode(data)
     check(profile.cursorFollowsWorkspace == nil)
     for enabled in [true, false] {
-        let text = fixture.replacingOccurrences(of: #""version":1"#,
-                    with: #""version":1,"cursorFollowsWorkspace":\#(enabled)"#)
+        let text = fixture.replacingOccurrences(of: #""version":2"#,
+                    with: #""version":2,"cursorFollowsWorkspace":\#(enabled)"#)
         let updated = try DesktopProfile.decode(Data(text.utf8))
         check(updated.cursorFollowsWorkspace == enabled && !updated.focusFollowsPointer)
     }
-    let shortcuts = try Shortcut.compile(profile)
-    check(shortcuts.map(\.id) == [0, 63] && shortcuts.map(\.command) == [.workspace(2), .send(16)])
+    // The profile's routes and the WM vocabulary must agree exactly.
+    let slots = Set(profile.banks.joined())
+    let known = Set(Command.available.compactMap { Command.named($0.route, slots: slots)?.route })
+    check(profile.routes.allSatisfy { Command.named($0, slots: slots)?.route == $0 })
+    check(profile.routes == known.subtracting(["app.firefox"]) && profile.routes.count == 4 + 12 + 3 + 8)
+    check(profile.routes.isSuperset(of: ["workspace.2", "send.16", "nudge.left"]) && !profile.routes.contains("workspace.3"))
+    let browser = fixture.replacingOccurrences(of: #""integrations":[]"#,
+                                               with: #""integrations":[],"firefoxProfile":"lab""#)
+    check(try DesktopProfile.decode(Data(browser.utf8)).routes == known)
     check(!profile.focusFollowsPointer && profile.home(for: "com.example.test") == 16)
     check(profile.floats("com.example.settings") && !profile.floats("any.other"))
     check(profile.protects("com.example.chat") && !profile.protects(nil) && profile.home(for: nil) == nil)
-    for (old, new) in [("workspace.2", "workspace.3"), ("workspace.2", "run.external"),
-                       ("ctrl-alt-f13", "cmd-a"), ("[2,13]", "[1,13]"), ("\"clock\"", "\"sleep\"")] {
+    for (old, new) in [(#""version":2"#, #""version":1"#), ("[2,13]", "[1,13]"), ("\"clock\"", "\"sleep\""),
+                       (#""focusFollowsPointer":false"#, #""focusFollowsPointer":false,"bindings":{}"#)] {
         let bad = Data(fixture.replacingOccurrences(of: old, with: new).utf8)
-        refuses { _ = try Shortcut.compile(DesktopProfile.decode(bad)) }
+        refuses { _ = try DesktopProfile.decode(bad) }
     }
     for folded in [true, false] {
         var run = try Rig(fold: folded)
@@ -38,7 +44,7 @@ func checkProfile() throws {
                                  selected: 1, adopting: [Resident(run.a, slot: 1, frame: frame)],
                                  focused: run.a, banks: banks)
         run.frames = [run.a: frame]
-        try run.key(shortcuts[0].command)
+        try run.key(.workspace(2))
         check(run.desk.selected == 2 && run.desk.visible == (folded ? [2] : [1, 2]))
         let ledger = try NativeLedger(run.desk, frames: run.frames, login: 9)
         check(try ledger.page(screens: Rig().screens, banks: banks).visible == [1, 2])

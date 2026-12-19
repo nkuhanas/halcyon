@@ -58,7 +58,7 @@ final class Session: NSObject {
         outline = OutlineSelection(profile: p.id)
         model = Preferences(input: reading.input, theme: appearance.current, outlined: outline.current == .on,
                             banks: p.banks, focusFollowsPointer: p.focusFollowsPointer,
-                            cursorFollowsWorkspace: p.cursorFollowsWorkspace == true, shortcuts: p.bindings.count)
+                            cursorFollowsWorkspace: p.cursorFollowsWorkspace == true)
         services = ServiceSettings(model.services, revision: snapshot.revision)
         keyboard = KeyboardSettings(model.keyboard, snapshot)
         files = FilesSettings(model.files, profile: p.id, revision: snapshot.revision)

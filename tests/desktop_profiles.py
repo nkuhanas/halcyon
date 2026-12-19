@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import desktop_profiles as profiles
 import personal_release as release
-import wm_login
 
 FOLDER = ROOT / ".build" / sys.argv[1]
 TOOL = FOLDER / "halcyon-profile"
@@ -40,11 +39,8 @@ class Profiles(unittest.TestCase):
         profiles.install(TOOL, self.install, self.read(), managed=managed)
 
     def test_example_without_login_or_checkout(self):
-        translated = subprocess.run([FOLDER / "halcyon-wm-check", "bindings"], capture_output=True,
-                                    input=EXAMPLE.read_bytes(), cwd=self.root, check=True)
-        self.assertEqual(dict(s.split("\t") for s in translated.stdout.decode().splitlines()), self.example["bindings"])
         a = self.read()
-        self.assertEqual(a.shortcuts, 12)
+        self.assertEqual(a.summary(), a.revision[:12] + " · 8 slots")
         self.publish()
         path = self.install / "Profiles"
         active = path / "active"
@@ -97,6 +93,15 @@ class Profiles(unittest.TestCase):
         with self.assertRaises(release.Failure):
             self.publish(managed=True)
         self.assertEqual(current, profiles.revision(self.install))
+        # A selected snapshot in the retired format can be replaced when its banks match.
+        old = json.dumps(dict(self.example, version=1, bindings={"ctrl-alt-f13": "workspace.1"})).encode()
+        token = release.digest(old)
+        release.private_dir(self.install / "Profiles" / token)
+        release.put(self.install / "Profiles" / token / "profile.json", old)
+        release.put(self.install / "Profiles" / "active", token.encode())
+        self.update(theme="ivory")
+        self.publish(managed=True)
+        self.assertNotIn(profiles.revision(self.install), (token, current))
 
     def test_tamper(self):
         self.publish()
@@ -115,15 +120,14 @@ class Profiles(unittest.TestCase):
 
     def test_only_checked_properties(self):
         for case in [dict(unknown="ignored"), dict(id="bad/name"), dict(version=True),
-                     dict(version=2), dict(focusFollowsPointer=1), dict(version=1.0),
+                     dict(version=1), dict(version=3), dict(focusFollowsPointer=1), dict(version=2.5),
                      dict(cursorFollowsWorkspace=1), dict(cursorFollowsWorkspace=None),
                      dict(cursorFollowsWorkspace="yes"),
                      dict(banks=[[1], [1]]), dict(banks=[[], [1]]), dict(banks=[[0], [1]]),
                      dict(banks=[[1], [21]]), dict(banks=[[1.0], [2]]),
                      dict(ghosttyConfig="../../"), dict(floating=["x"], preserveOnClose=[]),
-                     dict(applicationHomes={"a.b": 12}), dict(bindings={"ctrl-alt-f13": "workspace.12"}),
-                     dict(bindings={"cmd-s": "workspace.1"}), dict(bindings={"ctrl-alt-f13": "/bin/sh"}),
-                     dict(bindings={"ctrl-alt-f13": "app.firefox"}), dict(firefoxProfile="../"),
+                     dict(applicationHomes={"a.b": 12}), dict(bindings={"ctrl-alt-f13": "workspace.1"}),
+                     dict(firefoxProfile="../"),
                      dict(theme="bogus"), dict(bar={"left": ["cpu"], "right": ["cpu"]}),
                      dict(bar={"left": ["vpn"], "right": []}), dict(integrations=["loginApps", "loginApps"]),
                      dict(integrations=["tailscale", "tailscale"]), dict(integrations=["script"])]:
@@ -190,13 +194,6 @@ class Profiles(unittest.TestCase):
         self.file.symlink_to(EXAMPLE)
         with self.assertRaises(release.Failure):
             self.read()
-
-    def test_registration_health(self):
-        for count in (1, 12, 56, 64):
-            self.assertTrue(wm_login.routes_ready(dict(shortcuts=count, expectedShortcuts=count)))
-        for n in (True, None, 0, 11, 65):
-            self.assertFalse(wm_login.routes_ready(dict(shortcuts=n, expectedShortcuts=12)))
-        self.assertFalse(wm_login.routes_ready(dict(shortcuts=12, profileRevision="changed")))
 
     def test_personal_data_stays_private(self):
         result = subprocess.run(["git", "ls-files", "--", "profiles/local"], cwd=ROOT,

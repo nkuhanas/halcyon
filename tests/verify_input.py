@@ -27,14 +27,14 @@ def imports(name):
 def check_example():
     # This pair must be usable without any device, private profile or migration.
     example = json.loads((root / "profiles/example.json").read_text())
-    routes = list(example["bindings"].values())
     keyboard = json.loads((root / "profiles/keyboard.example.json").read_text())
-    emitted = {r["emit"][3:] for r in keyboard["rules"] if r["emit"].startswith("wm.")}
-    assert set(routes) == emitted
+    # Workspace 8 is the last assigned slot. Without it the map names an unknown action.
+    fewer = dict(example, banks=[[1, 2, 3, 4], [5, 6, 7]])
     checker = root / ".build" / sys.argv[1] / "halcyon-keyboard-check"
-    for candidate, targets, code in [(keyboard, routes, 0), (keyboard, routes[:-1], 65),
-                                     (dict(keyboard, unknown=True), routes, 65)]:
-        content = json.dumps(dict(keyboard=candidate, routes=targets))
+    for candidate, desktop, code in [(keyboard, example, 0), (keyboard, fewer, 65),
+                                     (dict(keyboard, unknown=True), example, 65),
+                                     (keyboard, dict(example, bindings={}), 65)]:
+        content = json.dumps(dict(keyboard=candidate, profile=desktop))
         result = subprocess.run([checker, "check"], input=content, text=True, capture_output=True, timeout=5)
         assert result.returncode == code, result.stdout
 

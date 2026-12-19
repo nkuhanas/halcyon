@@ -79,14 +79,15 @@ assert not re.search(r"NSButton|NSTextField|addSubview|\.titled", landing)
 assert all(token in landing for token in (".borderless", "ignoresMouseEvents = true", "backgroundColor = .clear",
                                            "hasShadow = false", "isOpaque = false", "canBecomeKey: Bool { true }"))
 symbols = run("xcrun", "nm", "-u", binary)
-for symbol in ("_RegisterEventHotKey", "_UnregisterEventHotKey", "_AXUIElementSetAttributeValue",
+for symbol in ("_AXUIElementSetAttributeValue",
                "_AXUIElementCopyMultipleAttributeValues", "_CGWindowListCopyWindowInfo", "_waitpid", "_flock",
                "_CGWarpMouseCursorPosition"):
     assert symbol in symbols, symbol
 for symbol in ("_CGEventPost", "_CGEventCreateMouseEvent", "_CGAssociateMouseAndMouseCursorPosition",
                "_CGDisplayMoveCursorToPoint", "_AXIsProcessTrustedWithOptions", "_SCStream",
                "_CGWindowListCreateImage", "_CGDisplayCreateImage", "_CGConfigureDisplay",
-               "_task_for_pid", "_proc_terminate", "_NSAppleScript", "_CGEventTapCreate"):
+               "_task_for_pid", "_proc_terminate", "_NSAppleScript", "_CGEventTapCreate",
+               "_RegisterEventHotKey", "_InstallEventHandler"):
     assert symbol not in symbols, symbol
 for name in ("halcyon-bar", "halcyon-shadow", "halcyon-preview", "halcyon-capture"):
     symbols = run("xcrun", "nm", "-u", folder / name)
@@ -111,10 +112,10 @@ assert not re.search(r"\b(?:preflight|DisplayCut)\(", login.split("\nextension W
 worker = (session / "Controller.swift").read_text().split("func run() async", 1)[1].split("private func attachRail", 1)[0]
 offset = 0
 for step in ["WindowSession.eligible(resuming: true)", "executor.prepare()", "executor.waitForRelease()",
-             "WindowSession.eligible(resuming: true)", "topology.confirmCurrent()", "keys.install(",
-             "executor.start()", "topology.confirmCurrent()", "try attachRail(", "Wire.report(.active"]:
+             "WindowSession.eligible(resuming: true)", "topology.confirmCurrent()", "KeyboardServer(snapshot)",
+             "executor.start()", "topology.confirmCurrent()", "try attachRail(", "Wire.report(.active)"]:
     offset = worker.index(step, offset) + len(step)
-print("PASS · fresh controller owns the native screen cut, eligibility, shortcut and rail fences")
+print("PASS · fresh controller owns the native screen cut, eligibility, Input listener and rail fences")
 
 reference = (root / "docs/discovery/evidence/reference.md").read_text().partition("## First-match risks")[0]
 expected = {}
@@ -125,14 +126,15 @@ for line in reference.splitlines():
         chord, keys, receiver = match.groups()
         expected[chord] = route(receiver)
         positions.update(s.split(" ")[0] for s in keys.split(", "))
-# Rebuild the historical mapping independently. Never read an installed or private profile.
+# Every historical receiver stays available. Never read an installed or private profile.
 reference_profile = json.loads((root / "profiles/example.json").read_bytes())
-reference_profile.update(banks=[list(range(1, 11)), list(range(11, 21))], bindings=expected,
-                         firefoxProfile="fixture")
-translated = subprocess.run([folder / "halcyon-wm-check", "bindings"], input=json.dumps(reference_profile),
-                            text=True, capture_output=True, timeout=10, check=True)
-actual = [s.split("\t") for s in translated.stdout.splitlines()]
-assert len(actual) == len(expected) == 56 and len(positions) == 83 and dict(actual) == expected
+reference_profile.update(banks=[list(range(1, 11)), list(range(11, 21))], firefoxProfile="fixture")
+available = subprocess.run([folder / "halcyon-wm-check", "routes"], input=json.dumps(reference_profile),
+                           text=True, capture_output=True, timeout=10, check=True).stdout.split()
+receivers = set(expected.values())
+assert len(expected) == len(receivers) == 56 and len(positions) == 83
+assert len(available) == 60 and receivers < set(available)
+assert {r for r in available if not r.startswith("nudge.")} == receivers
 pure = root / "packages/wm"
 for path in pure.glob("*.swift"):
     source = path.read_text()
@@ -198,4 +200,4 @@ assert link.count("Darwin.bind(") == link.count("Darwin.listen(") == 1
 assert not re.search(r"\bsocket\(|AF_INET|NWListener|URLSession|CGEvent|NSAppleScript|AXUIElement", link)
 assert link.count("sameSigner: true") == 2 and "expecting: .input" in link and "expecting: .writer" in link
 assert '["enable", "on"]' not in binary.read_text(errors="ignore")
-print("PASS · isolated binaries, fixed command vocabulary, 83 reference emissions → 56 receivers, one scoped cursor transfer, no event injection")
+print("PASS · isolated binaries, fixed command vocabulary, 83 reference emissions → 56 receivers still available, one scoped cursor transfer, no event injection")

@@ -24,9 +24,7 @@ package enum WindowSession {
                 return 1
             }
             if args == ["profile-check"] {
-                guard let snapshot = ProfileSnapshot.installed, !Shortcut.installed.isEmpty else {
-                    throw TrialError.incompatible
-                }
+                guard let snapshot = ProfileSnapshot.installed else { throw TrialError.incompatible }
                 print(snapshot.revision)
                 return 0
             }
@@ -75,7 +73,6 @@ package enum WindowSession {
             case TrialError.incompatible: reason = "The installed profile does not match this build."
             case TrialError.timeout: reason = "Timed out waiting for a response. Check tools/wm.sh status."
             case TrialError.cancelled: reason = "Cancelled before the session started."
-            case TrialError.shortcut: reason = "Could not reserve every shortcut. Check tools/wm.sh status."
             case TrialError.lost: reason = "Lost the writer lease. Check tools/wm.sh status."
             case TrialError.interruptedLayout: reason = "An interrupted layout could not be verified. No command was replayed."
             case TrialError.landingLost: reason = "The empty workspace lost keyboard focus without a matching launch."

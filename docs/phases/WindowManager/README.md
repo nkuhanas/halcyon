@@ -9,7 +9,7 @@ tools/wm.sh login-status
 tools/bar.sh status
 ```
 
-Look for **Halcyon WM · active**, **Login selection · native** and **Workspace source · Halcyon WM**. The original owner's [private profile](../../../profiles/README.md) uses 56 shortcuts. Each active display should have one fresh bank. A selected login item alone cannot prove that a writer is running.
+Look for **Halcyon WM · active**, **Login selection · native** and **Workspace source · Halcyon WM**. WM shortcuts arrive from Halcyon Input. `tools/apps.sh status` reports **keys + WM ready** when they are connected. Each active display should have one fresh bank. A selected login item alone cannot prove that a writer is running.
 
 ## Everyday use
 
@@ -101,7 +101,7 @@ For a signed refresh, return to a local app and release modifiers and mouse butt
 
 ## Connecting a monitor
 
-A topology change fences the writer, removes its shortcuts and invalidates the rail. The guardian waits for that process to exit. The replacement controller takes a fresh AppKit and Quartz snapshot and validates it before registering keys and before publishing the rail. The guardian has no AppKit event loop, so its earlier screen list cannot veto a reconnect. An unsettled topology backs off from 250 ms to 8 s. No pending command passes into a different lease.
+A topology change fences the writer, closes its Input listener and invalidates the rail. The guardian waits for that process to exit. The replacement controller takes a fresh AppKit and Quartz snapshot and validates it before accepting Input actions and before publishing the rail. The guardian has no AppKit event loop, so its earlier screen list cannot veto a reconnect. An unsettled topology backs off from 250 ms to 8 s. No pending command passes into a different lease.
 
 The built-in display gets the first bank. The other display gets the second. Folding the pair keeps the surviving display's visible slot. The ledger remembers both choices while folded. On reconnect, the new display identities use those bank choices, even when the system recycles numbers. Earlier checkpoints can supply only the recorded visible choices. A fresh layout request uses current frames. Rejoining alone never sends stored frames or requests focus.
 

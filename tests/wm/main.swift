@@ -27,9 +27,9 @@ do {
         try benchmarkFloats()
         exit(0)
     }
-    if args.dropFirst().elementsEqual(["bindings"]) {
+    if args.dropFirst().elementsEqual(["routes"]) {
         let profile = try DesktopProfile.decode(FileHandle.standardInput.readData(ofLength: 32_769))
-        for key in try Shortcut.compile(profile) { print("\(key.name)\t\(key.command.route)") }
+        for route in profile.routes.sorted() { print(route) }
         exit(0)
     }
     guard args.count == 1 else { exit(64) }

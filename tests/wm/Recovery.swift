@@ -24,11 +24,12 @@ func peer(_ fault: String, _ path: String) throws {
     try lock.ensure(.armed)
     if fault == "died" { exit(75) }
     if fault == "crashed" { _ = raise(SIGKILL) }
-    if fault == "registration" {
-        try Wire.report(.active(shortcuts: 55))
+    if fault == "duplicate" {
+        try Wire.report(.active)
+        try Wire.report(.active)
         exit(76)
     }
-    try Wire.report(.active(shortcuts: 56))
+    try Wire.report(.active)
     if fault.hasPrefix("dock-") {
         try Wire.report(.beat)
         try Wire.report(.finished(WriterReceipt(writes: 0, frames: 1,
@@ -58,7 +59,7 @@ func checkRecovery() throws {
     let exe = Bundle.main.executableURL!.resolvingSymlinksInPath().path
     // Each row launches a real, unprivileged, headless peer. No accessibility
     // APIs or global session files in the qualification graph.
-    let rows = ["normal", "died", "registration", "malformed", "stall", "crashed", "simultaneous", "noReceipt",
+    let rows = ["normal", "died", "duplicate", "malformed", "stall", "crashed", "simultaneous", "noReceipt",
                 "interrupted", "cleanup"]
     for fault in rows {
         let folder = tmp.appendingPathComponent(fault)
@@ -72,7 +73,7 @@ func checkRecovery() throws {
         var active = false, succeeded = false, sampled = false
         var terminal: WriterReceipt?, failure: TrialError?
         do {
-            try guardian.run(expectedShortcuts: 56, stop: { sampled || fault == "simultaneous" && active }) { event in
+            try guardian.run(stop: { sampled || fault == "simultaneous" && active }) { event in
                 if case .sample(let sample) = event {
                     check(sample.writes == 0)
                     sampled = true
@@ -193,10 +194,10 @@ private func checkDocking(_ root: URL, _ exe: String) throws {
         do {
             let lock = try Interlock(directory: base)
             let guardProcess = Guardian(lock, child)
-            try guardProcess.run(expectedShortcuts: 56, report: { event in
+            try guardProcess.run(report: { event in
                 switch event {
                 case .ready(let count): pages = count
-                case .active(56):
+                case .active:
                     check(pages > 0 && !active && (try? inspector.held()) == true)
                     active = true
                     activeCounts.append(pages)

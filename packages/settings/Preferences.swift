@@ -62,7 +62,6 @@ package final class Preferences {
     package var outlined: Bool
     package let banks: [[Int]]
     package let focusFollowsPointer, cursorFollowsWorkspace: Bool
-    package let shortcuts: Int
     package let files = FilePreferences()
     package let keyboard = KeyboardEditor()
     package var recent: [ActivityNote] = []
@@ -84,7 +83,7 @@ package final class Preferences {
     @ObservationIgnored package var onRetry: (() -> Bool)?
 
     package init(input: PointerPreferences, theme: DesktopTheme, outlined: Bool, banks: [[Int]],
-                 focusFollowsPointer: Bool, cursorFollowsWorkspace: Bool, shortcuts: Int) {
+                 focusFollowsPointer: Bool, cursorFollowsWorkspace: Bool) {
         self.draft = input
         self.saved = input
         self.theme = theme
@@ -92,7 +91,6 @@ package final class Preferences {
         self.banks = banks
         self.focusFollowsPointer = focusFollowsPointer
         self.cursorFollowsWorkspace = cursorFollowsWorkspace
-        self.shortcuts = shortcuts
     }
 
     package var dirty: Bool { draft != saved }

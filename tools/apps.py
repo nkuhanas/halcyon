@@ -106,8 +106,7 @@ class Apps:
                      "The retiring native session still holds its writer lock")
             self.wm.enable(relaunch=True)
         after = self.wm.host.status(self.wm.binary)
-        require(after["active"] and after["login"].get("profileRevision") == candidate.revision
-                and after["login"]["shortcuts"] == candidate.shortcuts,
+        require(after["active"] and after["login"].get("profileRevision") == candidate.revision,
                 "The WM did not confirm the profile")
         if self.input.registered() and self.input.host.loaded(INPUT):
             self.input.refresh()
@@ -126,9 +125,10 @@ class Apps:
                     require(target.current() == "native", "Missing WM login registration")
                     snapshot = target.host.status(target.binary)
                     login = snapshot.get("login") or {}
-                    healthy = (target.host.loaded(WM) and snapshot.get("active") and wm.routes_ready(login))
+                    healthy = target.host.loaded(WM) and snapshot.get("active")
                     loaded = login.get("profileRevision")
-                    details = f"{login.get('shortcuts', 0)} shortcuts"
+                    screens = login.get("screens", 0)
+                    details = f"{screens} {'display' if screens == 1 else 'displays'}"
                 else:
                     target = self.bar
                     file = target.installed()

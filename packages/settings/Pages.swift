@@ -102,7 +102,6 @@ struct DesktopPage: View {
             VStack(spacing: 17) {
                 value("Focus follows pointer", model.focusFollowsPointer ? "On" : "Off")
                 value("Move pointer across displays on switch", model.cursorFollowsWorkspace ? "On" : "Off")
-                value("Window manager shortcuts", String(model.shortcuts))
             }.padding(16).engraved(ink)
             Text("Read-only settings from the active profile.").foregroundStyle(ink.subtle).font(.system(size: 13))
             Spacer(minLength: 0)

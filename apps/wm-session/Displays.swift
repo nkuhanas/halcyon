@@ -21,7 +21,7 @@ struct DisplayCut: Equatable, Sendable {
 
     @MainActor init(session: SessionID) throws {
         self.session = session
-        guard let profile = ProfileSnapshot.installed?.profile else { throw TrialError.shortcut }
+        guard let profile = ProfileSnapshot.installed?.profile else { throw TrialError.incompatible }
         banks = profile.banks
         let monitors = NSScreen.screens
         guard (1...2).contains(monitors.count), let main = monitors.first else { throw TrialError.topology }

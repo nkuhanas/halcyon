@@ -26,7 +26,7 @@ import PointerPolicy
         }
         let snapshot = try ProfileSnapshot.current()
         let profile = snapshot.profile
-        let routes = Set(profile.bindings.values)
+        let routes = profile.routes
         switch argument {
         case "--keyboard-check", "--keyboard-install":
             let data = FileHandle.standardInput.readData(ofLength: KeyboardMap.byteLimit + 1)

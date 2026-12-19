@@ -1,3 +1,4 @@
+import DesktopProfile
 import Foundation
 import KeyboardPolicy
 
@@ -14,10 +15,12 @@ func inspect(describe: Bool = true) throws -> KeyPlan {
     guard input.count <= limit,
           let envelope = try JSONSerialization.jsonObject(with: input) as? [String: Any],
           envelope.count == 2, let keyboard = envelope["keyboard"] as? [String: Any],
-          let routes = envelope["routes"] as? [String] else { throw KeyIssue.document }
-    // Preserve unknown fields until the production validator can reject them.
+          let desktop = envelope["profile"] as? [String: Any] else { throw KeyIssue.document }
+    // Preserve unknown fields until the production validators can reject them.
+    guard let profile = try? DesktopProfile.decode(JSONSerialization.data(withJSONObject: desktop))
+    else { throw KeyIssue.profile }
     let map = try KeyboardMap.decode(JSONSerialization.data(withJSONObject: keyboard))
-    let plan = try KeyPlan(map, routes: Set(routes))
+    let plan = try KeyPlan(map, routes: profile.routes)
     if describe {
         print("Checked \(map.positions) positions in \(map.rules.count) rules, \(plan.routes.count) desktop actions.")
     }

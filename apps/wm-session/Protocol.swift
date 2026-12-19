@@ -104,7 +104,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
 // Never print third-party messages or identifiers from an IPC channel.
 package enum Progress: Codable, Sendable, Equatable {
     case ready(screens: Int)
-    case active(shortcuts: Int)
+    case active
     case beat
     case sample(WriterReceipt)
     case finished(WriterReceipt)

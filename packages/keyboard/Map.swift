@@ -38,12 +38,10 @@ package enum KeyAction: Sendable, Equatable {
         }
     }
 
-    package static let nudges: Set<String> = ["nudge.left", "nudge.right", "nudge.down", "nudge.up"]
-
     package static func parse(_ name: String, routes: Set<String>) -> Self? {
         if name.hasPrefix("wm.") {
             let route = String(name.dropFirst(3))
-            if routes.contains(route) || nudges.contains(route) { return .desktop(route) }
+            if routes.contains(route) { return .desktop(route) }
         }
         if name.hasPrefix("capture."), let mode = Capture(rawValue: String(name.dropFirst(8))) { return .capture(mode) }
         if let utility = Utility(rawValue: name) { return .utility(utility) }

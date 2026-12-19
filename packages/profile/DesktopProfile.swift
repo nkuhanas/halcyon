@@ -18,7 +18,6 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
     package let focusFollowsPointer: Bool
     // Omission preserves the behavior of pre-existing v1 profiles.
     package let cursorFollowsWorkspace: Bool?
-    package let bindings: [String: String]
     package let applicationHomes: [String: Int]
     package let floating, preserveOnClose: [String]
     package let ghosttyConfig: TerminalConfig
@@ -27,16 +26,20 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
     package let pointers: [PointerRule]?
 
     package enum Issue: String, Error {
-        case document, version, identifier, theme, bar, banks, rules, integrations, browser, transport, action, storage
+        case document, version, identifier, theme, bar, banks, rules, integrations, browser, storage
     }
+
+    private struct Version: Decodable { let version: Int }
 
     package static func decode(_ data: Data) throws -> Self {
         guard (1...32_768).contains(data.count),
-              let profile = try? JSONDecoder().decode(Self.self, from: data),
+              let declared = try? JSONDecoder().decode(Version.self, from: data) else { throw Issue.document }
+        // Version 1 named actions by their retired F13–F20 chords.
+        guard declared.version == 2 else { throw Issue.version }
+        guard let profile = try? JSONDecoder().decode(Self.self, from: data),
               let original = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
               let normalized = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? NSDictionary,
               original == normalized else { throw Issue.document }
-        guard profile.version == 1 else { throw Issue.version }
         guard PointerRule.valid(profile.pointers ?? []) else { throw Issue.rules }
         guard profile.id.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
               profile.id.last?.isNewline != true else { throw Issue.identifier }
@@ -63,27 +66,26 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
             guard !name.isEmpty, name.count <= 128,
                   name.allSatisfy({ $0.isLetter || $0.isNumber || " ._-".contains($0) })
             else { throw Issue.browser }
-        } else if profile.bindings.values.contains("app.firefox") { throw Issue.browser }
-        guard (1...Transport.names.count).contains(profile.bindings.count),
-              Set(profile.bindings.keys).isSubset(of: Set(Transport.names)) else { throw Issue.transport }
-        // Action vocabulary is checked by the WM at validation and registration.
-        guard profile.bindings.values.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 64 }) else { throw Issue.action }
+        }
         return profile
+    }
+
+    /// Every WM action this desktop accepts. Only the keyboard map binds keys
+    /// to them. The WM checks it knows each one.
+    package var routes: Set<String> {
+        var result: Set<String> = ["window.solo", "window.fullscreen", "window.float", "window.close",
+                                   "app.ghostty", "app.yazi", "app.obsidian"]
+        for side in ["left", "down", "up", "right"] {
+            result.formUnion(["focus.\(side)", "move.\(side)", "nudge.\(side)"])
+        }
+        if firefoxProfile != nil { result.insert("app.firefox") }
+        for slot in banks.joined() { result.formUnion(["workspace.\(slot)", "send.\(slot)"]) }
+        return result
     }
 
     package func home(for bundle: String?) -> Int? { bundle.flatMap { applicationHomes[$0] } }
     package func floats(_ bundle: String?) -> Bool { bundle.map(floating.contains) == true }
     package func protects(_ bundle: String?) -> Bool { bundle.map(preserveOnClose.contains) == true }
-
-    /// Reserve only the qualified private transport. Physical key positions,
-    /// device normalization and ordinary keyboard input stay outside the app.
-    package enum Transport {
-        package static let groups = [[0, 1], [0, 1, 3], [0, 1, 2], [0, 1, 2, 3], [0, 2], [0, 2, 3], [1, 2], [1, 2, 3]]
-        package static let names: [String] = groups.flatMap { group in
-            let prefix = group.map { ["ctrl", "alt", "cmd", "shift"][$0] }.joined(separator: "-")
-            return (13...20).map { "\(prefix)-f\($0)" }
-        }
-    }
 }
 
 /// Immutable, process-local input. Load once at launch, never on a hotkey or
@@ -131,8 +133,8 @@ package struct ProfileSnapshot: Sendable {
 }
 
 extension ProfileSnapshot {
-    // Desktop jobs need to know whether to reserve the legacy transport.
-    // Installation of a keyboard map, on its own, conveys no such authority.
+    // Only an enrolled profile's Input may send WM actions. Installing a
+    // keyboard map, on its own, conveys no such authority.
     package static let keyboardMarker = "keyboard.active"
 
     package var keyboardEnrolled: Bool {

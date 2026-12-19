@@ -41,13 +41,6 @@ def job(binary, *, probe=False):
     })
 
 
-def routes_ready(login):
-    count = login.get("shortcuts")
-    # A pre-profile binary's active flag includes its original count check.
-    return (type(count) is int and 1 <= count <= 64
-            and login.get("expectedShortcuts", count if "profileRevision" not in login else None) == count)
-
-
 def waiting_for_topology(state):
     # An armed lease or a healthy process is never a repair target. A
     # launchctl kickstart alone has no effect on a running, waiting guard.
@@ -55,7 +48,7 @@ def waiting_for_topology(state):
     return (state.get("state") == "dormant" and state.get("active") is False
             and state.get("held") is False
             and login.get("phase") == "waiting" and login.get("problem") == "topology"
-            and login.get("shortcuts") == 0 and type(login.get("rebinds")) is int and login["rebinds"] >= 3)
+            and type(login.get("rebinds")) is int and login["rebinds"] >= 3)
 
 
 class SessionBusy(Failure):
@@ -108,7 +101,7 @@ class Host(MacHost):
         report = self.report(bar)
         view = report.get("view") or {}
         count = view.get("panels", 0)
-        return (routes_ready(login) and login["screens"] == count
+        return (login["screens"] == count
                 and report.get("mode") == "login" and report.get("state") == "active"
                 and report["checkedSecondsAgo"] <= 12 and view.get("nativeWM") is True
                 and count == view["confirmed"] == view["freshCounts"] == view["banks"] and

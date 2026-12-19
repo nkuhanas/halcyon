@@ -53,6 +53,8 @@ No signed app was rebuilt, updated or restarted. No login, Moonlight stream, key
 
 The WM still registers its F13–F20 Carbon shortcuts when the installed profile has no keyboard map. The portable example uses that path. Removing it would make Input enrollment mandatory for WM shortcuts. The installers' route check would need to change too. This is a separate owner decision.
 
+[D54](HAL-DELTA-0033.md) resolved this on 2026-12-18.
+
 ## Rollback
 
 Reinstall the signed apps from the starting point with the shared release path. No private profile, preference or journal format changed, apart from the session and lock records above.

@@ -142,7 +142,7 @@ class LoginTests(unittest.TestCase):
         self.target.enable()
         old = self.host.status
         stalled = {"active": False, "held": False, "state": "dormant",
-                   "login": {"shortcuts": 0, "problem": "topology", "rebinds": 10, "phase": "waiting"}}
+                   "login": {"problem": "topology", "rebinds": 10, "phase": "waiting"}}
         for changes in ({"held": True}, {"active": True},
                         {"state": "armed"}, {"login": dict(stalled["login"], rebinds=1)}):
             self.assertFalse(wm.waiting_for_topology(dict(stalled, **changes)))

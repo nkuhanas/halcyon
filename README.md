@@ -1,6 +1,6 @@
 # Halcyon
 
-Halcyon is a native Swift desktop suite and agent control plane for macOS. The reusable software lives here. An owner's [private profile](profiles/README.md) chooses shortcuts, workspace banks, routing, pointer defaults, widgets, integrations and appearance. The migration extracts durable behavior from the macOS dotfiles. Personal choices stay local.
+Halcyon is a native Swift desktop suite and agent control plane for macOS. The reusable software lives here. An owner's [private profile](profiles/README.md) and keyboard map choose shortcuts, workspace banks, routing, pointer defaults, widgets, integrations and appearance. The migration extracts durable behavior from the macOS dotfiles. Personal choices stay local.
 
 ## Change your desktop
 

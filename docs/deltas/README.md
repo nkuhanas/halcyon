@@ -35,5 +35,6 @@
 | [HAL-DELTA-0030 · D51](HAL-DELTA-0030.md) | Starting point `49e9ae280fcd66b66bc49fc700a83657ffea7854` | Replace Karabiner and its driver with native Halcyon Input, direct WM commands and per-profile keyboard editing |
 | [HAL-DELTA-0031 · D52](HAL-DELTA-0031.md) | Starting point `560390ae5c3f97cbc249676db42e2d5ffd3dbce2` | Native sleep holds, clipboard and file paste, startup policy and network control. Launcher and sessions stay separate. |
 | [HAL-DELTA-0032 · D53](HAL-DELTA-0032.md) | Starting point `cb6d1e03dd44679ff2e79714a683862aa4419993` | Standalone suite. Remove support for replaced runtimes, keep outstanding cutovers on the dotfiles runtime and drop the Firefox PWAs. |
+| [HAL-DELTA-0033 · D54](HAL-DELTA-0033.md) | Starting point `141d0f292043e3ac1920252e49b0a19c513cb491` | The keyboard map owns WM shortcuts. Profile version 2 drops `bindings`, and the WM registers no hotkeys. |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

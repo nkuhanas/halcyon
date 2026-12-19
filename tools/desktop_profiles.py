@@ -66,15 +66,13 @@ def revision(root):
 class Candidate:
     data: bytes
     banks: list
-    shortcuts: int
 
     @property
     def revision(self):
         return digest(self.data)
 
     def summary(self):
-        return (f"{self.revision[:12]} · {sum(map(len, self.banks))} slots · "
-                f"{self.shortcuts} shortcuts")
+        return f"{self.revision[:12]} · {sum(map(len, self.banks))} slots"
 
 
 def validate(validator, file, *, installed=False):
@@ -87,8 +85,7 @@ def validate(validator, file, *, installed=False):
     if result.returncode:
         reason = result.stderr.decode("utf-8", "replace").strip()
         raise Failure(reason if re.fullmatch("Invalid profile · [a-z]+", reason) else "Invalid profile")
-    summary = json.loads(result.stdout)
-    return Candidate(data, parsed["banks"], summary["shortcuts"])
+    return Candidate(data, parsed["banks"])
 
 
 def current(validator, root):
@@ -109,7 +106,13 @@ def install(validator, root, candidate, *, managed):
     if managed:
         # Old releases had exactly these two banks. A changed bank map
         # needs a deliberate migration of the current login's parked homes.
-        banks = current(validator, root).banks if prior else [list(range(1, 11)), list(range(11, 21))]
+        # Read only the banks, so a format change can still replace the prior snapshot.
+        if prior:
+            data = read_file(base / prior / "profile.json", 32768, mode=0o600)
+            require(digest(data) == prior, "Installed profile has changed")
+            banks = document(data)["banks"]
+        else:
+            banks = [list(range(1, 11)), list(range(11, 21))]
         require(banks == candidate.banks, "Cannot change banks while WM homes are enrolled")
     folder = base / candidate.revision
     if not os.path.lexists(folder):

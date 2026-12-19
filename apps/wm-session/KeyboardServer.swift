@@ -13,18 +13,21 @@ import OwnerDesktop
     private let profile: ProfileSnapshot
     private let commands: [String: Command]
     private let allowed: Set<String>
-    private let connected: () -> Void
     private let offer: (Command) -> Bool
     private var stream: RailStream<OwnerCommand>?
     private var fence: CommandFence?
     private var closed = false
 
-    init(_ snapshot: ProfileSnapshot, connected: @escaping () -> Void, offer: @escaping (Command) -> Bool) throws {
+    init(_ snapshot: ProfileSnapshot, offer: @escaping (Command) -> Bool) throws {
         self.profile = snapshot
-        self.connected = connected
         self.offer = offer
+        let slots = Set(snapshot.profile.banks.joined())
         var commands: [String: Command] = [:]
-        for command in Shortcut.installed.map(\.command) + Command.direct { commands[command.route] = command }
+        for route in snapshot.profile.routes {
+            // The profile and this build must agree on every action.
+            guard let command = Command.named(route, slots: slots) else { throw TrialError.incompatible }
+            commands[route] = command
+        }
         self.commands = commands
         allowed = Set(commands.keys)
         let (fd, name) = try KeyChannel.listen()
@@ -39,7 +42,6 @@ import OwnerDesktop
         guard !closed, let peer = try? KeyChannel.accept(fd) else { return }
         guard stream == nil, profile.keyboardEnrolled else { close(peer); return }
         let seat = CommandSeat(profile: profile.revision)
-        connected()
         fence = CommandFence(seat)
         stream = RailStream(peer, lost: { [weak self] in
             self?.stream = nil

@@ -1,10 +1,10 @@
 # Halcyon profiles
 
-The suite owns how desktop operations work. An owner chooses which operations to bind, which apps to route and how to present them. The same signed executables must work with a different valid profile, without the original dotfiles checkout.
+The suite owns how desktop operations work. An owner chooses the desktop, which apps to route and how to present them. The [keyboard map](#keyboard) chooses which keys trigger which actions. The same signed executables must work with a different valid profile, without the original dotfiles checkout.
 
 ## Edit a profile
 
-Edit `profiles/local/profile.json`. This directory is ignored before any personal files are written. Back it up privately. Avoid `git clean -x` in an active checkout. A clean clone has [a nonpersonal example](example.json) with eight slots, twelve routes and four meters. Copy that file into a new private directory only on first setup. Never replace an enrolled owner's file with the example.
+Edit `profiles/local/profile.json`. This directory is ignored before any personal files are written. Back it up privately. Avoid `git clean -x` in an active checkout. A clean clone has [a nonpersonal example](example.json) with eight slots and four meters. Copy that file into a new private directory only on first setup. Never replace an enrolled owner's file with the example.
 
 ```sh
 tools/apps.sh profile check profiles/example.json  # validate only
@@ -18,14 +18,13 @@ Check and publication use the Swift profile validator. They may compile that too
 
 The application support directory `~/Library/Application Support/Halcyon/Profiles` contains a private, versioned snapshot and an atomic `active` pointer. The WM and bar bind at launch. Input resolves the selected profile on attachment, wake and preference notifications. Reopen Settings after switching profiles. The WM guardian and writer must agree on the exact revision. Editing the source never mutates that snapshot. Each installed revision remains private to the login user. Its hash is an integrity check, not protection from code running as that user. Keep credentials, service paths, shell commands and key material out of profiles.
 
-## Version 1
+## Version 2
 
 | Field | Meaning |
 | --- | --- |
-| `version`, `id` | Version 1 and a stable lowercase identifier for preferences |
+| `version`, `id` | Version 2 and a stable lowercase identifier for preferences |
 | `banks` | Two ordered lists, one to ten distinct slot numbers per list, 1–20 overall. The first bank follows the built-in display where present. With one display the selected bank is drawn. A registered WM cannot switch bank definitions until a separate migration can preserve every parked home. |
-| `bindings` | Qualified transport names to registered actions. Modifier groups are `ctrl-alt`, `ctrl-alt-shift`, `ctrl-alt-cmd`, `ctrl-alt-cmd-shift`, `ctrl-cmd`, `ctrl-cmd-shift`, `alt-cmd` and `alt-cmd-shift` followed by `-f13` through `-f20`. Values authorize WM destinations. [Keyboard](#keyboard) turns physical positions into those actions directly. Only an unenrolled WM uses the named legacy transport registrations. |
-| Actions | `workspace.N`, `send.N` for assigned slots, `focus.SIDE` and `move.SIDE` for left, right, up or down, `window.solo`, `window.fullscreen`, `window.float`, `window.close` and `app.ghostty`, `app.yazi`, `app.firefox`, `app.obsidian` |
+| WM actions | The profile has no shortcut list. Every action below is available, and only the [keyboard map](#keyboard) binds keys to them: `workspace.N` and `send.N` for assigned slots, `focus.SIDE`, `move.SIDE` and `nudge.SIDE` for left, right, up or down, `window.solo`, `window.fullscreen`, `window.float`, `window.close`, `app.ghostty`, `app.yazi`, `app.obsidian`, and `app.firefox` when `firefoxProfile` is set. Without enabled keyboard handling, use the bar to switch workspaces. |
 | `applicationHomes`, `floating`, `preserveOnClose` | Exact bundle ID to slot map, initial floating rules and additional close exclusions. A match never overrides lifetime checks, remote ownership or attention fences. |
 | `pointers` | Optional ordered list of up to 16 distinct [mouse and trackpad rules](#mouse-and-trackpad). An empty list explicitly manages none. |
 | `focusFollowsPointer` | Enables hover focus. After a close, prefer the visible survivor under the pointer once its new frame has been verified. Insertion uses its own pointer sample. |
@@ -53,7 +52,7 @@ The checked plan is private to the user and profile ID. Staging records the curr
 
 Open **Clock → Halcyon Settings → Keyboard**. Search for an action or shortcut. Select two actions to swap their shortcuts, then **Apply changes**. For example, swapping two workspaces exchanges every alias for those actions, including their application exceptions. **Revert** drops the draft. **Profile defaults** prepares a reset that still needs Apply. The editor supports desktop and capture actions. Edit physical roles, device matches and app conditions in the private base map.
 
-**Both Shift keys + Esc** disables keyboard remapping. Ordinary Mac keys work and pointer handling continues. The bypass removes the keyboard enrollment for this profile. To resume, run `tools/apps.sh keyboard enable` from the Halcyon checkout. If a key cannot reach the filter, use `tools/apps.sh keyboard bypass`. A stale enrollment, missing sender lookup, competing mapping or offline WM calls for a status check before trying again. Never run two keyboard remappers.
+**Both Shift keys + Esc** disables keyboard remapping. Ordinary Mac keys work and pointer handling continues. WM shortcuts stop until you resume, and the bar still switches workspaces. The bypass removes the keyboard enrollment for this profile. To resume, run `tools/apps.sh keyboard enable` from the Halcyon checkout. If a key cannot reach the filter, use `tools/apps.sh keyboard bypass`. A stale enrollment, missing sender lookup, competing mapping or offline WM calls for a status check before trying again. Never run two keyboard remappers.
 
 ```sh
 tools/apps.sh keyboard status    # service state, hardware counts, WM link and aggregate timings

@@ -94,7 +94,7 @@ enum Guardian {
                 let snapshot = try ProfileSnapshot.current()
                 let p = snapshot.profile
                 guard snapshot.keyboardEnrolled,
-                      let prefs = try store.keyboard(p.id, routes: Set(p.bindings.values)) else { return }
+                      let prefs = try store.keyboard(p.id, routes: p.routes) else { return }
                 let allowed = Set(prefs.defaults.devices.map(\.id))
                 if allowed != devices {
                     guard release() else { return }

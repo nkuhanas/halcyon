@@ -20,7 +20,7 @@ private struct Configuration: Sendable {
         guard snapshot.keyboardEnrolled else { return nil }
         profile = snapshot
         guard let selected = try PointerStore.installed.keyboard(snapshot.profile.id,
-            routes: Set(snapshot.profile.bindings.values)) else { throw KeyIssue.profile }
+            routes: snapshot.profile.routes) else { throw KeyIssue.profile }
         preferences = selected
         stream = try? PointerStore.installed.streamOwner()
         plan = try KeyPlan(selected.current, routes: selected.routes)

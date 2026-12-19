@@ -38,7 +38,8 @@ final class Controller {
     private var railState: RailState?
     private var streaming = false
     private var rail: RailServer?
-    private lazy var keys = Shortcuts { [weak self] command in self?.input(command) ?? false }
+    private var keyboard: KeyboardServer?
+    private let snapshot: ProfileSnapshot
     private let landing = Landing()
     private var decoration: FocusDecoration?
 
@@ -47,8 +48,9 @@ final class Controller {
         guard try peer.executable() == Lifetime(getpid()).executable(),
               case .prepare(let order) = try Wire.next(until: Clock.now + 2 * Clock.second)
         else { throw TrialError.channel }
-        guard let snapshot = ProfileSnapshot.installed, order.profileRevision == snapshot.revision,
-              !Shortcut.installed.isEmpty else { throw TrialError.shortcut }
+        guard let snapshot = ProfileSnapshot.installed, order.profileRevision == snapshot.revision
+        else { throw TrialError.incompatible }
+        self.snapshot = snapshot
         self.order = order
         parent = peer
         topology = try DisplayCut(session: SessionID(UUID().uuidString))
@@ -66,7 +68,7 @@ final class Controller {
             // this fresh process. No old screen list crosses the lease.
             try WindowSession.eligible(resuming: true)
             try topology.confirmCurrent()
-            let count = try keys.install()
+            keyboard = try KeyboardServer(snapshot) { [weak self] command in self?.input(command) ?? false }
             observeChanges()
             let state = try await executor.start()
             guard !closing else { return }
@@ -76,7 +78,7 @@ final class Controller {
             }
             railState = state
             lastPointer = topology.pointer()
-            try Wire.report(.active(shortcuts: count))
+            try Wire.report(.active)
             active = true
             if let profile = ProfileSnapshot.installed?.profile {
                 decoration = FocusDecoration(profile) { [weak self] in self?.changed() }
@@ -531,7 +533,8 @@ final class Controller {
         motionMonitor = nil
         decoration?.stop()
         decoration = nil
-        keys.uninstall()
+        keyboard?.stop()
+        keyboard = nil
         rail?.stop()
         rail = nil
         landing.hide()

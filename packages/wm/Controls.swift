@@ -1,8 +1,8 @@
 import DesktopCore
 import WindowPlanner
 
-// The WM receives semantic actions only. Legacy transport profiles and
-// direct signed input share the same selection and lifetime checks.
+// The WM receives semantic actions only, from the enrolled Input app or a
+// rail click. Both share the same selection and lifetime checks.
 package enum Destination: String, CaseIterable, Sendable { case ghostty, yazi, firefox, obsidian }
 
 package enum Command: Equatable, Sendable {
@@ -24,19 +24,17 @@ package enum Command: Equatable, Sendable {
         }
     }
 
-    // Capability vocabulary. The choice of transport and reachable routes
-    // belongs to the profile. Unassigned slots cannot receive commands.
+    // Capability vocabulary. The profile's routes select from it.
+    // Unassigned slots cannot receive commands.
     package static let available: [Self] = {
         var result: [Self] = [.solo, .fullscreen, .float, .close]
         for side in [Side.left, .down, .up, .right] {
-            result += [.focus(side), .move(side)]
+            result += [.focus(side), .move(side), .nudge(side)]
         }
         result += Destination.allCases.map(Self.launch)
         for n in 1...20 { result += [.workspace(n), .send(n)] }
         return result
     }()
-    // Direct actions have no synthetic transport positions.
-    package static let direct: [Self] = [Side.left, .down, .up, .right].map(Self.nudge)
     private static let byRoute = Dictionary(uniqueKeysWithValues: available.map { ($0.route, $0) })
 
     package static func named(_ route: String, slots: Set<Int>) -> Self? {
