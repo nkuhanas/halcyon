@@ -26,6 +26,8 @@ macOS 26 declares the 7 macro-enabled Office formats (`docm`, `dotm`, `xlsm`, `x
 - `tests/files_release.py` covers dispatch, a check-only run, an apply when the plan is already current (no backup) and an apply with changes (backup, then apply).
 - A read-only check of the private plan against this Mac found 68 current and 6 to change. Shotcut had claimed `flac`, `flv`, `mkv`, `ts` and `wma` from IINA. LaTeXiT had claimed `svg` from Firefox.
 
-## Open
+## Deployment · 2026-12-18 Pacific
 
-Installing this Files build and applying the plan need owner approval.
+The owner approved updating Files and applying the plan. `tools/apps.sh update files` verified release `4d8ee2347e0f`. The installed app's check reported 68 current and 6 to change, matching the earlier read-only result. Apply saved the prior handlers to a private file (mode 600), changed the 6 entries and verified all 74. A second check reported 74 current and exited 0.
+
+The folder row in `files status` still reads "another handler". This predates D55. [D49](HAL-DELTA-0028.md) found that macOS does not honor the `public.folder` preference naming Halcyon Files, and the saved handlers still contain that preference.
