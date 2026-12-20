@@ -1,5 +1,7 @@
 # Delta register
 
+The numbered deltas are history. New deltas are named by their UTC creation time, following the [template](TEMPLATE.md).
+
 | Delta | Revision reviewed | Disposition |
 | --- | --- | --- |
 | [HAL-DELTA-0001](HAL-DELTA-0001.md) | `97f47e4eea46ea464454a1b06d1cbeb2267f2162` | P0 accepted as a basis. The original record predates D23 approval |

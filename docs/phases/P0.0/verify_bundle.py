@@ -34,7 +34,7 @@ def check_inventory():
 
 def check_documents():
     docs = sorted(ROOT.glob("*.md"))
-    for folder in (ROOT / "docs", CONTRACTS):
+    for folder in (ROOT / "docs", ROOT / "deltas", CONTRACTS):
         docs.extend(folder.rglob("*.md"))
     for doc in docs:
         for target in re.findall(r"\]\(([^)]+)\)", doc.read_text()):
