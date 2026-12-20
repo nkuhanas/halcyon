@@ -52,6 +52,7 @@ package struct LauncherLine: Equatable {
         field.textColor = palette.text
         if let editor = window?.fieldEditor(false, for: field) as? NSTextView {
             editor.insertionPointColor = palette.text
+            editor.allowsUndo = true
             editor.isAutomaticSpellingCorrectionEnabled = false
             editor.isContinuousSpellCheckingEnabled = false
             editor.isAutomaticTextReplacementEnabled = false
@@ -70,6 +71,23 @@ package struct LauncherLine: Equatable {
         hint = text
         field.placeholderAttributedString = NSAttributedString(string: text, attributes: [
             .foregroundColor: list.palette.muted, .font: field.font ?? .systemFont(ofSize: 20)])
+    }
+
+    /// The bar has no Edit menu, so the query field gets the standard edit shortcuts here.
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+        let action: Selector? = switch (flags, event.charactersIgnoringModifiers?.lowercased()) {
+        case (.command, "a"): #selector(NSText.selectAll(_:))
+        case (.command, "c"): #selector(NSText.copy(_:))
+        case (.command, "x"): #selector(NSText.cut(_:))
+        case (.command, "v"): #selector(NSText.paste(_:))
+        case (.command, "z"), ([.command, .shift], "z"): #selector(UndoManager.undo)
+        default: nil
+        }
+        guard let action, let editor = window?.firstResponder as? NSTextView else { return super.performKeyEquivalent(with: event) }
+        guard action == #selector(UndoManager.undo) else { return NSApp.sendAction(action, to: editor, from: self) }
+        if flags.contains(.shift) { editor.undoManager?.redo() } else { editor.undoManager?.undo() }
+        return true
     }
 
     override package func draw(_ dirtyRect: NSRect) {

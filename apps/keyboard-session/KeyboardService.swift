@@ -52,6 +52,7 @@ private struct Configuration: Sendable {
     private var generation: UInt64 = 0
     private var retries = 0
     private var front: pid_t = 0
+    private var launcherOpen = false
     private var owner: StreamOwner?
     private var ownerExit: DispatchSourceProcess?
     private let picker = Picker()
@@ -118,7 +119,16 @@ private struct Configuration: Sendable {
 
     @objc private func application(_ event: Notification) {
         let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        // Opening the launcher never activates an app, so any activation means it closed.
+        launcherOpen = false
         if filter != nil { match(app ?? NSWorkspace.shared.frontmostApplication) }
+    }
+
+    /// The bar's launcher takes keys without becoming frontmost (D56). Match rules as for
+    /// the bar while it is open, so chords edit its query the way they edit any text field.
+    package func launcher(open: Bool) {
+        launcherOpen = open
+        if filter != nil { match(NSWorkspace.shared.frontmostApplication) }
     }
 
     private func match(_ app: NSRunningApplication?) {
@@ -126,7 +136,8 @@ private struct Configuration: Sendable {
         let prefix = NSHomeDirectory() + "/"
         let path = app?.executableURL?.path
         let relative = path?.hasPrefix(prefix) == true ? path.map { String($0.dropFirst(prefix.count)) } : nil
-        let match = current?.plan.match(bundle: app?.bundleIdentifier, homeRelativePath: relative) ?? .other
+        let match = launcherOpen ? current?.plan.match(bundle: "io.halcyon.bar") ?? .other
+            : current?.plan.match(bundle: app?.bundleIdentifier, homeRelativePath: relative) ?? .other
         filter?.app = match
         picker.follow(front: front, eligible: current?.plan.permitsPicker(match) == true)
     }

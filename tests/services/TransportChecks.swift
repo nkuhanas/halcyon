@@ -31,6 +31,8 @@ extension ServiceChecks {
                       .contains(where: ServicePeer.bar.allows), "launcher clipboard")
         try check(ServicePeer.bar.allows(.copy("42")) && !ServicePeer.settings.allows(.copy("42"))
                   && !ServicePeer.input.allows(.copy("42")), "launcher copy")
+        try check(ServicePeer.bar.allows(.launcher(open: true)) && !ServicePeer.settings.allows(.launcher(open: true))
+                  && !ServicePeer.input.allows(.launcher(open: false)), "launcher focus")
         try check(!ServicePeer.bar.allows(.keyboardToggle), "launcher power")
         try check(ServicePeer.input.allows(.keyboardToggle) && !ServicePeer.settings.allows(.keyboardToggle),
                   "input only")

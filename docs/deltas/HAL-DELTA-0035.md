@@ -22,7 +22,7 @@ The first draft listed every open window in the `Cmd+\`` results. The owner corr
 
 ## Effect on earlier records
 
-[D52](HAL-DELTA-0031.md) let only Settings ask Input for clipboard previews. Clipboard history in the launcher extends that to the bar, only while the panel is searching clipboard history. Previews stay in memory. The bar can also ask Input to copy a calculator result or a command; it never writes the pasteboard itself.
+[D52](HAL-DELTA-0031.md) let only Settings ask Input for clipboard previews. Clipboard history in the launcher extends that to the bar, only while the panel is searching clipboard history. Previews stay in memory. The bar can also ask Input to copy a calculator result or a command, and tell Input while the launcher holds the keys so key rules match the bar. It never writes the pasteboard itself.
 
 Terminal history comes from atuin, which the owner's dotfiles install and configure. The launcher only reads it, so the dotfiles ownership boundary is unchanged. Commands reach no log, store or activity event.
 

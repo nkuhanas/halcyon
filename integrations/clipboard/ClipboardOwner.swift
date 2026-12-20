@@ -84,6 +84,7 @@ private final class ClipboardGate: Sendable {
     private var pending: ClipboardGate?
     private var accessible: Bool { revision != nil && !locked && !sleeping && !inactive }
     package var selection: ((FileTicket?) -> Void)?
+    package var launcher: ((Bool) -> Void)?
 
     override package init() { super.init() }
 
@@ -202,6 +203,7 @@ private final class ClipboardGate: Sendable {
         case .restore(let id):
             guard pending == nil, shelf.mode == .active, let clip = shelf.recall(id, now: now) else { return nil }
             return write(clip, local: true)
+        case .launcher(let open): launcher?(open)
         case .copy(let text):
             // Works whether or not history is kept. The same size limit as a history entry.
             guard pending == nil, (1...ClipboardHistory.maxEntry).contains(Clip.text(text).size) else { return nil }

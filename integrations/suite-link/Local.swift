@@ -33,7 +33,7 @@ package enum ServicePeer: Sendable {
         // The launcher reads previews and restores one item only while it searches with `>`.
         case .history, .restore: self == .settings || self == .bar
         case .clear, .remember, .forget: self == .settings
-        case .copy: self == .bar
+        case .copy, .launcher: self == .bar
         }
     }
 }

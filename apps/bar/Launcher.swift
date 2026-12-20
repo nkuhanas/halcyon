@@ -63,6 +63,8 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     private var fetching: Set<LauncherScope> = []
     private var generation: UInt64 = 0
     private var icons: [String: NSImage] = [:]
+    // One lane, so a close and a quick reopen reach Input in order.
+    private let input = DispatchQueue(label: "io.halcyon.bar.launcher")
 
     private nonisolated static let residents: Set = ["io.halcyon.wm", "io.halcyon.bar", "io.halcyon.input"]
 
@@ -121,6 +123,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         panel.orderOut(nil)
         panel.close()
         closedAt = BarChild.now
+        clipboard(.launcher(open: false), quiet: true)
         // Typing never activates the bar. If anything did, give the keys back.
         if NSApp.isActive { NSApp.deactivate() }
         generation &+= 1
@@ -155,6 +158,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         // D56: the launcher is the bar's only surface that takes keys. It never activates the bar.
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
+        clipboard(.launcher(open: true), quiet: true)
         card.apply(owner.painter.theme)
         NotificationCenter.default.addObserver(self, selector: #selector(resigned),
                                                name: NSWindow.didResignKeyNotification, object: panel)
@@ -406,11 +410,11 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
     }
 
-    private func clipboard(_ action: ClipboardAction) {
+    private func clipboard(_ action: ClipboardAction, quiet: Bool = false) {
         let revision = self.revision
-        DispatchQueue.global(qos: .userInitiated).async {
+        input.async {
             let done = (try? ServiceClient.clipboard(action, revision: revision)) != nil
-            if !done { DispatchQueue.main.async { NSSound.beep() } }
+            if !done && !quiet { DispatchQueue.main.async { NSSound.beep() } }
         }
     }
 

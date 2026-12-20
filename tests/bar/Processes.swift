@@ -132,6 +132,31 @@ extension Checks {
         try expect(card.list.lines == lines && card.list.selected == 1, "launcher state retention")
         card.apply(theme)
         try expect(try pixels(card).tiffRepresentation == shown.tiffRepresentation, "launcher theme return")
+        try launcherEditing()
+    }
+
+    /// The bar has no Edit menu: the card itself turns Cmd+A, X and Z into edits. Nothing else is taken.
+    static func launcherEditing() throws {
+        let card = LauncherCard(theme: .standard)
+        let window = NSWindow(contentRect: card.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = card
+        card.field.stringValue = "12*7"
+        try expect(window.makeFirstResponder(card.field), "launcher field focus")
+        guard let editor = window.firstResponder as? NSTextView else { throw Failure("launcher field editor") }
+        func chord(_ key: String, _ flags: NSEvent.ModifierFlags = .command) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                             context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
+        }
+        editor.setSelectedRange(NSRange(location: 4, length: 0))
+        try expect(card.performKeyEquivalent(with: chord("a")) && editor.selectedRange() == NSRange(location: 0, length: 4),
+                   "launcher select all")
+        try expect(!card.performKeyEquivalent(with: chord("q")) && !card.performKeyEquivalent(with: chord("a", [.command, .option])),
+                   "launcher leaves other chords")
+        editor.allowsUndo = true
+        editor.insertText("9", replacementRange: editor.selectedRange())
+        try expect(editor.string == "9" && card.performKeyEquivalent(with: chord("z")) && editor.string == "12*7", "launcher undo")
     }
 
     static func memoryImage(_ directory: URL, theme: DesktopTheme = .standard) throws {

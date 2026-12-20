@@ -73,6 +73,7 @@ final class Service: NSObject {
         }
         keyboard.start()
         clipboard.selection = { [weak self] in self?.keyboard.selection($0) }
+        clipboard.launcher = { [weak self] in self?.keyboard.launcher(open: $0) }
         keyboard.pickerResult = { [weak self] in self?.clipboard.pickerResult($0) }
         clipboard.bind(try? ProfileSnapshot.current().revision)
         attachmentChanged()

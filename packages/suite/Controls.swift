@@ -130,6 +130,8 @@ package enum ClipboardAction: Codable, Equatable, Sendable {
     case files([String])
     /// Launcher text: a calculator result or a terminal command. Input writes it.
     case copy(String)
+    /// The launcher holds the keys without activating the bar, so key rules match the bar.
+    case launcher(open: Bool)
     case status
 }
 
