@@ -203,6 +203,11 @@ func engineChecks(_ root: URL) throws {
     try require(started.first?["type"] as? String == "started" && started.first?["reported"] as? String == "none", "Claude init")
     let limited = ClaudeStream.events(["type": "result", "is_error": true, "result": "Claude usage limit reached", "session_id": "s"])
     try require(limited.first?["limited"] as? Bool == true, "Claude limit result")
+    let unified = ClaudeStream.events(["type": "rate_limit_event", "rate_limit_info": ["status": "allowed", "rateLimitType": "five_hour", "unifiedWindows": [
+        "five_hour": ["status": "allowed", "utilization": 0.49, "resetsAt": 1], "seven_day": ["status": "allowed_warning", "utilization": 0.13]]]])
+    let claudeWindows = unified.first?["windows"] as? [[String: Any]] ?? []
+    try require(claudeWindows.count == 2 && claudeWindows[0]["window"] as? String == "five-hour" && claudeWindows[0]["used"] as? Double == 49
+                && claudeWindows[1]["window"] as? String == "weekly" && claudeWindows[1]["state"] as? String == "warning", "Claude unified windows")
     let windows = CodexWire.limits(["primary": ["usedPercent": 40, "windowDurationMins": 300], "secondary": ["usedPercent": 100, "windowDurationMins": 10080]])
     try require(windows.count == 2 && windows[0]["window"] as? String == "five-hour" && windows[1]["state"] as? String == "exhausted", "Codex windows")
     try require(Account(id: "c", vendor: "claude", kind: "subscription", home: nil, background: true).matches(reported: "ANTHROPIC_API_KEY") == false, "mismatch detected")

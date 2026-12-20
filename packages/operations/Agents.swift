@@ -27,7 +27,16 @@ package enum ClaudeStream {
             if let mode = message["permissionMode"] as? String { event["mode"] = mode }
             return [event]
         case "rate_limit_event":
-            return limit(message["rate_limit_info"] as? [String: Any] ?? message).map { [["type": "limit", "source": "claude rate_limit_event", "windows": [$0]]] } ?? []
+            let info = message["rate_limit_info"] as? [String: Any] ?? message
+            // Current Claude Code reports every window under unifiedWindows, with utilization; older ones only the binding window.
+            var windows: [[String: Any]] = []
+            for (name, value) in (info["unifiedWindows"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
+                guard var window = value as? [String: Any] else { continue }
+                window["rateLimitType"] = name
+                if let parsed = limit(window) { windows.append(parsed) }
+            }
+            if windows.isEmpty, let parsed = limit(info) { windows = [parsed] }
+            return windows.isEmpty ? [] : [["type": "limit", "source": "claude rate_limit_event", "windows": windows]]
         case "result":
             let text = message["result"] as? String ?? ""
             let error = message["is_error"] as? Bool ?? false
