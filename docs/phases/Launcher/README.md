@@ -2,7 +2,7 @@
 
 **Status · proposal for owner review.** [D56](../../deltas/HAL-DELTA-0035.md) records the owner's decisions on behavior. Nothing here is implemented yet.
 
-The launcher replaces Spotlight on physical `Cmd+\`` and the system app switcher on physical `Cmd+Tab`. In the owner's keyboard map, physical Command is Alt. These are the keys where rofi's app menu (`Alt+\``) and window menu (`Alt+Tab`) were on the Hyprland desktop. It carries over rofi's history ranking, goes to an app that is already open instead of launching it again, and adds a calculator, utility actions and clipboard history. As in PowerToys Run, a leading prefix changes what the query searches.
+The launcher replaces Spotlight on physical `Cmd+\`` and the system app switcher on physical `Cmd+Tab`. In the owner's keyboard map, physical Command is Alt. These are the keys where rofi's app menu (`Alt+\``) and window menu (`Alt+Tab`) were on the Hyprland desktop. It carries over rofi's history ranking, goes to an app that is already open instead of launching it again, and adds a calculator, utility actions, clipboard history and terminal history. As in PowerToys Run, a leading prefix changes what the query searches.
 
 ## Behavior
 
@@ -19,6 +19,7 @@ Typing filters the list. Up and Down, or Tab and Shift+Tab, move the selection. 
 | --- | --- | --- |
 | None | Apps. A calculator row comes first when the query is an expression | Launch, or go there (below) |
 | `>` | Clipboard history | Put the item back on the clipboard and close |
+| `!` | Terminal history | Copy the command and close |
 | `:` | Utility actions | Perform the action |
 
 **Launch or go there.** Enter on an app row:
@@ -39,6 +40,8 @@ Shift+Enter always opens a new window or instance, even when the app is open. An
 
 **Clipboard history.** This uses the optional history that Input already keeps, which stays off until enabled in Settings. When it is off, `>` says so and links to Settings. The first version searches the 96-character previews Input already provides. Enter restores the item to the clipboard, ready to paste with Cmd+V.
 
+**Terminal history.** Commands come from atuin, which already records the owner's shell history locally and filters out secrets. Typing `!` fetches the recent unique commands once, newest first, and the launcher filters them as you type. Each row shows the command and the directory it ran in. Enter copies the command, ready to paste and edit at a prompt. This matches atuin's own `enter_accept = false` setting: a chosen command is edited before it runs. Shift+Enter also opens a new Ghostty window in that directory. The launcher never runs the command. Atuin's sync is off, so this covers only this Mac's history. When atuin is not installed, `!` says so.
+
 **Utility actions.** Each action reuses an existing WM route or typed suite request. The launcher gains no authority of its own and runs no shell commands. The first set:
 
 - window: solo, fullscreen, float and close, acting on the window that was focused before the panel opened
@@ -47,7 +50,7 @@ Shift+Enter always opens a new window or instance, even when the app is open. An
 - appearance: switch theme
 - suite: open a Settings page, open Files at home, and start a Capture mode
 
-**Room for more.** Each search space is a provider that takes the query and returns rows: apps, calculator, clipboard, actions and windows. A later behavior, such as unit conversion or file search, becomes another provider with its own prefix. This is not a plugin system: providers are compiled into the suite.
+**Room for more.** Each search space is a provider that takes the query and returns rows: apps, calculator, clipboard, terminal history, actions and windows. A later behavior, such as unit conversion or file search, becomes another provider with its own prefix. This is not a plugin system: providers are compiled into the suite.
 
 ### `Cmd+Tab`
 
@@ -63,9 +66,10 @@ Every open window, each with its title, app and workspace, in focus order. The p
   2. A snapshot on each open. Each window has its ID, bundle ID, app name, workspace and focus rank. A `Cmd+Tab` snapshot adds titles in a second message. A `Cmd+\`` snapshot carries none; drilling into an app asks for that app's titles only. Titles are read through Accessibility with a short timeout, so a hung app cannot delay the panel.
   3. Requests from the bar: titles for one app, go to a window (by snapshot revision and window ID), and launch an app (by bundle ID, with a new-instance flag). Navigation and launch join the existing intent ordering, so a newer keyboard or rail selection wins. Launch generalizes `LaunchSpec` from four fixed apps to any app bundle, keeping its guards and arrival correlation. Workspace assignments from the profile still apply on arrival.
 - **Clipboard.** The bar uses Input's existing `history` and `restore` requests. [D52](../../deltas/HAL-DELTA-0031.md) let only Settings ask for previews. D56 extends that to the bar, only while the panel is searching with `>`. Previews stay in memory and are dropped when the panel closes.
+- **Terminal history.** The bar runs `atuin search` read-only, from atuin's standard install locations, once per `!` search. It never installs, configures or restarts atuin. Commands stay in memory and are dropped when the panel closes.
 - **Apps.** The bar lists `.app` bundles in `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities` and `~/Applications`, and rescans when they change.
-- **History.** A bar-owned private file, `~/Library/Application Support/Halcyon/Launcher/<profile>.json` with mode 600. It holds use counts and last-use times keyed by app bundle ID and action ID, at most 256 entries. It never holds titles, query text, clipboard contents or window IDs. Each profile has its own file, and Settings can clear it.
-- **Privacy.** Titles exist only in WM memory while it reads them, and in the bar while the panel shows them. Neither titles nor clipboard previews are logged, stored, sent to activity or added to history. Activity records only that the launcher opened and which kind of row was chosen.
+- **History.** A bar-owned private file, `~/Library/Application Support/Halcyon/Launcher/<profile>.json` with mode 600. It holds use counts and last-use times keyed by app bundle ID and action ID, at most 256 entries. It never holds titles, query text, clipboard contents, commands or window IDs. Each profile has its own file, and Settings can clear it.
+- **Privacy.** Titles exist only in WM memory while it reads them, and in the bar while the panel shows them. Titles, clipboard previews and commands are never logged, stored, sent to activity or added to history. Activity records only that the launcher opened and which kind of row was chosen.
 - **Appearance.** `HalcyonAppearance` semantic colors, both palettes and live theme changes, like every other surface.
 
 ## Keys
@@ -76,7 +80,7 @@ Bind physical `Cmd+\`` and `Cmd+Tab` in the owner's private keyboard map. Input'
 
 1. **WM.** Focus order, the launcher routes, the snapshot and the three requests over the rail link. Offline fixtures cover stale and superseded requests, a window that closed, and a hung title read.
 2. **Bar.** The panel, matcher, app search with launch-or-go-there and drill-down, the `Cmd+Tab` window list, and history. Offline fixtures use an independent second profile. Renders cover both palettes.
-3. **Calculator, actions and clipboard.**
+3. **Calculator, actions, clipboard and terminal history.**
 4. **Keys and deployment.** Map bindings, deployment and a live check, each with owner approval.
 
 ## Targets and verification
@@ -87,6 +91,7 @@ Bind physical `Cmd+\`` and `Cmd+Tab` in the owner's private keyboard map. Input'
 
 ## Defaults the owner can change
 
-- Prefixes: `>` for clipboard history, as the owner suggested, and `:` for actions. PowerToys uses `>` for its shell, which Halcyon does not have.
+- Prefixes: `>` for clipboard history, as the owner suggested, `!` for terminal history, after the shell's `!` history expansion, and `:` for actions. PowerToys uses `>` for its shell, which Halcyon does not have.
+- Enter on a terminal command copies it. Shift+Enter also opens Ghostty in its directory. Neither runs it.
 - `Cmd+Tab` does not confirm on release. It behaves like rofi: repeat to move down, Enter to go.
 - Enter on a calculator row copies the result. Enter on a clipboard item restores it without pasting.

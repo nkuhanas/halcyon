@@ -14,6 +14,7 @@ Starting point `2060affd682f4d9839321dc38f67ef71958e1f85`, after [D55](HAL-DELTA
 | Window titles | Shown. Titles stay in memory only and are never logged |
 | Additions | Utility commands, a calculator that evaluates a typed expression, and clipboard history, with room for more behaviors like these |
 | Search spaces | As in PowerToys Run, a leading prefix changes the search space. The owner suggested `>` for clipboard history and left the rest of the mapping to the agent |
+| Terminal history | Searchable with its own prefix. The owner added this after the first revision |
 | Keys | Take over physical `Cmd+\`` from Spotlight and physical `Cmd+Tab` from the system switcher |
 | Commands | Halcyon actions such as sleep, restart, theme and Settings pages, not arbitrary shell commands |
 
@@ -23,10 +24,12 @@ The first draft listed every open window in the `Cmd+\`` results. The owner corr
 
 [D52](HAL-DELTA-0031.md) let only Settings ask Input for clipboard previews. Clipboard history in the launcher extends that to the bar, only while the panel is searching clipboard history. Previews stay in memory.
 
+Terminal history comes from atuin, which the owner's dotfiles install and configure. The launcher only reads it, so the dotfiles ownership boundary is unchanged. Commands reach no log, store or activity event.
+
 [SPEC](../../SPEC.md) keeps window titles and activity history out of diagnostics. These decisions stay within that rule. Titles and clipboard previews reach no log, store or activity event. History is a private ranking file of app bundle IDs and action IDs, separate from diagnostics.
 
 Under [HAL-OPS](../../contracts/HAL-OPS.md), only the WM may focus or launch. The proposal keeps every effect with its owner and has the bar send requests.
 
 ## Open
 
-The proposal's stages, deployment and the keyboard map change each need owner approval. The `:` prefix for actions, the `Cmd+Tab` release behavior, and what Enter does on calculator and clipboard rows are proposal defaults, not decisions.
+The proposal's stages, deployment and the keyboard map change each need owner approval. The `!` and `:` prefixes, the `Cmd+Tab` release behavior, and what Enter does on calculator, clipboard and terminal rows are proposal defaults, not decisions.
