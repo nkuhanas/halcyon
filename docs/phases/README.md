@@ -1,6 +1,6 @@
 # Phase register
 
-**Agent operations** · [Proposal](Agents/README.md) · [D57](../deltas/HAL-DELTA-0036.md) · [Spike](Agents/spike.md) · [Prior art](Agents/sources.md). Owner decisions recorded. Proposal for review. Nothing built.
+**Agent operations** · [Proposal](Agents/README.md) · [D57](../deltas/HAL-DELTA-0036.md) · [Spike](Agents/spike.md) · [Prior art](Agents/sources.md). Owner decisions and review recorded. Revised proposal for review. Scope tooling may proceed; nothing else is built.
 
 **Launcher** · [Proposal](Launcher/README.md) · [D56](../deltas/HAL-DELTA-0035.md). Behavior decided. Implemented and deployed for owner review.
 

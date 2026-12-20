@@ -37,6 +37,35 @@ The agent surveyed existing systems in the [spike](../phases/Agents/spike.md) an
 - **Scope locations:** the first locations, `/srv/scopes` and `~/projects`, were replaced on the same day by the `halcyon` roots.
 - **Moving jobs:** the agent proposed moving jobs off an unreachable machine. The owner rejected it, because project work depends on its execution environment.
 
+## Owner review · 2026-12-19
+
+The owner reviewed this delta, the proposal and the spike, and agreed with the direction. Before the operations data model is committed, the owner asked for further semantics to be reconciled. The table condenses the owner's words. The [revised proposal](../phases/Agents/README.md) answers them.
+
+| Question | Owner decision |
+| --- | --- |
+| Kept | Machine-local ledgers, machine-bound jobs, the SSH topology, Contexts, scopes, native harnesses and an execution lifecycle independent of the desktop |
+| Operators | The owner is not necessarily Halcyon's only operator, and may later delegate the same operational responsibilities to an agent. The authenticated principal issuing operations is distinct from the persistent execution identity assigned to a scope. An agent operating Halcyon may provision jobs, inspect several scopes, allocate resources and manage other execution environments. Reuse the existing delegation and action semantics where appropriate. The Mac is the only graphical command center, not the only source of commands |
+| Intelligence | No intelligence or supervisory layer in Halcyon. Intelligence consumes the platform, and the platform owns deterministic operational semantics |
+| Execution | Terminal coding agents are not the foundation for all execution. Keep provenance scope, execution target, working environment, job, attempt and session distinct. A worktree suits concurrent software work, but not necessarily machine maintenance, live infrastructure or graphical work. Prefer headless application runtimes where they exist. Graphical runners are not needed now, but no contract may preclude them. A session is an execution resource, not a kind of job |
+| Guardrails | Halcyon is not in the guardrail business. It owns attribution, credential routing, lifecycle, provenance, observability and recovery, and imposes no universal opinion on what an agent may do to a system. Authority and unattended execution are configurable through the scope's operating policy. Preserve explicit owner decisions and the `CONTRIBUTING.md` semantics. Build no mediated-effect subsystem without a concrete operational requirement |
+| Acceptance | A primary criterion: an entirely fresh agent can reconstruct an incident. That means what happened, when, why, under whose authority, against which revision, with what effects and how to recover. Native transcript pointers alone may not be durable evidence |
+| Attempts | Replacing the account or the harness creates a new linked attempt with continuation context |
+| Contexts | Separate config and credential homes under one Unix user stay the default. Describe them as strict routing and configuration separation, not OS-level isolation |
+| Machine loss | Jobs stay bound to their machines, but their provenance and ledger history must not disappear with a machine. Backup and restore are separate from moving execution |
+| Recovery | Specify runner adoption, uncertain effects, launch crash windows, fencing, ledger restoration and retry budgets for infrastructure failures |
+| Capacity | Provider quotas shared across machines and interactive sessions are not authoritative local capacity. Keep the single background machine per account by default, and expose uncertainty |
+| Performance | Deadline-driven wakeups fit the idle budget. Avoid unnecessary polling, rather than forbidding idle timers outright |
+| Rollout | Keep the incremental rollout and immediate dogfooding. Scope tooling may proceed independently of these revisions. Build minimal Mac surfaces alongside each backend stage where practical |
+| Language | Time-box Swift's Linux qualification. One language everywhere is not a requirement |
+| Leanings | Qualify Claude and Codex before more adapters, make the reserve defaults configurable, allow one live attempt per job, and start with no preemption. Escalations stay on their machine and the Mac aggregates them |
+
+The owner stated the last row as leanings, and the proposal uses them as defaults.
+
+**Corrections from this review.**
+- **Authority:** the first proposal had a fixed authority ladder, required approval for every production change, and planned mediated pushes. The revision replaces all three with a per-scope operating policy.
+- **Switching:** the first proposal switched accounts inside an attempt. The revision makes each switch a new, linked attempt.
+- **Sessions:** the first proposal treated a session as a kind of job. The revision treats sessions as execution resources.
+
 ## Effect on earlier records
 
 [SPEC §5](../../SPEC.md#5-authority-concurrency-and-remote-work) requires remote operation over authenticated SSH and Tailscale, with no new public listener and with tmux preserving running work. The design keeps both rules: SSH stdio only, and a dedicated tmux server on each machine.
@@ -49,11 +78,17 @@ The [profile contract](../../profiles/README.md) keeps credentials, service path
 
 Halcyon's own repository is a scope. It keeps `docs/deltas/` and numbered names until the owner migrates it.
 
+**SPEC §5 profiles.** SPEC §5 gives a principal "an expiring, task-scoped profile". Standing delegation to an agent operator keeps that rule. The delegation lasts, and each attempt receives its own expiring grant derived from it. The proposal maps SPEC §5's project, task, agent and host to scope, job, identity and machine. remote.md's publisher principal is the principal.
+
+**SPEC §5 policy.** SPEC §5 asks for separate policy for credential use, privilege, destructive effects and external communication. The scope's operating policy is that explicit policy. Halcyon sets conservative defaults and no fixed rule.
+
+**HAL-07.** HAL-07 asks for evidence that is "local, bounded and redacted by default". The proposal keeps the evidence record and transcript archive local and bounded, but not redacted. That reading is open below.
+
 ## Open
 
-Building each stage, installing on each machine and deploying all need owner approval. These proposal recommendations are not decisions:
-- agent adapters;
-- reserve defaults;
-- preemption and parallel attempts;
-- the daemon language;
-- where escalations wait.
+Building each stage after stage 1, installing on each machine and deploying all need owner approval. The revised proposal also asks the owner to decide three things:
+- whether evidence on the owning machine stays unredacted, under HAL-07;
+- whether the delta template gains an `applied` status and an Authority line, since the Agent authority row above says agents draft deltas as proposals;
+- what the Mac's mirror of machine records keeps by default.
+
+Still open from before: whether the standing approval to deploy Halcyon builds covers an enrolled machine after its first install.
