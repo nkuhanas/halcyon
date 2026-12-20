@@ -29,6 +29,15 @@ Recorded after the owner reviewed this spike on 2026-12-19:
 18. **No nested scopes** until sub-scoping is designed. Groups of scopes are allowed for display only.
 19. **Agent authority in a scope.** Agents commit on a branch and draft deltas as proposals. They push or merge only where the scope's `CONTRIBUTING.md` allows it. Owner decisions are written only from the owner's own words.
 20. **What Halcyon provides.** Templates (including the delta template), discovery of the scopes on each machine, a check, and starting agents inside a scope.
+21. **Scope locations.**
+
+    | | Project scopes | Machine scope |
+    | --- | --- | --- |
+    | Linux | `/srv/scopes/<slug>` | `/srv/<hostname>` |
+    | macOS | `~/projects/<slug>` | `~/<hostname>` |
+
+    This Mac does not need its machine scope yet. If Halcyon requires one, creating it here is fine.
+22. **Each scope names exactly one Context.**
 
 ## Short answer
 
@@ -132,16 +141,16 @@ This follows decisions 14–20. Parts marked *proposal* are not agreed yet.
 - **Rollback:** how to undo it
 ```
 
-**Where scopes live** (*proposal*).
-- Halcyon reads a list of scope roots per machine instead of assuming one path.
-- **On Linux, keep `/srv/<slug>`.** The filesystem standard reserves `/srv` for data a machine serves. It sits outside any home folder, so a scope there reads as belonging to the machine. It is owned by root, so creating a scope there needs a one-time `sudo` and `chown` to the owner. Halcyon does not take that step implicitly.
-- **On macOS, use `~/projects`.** The root volume is read-only, and `/srv` would need `/etc/synthetic.conf` plus a reboot. The owner's scopes already live in `~/projects`.
-- **The machine scope** is `<root>/<hostname>`.
+**Where scopes live** (decision 21).
+- **Linux:** project scopes live under `/srv/scopes`, and the machine scope is `/srv/<hostname>`. Root owns `/srv`, so creating them needs a one-time `sudo` and `chown` to the owner. Halcyon shows that step and never takes it implicitly.
+- **macOS:** project scopes live under `~/projects`, and the machine scope is `~/<hostname>`.
+- **Discovery:** Halcyon reads both locations from each machine's settings, so neither path is hard-coded.
+- **The machine scope is optional** (*proposal*). When it exists, Halcyon records its own changes to that machine there, such as installing its daemon or creating Context folders. Halcyon does not require one, so nothing needs creating on this Mac now.
 
 **How scopes bound agents and jobs** (*proposal*).
 - An identity is assigned to one scope, matching the owner's phrase "the agent assigned to that scope". It records its work there, and acts on another scope only when the owner explicitly asks.
 - Every job runs in exactly one scope, with its working directory inside it. Halcyon starts the agent at the scope root, so the agent reads that scope's `AGENTS.md`.
-- Each scope names exactly one Context, so a work project's jobs only use work accounts (open decision 7).
+- Each scope names exactly one Context (decision 22). The scope's identity and jobs inherit it, so a work project's jobs only use work accounts.
 - Responsibilities are declared in their scope.
 - An agent's output is commits on a branch and proposed deltas (decision 19).
 
@@ -389,5 +398,3 @@ The slice would test the riskiest assumptions first. Each step would use offline
 3. Whether soft preemption is on, and the policy for parallel attempts.
 4. The daemon language, after the Swift check.
 5. Where escalations wait while the Mac is closed. Recommendation: on the owning machine, delivered when the Mac reconnects. The tailnet's own alerting path stays authoritative for paging.
-6. Scope roots: `/srv` on Linux and `~/projects` on macOS, with the machine scope at `<root>/<hostname>`.
-7. Whether each scope names exactly one Context.
