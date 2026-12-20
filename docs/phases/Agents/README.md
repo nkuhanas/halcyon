@@ -19,6 +19,10 @@ Recorded after the owner reviewed this spike on 2026-12-19:
 8. **Accounts.** The owner signs in on each machine, through the vendor's own flow, as needed. Automatic switching keeps the scope of decision 4, including several accounts from one vendor. The owner's reasoning: each account is paid for, or is mandated for work, and Halcyon follows every rate or usage limit a provider exposes or enforces. Halcyon does not get around those limits.
 9. **Name.** The hard boundary is a **Context**.
 10. **Topology.** Each machine holds its own ledger. The Mac aggregates the ledgers and can still dispatch writes. A VPS is optional and would be one more machine.
+11. **Background work per account.** Each account names the machines allowed to run its background work, one by default. Interactive use is allowed anywhere.
+12. **Work stays on its machine.** A job lives and dies with the machine it runs on. If that machine is unavailable, its work waits until the machine returns. Project work depends on its execution environment, so it is never moved.
+13. **No dependencies across machines,** for now.
+14. **Provenance scopes are first class.** Each bubble of work that needs its own chain of provenance (what, why and when) carries `SPEC.md`, `deltas/`, `AGENTS.md` and `CONTRIBUTING.md`, with local and remote git. Usually there is one for the whole machine, then one per project or other scope of the machine. Halcyon makes this workflow the default. It is independent of jobs and their dispatch, but it is relevant to scoping agents and jobs. The details are still to be agreed.
 
 ## Short answer
 
@@ -101,16 +105,15 @@ Each primitive is followed by its invariant and the systems it was derived from.
 2. **Identity.** Name, Context, responsibilities, grant names, allowed hosts, and memory as explicit, schema-bounded handoff notes. An identity is a declaration copied to each machine in its Context. Its notes stay with each job's ledger, and the Mac aggregates them. A change of harness or model creates new attempts under the same identity. A restored harness transcript is data, never identity or instruction. *From: Gas Town's identity, sandbox and session layers; Gas City's agents as pure configuration; gh-aw's "restored history is untrusted".*
 3. **Job.** An immutable revision of intent: spec, requirements, class (interactive or background), priority, idempotency key, retry policy, deadlines, concurrency keys, dependencies, identity. An edit creates a new revision. A terminal state is written, never inferred from an exit code. *From: gh-aw's work queue, Temporal, River.*
 4. **Attempt.** One execution on one host, under one account, harness and harness session, with an epoch. Append-only.
-   - Moving to another host or account after side effects may have happened makes a new attempt.
+   - Changing account after side effects may have happened makes a new attempt.
    - A retry appends an attempt. Preemption, an exhausted quota, a lost host or a start timeout requeue the job without spending a retry.
    - A report carrying a superseded epoch is kept as evidence and never moves the job.
 
    *From: Symphony, River's snooze, Kueue.*
-5. **Ownership, claim and lease.** Each job has exactly one owning machine, and an owner epoch.
-   - **Claim:** a durable compare-and-swap write in the owner's ledger, made by its own scheduler.
+5. **Claim and lease.** A job belongs to one machine for its whole life.
+   - **Claim:** a durable compare-and-swap write in that machine's ledger, made by its own scheduler.
    - **Lease:** binds a runner process to an attempt, through heartbeats on the same machine. The reply to a heartbeat carries cancel and yield requests.
-   - **Who decides an attempt is lost:** only the owning machine, and only after it reconciles against live processes. An unknown probe result never means dead.
-   - **Moving a job to another machine** is an explicit write that bumps the owner epoch. When the old owner returns, it sees that its copy has been superseded and stops it. Any of its reports carrying the old epoch are kept as evidence only.
+   - **Who decides an attempt is lost:** only the machine itself, and only after it reconciles against live processes, including after a reboot. An unknown probe result never means dead.
 
    *From: Beads, Paperclip, Temporal, Gas City.*
 6. **Ready and gates.** Readiness is a pure function of the ledger. Dependencies (`afterok`, `afterany`, `afternotok`), timers, CI or PR checks and human approvals are all gate nodes, not special cases. A dependency that can never be satisfied cancels its child, with that reason. *From: Beads, Slurm.*
@@ -129,7 +132,7 @@ Each primitive is followed by its invariant and the systems it was derived from.
    - **Matching:** two-sided, against host and account, with a typed requirements struct rather than an expression language.
    - **Holds versus locks:** capacity holds are separate from exclusive locks. A job waiting on the owner releases its capacity but keeps its worktree.
    - **Limit state per account window:** Available → Warning → Throttled, Exhausted until the reset, SpendCapped, AuthFailed or Unknown.
-   - **Shared accounts:** an account signed in on several machines shares one provider window, which every machine observes. Open decision 1 covers how they share background work.
+   - **Shared accounts:** an account signed in on several machines shares one provider window. Only the machines the account names may run its background work (decision 11).
 
    *From: Kueue admission checks and lending limits, HTCondor matchmaking, Paperclip's reserve per run, Inngest and Trigger.dev concurrency.*
 9. **Responsibility.** A versioned producer of jobs, declared in the project repo with no secrets.
@@ -154,7 +157,7 @@ Each primitive is followed by its invariant and the systems it was derived from.
     - The job waits on the owner.
     - Delivery follows remote.md: badge and inbox, never auto-focus.
     - Acceptance is never inferred from an exit code or a passing verifier.
-12. **Checkpoint.** Kinds: harness session, which stays on its host; git ref, which can live off the host; and handoff note. Only an off-host checkpoint allows failover to another host. An interrupted command is never re-run blindly; the next attempt is told instead. *From: Hatchet's durable agent recipe, Temporal's heartbeat details.*
+12. **Checkpoint.** Kinds: harness session, which stays on its host; git ref, which can live off the host; and handoff note. An interrupted command is never re-run blindly; the next attempt is told instead. *From: Hatchet's durable agent recipe, Temporal's heartbeat details.*
 
 **Job states.**
 - The main path is blocked → queued → running → succeeded | failed | cancelled, with side states waiting on owner, paused and cancelling.
@@ -165,7 +168,7 @@ Each primitive is followed by its invariant and the systems it was derived from.
 **Attempt states.**
 - The main path is admitted → starting → running. An attempt then ends as one of: succeeded, failed (retryable or fatal), needs input, preempted (quota, reserve or owner), cancelled, lost, or start timeout.
 - It enters running only after the host has journaled the PID, process start time and harness session ID.
-- A lost attempt is fenced. If its process turns out to be alive, the owning machine stops it. A job that has moved to another machine is stopped through the owner epoch.
+- A lost attempt is fenced. If its process turns out to be alive, the machine stops it.
 
 ## Execution layer
 
@@ -178,11 +181,11 @@ This follows decision 10. The details are proposals.
   - runners.
 - **The Mac aggregates and sends writes:**
   - It subscribes to each machine's journal by epoch and sequence, and builds a read model across machines and Contexts.
-  - It sends commands: submit, edit, pause, cancel, approve, move.
+  - It sends commands: submit, edit, pause, cancel, approve.
   - Each command carries an idempotency key and the revision it expects. The owning machine accepts or refuses it against its own ledger, and replies with a receipt.
-- **Machines do not talk to each other at first.** Work that crosses machines goes through the Mac: moving a job, or a dependency on another machine's job.
+- **Nothing crosses machines.** A job lives and dies with its machine (decision 12), and no job depends on another machine's job (decision 13). Machines do not talk to each other.
 - **A VPS is just another machine.** It suits responsibilities that must run while every laptop is closed.
-- **Losing the Mac loses only its cached view.** Losing a machine loses its own ledger, so its ledgers belong in that machine's backups. Jobs can move away only from an off-host checkpoint.
+- **Losing the Mac loses only its cached view.** While a machine is unreachable, the Mac shows its work as unreachable, not failed. The machine's ledgers belong in its own backups.
 
 **Host daemon**, a proposal:
 - **Processes:**
@@ -316,19 +319,15 @@ The slice would test the riskiest assumptions first. Each step would use offline
 
 1. The one-day static Linux check for the Swift daemon.
 2. One Context and one host: a detached runner that survives a daemon restart, with journal catch-up over SSH stdio. Read-only from the Mac.
-3. Per-machine ledgers with jobs, attempts, claims, leases and one schedule, plus the Mac read model and two commands (submit and cancel). Trials of daemon restart, Mac sleep, a machine dropping out, and moving a job.
+3. Per-machine ledgers with jobs, attempts, claims, leases and one schedule, plus the Mac read model and two commands (submit and cancel). Trials of daemon restart, Mac sleep, and a machine dropping out and returning.
 4. Capacity observation only, with no switching. Run the limit state machine on real signals and calibrate cost estimates.
 5. One R0/R1 responsibility, for example a CI failure report, on a disposable repo.
 
 ## Open decisions
 
-Decision 10 raises the first three.
-
-1. **Accounts signed in on several machines.** Each machine admits background work against the same provider window, so two machines can each take the last of the headroom, including the interactive reserve. Recommendation: each account names the machines allowed to run its background work, one by default. Interactive use stays allowed everywhere. The alternative is to accept the race and rely on provider rejection plus snoozing.
-2. **Who moves work off an unreachable machine.** Recommendation: the owner, or a fallback machine named per responsibility, applied by the Mac when it is awake. The job keeps its ID under a new owner epoch.
-3. **Dependencies across machines.** Recommendation: none at first. Chains stay on one machine, or the Mac relays completion.
-4. Agent adapters: native Claude CLI plus Codex app-server plus generic ACP, with no Node on hosts. Or ACP adapters everywhere, which needs Node.
-5. Interactive reserve defaults: a percentage per window, and time-of-day windows.
-6. Whether soft preemption is on, and the policy for parallel attempts.
-7. The daemon language, after the Swift check.
-8. Where escalations wait while the Mac is closed. Recommendation: on the owning machine, delivered when the Mac reconnects. The tailnet's own alerting path stays authoritative for paging.
+1. Agent adapters: native Claude CLI plus Codex app-server plus generic ACP, with no Node on hosts. Or ACP adapters everywhere, which needs Node.
+2. Interactive reserve defaults: a percentage per window, and time-of-day windows.
+3. Whether soft preemption is on, and the policy for parallel attempts.
+4. The daemon language, after the Swift check.
+5. Where escalations wait while the Mac is closed. Recommendation: on the owning machine, delivered when the Mac reconnects. The tailnet's own alerting path stays authoritative for paging.
+6. The details of provenance scopes (decision 14).
