@@ -9,10 +9,16 @@ Recorded from conversation on 2026-12-19. A later delta should restate them agai
 1. One command center, on the Mac only. No phone client.
 2. Hosts run detached daemons. Work continues without the Mac. Hosts run Arch, Debian (including 13 "trixie") and Ubuntu, plus a macOS build so the planned M5 Max (64 GB) can serve local inference.
 3. Hard separation between profiles, for example a work profile that runs on API keys. Isolation is the lighter option: a separate config and credential directory per profile, under one Unix user.
-4. Each profile pools its connected providers, and switching models is easy. Switching is automatic, with a Settings toggle. Finding F1 below asks to revisit the scope.
+4. Each profile pools its connected providers, and switching models is easy. Switching is automatic, with a Settings toggle. Decision 8 confirms the scope.
 5. Provider-agnostic: Claude, Codex, Gemini and others. The dotfiles `rw` stack is a reference only.
 6. Halcyon carries persistent agent identities, durable jobs, scheduling, capacity-aware orchestration and standing maintenance. It does this without becoming an intelligence layer or reimplementing agent harnesses. The headless lifecycle is independent of the desktop and the WM.
 7. Derive primitives. Do not adopt whole systems or chase feature parity. Evaluate fit before committing.
+
+Recorded after the owner reviewed this spike on 2026-12-19:
+
+8. **Accounts.** The owner signs in on each machine, through the vendor's own flow, as needed. Automatic switching keeps the scope of decision 4, including several accounts from one vendor. The owner's reasoning: each account is paid for, or is mandated for work, and Halcyon follows every rate or usage limit a provider exposes or enforces. Halcyon does not get around those limits.
+9. **Name.** The hard boundary is a **Context**.
+10. **Topology.** Each machine holds its own ledger. The Mac aggregates the ledgers and can still dispatch writes. A VPS is optional and would be one more machine.
 
 ## Short answer
 
@@ -30,7 +36,7 @@ Recorded from conversation on 2026-12-19. A later delta should restate them agai
 - [P0-04](../../discovery/P0-04-control.md#4--actions-and-operation-receipts) defines operation states and grants.
 - `packages/delegation` already models a principal, a task attempt, expiring leases, revocation and reconciliation, as fixtures.
 
-**One finding needs an owner decision before any design** (F1 below): what vendor terms imply for automatic switching between subscription accounts.
+The owner settled F1, F2 and F5 with decisions 8–10. The [topology](README.md#topology) section below shows how decision 10 changes the design, and the [open decisions](README.md#open-decisions) list what it raises.
 
 ## Findings that change the direction
 
@@ -44,57 +50,55 @@ Recorded from conversation on 2026-12-19. A later delta should restate them agai
 | [OpenAI terms](https://openai.com/policies/terms-of-use/) (1 Jan 2026) | Forbids anyone to "circumvent any rate limits or restrictions". |
 | Both vendors | Forbid sharing account credentials. Neither forbids one person holding several accounts. |
 
-Consequences:
-- **Halcyon must never read, store, refresh or proxy a subscription OAuth token.** That rules out several patterns found in the survey:
-  - Happier's central token refresher and its rewriting of credential files;
-  - Gas Town swapping Keychain entries;
-  - any OAuth-holding gateway, such as Bifrost's subscription mode, CLIProxyAPI or claude-relay-service;
-  - polling `api.anthropic.com/api/oauth/usage` with the account's token.
-- **Each account signs in through the vendor's own flow,** inside its own config home. Capacity is observed only through what the agent itself reports.
-- **Rotating between same-vendor subscriptions to keep working past a plan's limits** sits close to "circumvent any rate limits" and to the "ordinary, individual usage" assumption.
+**Resolution (decision 8).** The owner signs in on each machine and keeps the full switching scope. The rules below are proposals that make "Halcyon follows every limit" checkable:
+- **Credentials stay with the vendor CLI.** Halcyon never reads, stores, refreshes or proxies a subscription token. It only launches the agent with the right config home. That rules out:
+  - Happier's central token refresher;
+  - Gas Town's Keychain swaps;
+  - OAuth-holding gateways;
+  - polling `oauth/usage` with the account's token.
+- **Sign-in is a terminal the owner drives.** Halcyon can open one already set to the right Context and account home, for example through Ghostty and `ssh -t`, and then read back only whether sign-in succeeded.
+- **Limits are respected per account, not worked around:**
+  - a window the provider reports as rejected is never retried before its reset time;
+  - a throttle with `retry-after` is waited out;
+  - nothing hides traffic or spoofs a client.
+- **Switching only happens on a signal.** It follows a limit or sign-in signal the provider reported. It stays inside the job's Context, is rate-limited (Happier uses at most one switch per turn and three per session-hour), and is recorded on the attempt.
 
-**Proposal:** automatic switching covers:
-- waiting for a window to reset;
-- moving to another provider or to an API-key account the owner configured in the same profile;
-- moving to local models.
+**F2 · "Profile" is already taken.** In Halcyon, a profile is the desktop profile (`profiles/local/profile.json`). Its [contract](../../../profiles/README.md) forbids credentials, service paths and shell commands. The owner named the hard boundary a **Context** (decision 9).
+- Write it capitalised. Spell out the other senses: an agent's "context window", and SPEC's "task context" (HAL-11).
+- A Context's non-secret definition (hosts, account IDs, budgets, reserves) can live under `profiles/local/`.
+- Its credentials never leave its config homes on each host.
 
-Rotating between subscriptions of the same vendor becomes a separate setting, off by default, that shows these terms.
-
-**F2 · "Profile" is already taken.** In Halcyon, a profile is the desktop profile (`profiles/local/profile.json`). Its [contract](../../../profiles/README.md) forbids credentials, service paths and shell commands. The hard boundary the owner described needs its own name and store. This spike calls it a **realm** as a placeholder; the name is the owner's choice.
-- A realm's non-secret definition (hosts, account IDs, budgets, reserves) can live under `profiles/local/`.
-- Its credentials never leave the per-realm config homes on each host.
-
-**F3 · Realms need physically separate stores.** Paperclip separates tenants by `companyId` and Gas City by a bead-ID prefix, both inside one shared store. That is not enough for this requirement. Proposal:
-- one ledger file and one coordinator process per realm;
-- separate config homes on every host;
-- no reference, borrowing or failover across realms;
-- the Mac UI merges read-only views across realms.
+**F3 · Contexts need physically separate stores.** Paperclip separates tenants by `companyId` and Gas City by a bead-ID prefix, both inside one shared store. That is not enough for this requirement. Proposal:
+- each machine keeps one ledger file per Context;
+- separate config homes for each Context;
+- no reference, borrowing or failover across Contexts;
+- the Mac merges read-only views across Contexts and keeps them labelled.
 
 Kueue models the same rule: a queue with no cohort cannot borrow at all.
 
 **F4 · Agents must live outside the daemon's process tree.** Paseo loses agents on every restart, and its resume after a restart is off by default and best-effort. Happier spawns a detached runner per session in its own systemd scope, with a marker file holding a process fingerprint. A new daemon adopts the live runners. On Linux, a tmux server started from a service also dies when that service restarts, because it shares the service's cgroup.
 
-**F5 · The Mac sleeps.** If the Mac is the only scheduler, closing the lid stops new dispatch, retries and schedules. Admitted work keeps running on hosts. That is fine for development and wrong for incident response at 03:00. See open decision 2.
+**F5 · The Mac sleeps.** If the Mac were the only scheduler, closing the lid would stop new dispatch, retries and schedules. Decision 10 resolves this. Each machine schedules its own work, so the Mac sleeping stops only the writes the Mac itself sends.
 
 ## How the concerns fit Halcyon
 
 | Concern | Already in Halcyon | New |
 | --- | --- | --- |
 | Identity | A principal with an expiring, task-scoped grant (SPEC §5, P0-04 §6) | A durable identity holding responsibilities, grant names, allowed hosts and memory references. It never holds a credential, model or harness session |
-| Durable work | Project → task → attempt → agent, with an attempt generation (remote.md). Receipts with `uncertain` | A per-realm ledger that survives Mac and daemon restarts. A session is only an attempt |
+| Durable work | Project → task → attempt → agent, with an attempt generation (remote.md). Receipts with `uncertain` | A ledger per machine and Context that survives daemon restarts and needs no Mac. A session is only an attempt |
 | Scheduling | None | Schedules, triggers, dependencies and gates |
 | Capacity | HAL-10 allocates compute separately. HAL-14 budgets cost | Windowed capacity that is observed, not metered, with an interactive reserve |
 | Authority | Credential use, destructive effects and external communication need separate policy (SPEC §5) | An authority ladder and mediated effects |
 | Attention | Decision → attention, with badges and no auto-focus (remote.md). Activity notifications | Escalation cases and an approval inbox |
 | Evidence | The bounded activity journal, HAL-07 | Attempt journals on hosts under the same privacy rules: no transcripts in Git or default traces |
-| Desktop independence | tmux preserves execution. Execution is separate from presentation (remote.md) | The coordinator runs as its own headless process, never inside the bar, WM or Input. Desktop apps are clients |
+| Desktop independence | tmux preserves execution. Execution is separate from presentation (remote.md) | Scheduling runs in each machine's headless daemon. On the Mac, that daemon is separate from the bar, WM and Input. Desktop apps are clients |
 
 ## Proposed primitives
 
 Each primitive is followed by its invariant and the systems it was derived from.
 
-1. **Realm.** Every object belongs to exactly one realm. Each realm has a separate ledger, config homes and coordinator. Nothing fails over or borrows across realms. Checks use an independent second realm. *From: Kueue cohorts; Paperclip and Gas City as the negative examples.*
-2. **Identity.** Name, realm, responsibilities, grant names, allowed hosts, and memory as explicit, schema-bounded handoff notes in the ledger. A change of harness or model creates new attempts under the same identity. A restored harness transcript is data, never identity or instruction. *From: Gas Town's identity, sandbox and session layers; Gas City's agents as pure configuration; gh-aw's "restored history is untrusted".*
+1. **Context.** Every object belongs to exactly one Context. Each machine has a separate ledger and config homes per Context. Nothing fails over or borrows across Contexts. Checks use an independent second Context. *From: Kueue cohorts; Paperclip and Gas City as the negative examples.*
+2. **Identity.** Name, Context, responsibilities, grant names, allowed hosts, and memory as explicit, schema-bounded handoff notes. An identity is a declaration copied to each machine in its Context. Its notes stay with each job's ledger, and the Mac aggregates them. A change of harness or model creates new attempts under the same identity. A restored harness transcript is data, never identity or instruction. *From: Gas Town's identity, sandbox and session layers; Gas City's agents as pure configuration; gh-aw's "restored history is untrusted".*
 3. **Job.** An immutable revision of intent: spec, requirements, class (interactive or background), priority, idempotency key, retry policy, deadlines, concurrency keys, dependencies, identity. An edit creates a new revision. A terminal state is written, never inferred from an exit code. *From: gh-aw's work queue, Temporal, River.*
 4. **Attempt.** One execution on one host, under one account, harness and harness session, with an epoch. Append-only.
    - Moving to another host or account after side effects may have happened makes a new attempt.
@@ -102,11 +106,11 @@ Each primitive is followed by its invariant and the systems it was derived from.
    - A report carrying a superseded epoch is kept as evidence and never moves the job.
 
    *From: Symphony, River's snooze, Kueue.*
-5. **Claim and lease.** The claim is durable: a compare-and-swap write in the ledger. The lease is ephemeral and lives on the host.
-   - One heartbeat per host carries the status of every attempt on it. The reply carries cancel and yield requests.
-   - An unknown probe result never means dead.
-   - Only the side that granted a lease may expire it, and only after a grace period longer than the sync interval.
-   - No lease expires while the coordinator is asleep. It reconciles every host before declaring anything lost.
+5. **Ownership, claim and lease.** Each job has exactly one owning machine, and an owner epoch.
+   - **Claim:** a durable compare-and-swap write in the owner's ledger, made by its own scheduler.
+   - **Lease:** binds a runner process to an attempt, through heartbeats on the same machine. The reply to a heartbeat carries cancel and yield requests.
+   - **Who decides an attempt is lost:** only the owning machine, and only after it reconciles against live processes. An unknown probe result never means dead.
+   - **Moving a job to another machine** is an explicit write that bumps the owner epoch. When the old owner returns, it sees that its copy has been superseded and stops it. Any of its reports carrying the old epoch are kept as evidence only.
 
    *From: Beads, Paperclip, Temporal, Gas City.*
 6. **Ready and gates.** Readiness is a pure function of the ledger. Dependencies (`afterok`, `afterany`, `afternotok`), timers, CI or PR checks and human approvals are all gate nodes, not special cases. A dependency that can never be satisfied cancels its child, with that reason. *From: Beads, Slurm.*
@@ -125,11 +129,12 @@ Each primitive is followed by its invariant and the systems it was derived from.
    - **Matching:** two-sided, against host and account, with a typed requirements struct rather than an expression language.
    - **Holds versus locks:** capacity holds are separate from exclusive locks. A job waiting on the owner releases its capacity but keeps its worktree.
    - **Limit state per account window:** Available → Warning → Throttled, Exhausted until the reset, SpendCapped, AuthFailed or Unknown.
+   - **Shared accounts:** an account signed in on several machines shares one provider window, which every machine observes. Open decision 1 covers how they share background work.
 
    *From: Kueue admission checks and lending limits, HTCondor matchmaking, Paperclip's reserve per run, Inngest and Trigger.dev concurrency.*
 9. **Responsibility.** A versioned producer of jobs, declared in the project repo with no secrets.
    - **Declared fields:** trigger, gate, scope, grant names, highest rung, budget, dedup key, group-by, cooldown and escalation.
-   - **Binding:** it is bound to a realm and an identity locally.
+   - **Binding:** locally, it is bound to a Context, an identity and the machine that fires it.
    - **Firing:** a fire becomes a Signal, then a Case, then a Job.
      - A case is the dedup unit, unique while open. It freezes its escalation policy when created.
      - Overflow beyond a group cap becomes one storm case that notifies the owner and spawns no agents.
@@ -139,7 +144,7 @@ Each primitive is followed by its invariant and the systems it was derived from.
 10. **Authority ladder and mediated effects.**
     - **Rungs:** R0 observe, R1 report, R2 act in a sandbox, R3 propose (branch or PR), R4 act with approval, R5 act within a pre-approved allowlist.
     - **Starting point and climbing:** every run starts at R0 and climbs only by emitting a typed, bounded request.
-    - **Where credentials live:** the agent never holds publish credentials. A trusted executor applies requests with the realm's credential.
+    - **Where credentials live:** the agent never holds publish credentials. A trusted executor applies requests with the Context's credential, on the machine that holds it.
     - **Explicit outcomes:** "no action" and "incomplete" are explicit, and silence is failure.
     - **Production and unattended runs:** production changes are always R4. An unattended request for approval fails closed.
     - **What an approval is:** a decision about one exact action, recorded like a receipt.
@@ -160,14 +165,29 @@ Each primitive is followed by its invariant and the systems it was derived from.
 **Attempt states.**
 - The main path is admitted → starting → running. An attempt then ends as one of: succeeded, failed (retryable or fatal), needs input, preempted (quota, reserve or owner), cancelled, lost, or start timeout.
 - It enters running only after the host has journaled the PID, process start time and harness session ID.
-- A lost attempt is fenced. If its host returns with the process still alive, the host is told to stop it.
+- A lost attempt is fenced. If its process turns out to be alive, the owning machine stops it. A job that has moved to another machine is stopped through the owner epoch.
 
 ## Execution layer
+
+### Topology
+
+This follows decision 10. The details are proposals.
+- **Every machine runs `halcyond`,** including the Mac, any VPS and the M5 Max. It holds one ledger per Context (SQLite in WAL mode) and is the only writer of those ledgers, in line with SPEC §3's single writer per mutation domain. Each machine runs its own:
+  - scheduler and admission;
+  - schedules and responsibility triggers;
+  - runners.
+- **The Mac aggregates and sends writes:**
+  - It subscribes to each machine's journal by epoch and sequence, and builds a read model across machines and Contexts.
+  - It sends commands: submit, edit, pause, cancel, approve, move.
+  - Each command carries an idempotency key and the revision it expects. The owning machine accepts or refuses it against its own ledger, and replies with a receipt.
+- **Machines do not talk to each other at first.** Work that crosses machines goes through the Mac: moving a job, or a dependency on another machine's job.
+- **A VPS is just another machine.** It suits responsibilities that must run while every laptop is closed.
+- **Losing the Mac loses only its cached view.** Losing a machine loses its own ledger, so its ledgers belong in that machine's backups. Jobs can move away only from an off-host checkpoint.
 
 **Host daemon**, a proposal:
 - **Processes:**
   - A detached runner per attempt, in its own systemd scope or LaunchAgent session, with a marker file holding the PID, process start time and a respawn descriptor without secrets.
-  - A restartable `halcyond` that owns no agent processes.
+  - A restartable `halcyond` that holds the ledgers and scheduler but owns no agent processes.
   - An optional dedicated tmux server (`tmux -L halcyon -D`), never restarted by upgrades, where an owner wants to attach.
 - **Agents:**
   - ACP v1 over stdio as the common shape and the generic adapter. Gemini, OpenCode and goose speak it natively.
@@ -233,7 +253,7 @@ Each primitive is followed by its invariant and the systems it was derived from.
 
 These usage figures are provider percentages that go stale between runs. Estimates of a job's cost must be calibrated against real attempts before any reserve is trusted.
 
-**Gateways.** None at first. Rate limits apply per organisation, so several keys from one org add nothing. Add Bifrost (Apache-2.0, one Go binary) per realm per host, on loopback only, when API keys span several orgs or clouds. Two notes on LiteLLM:
+**Gateways.** None at first. Rate limits apply per organisation, so several keys from one org add nothing. Add Bifrost (Apache-2.0, one Go binary) per Context per host, on loopback only, when API keys span several orgs or clouds. Two notes on LiteLLM:
 - It cools a deployment down for a fixed time rather than until the provider's reset.
 - Two of its PyPI releases were malicious in March 2026.
 
@@ -256,7 +276,7 @@ These usage figures are provider percentages that go stale between runs. Estimat
 | Use unmodified, as external tools | OpenSSH, Tailscale, tmux, the vendor CLIs, llama.cpp, models.dev data |
 | Reuse code, keeping the notice | Happier (MIT): the per-vendor tables classifying limit and sign-in errors, recipes for an isolated home per agent, and service unit templates. Paseo (Apache-2.0): the protocol compatibility rules and the SSH arguments. mutagen (MIT): install and handshake. The ACP schema (Apache-2.0) |
 | Patterns only | Symphony, gh-aw, Beads, Gas City, Paperclip, Temporal, River, Kueue, HTCondor, Slurm, HolmesGPT, Alertmanager, Grafana OnCall, Renovate, Wolfpack, agent-deck, distant. Also, because of copyleft or proprietary licences: Zed (GPL), Claude Squad (AGPL), new-api (AGPL), Claude Code |
-| Halcyon owns | Realm, identity and job ledger. Admission scheduler. Responsibility and case store. Mediated-effect executor. Host daemon. Mac surfaces |
+| Halcyon owns | Context, identity and job ledgers on each machine. The admission scheduler. The Mac aggregator. Responsibility and case store. Mediated-effect executor. Host daemon. Mac surfaces |
 | Reject | Temporal's server and its replay of workflow code. Gateways or relays that hold OAuth tokens. Org charts and role personas. LLM supervisors, watchdogs or threat gates. Dedup in prompts. Screen scraping as a control channel. Multi-master ledger merging |
 
 ## Pitfalls collected
@@ -273,7 +293,7 @@ These usage figures are provider percentages that go stale between runs. Estimat
 | Writing another tool's global config | agent-deck's hook injection | Settings per launch only |
 | Shell rc noise corrupting the protocol | general | A magic line before the hello |
 | Unix socket path length on macOS | agent-deck #2837 | Short state paths |
-| Credentials spread across hosts | Happier copying an account-wide key, Paperclip shipping identity keys | Credentials stay in each host's realm home |
+| Credentials spread across hosts | Happier copying an account-wide key, Paperclip shipping identity keys | Credentials stay in each host's Context home |
 | A listener on every interface by default | Happier's peer transfer | Loopback or SSH stdio only |
 | Retries draining quota | Sidekiq's 25 retries over about 20 days | About 3 retries, then escalate |
 | An interrupted side effect re-run | general | Tell the next attempt instead |
@@ -292,21 +312,23 @@ Leave out the Codex app-server protocol and the proxy that rewrites image paths.
 
 ## First slice, if approved
 
-The slice would test the riskiest assumptions first. Each step would use offline fixtures with two independent realms and no live desktop.
+The slice would test the riskiest assumptions first. Each step would use offline fixtures with two independent Contexts and no live desktop.
 
 1. The one-day static Linux check for the Swift daemon.
-2. One realm and one host: a detached runner that survives a daemon restart, with journal catch-up over SSH stdio. Read-only from the Mac.
-3. A ledger with jobs, attempts, claims, leases and one schedule. Restart, sleep and host-loss trials.
+2. One Context and one host: a detached runner that survives a daemon restart, with journal catch-up over SSH stdio. Read-only from the Mac.
+3. Per-machine ledgers with jobs, attempts, claims, leases and one schedule, plus the Mac read model and two commands (submit and cancel). Trials of daemon restart, Mac sleep, a machine dropping out, and moving a job.
 4. Capacity observation only, with no switching. Run the limit state machine on real signals and calibrate cost estimates.
 5. One R0/R1 responsibility, for example a CI failure report, on a disposable repo.
 
 ## Open decisions
 
-1. The name for the hard boundary: realm, agent profile, or something else (F2).
-2. Where each realm's ledger lives: on the Mac (simplest), or on an always-on host so maintenance keeps running with the lid closed (F5). Also whether hosts may run delegated schedules while the Mac sleeps.
-3. The scope of automatic switching, given F1.
+Decision 10 raises the first three.
+
+1. **Accounts signed in on several machines.** Each machine admits background work against the same provider window, so two machines can each take the last of the headroom, including the interactive reserve. Recommendation: each account names the machines allowed to run its background work, one by default. Interactive use stays allowed everywhere. The alternative is to accept the race and rely on provider rejection plus snoozing.
+2. **Who moves work off an unreachable machine.** Recommendation: the owner, or a fallback machine named per responsibility, applied by the Mac when it is awake. The job keeps its ID under a new owner epoch.
+3. **Dependencies across machines.** Recommendation: none at first. Chains stay on one machine, or the Mac relays completion.
 4. Agent adapters: native Claude CLI plus Codex app-server plus generic ACP, with no Node on hosts. Or ACP adapters everywhere, which needs Node.
 5. Interactive reserve defaults: a percentage per window, and time-of-day windows.
 6. Whether soft preemption is on, and the policy for parallel attempts.
 7. The daemon language, after the Swift check.
-8. Where escalations go while the Mac is closed. The tailnet's own alerting path stays authoritative for paging.
+8. Where escalations wait while the Mac is closed. Recommendation: on the owning machine, delivered when the Mac reconnects. The tailnet's own alerting path stays authoritative for paging.
