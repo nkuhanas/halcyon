@@ -1,6 +1,6 @@
 # Agent operations · proposal
 
-**Status · built on this Mac.** [D57](../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers, the answers to it, and the 2026-12-20 answers that approved the full build on this Mac. [The full build](../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20) lists what was built, where it differs from this design, and what is not built yet. The [spike](spike.md) and the [prior art register](sources.md) hold the research. The protocol contract is [operations-v1.schema.json](operations-v1.schema.json). Installing on each further machine needs owner approval.
+**Status · built on this Mac.** [D57](../../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers, the answers to it, and the 2026-12-20 answers that approved the full build on this Mac. [The full build](../../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20) lists what was built, where it differs from this design, and what is not built yet. The [spike](spike.md) and the [prior art register](sources.md) hold the research. The protocol contract is [operations-v1.schema.json](operations-v1.schema.json). Installing on each further machine needs owner approval.
 
 Halcyon is an operator control plane for the owner's machines.
 - **What it owns.** Deterministic operational semantics: attribution, credential routing, lifecycle, provenance, observability and recovery.
@@ -499,8 +499,8 @@ Each install is an explicit owner action.
 
 Each stage ships a small, usable Mac surface with its backend.
 
-1. **Scopes.** Templates, `halcyon scope new | list | check` and the registry, on the Mac only and with no daemon. Fixtures use temporary roots and two independent Contexts. Surface: the launcher lists scopes and opens a terminal in one. Built; see [D57](../../deltas/HAL-DELTA-0036.md#stage-1--scope-tooling).
-2. **Daemon.** Built on this Mac without the aggregator, the mirror or Linux; see [D57](../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20). The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
+1. **Scopes.** Templates, `halcyon scope new | list | check` and the registry, on the Mac only and with no daemon. Fixtures use temporary roots and two independent Contexts. Surface: the launcher lists scopes and opens a terminal in one. Built; see [D57](../../../deltas/HAL-DELTA-0036.md#stage-1--scope-tooling).
+2. **Daemon.** Built on this Mac without the aggregator, the mirror or Linux; see [D57](../../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20). The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
 3. **Sessions.** Built on this Mac, without the launcher action or the bar count. Replaces `rwork` for daily use. Includes:
    - the terminal executor and the tmux unit;
    - `halcyon open`;

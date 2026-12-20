@@ -6,7 +6,7 @@ Halcyon is a native Swift desktop suite and agent control plane for macOS. The r
 
 Click the **clock → Halcyon Settings…** for [keyboard shortcuts](profiles/README.md#keyboard), mouse and trackpad tuning, appearance, workspace information, recent activity, file handling, power, clipboard and login apps. Select a device, change its controls and choose **Apply changes**. Test the result in the panel. Closing Settings leaves Input running. [Device matching, verification and setup](profiles/README.md#mouse-and-trackpad).
 
-In **Keyboard**, pick two actions to swap all their shortcuts, then **Apply changes**. **Both Shift keys + Esc** restores ordinary Mac keys without turning off the pointer service. Resume with `tools/apps.sh keyboard enable`. See the [native cutover](docs/deltas/HAL-DELTA-0030.md) and [measured costs](docs/performance/keyboard/README.md).
+In **Keyboard**, pick two actions to swap all their shortcuts, then **Apply changes**. **Both Shift keys + Esc** restores ordinary Mac keys without turning off the pointer service. Resume with `tools/apps.sh keyboard enable`. See the [native cutover](deltas/HAL-DELTA-0030.md) and [measured costs](docs/performance/keyboard/README.md).
 
 For desktop defaults and allowed routes, edit `profiles/local/profile.json`. Physical positions and application exceptions live in `profiles/local/keyboard.json`. The checkout ignores `profiles/local/`. A clean clone has a paired [desktop](profiles/example.json) and [keyboard](profiles/keyboard.example.json) example. Login apps read checked private snapshots.
 
@@ -24,7 +24,7 @@ tools/apps.sh update all              # build, sign, verify and update installed
 
 Click the **clock** or use **Theme** in a simulator or shadow window. [Rooftops](docs/design/rooftops/README.md) uses a flat rail with Poimandres Storm, Ivory and Catppuccin Mocha. The palette applies across open Halcyon surfaces for that profile. The choice persists across launches. No theme action changes macOS appearance, app contents or wallpaper.
 
-[Shared signing](docs/deltas/HAL-DELTA-0015.md) · [Product and profile](docs/deltas/HAL-DELTA-0016.md) · [Replacement costs](docs/performance/README.md)
+[Shared signing](deltas/HAL-DELTA-0015.md) · [Product and profile](deltas/HAL-DELTA-0016.md) · [Replacement costs](docs/performance/README.md)
 
 ## Power, Clipboard and System
 
@@ -32,7 +32,7 @@ Click the **clock** or use **Theme** in a simulator or shadow window. [Rooftops]
 - **Clipboard** (⌘8) lets you enable local history until Input quits. History starts off. Yazi **y** still works with history off. A confirmed file copy can arm one browser **Fn+V**.
 - **System** (⌘9) shows the network and the apps in the [private startup plan](profiles/README.md#system). Check the configured exit, open a missing app or turn off next-login actions there.
 
-[Control and privacy guide](docs/phases/Services/README.md) · [Decision D52](docs/deltas/HAL-DELTA-0031.md)
+[Control and privacy guide](docs/phases/Services/README.md) · [Decision D52](deltas/HAL-DELTA-0031.md)
 
 ## Files and Yazi
 
@@ -40,7 +40,7 @@ Press **Caps+E** for a new Yazi window. Use **Clock → Halcyon Settings → Fil
 
 On the qualified Mac, **Show in Finder** through the system viewer and `open -R` reached Yazi. Plain folder opens still reached Finder. Check the two routes independently with `tools/apps.sh files status`. For a direct folder request use `open -a "Halcyon Files" "$PWD"`.
 
-[Files guide](docs/phases/Files/README.md) · [Decision and evidence](docs/deltas/HAL-DELTA-0028.md) · [Measured startup cost](docs/performance/files/README.md)
+[Files guide](docs/phases/Files/README.md) · [Decision and evidence](deltas/HAL-DELTA-0028.md) · [Measured startup cost](docs/performance/files/README.md)
 
 ## Activity and Capture
 
@@ -48,7 +48,7 @@ On the qualified Mac, **Show in Finder** through the system viewer and `open -R`
 
 Open **Halcyon Capture** for the [mode chooser](docs/design/rooftops/README.md#one-marker-for-capture). Hover or use **←** and **→** to move the diamond. Click or press **Return** to choose a mode. **Esc** dismisses the panel. In the original owner profile, **Caps+S** selects a region or Space then a window, **Caps+A** takes the pointer display, **Caps+R** selects or stops an MP4 and **Caps+Fn+S** selects a GIF. Capture runs on demand. The camera-housing card shows elapsed time and Stop. The local inspector can inspect a named file and extract a frame without starting a screen session.
 
-[Controls and previews](docs/phases/SuiteUI/README.md) · [Native UI engine](docs/decisions/HAL-ADR-0002.md) · [Performance](docs/performance/ui-capture/README.md) · [Capture decision](docs/deltas/HAL-DELTA-0017.md) · [Activity decision](docs/deltas/HAL-DELTA-0018.md) · [UI and events](docs/deltas/HAL-DELTA-0019.md)
+[Controls and previews](docs/phases/SuiteUI/README.md) · [Native UI engine](docs/decisions/HAL-ADR-0002.md) · [Performance](docs/performance/ui-capture/README.md) · [Capture decision](deltas/HAL-DELTA-0017.md) · [Activity decision](deltas/HAL-DELTA-0018.md) · [UI and events](deltas/HAL-DELTA-0019.md)
 
 ## Use the native window manager
 
@@ -64,7 +64,7 @@ tools/bar.sh status         # rail and source
 
 **After a crash, open Halcyon WM** in your Applications folder or run `tools/wm.sh relaunch`. The bar and login job stay native. A failed close remains unconfirmed until independent evidence arrives. Never start a second WM. Deploy a tested, certificate-signed patch with `tools/apps.sh update wm`.
 
-[Controls, upgrade and recovery](docs/phases/WindowManager/README.md) · [Navigation and reflow costs](docs/performance/navigation/README.md) · [Cutover measurements](docs/performance/wm/cutover/README.md) · [Owner decision D35](docs/deltas/HAL-DELTA-0014.md). Run `tools/verify-wm.sh` for headless checks.
+[Controls, upgrade and recovery](docs/phases/WindowManager/README.md) · [Navigation and reflow costs](docs/performance/navigation/README.md) · [Cutover measurements](docs/performance/wm/cutover/README.md) · [Owner decision D35](deltas/HAL-DELTA-0014.md). Run `tools/verify-wm.sh` for headless checks.
 
 ## Use the native bar
 
@@ -79,7 +79,7 @@ tools/bar.sh stop           # stop until next login
 tools/bar.sh start          # resume the installed bar
 ```
 
-[Use the bar controls](docs/phases/IndependentBar/README.md) · [Performance by release](docs/performance/README.md) · [Decisions](docs/deltas/README.md). Run `tools/verify-bar.sh` for offline checks. Use `tools/bar-login.sh enable` for initial installation and `tools/apps.sh update bar` for enrolled updates.
+[Use the bar controls](docs/phases/IndependentBar/README.md) · [Performance by release](docs/performance/README.md) · [Decisions](deltas/README.md). Run `tools/verify-bar.sh` for offline checks. Use `tools/bar-login.sh enable` for initial installation and `tools/apps.sh update bar` for enrolled updates.
 
 ## Try the native shadow desktop
 
@@ -97,15 +97,15 @@ Run `tools/verify-offline.sh` for the headless checks. This never opens the prev
 
 ## Current scope
 
-[Integrated offline authorization](docs/deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
+[Integrated offline authorization](deltas/HAL-DELTA-0004.md) · [Passive R1 review](docs/phases/R1-review/README.md)
 
-[Owner decision D24](docs/deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. [D32](docs/deltas/HAL-DELTA-0011.md) extends the [D31](docs/deltas/HAL-DELTA-0010.md) trials to native login. [D35](docs/deltas/HAL-DELTA-0014.md) retires AeroSpace at cutover. It remains a historical reference. [D53](docs/deltas/HAL-DELTA-0032.md) removed its import path. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](docs/deltas/HAL-DELTA-0007.md), [local RAM controls](docs/deltas/HAL-DELTA-0008.md) and [appearance](docs/deltas/HAL-DELTA-0009.md) are explicit extensions. Remote clients have no process controls.
+[Owner decision D24](deltas/HAL-DELTA-0003.md) selects Halcyon's own native Swift window manager. [D32](deltas/HAL-DELTA-0011.md) extends the [D31](deltas/HAL-DELTA-0010.md) trials to native login. [D35](deltas/HAL-DELTA-0014.md) retires AeroSpace at cutover. It remains a historical reference. [D53](deltas/HAL-DELTA-0032.md) removed its import path. The fork, vendoring and derivative options are closed. The [R7 planner](docs/phases/Offline/planner.md) runs on fixtures with AeroSpace absent. D25 authorizes offline R2, R5/R6, R7 and R8 integration. The [login bar](deltas/HAL-DELTA-0007.md), [local RAM controls](deltas/HAL-DELTA-0008.md) and [appearance](deltas/HAL-DELTA-0009.md) are explicit extensions. Remote clients have no process controls.
 
 P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. The owner accepted G0.T, D23 and [HAL-ADR-0001](docs/decisions/HAL-ADR-0001.md) at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The [dated decision](docs/phases/R1/01-phase-specification.md) supersedes pending language in the immutable review package and authorizes R1a–R1d. The later installed WM decisions govern the current desktop.
 
 ## Project history
 
-[D53](docs/deltas/HAL-DELTA-0032.md) removed the R1 passive observer and its AeroSpace reader once the native suite took over. Their design, contracts and measurements remain below as records.
+[D53](deltas/HAL-DELTA-0032.md) removed the R1 passive observer and its AeroSpace reader once the native suite took over. Their design, contracts and measurements remain below as records.
 
 | Start here | Purpose |
 | --- | --- |
@@ -120,7 +120,7 @@ P0 discovery was accepted as a basis at `97f47e4eea46ea464454a1b06d1cbeb2267f216
 | [Sovereignty](docs/phases/G0.T/sovereignty.md) · [Graphics](docs/phases/G0.T/graphics.md) · [Remote](docs/phases/G0.T/remote.md) | Mature ownership, concurrent use, trust and feasibility limits |
 | [P0 discovery](docs/discovery/README.md) · [AeroSpace stabilization](docs/runbooks/aerospace.md) | Original behavioral evidence and historical recovery |
 | [Original specification](SPEC-0.1.0.md) · [P0.0 review bundle](docs/phases/P0.0/02-contract-bundle.md) | Historical draft inputs and original hash inventory |
-| [Phase register](docs/phases/README.md) · [Delta register](docs/deltas/README.md) | Current and superseded scope |
+| [Phase register](docs/phases/README.md) · [Delta register](deltas/README.md) | Current and superseded scope |
 | [Contracts](contracts/README.md) · [Glossary](docs/ontology/glossary.md) | Original invariants, definitions and examples |
 | [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) | Review and development workflow |
 

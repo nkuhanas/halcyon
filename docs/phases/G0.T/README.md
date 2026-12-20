@@ -12,7 +12,7 @@
 
 | Decision question | Evidence |
 | --- | --- |
-| What did the owner already decide? | [D01–D23](disposition.md), [master specification](../../../SPEC.md), [delta](../../deltas/HAL-DELTA-0001.md) |
+| What did the owner already decide? | [D01–D23](disposition.md), [master specification](../../../SPEC.md), [delta](../../../deltas/HAL-DELTA-0001.md) |
 | What is the full architecture? | [24 technology choices](../../decisions/HAL-ADR-0001.md), [process topology and proposed monorepo](architecture.md) |
 | Where are the measurements and costs? | [Findings and tradeoffs](performance.md), [399 series](evidence/metrics.csv), [methods and CLI recipes](lab/README.md), [proposed limits](budgets.md) |
 | What should Halcyon own? | [86 capabilities](sovereignty.md), [graphical allocation](graphics.md), [remote agents and session registry](remote.md) |

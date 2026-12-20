@@ -4,7 +4,7 @@
 
 ## R1-D01 · Passive reads only · Accepted
 
-[HAL-DELTA-0002](../../deltas/README.md) applies to R1b, R1c, R1d and the read requirements at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The change landed in [4cf9768](https://github.com/nkuhanas/halcyon/commit/4cf9768cacd99693b1e8b452114205e33d9975a5).
+[HAL-DELTA-0002](../../../deltas/README.md) applies to R1b, R1c, R1d and the read requirements at `867219ae02eb2870ac1f65c76fb5cb45ab0dad0c`. The change landed in [4cf9768](https://github.com/nkuhanas/halcyon/commit/4cf9768cacd99693b1e8b452114205e33d9975a5).
 
 **Owner decision on 2026-12-14 Pacific, 2026-12-15 UTC.** “Keep all production reads passive. Accept incomplete membership until the WM provides a side-effect-free query.” This supersedes the full inventory assumption in the [G0.T roadmap](../G0.T/roadmap.md). The earlier owner authorizations for Swift, R1a–d and observation stand. No other new authority follows. This is an in-flight decision after revision `2145861`. It does not imply review or acceptance of that commit or R1.
 

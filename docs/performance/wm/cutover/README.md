@@ -2,7 +2,7 @@
 
 2026-12-16 Pacific · Apple M5 · 16 GiB · macOS 26.6.2 · Apple Swift 6.3.3 · SwiftPM release · Swift 6 complete strict concurrency · SDK 26.5
 
-The resident path is one guardian, one WM writer, one bar supervisor and one renderer. A verified local page supplies both banks. The prior desktop also retained six compatibility processes, including a paused WM. [D35](../../../deltas/HAL-DELTA-0014.md) removed that second group, previously 39.46 / 39.44 MiB median physical footprint over [two minutes](../resident/README.md). The earlier [close failure](../resident/unconfirmed-close.json) remains archived. No part of the new measurement started the old manager.
+The resident path is one guardian, one WM writer, one bar supervisor and one renderer. A verified local page supplies both banks. The prior desktop also retained six compatibility processes, including a paused WM. [D35](../../../../deltas/HAL-DELTA-0014.md) removed that second group, previously 39.46 / 39.44 MiB median physical footprint over [two minutes](../resident/README.md). The earlier [close failure](../resident/unconfirmed-close.json) remains archived. No part of the new measurement started the old manager.
 
 ## What a user actually waited for
 

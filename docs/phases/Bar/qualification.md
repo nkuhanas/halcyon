@@ -1,6 +1,6 @@
 # Native bar checks · 2026-12-15
 
-**Scope** · The [session handoff](../../deltas/HAL-DELTA-0006.md) changes who draws the current bar. It does not retire SketchyBar or qualify a permanent shell. [Owner controls and recovery](README.md)
+**Scope** · The [session handoff](../../../deltas/HAL-DELTA-0006.md) changes who draws the current bar. It does not retire SketchyBar or qualify a permanent shell. [Owner controls and recovery](README.md)
 
 ## Repeat without touching the desktop
 

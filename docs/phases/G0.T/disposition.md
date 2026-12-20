@@ -1,6 +1,6 @@
 # Owner decision register · P0 disposition and G0.T
 
-**Reviewed artifact** · P0 at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. Owner direction received December 14, 2026 Pacific. The [discovery package](../../discovery/README.md) is accepted as evidence and architectural basis. Its alternatives, feasibility claims and suggested activations retain their individual status. The [original D01–D22 options and evidence](../../discovery/P0-08-decisions.md) remain unmodified. The older scaffold `cd037f0a229345633708dc3c152ac31bf7420d46` was not separately approved. See [HAL-DELTA-0001](../../deltas/HAL-DELTA-0001.md).
+**Reviewed artifact** · P0 at `97f47e4eea46ea464454a1b06d1cbeb2267f2162`. Owner direction received December 14, 2026 Pacific. The [discovery package](../../discovery/README.md) is accepted as evidence and architectural basis. Its alternatives, feasibility claims and suggested activations retain their individual status. The [original D01–D22 options and evidence](../../discovery/P0-08-decisions.md) remain unmodified. The older scaffold `cd037f0a229345633708dc3c152ac31bf7420d46` was not separately approved. See [HAL-DELTA-0001](../../../deltas/HAL-DELTA-0001.md).
 
 | ID | Owner disposition | Binding consequence |
 | --- | --- | --- |

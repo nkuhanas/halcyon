@@ -2,7 +2,7 @@
 
 **17 December 2026 Pacific** · Apple M5, 16 GiB, macOS 26.6.2, two displays at different scales. Swift 6.3.3 in Swift 6 mode with complete concurrency checking, SwiftPM release, macOS 26.5 SDK.
 
-[Behavior and reproduction](../../deltas/HAL-DELTA-0029.md) · [Build identifiers and workloads](sources.json) · [Original budgets](../../phases/G0.T/budgets.md)
+[Behavior and reproduction](../../../deltas/HAL-DELTA-0029.md) · [Build identifiers and workloads](sources.json) · [Original budgets](../../phases/G0.T/budgets.md)
 
 ## What the owner saw
 

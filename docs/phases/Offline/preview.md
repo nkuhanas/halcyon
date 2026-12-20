@@ -1,6 +1,6 @@
 # R5/R6 · Interactive offline desktop
 
-[Offline authorization](../../deltas/HAL-DELTA-0004.md) · [Suite contracts](../R1-review/suite.md) · [Rail fit evidence](../../discovery/shell.md) · [Physical bindings](../../discovery/evidence/reference.md)
+[Offline authorization](../../../deltas/HAL-DELTA-0004.md) · [Suite contracts](../R1-review/suite.md) · [Rail fit evidence](../../discovery/shell.md) · [Physical bindings](../../discovery/evidence/reference.md)
 
 ## Try the preview
 

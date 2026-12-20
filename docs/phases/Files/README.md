@@ -1,6 +1,6 @@
 # Halcyon Files
 
-[Owner scope](../../deltas/HAL-DELTA-0028.md) · [Measured cost](../../performance/files/README.md) · [Existing file workflows](../../discovery/yazi-first.md)
+[Owner scope](../../../deltas/HAL-DELTA-0028.md) · [Measured cost](../../performance/files/README.md) · [Existing file workflows](../../discovery/yazi-first.md)
 
 ## Use it
 
@@ -47,7 +47,7 @@ For a document type, choose a sample in **Files**, choose an installed app and p
 
 ## Install, theme and maintain
 
-Use the [suite's local signing workflow](../../deltas/HAL-DELTA-0015.md) and an active [profile](../../../profiles/README.md). The qualified versions are Ghostty 1.4.0 in Applications and Homebrew [Yazi and ya 26.8.15](https://github.com/sxyazi/yazi/tree/1f3588d6f4ef80122089db70e670a0eb757f20fe). Requalify the [DDS](https://yazi-rs.github.io/docs/dds/) command grammar and independent readback before changing the version guard.
+Use the [suite's local signing workflow](../../../deltas/HAL-DELTA-0015.md) and an active [profile](../../../profiles/README.md). The qualified versions are Ghostty 1.4.0 in Applications and Homebrew [Yazi and ya 26.8.15](https://github.com/sxyazi/yazi/tree/1f3588d6f4ef80122089db70e670a0eb757f20fe). Requalify the [DDS](https://yazi-rs.github.io/docs/dds/) command grammar and independent readback before changing the version guard.
 
 ```sh
 tools/apps.sh install files       # first installation, no default change
@@ -57,7 +57,7 @@ tools/apps.sh files status
 
 `tools/apps.sh files folder-default` makes one explicit [macOS association request](https://developer.apple.com/documentation/appkit/nsworkspace/setdefaultapplication%28at%3Atoopen%3Acompletion%3A%29). This is a separate owner action. Settings exposes that choice and the separate viewer switch. No install command silently claims a handler.
 
-`tools/apps.sh files handlers check` compares the [handler plan](../../../profiles/README.md#file-handlers) with Launch Services without changing it. `tools/apps.sh files handlers apply` saves the prior handlers privately, applies the plan and confirms it. Like `folder-default`, this is a separate owner action. See [D55](../../deltas/HAL-DELTA-0034.md). Updates to Capture, Settings, the bar and the WM follow their existing release paths.
+`tools/apps.sh files handlers check` compares the [handler plan](../../../profiles/README.md#file-handlers) with Launch Services without changing it. `tools/apps.sh files handlers apply` saves the prior handlers privately, applies the plan and confirms it. Like `folder-default`, this is a separate owner action. See [D55](../../../deltas/HAL-DELTA-0034.md). Updates to Capture, Settings, the bar and the WM follow their existing release paths.
 
 [The overlay](../../../apps/files-session/Palette.swift) lives in `~/Library/Application Support/Halcyon/Files/<profile digest>/`. It links to the normal config, openers, plugins and keymap. The original `~/.config/yazi/theme.toml` remains available for standalone use. Registered sessions read the new theme on a clock or Settings change. Color reload does not reassign a tab. Use `tools/apps.sh files theme` to retry a missed palette refresh.
 
@@ -78,4 +78,4 @@ tools/verify-files.sh --scratch-read
 tools/verify-files.sh --scratch-reveal
 ```
 
-For a signed desktop check, start on a local test workspace with no existing managed Yazi receiver. Use a temporary directory with a space, Unicode, two files and a second directory. Verify `open -a "Halcyon Files"`, the exact hover via `open -R`, and plain `open` separately. Confirm the palette, lack of selection change, original tab after opening another directory, workspace membership and clean exit. Only close the test windows. Use the [decision record](../../deltas/HAL-DELTA-0028.md) for actual results and open boundaries.
+For a signed desktop check, start on a local test workspace with no existing managed Yazi receiver. Use a temporary directory with a space, Unicode, two files and a second directory. Verify `open -a "Halcyon Files"`, the exact hover via `open -R`, and plain `open` separately. Confirm the palette, lack of selection change, original tab after opening another directory, workspace membership and clean exit. Only close the test windows. Use the [decision record](../../../deltas/HAL-DELTA-0028.md) for actual results and open boundaries.

@@ -1,6 +1,6 @@
 # The owned suite · migration map
 
-[Current direction](../../deltas/HAL-DELTA-0003.md) · [Planner](native-wm.md) · [Execution](executor.md) · [Delegation](delegation.md) · [Original ownership rows](../G0.T/sovereignty.md)
+[Current direction](../../../deltas/HAL-DELTA-0003.md) · [Planner](native-wm.md) · [Execution](executor.md) · [Delegation](delegation.md) · [Original ownership rows](../G0.T/sovereignty.md)
 
 One product, one monorepo, one signed version set and one behavioral model. Keep policy, desired and observed state, pending operations, scoped subscriptions, health, rollback and the registry in Halcyon. The owner, widgets, CLI and later agent clients submit the same typed actions with independently checked rights. Retain specialized engines and their emergency entry points. Nothing below starts a migration.
 

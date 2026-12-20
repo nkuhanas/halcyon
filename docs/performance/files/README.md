@@ -1,6 +1,6 @@
 # Halcyon Files · measured cost
 
-[Decision D49](../../deltas/HAL-DELTA-0028.md) · [Operation and checks](../../phases/Files/README.md) · [Samples](terminal.json) · [Integrity](SHA256SUMS)
+[Decision D49](../../../deltas/HAL-DELTA-0028.md) · [Operation and checks](../../phases/Files/README.md) · [Samples](terminal.json) · [Integrity](SHA256SUMS)
 
 ## Opening Yazi in a terminal
 

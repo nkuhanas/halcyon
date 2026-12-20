@@ -1,7 +1,7 @@
 # HAL-ADR-0002 · A native UI engine for the suite
 
 **Engineering baseline · 2026-12-16 Pacific**
-The owner requested a common engine and event bus under [D40](../deltas/HAL-DELTA-0019.md). This records the implementation choice for internal use. Acceptance of the implementation and a public extension ABI remain separate decisions.
+The owner requested a common engine and event bus under [D40](../../deltas/HAL-DELTA-0019.md). This records the implementation choice for internal use. Acceptance of the implementation and a public extension ABI remain separate decisions.
 
 ## What to build against
 
@@ -53,7 +53,7 @@ Use one model per presentation context. Pass values and callbacks to reusable vi
 | Rail | No | Armed after verification | Per-display status surface |
 | Popover | No | Armed after mounting | Settings, process inspector, Activity |
 | Notice | No | Passes through | One brief warning on the primary rail |
-| [Decoration](../deltas/HAL-DELTA-0020.md) | No | Passes through | WM-owned strips above an unobstructed target or behind its overlapping neighbors |
+| [Decoration](../../deltas/HAL-DELTA-0020.md) | No | Passes through | WM-owned strips above an unobstructed target or behind its overlapping neighbors |
 | Transient | No | Local controls and drag | Capture timer and result |
 | Prompt and selection | Only during explicit interaction | Local | Capture mode, permission and region UI |
 

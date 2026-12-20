@@ -1,6 +1,6 @@
 # Power, Clipboard and System
 
-[Scope and changes](../../deltas/HAL-DELTA-0031.md) · [Private profile](../../../profiles/README.md#system) · [Measurements](../../performance/services/README.md)
+[Scope and changes](../../../deltas/HAL-DELTA-0031.md) · [Private profile](../../../profiles/README.md#system) · [Measurements](../../performance/services/README.md)
 
 Click the clock, then **Halcyon Settings…**. The new pages use the current desktop palette. Closing Settings leaves the bar and Input in charge. None of these pages installs a login item.
 

@@ -4,7 +4,7 @@
 
 ## Scope at this checkpoint
 
-The review branch stacks on `review/offline-desktop` at `4f8672ff214d04c7cd28e7c3c494ec5120d72dad`. The local and remote base matched before work began. [D24](../../deltas/HAL-DELTA-0003.md) retains S4 Swift policy and execution, [D25](../../deltas/HAL-DELTA-0004.md) records offline scope and [R1-D01](../R1/04-delta-register.md) preserves the passive production boundary. The owner requested this manually initiated preview and isolated client qualification. This package proposes review. Neither historical nor new tests promote a milestone, transfer live authority or extend macOS permissions.
+The review branch stacks on `review/offline-desktop` at `4f8672ff214d04c7cd28e7c3c494ec5120d72dad`. The local and remote base matched before work began. [D24](../../../deltas/HAL-DELTA-0003.md) retains S4 Swift policy and execution, [D25](../../../deltas/HAL-DELTA-0004.md) records offline scope and [R1-D01](../R1/04-delta-register.md) preserves the passive production boundary. The owner requested this manually initiated preview and isolated client qualification. This package proposes review. Neither historical nor new tests promote a milestone, transfer live authority or extend macOS permissions.
 
 | Product | Authority and dependencies |
 | --- | --- |

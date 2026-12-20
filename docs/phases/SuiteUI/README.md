@@ -108,4 +108,4 @@ out="$(mktemp -d)"
 open "$out/activity.png" "$out/focus-storm.png" "$out/focus-mocha.png"
 ```
 
-[Architecture and reusable Swift example](../../decisions/HAL-ADR-0002.md) · [Qualification and costs](../../performance/ui-capture/README.md) · [Capture](../../deltas/HAL-DELTA-0017.md) · [Logging](../../deltas/HAL-DELTA-0018.md) · [UI and events](../../deltas/HAL-DELTA-0019.md)
+[Architecture and reusable Swift example](../../decisions/HAL-ADR-0002.md) · [Qualification and costs](../../performance/ui-capture/README.md) · [Capture](../../../deltas/HAL-DELTA-0017.md) · [Logging](../../../deltas/HAL-DELTA-0018.md) · [UI and events](../../../deltas/HAL-DELTA-0019.md)

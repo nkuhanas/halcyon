@@ -4,7 +4,7 @@
 
 Start from the [phase register](docs/phases/README.md). A package records the specification, contract bundle, implementation report, delta register, verification evidence and gate decision. The owner can revise scope at any time. Record the actual reviewed revision and decision. Keep a reviewable baseline in Git.
 
-For a change to an accepted contract, document the [delta](docs/deltas/TEMPLATE.md) and migration impact. Name a new delta `YYYY-MM-DDTHH-MM-SSZ-slug.md` in UTC and list it in the [register](docs/deltas/README.md). The numbered `HAL-DELTA-NNNN` deltas are history. Keep the schema, examples, code and traceability in sync. Use an [architecture decision](docs/decisions/TEMPLATE.md) to compare alternatives. An implementation fix that restores accepted behavior belongs in the implementation report.
+For a change to an accepted contract, document the [delta](deltas/TEMPLATE.md) and migration impact. Name a new delta `YYYY-MM-DDTHH-MM-SSZ-slug.md` in UTC and list it in the [register](deltas/README.md). The numbered `HAL-DELTA-NNNN` deltas are history. Keep the schema, examples, code and traceability in sync. Use an [architecture decision](docs/decisions/TEMPLATE.md) to compare alternatives. An implementation fix that restores accepted behavior belongs in the implementation report.
 
 ## Verification
 

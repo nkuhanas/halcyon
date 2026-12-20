@@ -1,6 +1,6 @@
 # R8 · In-memory execution, readback and rescue
 
-**Offline result · 2026-12-15 Pacific.** The [executor design](../R1-review/executor.md) calls for independent placement verification and a recovery path that survives loss of the writer. The simulator exercises those transitions under one sequential owner. The [ownership decision](../../deltas/HAL-DELTA-0003.md) remains in force. The real desktop retains its existing writer.
+**Offline result · 2026-12-15 Pacific.** The [executor design](../R1-review/executor.md) calls for independent placement verification and a recovery path that survives loss of the writer. The simulator exercises those transitions under one sequential owner. The [ownership decision](../../../deltas/HAL-DELTA-0003.md) remains in force. The real desktop retains its existing writer.
 
 ## Transaction boundary
 

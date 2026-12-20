@@ -1,6 +1,6 @@
 # Halcyon Input · 2026-12-16 Pacific
 
-[Device controls](../../../profiles/README.md#mouse-and-trackpad) · [Source and commands](sources.json) · [Decision](../../deltas/HAL-DELTA-0026.md)
+[Device controls](../../../profiles/README.md#mouse-and-trackpad) · [Source and commands](sources.json) · [Decision](../../../deltas/HAL-DELTA-0026.md)
 
 On this Apple M5 with 16 GiB, the two trackpad-only runs differed by **20.98 MiB of physical footprint** for the pointer process. The first signed Halcyon build used **72.2% less**. RSS increased by 2.34 MiB in that comparison. The later release with one USB mouse attached used 8.13 MiB physical. No attached-mouse baseline was collected for the predecessor.
 

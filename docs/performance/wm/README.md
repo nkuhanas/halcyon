@@ -1,8 +1,8 @@
 # Window manager measurements
 
-[Resident WM and latest-destination checks](resident/README.md) · [Login decision D32](../../deltas/HAL-DELTA-0011.md)
+[Resident WM and latest-destination checks](resident/README.md) · [Login decision D32](../../../deltas/HAL-DELTA-0011.md)
 
-[How to try it](../../phases/WindowManager/README.md) · [Owner decision](../../deltas/HAL-DELTA-0010.md) · [Existing budgets](../../phases/G0.T/budgets.md)
+[How to try it](../../phases/WindowManager/README.md) · [Owner decision](../../../deltas/HAL-DELTA-0010.md) · [Existing budgets](../../phases/G0.T/budgets.md)
 
 ## Supervised handoff on 2026-12-15 Pacific
 

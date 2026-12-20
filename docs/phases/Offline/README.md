@@ -1,6 +1,6 @@
 # Halcyon · Offline desktop review
 
-**Review candidate · 2026-12-15.** [D25](../../deltas/HAL-DELTA-0004.md) governs this work. The preview executes Swift plans against an in-memory desktop and verifies the result. Every window, reading, command, task and input inside it is simulated. The active desktop and its existing writer remain independent. Acceptance and live operation are separate decisions.
+**Review candidate · 2026-12-15.** [D25](../../../deltas/HAL-DELTA-0004.md) governs this work. The preview executes Swift plans against an in-memory desktop and verifies the result. Every window, reading, command, task and input inside it is simulated. The active desktop and its existing writer remain independent. Acceptance and live operation are separate decisions.
 
 ## Run it
 

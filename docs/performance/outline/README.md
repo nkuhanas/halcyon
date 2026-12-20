@@ -1,6 +1,6 @@
 # Focus outline cost and verification
 
-2026-12-16 Pacific · M5 MacBook Pro, 16 GiB · macOS 26.6.2 (25G83) · Apple Swift 6.3.3, SDK 26.5 · arm64, Swift 6, complete concurrency checks. [D41](../../deltas/HAL-DELTA-0020.md) adds the feature to the existing WM. No outlining process, extra login job or continuous rendering loop. The initial signed implementation corresponds to `ce56f6ee330a5661e82349e41361f5444920f0af`.
+2026-12-16 Pacific · M5 MacBook Pro, 16 GiB · macOS 26.6.2 (25G83) · Apple Swift 6.3.3, SDK 26.5 · arm64, Swift 6, complete concurrency checks. [D41](../../../deltas/HAL-DELTA-0020.md) adds the feature to the existing WM. No outlining process, extra login job or continuous rendering loop. The initial signed implementation corresponds to `ce56f6ee330a5661e82349e41361f5444920f0af`.
 
 ## What changed for the owner
 

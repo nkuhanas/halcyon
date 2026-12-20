@@ -1,6 +1,6 @@
 # Integrated qualification · 2026-12-15
 
-[Run and inspect](README.md) · [Measured costs](performance.md) · [Authorized scope](../../deltas/HAL-DELTA-0004.md)
+[Run and inspect](README.md) · [Measured costs](performance.md) · [Authorized scope](../../../deltas/HAL-DELTA-0004.md)
 
 **Recommendation for review** — Accept the offline demonstration within its synthetic boundary. Keep live activation on hold. No physical application interaction, independent input seat, OS display control or native desktop replacement has been demonstrated.
 

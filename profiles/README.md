@@ -92,7 +92,7 @@ Use `profiles/local/keyboard.json`. The [portable example](keyboard.example.json
 
 The one-way Karabiner importer and its comparison checker were removed on 2026-12-18. The [last revision with them](https://github.com/nkuhanas/halcyon/blob/cb6d1e03dd44679ff2e79714a683862aa4419993/tools/keyboard_import.py) can rebuild the historical map.
 
-[Live evidence and limitations](../docs/deltas/HAL-DELTA-0030.md) · [Cost comparison](../docs/performance/keyboard/README.md)
+[Live evidence and limitations](../deltas/HAL-DELTA-0030.md) · [Cost comparison](../docs/performance/keyboard/README.md)
 
 ## Mouse and trackpad
 

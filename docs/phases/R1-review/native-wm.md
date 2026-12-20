@@ -1,6 +1,6 @@
 # Native WM · deterministic planning
 
-[D24](../../deltas/HAL-DELTA-0003.md) selects the native implementation. This is a **proposal for review**, with no planner code or desktop trial in R1. [R8 execution and recovery](executor.md) is a separate gate. [Behavioral baseline](../../discovery/P0-01-behavior.md#b02--workspace-intent-and-placement) · [HAL-01 through HAL-15](../../../SPEC.md) · [Budgets](../G0.T/budgets.md).
+[D24](../../../deltas/HAL-DELTA-0003.md) selects the native implementation. This is a **proposal for review**, with no planner code or desktop trial in R1. [R8 execution and recovery](executor.md) is a separate gate. [Behavioral baseline](../../discovery/P0-01-behavior.md#b02--workspace-intent-and-placement) · [HAL-01 through HAL-15](../../../SPEC.md) · [Budgets](../G0.T/budgets.md).
 
 ## R7 · First native WM slice
 

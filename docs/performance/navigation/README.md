@@ -16,7 +16,7 @@ For separate owner-operated measurements on an already running desktop use `tool
 
 ## Settled repeat on an occupied workspace
 
-The [paired fixture](../../../tests/wm/Bench.swift) uses the production inbox and transaction code with four simulated windows on two displays. After 32 warmup rounds it alternates order for 1,000 pairs. The same absolute selection completes through the settled check or the full transaction path in **the same binary**. The full path takes two synthetic frame reads per request. The settled path takes zero. Neither writes a frame. The new key still supersedes older work. See [D42](../../deltas/HAL-DELTA-0021.md).
+The [paired fixture](../../../tests/wm/Bench.swift) uses the production inbox and transaction code with four simulated windows on two displays. After 32 warmup rounds it alternates order for 1,000 pairs. The same absolute selection completes through the settled check or the full transaction path in **the same binary**. The full path takes two synthetic frame reads per request. The settled path takes zero. Neither writes a frame. The new key still supersedes older work. See [D42](../../../deltas/HAL-DELTA-0021.md).
 
 | Archive and source | Settled p50 / p95 / p99 / max µs | Full p50 / p95 / p99 / max µs | Changed key, guard p95 ns per 256 checks |
 |---|---|---|---:|
@@ -33,9 +33,9 @@ Nearest ranks, monotonic raw time. The batch repeats one changed sample and is s
 | [Stream](interaction.json) · `0e4a35c6bd2e` | 24 verified, 2 settled | 2 | 5 of 5, one without AX reply | 45.848 / 60.812 / 60.812 |
 | [Reflow](reflow-receipt.json) · `a817ce6dd56d` | 15 verified | 2 | 5 of 5 | 53.576 / 74.759 / 74.759 |
 
-Both samples ended with zero pending or unresolved closes. Missing-to-reflow ends before the final pointer check. With five natural closes each the p95 is the maximum. The median rose 7.728 ms in unmatched workloads. This cannot isolate the cost of choosing focus or establish an improvement. The owner confirmed [the expanded tile received focus](../../deltas/HAL-DELTA-0023.md). That outcome alone cannot distinguish an explicit corrective raise from macOS choosing correctly.
+Both samples ended with zero pending or unresolved closes. Missing-to-reflow ends before the final pointer check. With five natural closes each the p95 is the maximum. The median rose 7.728 ms in unmatched workloads. This cannot isolate the cost of choosing focus or establish an improvement. The owner confirmed [the expanded tile received focus](../../../deltas/HAL-DELTA-0023.md). That outcome alone cannot distinguish an explicit corrective raise from macOS choosing correctly.
 
-The first signed sample included one verified stream fit. Window bounds left 34 points above the stream for the rail. The owner verified Moonlight and local navigation. The second sample required no new fit. See [D45](../../deltas/HAL-DELTA-0024.md).
+The first signed sample included one verified stream fit. Window bounds left 34 points above the stream for the rail. The owner verified Moonlight and local navigation. The second sample required no new fit. See [D45](../../../deltas/HAL-DELTA-0024.md).
 
 ## Whole desktop during ordinary use
 

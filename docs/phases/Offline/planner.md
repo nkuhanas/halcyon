@@ -1,6 +1,6 @@
 # R7 · Swift window planner
 
-[Offline desktop](README.md) · [Owner direction](../../deltas/HAL-DELTA-0003.md) · [R7 acceptance cases](../R1-review/native-wm.md) · [Performance](performance.md)
+[Offline desktop](README.md) · [Owner direction](../../../deltas/HAL-DELTA-0003.md) · [R7 acceptance cases](../R1-review/native-wm.md) · [Performance](performance.md)
 
 `WindowPlanner` depends only on `DesktopCore`. It accepts a value for prior state, a versioned observation, a typed intent and a policy. Its [entry point](../../../packages/planner/Planner.swift) yields a proposed next state and ordered changes, a refusal, or a request for missing evidence. Even a successful proposal has no way to focus an app, move a pointer, query a provider or read a clock. `halcyon-plan-fixtures` builds independently of the R1 test executable.
 

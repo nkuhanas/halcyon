@@ -1,6 +1,6 @@
 # R8 · Native execution and independent recovery
 
-**Design only.** [D24](../../deltas/HAL-DELTA-0003.md) resolves the ownership question. [R7](native-wm.md) proves intended geometry. R8 must prove the effects. Today AeroSpace and the existing helpers remain in charge. No code, permissions, live steps or writer authority for this proposal are part of R1.
+**Design only.** [D24](../../../deltas/HAL-DELTA-0003.md) resolves the ownership question. [R7](native-wm.md) proves intended geometry. R8 must prove the effects. Today AeroSpace and the existing helpers remain in charge. No code, permissions, live steps or writer authority for this proposal are part of R1.
 
 ## What Halcyon owns
 

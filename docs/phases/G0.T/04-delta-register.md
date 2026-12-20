@@ -1,6 +1,6 @@
 # G0.T · Changes since discovery
 
-[HAL-DELTA-0001](../../deltas/HAL-DELTA-0001.md) records the owner's direction against the reviewed revision. [The register](disposition.md) resolves D01–D22. Only D23 is presented now.
+[HAL-DELTA-0001](../../../deltas/HAL-DELTA-0001.md) records the owner's direction against the reviewed revision. [The register](disposition.md) resolves D01–D22. Only D23 is presented now.
 
 | Area | Preserved | Changed for review |
 | --- | --- | --- |

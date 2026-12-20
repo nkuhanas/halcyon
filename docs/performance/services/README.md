@@ -1,6 +1,6 @@
 # Power, Clipboard and System · 2026-12-17 Pacific
 
-[Control guide](../../phases/Services/README.md) · [Decision and limits](../../deltas/HAL-DELTA-0031.md)
+[Control guide](../../phases/Services/README.md) · [Decision and limits](../../../deltas/HAL-DELTA-0031.md)
 
 On the M5 MacBook Pro with 16 GiB and macOS 26.6.2, the suite replaced a separate display helper and the Yazi file publisher. Six resident processes now cover these functions alongside the existing WM and input work. Clipboard history remained off throughout the desktop measurements. Startup policy was staged without firing.
 
@@ -38,7 +38,7 @@ Swift finished sooner in 40 of 40 [paired publisher tests](private-copy.jsonl). 
 
 ## Installed recheck
 
-After the [clipboard privacy correction](../../deltas/HAL-DELTA-0031.md#privacy-recheck), only Input was updated. Its [installed build](recheck.json) was checked with the same active hold, two displays and history off. Two new [one-minute intervals](recheck-held.jsonl) ran without a concurrent build. These samples stand separately from the first comparison.
+After the [clipboard privacy correction](../../../deltas/HAL-DELTA-0031.md#privacy-recheck), only Input was updated. Its [installed build](recheck.json) was checked with the same active hold, two displays and history off. Two new [one-minute intervals](recheck-held.jsonl) ran without a concurrent build. These samples stand separately from the first comparison.
 
 | Group | Physical MiB | Peak physical MiB | RSS MiB | CPU % | Reaped CPU % | Interrupt wakes/s | Package idle wakes/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

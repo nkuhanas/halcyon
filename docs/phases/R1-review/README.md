@@ -1,6 +1,6 @@
 # R1 corrective review and native desktop direction
 
-[Owner decision D24](../../deltas/HAL-DELTA-0003.md) · [Corrective evidence](qualification.md) · [R7 planning](native-wm.md) · [R8 execution](executor.md) · [Suite map](suite.md) · [R2 delegation](delegation.md)
+[Owner decision D24](../../../deltas/HAL-DELTA-0003.md) · [Corrective evidence](qualification.md) · [R7 planning](native-wm.md) · [R8 execution](executor.md) · [Suite map](suite.md) · [R2 delegation](delegation.md)
 
 **Owner disposition pending.** The owner reviewed `4d6c1a679602f33092754dc827a69ad20b6e5b0b`. The checkout and upstream main both matched that base. The corrective Swift implementation and regression tests are at [8349b00](https://github.com/nkuhanas/halcyon/commit/8349b00c293617a713d9d0620fdb57671f66d586). Review the complete package including the measurements. From a checkout, `git log -1 --diff-filter=A --format=%H -- docs/phases/R1-review/README.md` identifies its introducing revision. Record the owner's decision against the full submitted revision. A verifier cannot confer acceptance.
 

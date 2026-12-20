@@ -1,6 +1,6 @@
 # Keyboard replacement · 2026-12-17 Pacific
 
-[Decision and live checks](../../deltas/HAL-DELTA-0030.md) · [Input profile](../../../profiles/README.md#keyboard) · [Build and workload identities](sources.json) · [Recompute](../../../tests/keyboard_cost.py)
+[Decision and live checks](../../../deltas/HAL-DELTA-0030.md) · [Input profile](../../../profiles/README.md#keyboard) · [Build and workload identities](sources.json) · [Recompute](../../../tests/keyboard_cost.py)
 
 **59.49 MiB less physical memory for the login input components** on the reference M5 MacBook Pro, 16 GiB, macOS 26.6.2. This compares both input duties. Halcyon was already running the pointer service. The old total adds the two Karabiner user processes to that service. The new total includes the mapping guardian exactly once. Three additional vendor system processes were removed. Their memory cannot be counted in the physical footprint comparison.
 

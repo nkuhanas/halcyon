@@ -1,6 +1,6 @@
 # Rooftops
 
-[Poimandres Storm](sheets/03-Desktop-Storm.svg) · [Ivory](sheets/01-Desktop-Ivory.svg) · [Decision D46](../../deltas/HAL-DELTA-0025.md) · [Measured cost](../../performance/rooftops/README.md)
+[Poimandres Storm](sheets/03-Desktop-Storm.svg) · [Ivory](sheets/01-Desktop-Ivory.svg) · [Decision D46](../../../deltas/HAL-DELTA-0025.md) · [Measured cost](../../performance/rooftops/README.md)
 
 Click the **clock** to switch between Poimandres Storm, Ivory and Catppuccin Mocha. Right-click for Activity. **RAM** opens the process inspector. Choosing a theme updates the current profile and leaves other profiles, wallpaper, keyboard routes and macOS appearance alone.
 

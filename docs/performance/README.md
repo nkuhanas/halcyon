@@ -70,13 +70,13 @@ The old pinned helper route and a Swift transaction with simulated readback were
 
 ## Native login WM · 2026-12-15 Pacific
 
-[Resident record and checks](wm/resident/README.md) · [D32](../deltas/HAL-DELTA-0011.md) · [Owner controls](../phases/WindowManager/README.md)
+[Resident record and checks](wm/resident/README.md) · [D32](../../deltas/HAL-DELTA-0011.md) · [Owner controls](../phases/WindowManager/README.md)
 
 Two one-minute samples on the M5 with two displays placed the WM and guardian at 23.63–23.64 MiB median physical footprint. The combined native bar and WM used 43.17–43.24 MiB. Compatibility processes still added about 39.4 MiB. The later automatic return followed a frame mismatch during placement. Keep this unsuccessful session in the series. Direct switch costs, mixed live costs and synthetic planner timings have separate denominators.
 
 ## Timed window manager · 2026-12-15
 
-[Measurements, workloads and limitations](wm/README.md) · [D31](../deltas/HAL-DELTA-0010.md) · [Earlier timed proof](../phases/WindowManager/README.md#earlier-d31-timed-proof-on-the-mac)
+[Measurements, workloads and limitations](wm/README.md) · [D31](../../deltas/HAL-DELTA-0010.md) · [Earlier timed proof](../phases/WindowManager/README.md#earlier-d31-timed-proof-on-the-mac)
 
 One supervised changeover completed 13 layouts and verified 22 real window-frame changes in a disposable application. The handoff including automatic return took 3.576 seconds. Median physical footprint during motion was 18.45 MiB for the guardian and writer, with another 5.25 MiB for two compatibility subscriptions. The incumbent was paused and still resident. Comparing an active exercise with ordinary use would overstate any savings. Keep sustained measurements and broad application qualification open.
 

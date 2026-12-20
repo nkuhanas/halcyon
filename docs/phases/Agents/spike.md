@@ -1,6 +1,6 @@
 # Agent operations · spike
 
-**Status · research record.** The [proposal](README.md) carries the design and [D57](../../deltas/HAL-DELTA-0036.md) records the owner's decisions. This answers the owner's 2026-12-19 request to survey existing systems before choosing a direction. Nothing here is accepted or built. [Prior art register](sources.md) lists each system read, with its commit, licence and citations. Proposals, owner decisions and checks are kept in separate sections below.
+**Status · research record.** The [proposal](README.md) carries the design and [D57](../../../deltas/HAL-DELTA-0036.md) records the owner's decisions. This answers the owner's 2026-12-19 request to survey existing systems before choosing a direction. Nothing here is accepted or built. [Prior art register](sources.md) lists each system read, with its commit, licence and citations. Proposals, owner decisions and checks are kept in separate sections below.
 
 ## Owner decisions so far
 
