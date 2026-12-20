@@ -1,6 +1,6 @@
 # HAL-SPEC-0001 · Halcyon
 
-**Revision 0.2.0 · Product direction accepted · Technology selection pending · R1 on hold**
+**Revision 0.2.1 · Product direction accepted · Technology selection pending · R1 on hold**
 
 [Owner dispositions](docs/phases/G0.T/disposition.md) · [Proposed stack](docs/decisions/HAL-ADR-0001.md) · [Qualification](docs/phases/G0.T/05-verification-evidence.md) · [Roadmap](docs/phases/G0.T/roadmap.md) · [Original 0.1.0](SPEC-0.1.0.md)
 
@@ -46,7 +46,7 @@ The [behavioral inventory](docs/discovery/P0-01-behavior.md) supplies the refere
 | HAL-04 | Preserve physical positions, device normalization, modifier precedence, native editing and app exceptions including Ghostty, CLion and Moonlight. Explicit navigation, even a repeated choice, supersedes deferred attention. |
 | HAL-05 | Preserve pointer-directed local insertion, stable unrelated branches, directional movement, focus history, local fullscreen, floats, pointer policies and identity-safe solo restoration. Enforce minimum-size and topology fallback. |
 | HAL-06 | Launch, placement, activation, close, quit, park and restore each require a fresh target and appropriate authority. Placement grants no attention. Leave unrelated apps, windows and documents alone. |
-| HAL-07 | Keep evidence local, bounded and redacted by default. Failure, recovery and rollback must work without the failing component. |
+| HAL-07 | Keep evidence on the owner's own machines and bounded. Failure, recovery and rollback must work without the failing component. |
 | HAL-08 | Give people and agents the same resource semantics, discoverable actions, verification and structured failure explanations. Keep observed state separate from permissions and desired effects. |
 | HAL-09 | Make Yazi the routine file manager. Resolve exact session, tab, working directory and selection. Preserve Finder, protected panels, normal browsers and necessary compatibility paths. No implicit PWA data deletion. |
 | HAL-10 | Allocate display, workspace, owned instances, logical focus, global attention, capture and compute independently. Revoke conflicting foreground work on human input. Preserve unrelated background work. |

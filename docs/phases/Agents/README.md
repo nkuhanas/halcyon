@@ -1,6 +1,6 @@
 # Agent operations · proposal
 
-**Status · revised proposal for owner review.** [D57](../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers. The [spike](spike.md) and the [prior art register](sources.md) hold the research. Stage 1, scope tooling, may proceed. Nothing else is built, installed or deployed. Each later stage, each install on a machine and each deployment needs separate owner approval.
+**Status · revised proposal for owner review.** [D57](../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers and the owner's answers to it. The [spike](spike.md) and the [prior art register](sources.md) hold the research. Stage 1, scope tooling, may proceed. Nothing else is built, installed or deployed. Each later stage, each install on a machine and each deployment needs separate owner approval.
 
 Halcyon is an operator control plane for the owner's machines.
 - **What it owns.** Deterministic operational semantics: attribution, credential routing, lifecycle, provenance, observability and recovery.
@@ -116,7 +116,7 @@ The root is `/srv/halcyon` on Linux and `~/halcyon` on macOS, a per-machine sett
 ```markdown
 # Title
 
-- **Status:** proposed | applied | accepted | rejected | superseded by `deltas/<file>`
+- **Status:** proposed | accepted | in progress | applied | rejected | superseded by `deltas/<file>`
 - **Owner decision:** the owner's words and the date, or "pending"
 - **Authority:** who made or requested the change, under which policy or delegation
 - **Base revision:** the commit the change starts from
@@ -127,7 +127,10 @@ The root is `/srv/halcyon` on Linux and `~/halcyon` on macOS, a per-machine sett
 - **Rollback:** how to undo it
 ```
 
-`applied` means the change already took effect under the scope's standing policy and is waiting for the owner's review. The `applied` status and the Authority line are new in this revision. They need the owner's approval, because D57 says agents draft deltas as proposals.
+The status values mean:
+- **proposed:** a draft still being worked out with the owner.
+- **in progress:** an agent is already implementing it.
+- **applied:** the change has taken effect. The Owner decision line says whether the owner has reviewed it.
 
 **Discover.** `halcyon scope list` reports every scope under the root and any extra roots. For each it shows the Context, assigned identity, branch, remote and latest delta. On this Mac, `~/projects` is an extra root until the owner moves each scope; Halcyon never moves a repository. The Mac's combined view merges every machine.
 
@@ -315,12 +318,7 @@ This replaces the authority ladder.
 
 It stays on the machine unless the owner copies it elsewhere.
 
-**HAL-07.** HAL-07 asks for evidence that is "local, bounded and redacted by default".
-- **Local and bounded:** yes. The record and archive stay on the owning machine and are limited by retention.
-- **Not redacted:** redaction would remove what reconstruction needs.
-- **Still redacted:** diagnostics, activity, and anything that leaves the owning machine.
-
-This reading needs the owner's approval.
+**Not redacted.** By owner decision, evidence is kept as is. Everything stays on the owner's own machines and network, where a breach would expose the owner's operations whether or not anything was redacted. HAL-07 now reads "Keep evidence on the owner's own machines and bounded". Transcripts can hold secrets an agent printed, and they are kept as is too. Git and anything outside the owner's machines still carry no credentials or personal data.
 
 **Recovery.**
 - **Launch.** Admission journals the attempt with a launch nonce before anything starts. The runner starts as a transient user unit named from the attempt and the nonce: systemd on Linux, launchd on macOS. It then writes a marker holding its PID, process start time and the nonce. After a crash, `halcyond` places each attempt:
@@ -353,7 +351,7 @@ This reading needs the owner's approval.
   - unfinished attempts are marked lost, with uncertain effects;
   - each job's rule for uncertain effects applies.
 - **Restore onto another machine** imports the history read-only. No work runs there.
-- **Mac mirror.** The Mac keeps a copy of each machine's records as it follows the journals. After a machine is lost, it can still answer what, when, who and which revision. By default, the mirror leaves out instructions, reasons, transcripts and patches. A Context can allow them.
+- **Mac mirror.** The Mac keeps a full copy of each machine's records and evidence store, transcripts and patches included, as it follows the journals. A lost machine loses only what it had not yet sent.
 - **Scope history.** Scope repositories keep their own remotes, so the deltas survive independently.
 
 ## Capacity
@@ -388,7 +386,7 @@ This reading needs the owner's approval.
 - `tmux -L halcyon -D` hosts terminal sessions under its own unit, and upgrades never restart it.
 
 **On the Mac**, `halcyond` also aggregates:
-- It keeps one SSH connection per enrolled machine, follows each machine's journal and keeps the mirror.
+- It keeps one SSH connection per enrolled machine, follows each machine's journal and keeps the full mirror.
 - It serves the CLI, the UI and enrolled agents over a Unix socket with mode 0600.
 - Desktop apps are its clients. The bar, WM and Input do not depend on it.
 
@@ -441,9 +439,8 @@ Each install is an explicit owner action.
 
 ## Privacy and diagnostics
 
-- **Content stays on its machine.** Instructions, transcripts, tool output, patches and diffs stay in the owning machine's evidence store. The Mac shows them on demand.
-- **Activity** records a fixed vocabulary: job started, ended or failed; escalation raised; limit state changed; machine connected. No instructions, paths, titles or account names.
-- **The Mac's mirror** follows the redaction default above.
+- **Content stays on the owner's machines.** Instructions, transcripts, tool output, patches and diffs live in the owning machine's evidence store and in the Mac's mirror, unredacted.
+- **Activity** records a fixed set of events: job started, ended or failed; escalation raised; limit state changed; machine connected.
 - **`halcyon status`** shows each machine's:
   - daemon and protocol versions;
   - generation and journal position;
@@ -461,7 +458,7 @@ Each install is an explicit owner action.
 | --- | --- |
 | HAL-01, one writer per mutation class | Each ledger has one writer, its machine's `halcyond` |
 | HAL-02, failure cannot prove absence | An unknown probe is never "dead". Lost attempts have uncertain effects. Gaps get a snapshot. Stale revisions and old generations are refused |
-| HAL-07, local evidence; recovery without the failing component | The evidence store stays on its machine. Snapshots, restores and the Mac's mirror survive a machine's loss |
+| HAL-07, evidence on the owner's machines; recovery without the failing component | The evidence store and the Mac's full mirror stay on the owner's machines. Snapshots, restores and the mirror survive a machine's loss |
 | HAL-08, the same semantics for people and agents | One catalog, protocol and CLI for the owner, the UI and delegated agents. Principals are recorded on every command |
 | HAL-10, independent allocation of compute | Capacity holds, the reserve, slots for local models |
 | HAL-11, scoped remote agents and session recovery | Scopes, Contexts, sessions as resources, runner adoption, journal catch-up, escalations |
@@ -493,7 +490,6 @@ Each install is an explicit owner action.
 | ACP adapters for Gemini, OpenCode and goose | Claude and Codex qualify |
 | Event triggers and cases | Stage 6 |
 | Preemption and parallel attempts | Evidence that one live attempt per job is limiting |
-| Full evidence on the Mac | A per-Context option |
 | A separate Unix user per Context | Routing proves insufficient |
 | Mediated effects | A concrete operational requirement |
 | Moving jobs and dependencies across machines | Rejected in D57 |
@@ -569,13 +565,8 @@ Each stage ships a small, usable Mac surface with its backend.
 | Schedule overlap | Skip |
 | Switching | Automatic for headless jobs; the owner confirms in a terminal session |
 | Transcript and patch retention | One year |
-| Mac mirror | Records without instructions, reasons, transcripts or patches |
+| Mac mirror | Everything, transcripts and patches included |
 
 ## Open
 
-Owner decisions this revision needs:
-1. **HAL-07.** Keep the evidence record and transcript archive unredacted on the owning machine, and redact only what leaves it.
-2. **Delta template.** Add the `applied` status and the Authority line, for changes already made under a scope's standing policy that wait for the owner's review.
-3. **Mac mirror.** Keep records only, without instructions, reasons, transcripts or patches, unless a Context allows them.
-
-Also still open: whether the standing approval to deploy Halcyon builds covers an enrolled machine after its first install. Each stage after stage 1 needs its own approval.
+Still open: whether the standing approval to deploy Halcyon builds covers an enrolled machine after its first install. Each stage after stage 1 needs its own approval.

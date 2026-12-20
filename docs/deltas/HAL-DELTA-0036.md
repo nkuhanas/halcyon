@@ -66,6 +66,14 @@ The owner stated the last row as leanings, and the proposal uses them as default
 - **Switching:** the first proposal switched accounts inside an attempt. The revision makes each switch a new, linked attempt.
 - **Sessions:** the first proposal treated a session as a kind of job. The revision treats sessions as execution resources.
 
+## Owner answers on the revision · 2026-12-19
+
+| Question | Owner decision |
+| --- | --- |
+| Evidence redaction | Don't redact. Everything is within the owner's network, so a breach threatens the owner's operational security whether or not anything was redacted. Remove "redacted" from HAL-07 |
+| Delta status | `proposed` is for deltas still being drafted with the owner. Other statuses, such as in progress or applied, are fine. A delta an agent wrote and is already implementing is no longer a draft |
+| Mac mirror | The Mac mirrors everything |
+
 ## Effect on earlier records
 
 [SPEC §5](../../SPEC.md#5-authority-concurrency-and-remote-work) requires remote operation over authenticated SSH and Tailscale, with no new public listener and with tmux preserving running work. The design keeps both rules: SSH stdio only, and a dedicated tmux server on each machine.
@@ -82,13 +90,12 @@ Halcyon's own repository is a scope. It keeps `docs/deltas/` and numbered names 
 
 **SPEC §5 policy.** SPEC §5 asks for separate policy for credential use, privilege, destructive effects and external communication. The scope's operating policy is that explicit policy. Halcyon sets conservative defaults and no fixed rule.
 
-**HAL-07.** HAL-07 asks for evidence that is "local, bounded and redacted by default". The proposal keeps the evidence record and transcript archive local and bounded, but not redacted. That reading is open below.
+**HAL-07.** SPEC moves to revision 0.2.1. HAL-07 changes from "Keep evidence local, bounded and redacted by default" to "Keep evidence on the owner's own machines and bounded". The recovery sentence is unchanged. This delta changes no existing component: those that already redact may keep doing so. Git and anything outside the owner's machines still carry no credentials or personal data, as [AGENTS.md](../../AGENTS.md) requires.
+
+**Agent authority.** The Agent authority row says agents draft deltas as proposals. The owner clarified that this applies while a delta is being drafted with the owner. The delta template gains `in progress` and `applied`.
 
 ## Open
 
-Building each stage after stage 1, installing on each machine and deploying all need owner approval. The revised proposal also asks the owner to decide three things:
-- whether evidence on the owning machine stays unredacted, under HAL-07;
-- whether the delta template gains an `applied` status and an Authority line, since the Agent authority row above says agents draft deltas as proposals;
-- what the Mac's mirror of machine records keeps by default.
+Building each stage after stage 1, installing on each machine and deploying all need owner approval.
 
 Still open from before: whether the standing approval to deploy Halcyon builds covers an enrolled machine after its first install.
