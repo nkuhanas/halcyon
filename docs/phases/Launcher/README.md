@@ -2,31 +2,44 @@
 
 **Status · proposal for owner review.** [D56](../../deltas/HAL-DELTA-0035.md) records the owner's decisions on behavior. Nothing here is implemented yet.
 
-The launcher replaces Spotlight on physical `Cmd+\`` and the system app switcher on physical `Cmd+Tab`. In the owner's keyboard map, physical Command is Alt. These are the keys where rofi's app menu (`Alt+\``) and window menu (`Alt+Tab`) were on the Hyprland desktop. It carries over rofi's combined list and history ranking, adds launch-or-go-there, utility actions and a calculator, and leaves room for more behaviors like the calculator.
+The launcher replaces Spotlight on physical `Cmd+\`` and the system app switcher on physical `Cmd+Tab`. In the owner's keyboard map, physical Command is Alt. These are the keys where rofi's app menu (`Alt+\``) and window menu (`Alt+Tab`) were on the Hyprland desktop. It carries over rofi's history ranking, goes to an app that is already open instead of launching it again, and adds a calculator, utility actions and clipboard history. As in PowerToys Run, a leading prefix changes what the query searches.
 
 ## Behavior
 
 | Key | Opens |
 | --- | --- |
-| `Cmd+\`` | Everything: calculator, windows, apps and actions |
-| `Cmd+Tab` | Windows only, with the previously focused window selected |
+| `Cmd+\`` | Search, by default for apps to launch |
+| `Cmd+Tab` | Open windows only |
 
-Typing filters the list. Enter acts on the selected row. Shift+Enter opens a new window of the selected app, even when one is open. Up and Down, or Tab and Shift+Tab, move the selection. Esc or a click elsewhere closes the panel. Pressing `Cmd+Tab` again while the windows list is open moves down, so `Cmd+Tab` then Enter returns to the last window.
+Typing filters the list. Up and Down, or Tab and Shift+Tab, move the selection. Esc or a click elsewhere closes the panel.
 
-| Row | Shown for | Enter | Shift+Enter |
-| --- | --- | --- | --- |
-| Window | Each open window, with its title, app and workspace number | Go to its workspace and focus it | New window of its app |
-| App | An app that is not running, or is running without windows | Launch on the current workspace, or reopen | New instance |
-| Action | A matching utility action | Perform it | — |
-| Calculator | A query that is an arithmetic expression | Copy the result | — |
+### `Cmd+\``
 
-A running app appears as its windows, listed individually. Picking a running app therefore takes you to the workspace it is on instead of launching it again. This is also what makes the launcher a finder: every open window is one search away.
+| Prefix | Searches | Enter |
+| --- | --- | --- |
+| None | Apps. A calculator row comes first when the query is an expression | Launch, or go there (below) |
+| `>` | Clipboard history | Put the item back on the clipboard and close |
+| `:` | Utility actions | Perform the action |
 
-**Ranking.** The calculator row comes first when the query is an expression. Otherwise match quality combines with history. Apps and actions rank by how often and how recently they were chosen, as rofi's history did. Windows rank by focus order. An empty query lists windows in focus order, then frequent apps and actions.
+**Launch or go there.** Enter on an app row:
+
+| The app is | Enter does |
+| --- | --- |
+| Not running, or running without windows | Launch it on the current workspace, or reopen it |
+| Open in one window | Go to that window's workspace and focus it |
+| Open in several windows | Drill down: the list shows that app's windows, each with its title and workspace. Enter goes to the chosen one. Esc, or Backspace on an empty query, returns to the results |
+
+Shift+Enter always opens a new window or instance, even when the app is open. An app row shows the workspaces where the app is open, for example `Ghostty   3 · 7`.
+
+**Ranking.** Match quality combines with history. Apps and actions rank by how often and how recently they were chosen, as rofi's history did. Clipboard items keep their history order. An empty query lists frequent and recent apps.
 
 **Matching.** Case-insensitive subsequence matching, with bonuses for a prefix, word starts and initials, so `vsc` finds Visual Studio Code.
 
-**Actions.** Each action reuses an existing WM route or typed suite request. The launcher gains no authority of its own and runs no shell commands. The first set:
+**Calculator.** Numbers, `+ − × ÷ ^ %`, parentheses and unary minus, with `sqrt`, `abs`, `round`, `floor`, `ceil`, `ln`, `log`, `sin`, `cos`, `tan`, `pi` and `e`. A small dedicated parser evaluates it, never `NSExpression` or a shell. The row appears only when the query contains an operator or a function call, so typing a number or a name like `pi` alone still searches apps. An invalid expression or division by zero shows no row. Enter copies the result.
+
+**Clipboard history.** This uses the optional history that Input already keeps, which stays off until enabled in Settings. When it is off, `>` says so and links to Settings. The first version searches the 96-character previews Input already provides. Enter restores the item to the clipboard, ready to paste with Cmd+V.
+
+**Utility actions.** Each action reuses an existing WM route or typed suite request. The launcher gains no authority of its own and runs no shell commands. The first set:
 
 - window: solo, fullscreen, float and close, acting on the window that was focused before the panel opened
 - workspace: go to workspace N
@@ -34,22 +47,25 @@ A running app appears as its windows, listed individually. Picking a running app
 - appearance: switch theme
 - suite: open a Settings page, open Files at home, and start a Capture mode
 
-**Calculator.** Numbers, `+ − × ÷ ^ %`, parentheses and unary minus, with `sqrt`, `abs`, `round`, `floor`, `ceil`, `ln`, `log`, `sin`, `cos`, `tan`, `pi` and `e`. A small dedicated parser evaluates it, never `NSExpression` or a shell. The row appears only when the query contains an operator or function, so typing a number alone still searches. An invalid expression or division by zero shows no row.
+**Room for more.** Each search space is a provider that takes the query and returns rows: apps, calculator, clipboard, actions and windows. A later behavior, such as unit conversion or file search, becomes another provider with its own prefix. This is not a plugin system: providers are compiled into the suite.
 
-**Room for more.** Rows come from a short list of providers: calculator, windows, apps and actions. Each one takes the query and returns rows. A later behavior, such as unit conversion or clipboard history, becomes another provider. This is not a plugin system: providers are compiled into the suite.
+### `Cmd+Tab`
+
+Every open window, each with its title, app and workspace, in focus order. The previously focused window is selected. Typing filters. Enter goes to the window's workspace and focuses it. Pressing `Cmd+Tab` again moves down, so `Cmd+Tab` then Enter returns to the last window. Prefixes do not apply here.
 
 ## Architecture
 
 - **Panel.** The bar hosts the launcher as a `prompt` [surface](../../../packages/ui/Surface.swift). It is non-activating, takes keys and shows above full-screen apps. The bar is always running, so the panel opens without a process launch, and the suite gains no login item.
-- **Effects stay with the WM.** Under [HAL-OPS](../../../contracts/HAL-OPS.md), only the writer focuses, moves or launches. The bar only sends requests.
-- **Key path.** Input sends the new routes `launcher.all` and `launcher.windows` over the existing keyboard link to the WM. The WM sends the open request and a window snapshot to the bar over the authenticated [rail link](../../../apps/wm-session/RailServer.swift). No new process pair or trust check is added.
+- **Effects stay with their owners.** Under [HAL-OPS](../../../contracts/HAL-OPS.md), only the writer focuses, moves or launches, so the WM performs those. Input restores clipboard items. The bar only sends requests.
+- **Key path.** Input sends the new routes `launcher.search` and `launcher.windows` over the existing keyboard link to the WM. The WM sends the open request and a window snapshot to the bar over the authenticated [rail link](../../../apps/wm-session/RailServer.swift). No new process pair or trust check is added.
 - **WM additions.**
   1. Focus order, an in-memory recency list of window IDs.
-  2. A snapshot on each open. Each window has its ID, bundle ID, app name, workspace and focus rank. Titles follow in a second message, read through Accessibility with a short timeout, so a hung app cannot delay the panel.
-  3. Two requests from the bar: go to a window (by snapshot revision and window ID), and launch an app (by bundle ID, with a new-instance flag). Both join the existing intent ordering, so a newer keyboard or rail selection wins. Launch generalizes `LaunchSpec` from four fixed apps to any app bundle, keeping its guards and arrival correlation. Workspace assignments from the profile still apply on arrival.
+  2. A snapshot on each open. Each window has its ID, bundle ID, app name, workspace and focus rank. A `Cmd+Tab` snapshot adds titles in a second message. A `Cmd+\`` snapshot carries none; drilling into an app asks for that app's titles only. Titles are read through Accessibility with a short timeout, so a hung app cannot delay the panel.
+  3. Requests from the bar: titles for one app, go to a window (by snapshot revision and window ID), and launch an app (by bundle ID, with a new-instance flag). Navigation and launch join the existing intent ordering, so a newer keyboard or rail selection wins. Launch generalizes `LaunchSpec` from four fixed apps to any app bundle, keeping its guards and arrival correlation. Workspace assignments from the profile still apply on arrival.
+- **Clipboard.** The bar uses Input's existing `history` and `restore` requests. [D52](../../deltas/HAL-DELTA-0031.md) let only Settings ask for previews. D56 extends that to the bar, only while the panel is searching with `>`. Previews stay in memory and are dropped when the panel closes.
 - **Apps.** The bar lists `.app` bundles in `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities` and `~/Applications`, and rescans when they change.
-- **History.** A bar-owned private file, `~/Library/Application Support/Halcyon/Launcher/<profile>.json` with mode 600. It holds use counts and last-use times keyed by app bundle ID and action ID, at most 256 entries. It never holds titles, query text or window IDs. Each profile has its own file, and Settings can clear it.
-- **Privacy.** Titles exist only in WM memory while it builds a snapshot, and in the bar while the panel is open. They are never logged, stored, sent to activity or added to history. Activity records only that the launcher opened and which kind of row was chosen.
+- **History.** A bar-owned private file, `~/Library/Application Support/Halcyon/Launcher/<profile>.json` with mode 600. It holds use counts and last-use times keyed by app bundle ID and action ID, at most 256 entries. It never holds titles, query text, clipboard contents or window IDs. Each profile has its own file, and Settings can clear it.
+- **Privacy.** Titles exist only in WM memory while it reads them, and in the bar while the panel shows them. Neither titles nor clipboard previews are logged, stored, sent to activity or added to history. Activity records only that the launcher opened and which kind of row was chosen.
 - **Appearance.** `HalcyonAppearance` semantic colors, both palettes and live theme changes, like every other surface.
 
 ## Keys
@@ -58,18 +74,19 @@ Bind physical `Cmd+\`` and `Cmd+Tab` in the owner's private keyboard map. Input'
 
 ## Stages
 
-1. **WM.** Focus order, the launcher routes, the snapshot and both requests over the rail link. Offline fixtures cover stale and superseded requests, a window that closed, and a hung title read.
-2. **Bar.** The panel, matcher, window and app providers, and history. Offline fixtures use an independent second profile. Renders cover both palettes.
-3. **Calculator and actions.**
+1. **WM.** Focus order, the launcher routes, the snapshot and the three requests over the rail link. Offline fixtures cover stale and superseded requests, a window that closed, and a hung title read.
+2. **Bar.** The panel, matcher, app search with launch-or-go-there and drill-down, the `Cmd+Tab` window list, and history. Offline fixtures use an independent second profile. Renders cover both palettes.
+3. **Calculator, actions and clipboard.**
 4. **Keys and deployment.** Map bindings, deployment and a live check, each with owner approval.
 
 ## Targets and verification
 
 - From key press to first frame, p95 under 50 ms. From keystroke to updated list with 500 rows, p95 under 16 ms. Record the bar's memory increase with its workload.
-- Unit tests for the matcher, history decay and calculator. Negative tests for the new requests. Renders for both palettes. Profile isolation.
+- Unit tests for the matcher, prefixes, history decay and calculator. Negative tests for the new requests. Renders for both palettes. Profile isolation.
 - Offline checks never touch the live desktop.
 
 ## Defaults the owner can change
 
+- Prefixes: `>` for clipboard history, as the owner suggested, and `:` for actions. PowerToys uses `>` for its shell, which Halcyon does not have.
 - `Cmd+Tab` does not confirm on release. It behaves like rofi: repeat to move down, Enter to go.
-- Enter on a calculator row copies the result.
+- Enter on a calculator row copies the result. Enter on a clipboard item restores it without pasting.

@@ -8,19 +8,25 @@ Starting point `2060affd682f4d9839321dc38f67ef71958e1f85`, after [D55](HAL-DELTA
 
 | Question | Owner decision |
 | --- | --- |
-| Base behavior | One combined list with history ranking, as in rofi. If an app is already open, picking it goes to its workspace instead of launching it again. The launcher doubles as a finder |
-| Additions | Utility commands and a calculator that evaluates a typed expression, with room for more behaviors like it |
+| Base behavior | History ranking as in rofi. `Cmd+\`` searches apps to launch by default |
+| An app that is already open | Picking it goes there instead of launching it again. One window: go to its workspace. Several windows: drill down and choose one, each listed with its workspace. Shift+Enter launches anyway |
+| Open windows | `Cmd+Tab` is exclusively for searching open windows. `Cmd+\`` does not list them |
 | Window titles | Shown. Titles stay in memory only and are never logged |
-| An app with several windows | List each window individually, each showing its workspace |
+| Additions | Utility commands, a calculator that evaluates a typed expression, and clipboard history, with room for more behaviors like these |
+| Search spaces | As in PowerToys Run, a leading prefix changes the search space. The owner suggested `>` for clipboard history and left the rest of the mapping to the agent |
 | Keys | Take over physical `Cmd+\`` from Spotlight and physical `Cmd+Tab` from the system switcher |
 | Commands | Halcyon actions such as sleep, restart, theme and Settings pages, not arbitrary shell commands |
 
-## Effect on pinned documents
+The first draft listed every open window in the `Cmd+\`` results. The owner corrected this on the same day: their earlier answer about listing windows individually applied to the drill-down and `Cmd+Tab`. The table above holds the corrected decisions.
 
-[SPEC](../../SPEC.md) keeps window titles and activity history out of diagnostics. Both decisions stay within that rule. Titles reach no log, store or activity event. History is a private ranking file of app bundle IDs and action IDs, separate from diagnostics.
+## Effect on earlier records
 
-Under [HAL-OPS](../../contracts/HAL-OPS.md), only the WM may focus or launch. The proposal keeps every effect in the WM and has the bar send requests.
+[D52](HAL-DELTA-0031.md) let only Settings ask Input for clipboard previews. Clipboard history in the launcher extends that to the bar, only while the panel is searching clipboard history. Previews stay in memory.
+
+[SPEC](../../SPEC.md) keeps window titles and activity history out of diagnostics. These decisions stay within that rule. Titles and clipboard previews reach no log, store or activity event. History is a private ranking file of app bundle IDs and action IDs, separate from diagnostics.
+
+Under [HAL-OPS](../../contracts/HAL-OPS.md), only the WM may focus or launch. The proposal keeps every effect with its owner and has the bar send requests.
 
 ## Open
 
-The proposal's stages, deployment and the keyboard map change each need owner approval. The `Cmd+Tab` release behavior and the calculator's Enter action are proposal defaults, not decisions.
+The proposal's stages, deployment and the keyboard map change each need owner approval. The `:` prefix for actions, the `Cmd+Tab` release behavior, and what Enter does on calculator and clipboard rows are proposal defaults, not decisions.
