@@ -1,6 +1,6 @@
 # Agent operations · prior art register
 
-[Spike](README.md)
+[Proposal](README.md) · [Spike](spike.md)
 
 On 2026-12-19 and 20, we made shallow, read-only clones and fetched documentation pages. No code from any clone was run, nothing was installed, and nothing was signed into. Citations give `path:line` relative to each repository at the commit shown.
 

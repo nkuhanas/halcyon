@@ -1,132 +1,52 @@
-# Agent operations · spike
+# Agent operations · proposal
 
-**Status · research only.** This answers the owner's 2026-12-19 request to survey existing systems before choosing a direction. Nothing here is accepted or built. [Prior art register](sources.md) lists each system read, with its commit, licence and citations. Proposals, owner decisions and checks are kept in separate sections below.
+**Status · proposal for owner review.** [D57](../../deltas/HAL-DELTA-0036.md) records the owner's decisions. The [spike](spike.md) and the [prior art register](sources.md) hold the research behind them. Nothing is built, installed or deployed. Each stage, each install on a machine and each deployment needs separate owner approval.
 
-## Owner decisions so far
+Halcyon runs coding agents as durable work on the owner's machines:
+- **Machines own their work.** Every machine runs a Halcyon daemon that owns the work on it. The Mac shows every machine's work and sends commands.
+- **Scope and Context.** Work always happens inside a scope, one of the owner's provenance repositories. It runs under that scope's Context, which fixes the accounts it may use.
+- **What Halcyon does.** It launches unmodified vendor agents, schedules them, watches their capacity, escalates to the owner and keeps the record. It never decides what an agent should think or do.
 
-Recorded from conversation on 2026-12-19. A later delta should restate them against a reviewed revision.
+This is the first Halcyon component that runs away from the Mac. It replaces the dotfiles `rw` stack for remote terminal sessions.
 
-1. One command center, on the Mac only. No phone client.
-2. Hosts run detached daemons. Work continues without the Mac. Hosts run Arch, Debian (including 13 "trixie") and Ubuntu, plus a macOS build so the planned M5 Max (64 GB) can serve local inference.
-3. Hard separation between profiles, for example a work profile that runs on API keys. Isolation is the lighter option: a separate config and credential directory per profile, under one Unix user.
-4. Each profile pools its connected providers, and switching models is easy. Switching is automatic, with a Settings toggle. Decision 8 confirms the scope.
-5. Provider-agnostic: Claude, Codex, Gemini and others. The dotfiles `rw` stack is a reference only.
-6. Halcyon carries persistent agent identities, durable jobs, scheduling, capacity-aware orchestration and standing maintenance. It does this without becoming an intelligence layer or reimplementing agent harnesses. The headless lifecycle is independent of the desktop and the WM.
-7. Derive primitives. Do not adopt whole systems or chase feature parity. Evaluate fit before committing.
+## Terms
 
-Recorded after the owner reviewed this spike on 2026-12-19:
-
-8. **Accounts.** The owner signs in on each machine, through the vendor's own flow, as needed. Automatic switching keeps the scope of decision 4, including several accounts from one vendor. The owner's reasoning: each account is paid for, or is mandated for work, and Halcyon follows every rate or usage limit a provider exposes or enforces. Halcyon does not get around those limits.
-9. **Name.** The hard boundary is a **Context**.
-10. **Topology.** Each machine holds its own ledger. The Mac aggregates the ledgers and can still dispatch writes. A VPS is optional and would be one more machine.
-11. **Background work per account.** Each account names the machines allowed to run its background work, one by default. Interactive use is allowed anywhere.
-12. **Work stays on its machine.** A job lives and dies with the machine it runs on. If that machine is unavailable, its work waits until the machine returns. Project work depends on its execution environment, so it is never moved.
-13. **No dependencies across machines,** for now.
-14. **Provenance scopes are first class.** Each bubble of work that needs its own chain of provenance (what, why and when) carries `SPEC.md`, `deltas/`, `AGENTS.md` and `CONTRIBUTING.md`, with local and remote git. Usually there is one for the whole machine, then one per project or other scope of the machine. Halcyon makes this workflow the default. It is independent of jobs and their dispatch, but it is relevant to scoping agents and jobs. The name is **scope**.
-15. **Scope layout.** A scope's root holds `SPEC.md`, `AGENTS.md`, `CONTRIBUTING.md` and `deltas/`. Deltas sit at the root, not in `docs/deltas/`. Each delta file is named with a UTC timestamp and a slug, `YYYY-MM-DDTHH-MM-SSZ-slug.md`. Halcyon gives a delta template, so agents stop inventing a different format each time.
-16. **Scope location.** On Linux the owner usually uses `/srv/<slug>`, and is open to a better option.
-17. **Scope coverage is not standardised.** The agent assigned to a scope records the work it is asked to do there, in the spec and delta format. Agents record their work in their own scope and do not touch other scopes unless the owner explicitly asks.
-18. **No nested scopes** until sub-scoping is designed. Groups of scopes are allowed for display only.
-19. **Agent authority in a scope.** Agents commit on a branch and draft deltas as proposals. They push or merge only where the scope's `CONTRIBUTING.md` allows it. Owner decisions are written only from the owner's own words.
-20. **What Halcyon provides.** Templates (including the delta template), discovery of the scopes on each machine, a check, and starting agents inside a scope.
-21. **Scope locations.**
-
-    | | Project scopes | Machine scope |
-    | --- | --- | --- |
-    | Linux | `/srv/halcyon/scopes/<slug>` | `/srv/halcyon/<hostname>` |
-    | macOS | `~/halcyon/scopes/<slug>` | `~/halcyon/<hostname>` |
-
-    This replaces an earlier choice of `/srv/scopes` and `~/projects`. Existing scopes in `~/projects` are read as an extra root until the owner moves them. This Mac does not need its machine scope yet. If Halcyon requires one, creating it here is fine.
-22. **Each scope names exactly one Context.**
-
-## Short answer
-
-**Derive, don't adopt.** No surveyed system fits whole:
-- **The two products closest to a command center:**
-  - Paseo kills every agent when its daemon restarts.
-  - Happier cannot run without its relay server.
-  - Neither has persistent identity or schedules against capacity.
-- **Orchestrators:** Symphony, GitHub Agentic Workflows, Paperclip and Gas City each supply strong pieces. None schedules against quota windows, and none keeps credential boundaries intact during failover.
-- **Durable-execution platforms:** Temporal, Hatchet, Inngest and Restate need a server, and River, DBOS and Oban need one database shared by every worker. Neither fits a Mac hub with hosts reached intermittently over SSH.
-
-**Halcyon already has the core vocabulary.** The operations layer extends it to headless work rather than adding a second architecture:
-- [SPEC §3](../../../SPEC.md#3-architecture) separates durable resources from instances, and receipts that end `uncertain` from admission and its recheck.
-- [§5](../../../SPEC.md#5-authority-concurrency-and-remote-work), with HAL-11, and [remote.md](../G0.T/remote.md) already name project → task → attempt → agent, decision → attention, and the rule that tmux preserves running work.
-- [P0-04](../../discovery/P0-04-control.md#4--actions-and-operation-receipts) defines operation states and grants.
-- `packages/delegation` already models a principal, a task attempt, expiring leases, revocation and reconciliation, as fixtures.
-
-The owner settled F1, F2 and F5 with decisions 8–10. The [topology](README.md#topology) section below shows how decision 10 changes the design, and the [open decisions](README.md#open-decisions) list what it raises.
-
-## Findings that change the direction
-
-**F1 · Subscription switching and vendor terms.** All quotes below were checked verbatim on 2026-12-19. This is not legal advice.
-
-| Source | Text |
-| --- | --- |
-| [Claude Code legal](https://code.claude.com/docs/en/legal-and-compliance) | "Advertised usage limits for Pro, Max, and Ultra plans assume ordinary, individual usage of Claude Code and the Agent SDK." |
-| | "developers may not collect, store, or intermediate Claude.ai credentials or session tokens." |
-| | An end user may sign in to the **unmodified** Claude Code binary with their own subscription. |
-| [OpenAI terms](https://openai.com/policies/terms-of-use/) (1 Jan 2026) | Forbids anyone to "circumvent any rate limits or restrictions". |
-| Both vendors | Forbid sharing account credentials. Neither forbids one person holding several accounts. |
-
-**Resolution (decision 8).** The owner signs in on each machine and keeps the full switching scope. The rules below are proposals that make "Halcyon follows every limit" checkable:
-- **Credentials stay with the vendor CLI.** Halcyon never reads, stores, refreshes or proxies a subscription token. It only launches the agent with the right config home. That rules out:
-  - Happier's central token refresher;
-  - Gas Town's Keychain swaps;
-  - OAuth-holding gateways;
-  - polling `oauth/usage` with the account's token.
-- **Sign-in is a terminal the owner drives.** Halcyon can open one already set to the right Context and account home, for example through Ghostty and `ssh -t`, and then read back only whether sign-in succeeded.
-- **Limits are respected per account, not worked around:**
-  - a window the provider reports as rejected is never retried before its reset time;
-  - a throttle with `retry-after` is waited out;
-  - nothing hides traffic or spoofs a client.
-- **Switching only happens on a signal.** It follows a limit or sign-in signal the provider reported. It stays inside the job's Context, is rate-limited (Happier uses at most one switch per turn and three per session-hour), and is recorded on the attempt.
-
-**F2 · "Profile" is already taken.** In Halcyon, a profile is the desktop profile (`profiles/local/profile.json`). Its [contract](../../../profiles/README.md) forbids credentials, service paths and shell commands. The owner named the hard boundary a **Context** (decision 9).
-- Write it capitalised. Spell out the other senses: an agent's "context window", and SPEC's "task context" (HAL-11).
-- A Context's non-secret definition (hosts, account IDs, budgets, reserves) can live under `profiles/local/`.
-- Its credentials never leave its config homes on each host.
-
-**F3 · Contexts need physically separate stores.** Paperclip separates tenants by `companyId` and Gas City by a bead-ID prefix, both inside one shared store. That is not enough for this requirement. Proposal:
-- each machine keeps one ledger file per Context;
-- separate config homes for each Context;
-- no reference, borrowing or failover across Contexts;
-- the Mac merges read-only views across Contexts and keeps them labelled.
-
-Kueue models the same rule: a queue with no cohort cannot borrow at all.
-
-**F4 · Agents must live outside the daemon's process tree.** Paseo loses agents on every restart, and its resume after a restart is off by default and best-effort. Happier spawns a detached runner per session in its own systemd scope, with a marker file holding a process fingerprint. A new daemon adopts the live runners. On Linux, a tmux server started from a service also dies when that service restarts, because it shares the service's cgroup.
-
-**F5 · The Mac sleeps.** If the Mac were the only scheduler, closing the lid would stop new dispatch, retries and schedules. Decision 10 resolves this. Each machine schedules its own work, so the Mac sleeping stops only the writes the Mac itself sends.
-
-## How the concerns fit Halcyon
-
-| Concern | Already in Halcyon | New |
+| Term | Meaning | Rule |
 | --- | --- | --- |
-| Identity | A principal with an expiring, task-scoped grant (SPEC §5, P0-04 §6) | A durable identity holding responsibilities, grant names, allowed hosts and memory references. It never holds a credential, model or harness session |
-| Durable work | Project → task → attempt → agent, with an attempt generation (remote.md). Receipts with `uncertain` | A ledger per machine and Context that survives daemon restarts and needs no Mac. A session is only an attempt |
-| Scheduling | None | Schedules, triggers, dependencies and gates |
-| Capacity | HAL-10 allocates compute separately. HAL-14 budgets cost | Windowed capacity that is observed, not metered, with an interactive reserve |
-| Authority | Credential use, destructive effects and external communication need separate policy (SPEC §5) | An authority ladder and mediated effects |
-| Attention | Decision → attention, with badges and no auto-focus (remote.md). Activity notifications | Escalation cases and an approval inbox |
-| Provenance | Halcyon's own `SPEC.md`, deltas, `AGENTS.md` and `CONTRIBUTING.md` | Scopes as a default on every machine, which bound identities and jobs |
-| Evidence | The bounded activity journal, HAL-07 | Attempt journals on hosts under the same privacy rules: no transcripts in Git or default traces |
-| Desktop independence | tmux preserves execution. Execution is separate from presentation (remote.md) | Scheduling runs in each machine's headless daemon. On the Mac, that daemon is separate from the bar, WM and Input. Desktop apps are clients |
+| Machine | A Mac or Linux host running `halcyond` | Reached from the Mac over SSH on the tailnet |
+| Context | The hard boundary for accounts and work, such as personal or work | Nothing references, borrows or fails over across Contexts |
+| Scope | A git repository with `SPEC.md`, `AGENTS.md`, `CONTRIBUTING.md` and `deltas/` | Names exactly one Context. Scopes do not nest |
+| Identity | The agent assigned to a scope | Holds no credential, model or session. Records its work only in its scope |
+| Account | One vendor sign-in or API key in a Context, with its own config folder on each machine | The owner signs in through the vendor's flow. Halcyon never holds the credential |
+| Job | A durable request for work in one scope on one machine | Lives and dies with its machine. Its outcome is written down, never inferred |
+| Attempt | One run of a job, under one account and one agent session | Append-only. A retry adds an attempt |
+| Session | A job whose agent runs in a terminal the owner attaches to | Attaching or detaching never affects the job |
+| Responsibility | A standing producer of jobs for a scope, with a trigger and limits | Never acts above its declared rung |
+| Escalation | A job waiting on the owner | Never takes focus. Acceptance is never inferred |
 
 ## Scopes
 
-This follows decisions 14–20. Parts marked *proposal* are not agreed yet.
+**Create.** `halcyon scope new <slug> --context <id> [--remote <url>]` makes `<root>/scopes/<slug>`:
+1. Runs `git init`.
+2. Adds the four files from the templates, plus a first delta recording the creation.
+3. Commits them together.
+4. With `--remote`, sets the remote. It never creates a remote repository and never pushes.
 
-**Shape.**
-- A scope is the root of a git repository with a remote. Its root holds:
-  - `SPEC.md`: what is true now;
-  - `deltas/`: one file per change, recording what, why and when;
-  - `AGENTS.md`: how agents work in this scope;
-  - `CONTRIBUTING.md`: how changes are made and checked.
-- There is one scope for the machine, then one per project or other scope of the machine. Scopes do not nest. A group is a display label only.
-- Halcyon standardises the format, not what a scope covers.
+The root is `/srv/halcyon` on Linux and `~/halcyon` on macOS, a per-machine setting. On Linux, the owner creates `/srv/halcyon` and hands it over once, at setup. If the root is missing, the command explains that step; it never runs `sudo`.
 
-**Delta template** (*proposal*). The file is `deltas/2026-12-19T21-40-00Z-short-slug.md`: the UTC time of writing, then a lowercase slug of a few words joined by hyphens.
+**Templates.** They are short and the owner can edit them. Halcyon never overwrites a scope's copies.
+- `SPEC.md`: a title, a status line with the revision, and sections for purpose, current behaviour and constraints.
+- `AGENTS.md` tells agents to:
+  - read SPEC, CONTRIBUTING and the recent deltas first;
+  - record their work in this scope as deltas;
+  - never touch another scope unless the owner explicitly asks;
+  - commit on a branch;
+  - write owner decisions only from the owner's own words;
+  - keep proposals, evidence and decisions apart.
+- `CONTRIBUTING.md`: how changes are checked, the commit convention, and the scope's push and merge policy (`none` by default).
+- `deltas/TEMPLATE.md`, shown below.
+
+**Delta template.** The file is `deltas/YYYY-MM-DDTHH-MM-SSZ-slug.md`: the UTC time of writing, then lowercase words joined by hyphens.
 
 ```markdown
 # Title
@@ -141,261 +61,282 @@ This follows decisions 14–20. Parts marked *proposal* are not agreed yet.
 - **Rollback:** how to undo it
 ```
 
-**Where scopes live** (decision 21).
-- **One root per machine:** `/srv/halcyon` on Linux and `~/halcyon` on macOS. Project scopes go in `scopes/` under it. The machine scope is `<root>/<hostname>`.
-- **One sudo per Linux machine.** Root owns `/srv`, so the owner creates `/srv/halcyon` and hands it over with `chown` once, at setup. Halcyon shows the step and never takes it implicitly. After that, Halcyon creates scopes without further privilege.
-- **The root is a per-machine setting.** These paths are only the default, so no scope depends on Halcyon's name. Extra roots can be listed. On this Mac, `~/projects` is read as an extra root until the owner moves each scope. Halcyon never moves a repository itself.
-- **The root holds only scopes.** Halcyon's ledgers, logs and other state stay in its own state directory. A hostname of `scopes` is refused because it would collide.
-- **The machine scope is optional** (*proposal*). When it exists, Halcyon records its own changes to that machine there, such as installing its daemon or creating Context folders. Halcyon does not require one, so nothing needs creating on this Mac now.
+**Discover.** `halcyon scope list` reports every scope under the root and any extra roots. For each it shows the Context, assigned identity, branch, remote and latest delta. On this Mac, `~/projects` is an extra root until the owner moves each scope; Halcyon never moves a repository. The Mac's combined view merges every machine.
 
-**How scopes bound agents and jobs** (*proposal*).
-- An identity is assigned to one scope, matching the owner's phrase "the agent assigned to that scope". It records its work there, and acts on another scope only when the owner explicitly asks.
-- Every job runs in exactly one scope, with its working directory inside it. Halcyon starts the agent at the scope root, so the agent reads that scope's `AGENTS.md`.
-- Each scope names exactly one Context (decision 22). The scope's identity and jobs inherit it, so a work project's jobs only use work accounts.
-- Responsibilities are declared in their scope.
-- An agent's output is commits on a branch and proposed deltas (decision 19).
+**Check.** `halcyon scope check [path]` reports problems and never rewrites anything. It flags:
+- a missing file;
+- a SPEC change with no delta in the same commits;
+- a delta whose name or fields don't match the template;
+- a nested scope;
+- a missing remote;
+- deltas kept in `docs/deltas/`;
+- a scope without a Context.
 
-**What Halcyon provides** (*proposal for decision 20*).
-- **Create:** a new scope gets the repository, the four files, the delta template, and a first delta recording its creation.
-- **Discover:** the Mac's combined view lists the scopes under each machine's roots, with each scope's Context, remote and latest delta.
-- **Check:** the check reports problems and never rewrites anything. It flags:
-  - a SPEC change with no delta in the same range of commits;
-  - a delta whose name or fields don't match the template;
-  - a nested scope;
-  - a missing remote;
-  - deltas kept in `docs/deltas/`.
-- **Existing scopes** keep their current layout until the owner migrates them. That includes Halcyon's own repository.
+Existing scopes keep their layout until the owner migrates them. That includes Halcyon's own repository.
 
-## Proposed primitives
+**Registry.** A scope's Context and identity are machine-local settings, not files in the repository. A shared work repository therefore carries nothing Halcyon-specific beyond the four files and its deltas.
 
-Each primitive is followed by its invariant and the systems it was derived from.
+## Contexts and accounts
 
-1. **Context.** Every object belongs to exactly one Context. Each machine has a separate ledger and config homes per Context. Nothing fails over or borrows across Contexts. Checks use an independent second Context. *From: Kueue cohorts; Paperclip and Gas City as the negative examples.*
-2. **Identity.** Name, assigned scope, Context, responsibilities, grant names, allowed hosts, and memory as explicit, schema-bounded handoff notes. An identity is a declaration copied to each machine in its Context. Its notes stay with each job's ledger, and the Mac aggregates them. A change of harness or model creates new attempts under the same identity. A restored harness transcript is data, never identity or instruction. *From: Gas Town's identity, sandbox and session layers; Gas City's agents as pure configuration; gh-aw's "restored history is untrusted".*
-3. **Job.** An immutable revision of intent: spec, requirements, class (interactive or background), priority, idempotency key, retry policy, deadlines, concurrency keys, dependencies, identity. It runs in exactly one scope. An edit creates a new revision. A terminal state is written, never inferred from an exit code. *From: gh-aw's work queue, Temporal, River.*
-4. **Attempt.** One execution on one host, under one account, harness and harness session, with an epoch. Append-only.
-   - Changing account after side effects may have happened makes a new attempt.
-   - A retry appends an attempt. Preemption, an exhausted quota, a lost host or a start timeout requeue the job without spending a retry.
-   - A report carrying a superseded epoch is kept as evidence and never moves the job.
+Each machine keeps one settings file per Context, holding no secrets:
+- **Linux:** `~/.config/halcyon/contexts/<id>.json`
+- **macOS:** `~/Library/Application Support/Halcyon/Agents/contexts/<id>.json`
 
-   *From: Symphony, River's snooze, Kueue.*
-5. **Claim and lease.** A job belongs to one machine for its whole life.
-   - **Claim:** a durable compare-and-swap write in that machine's ledger, made by its own scheduler.
-   - **Lease:** binds a runner process to an attempt, through heartbeats on the same machine. The reply to a heartbeat carries cancel and yield requests.
-   - **Who decides an attempt is lost:** only the machine itself, and only after it reconciles against live processes, including after a reboot. An unknown probe result never means dead.
+Each file lists:
+- **Accounts:** ID, vendor, and kind (subscription, API key or local). It also says whether this machine may run the account's background work: one machine by default, and the Mac warns when two machines claim the same account.
+- **Scopes:** path, identity and responsibilities.
+- **Capacity:** the reserve per window, and whether switching is on.
 
-   *From: Beads, Paperclip, Temporal, Gas City.*
-6. **Ready and gates.** Readiness is a pure function of the ledger. Dependencies (`afterok`, `afterany`, `afternotok`), timers, CI or PR checks and human approvals are all gate nodes, not special cases. A dependency that can never be satisfied cancels its child, with that reason. *From: Beads, Slurm.*
-7. **Trigger and schedule.** Each fire is persisted with an idempotency key (`schedule@nominal-time` or `trigger@event-key`) before dispatch.
-   - Each schedule states its own overlap policy (skip, buffer one, cancel the other, or allow all), catch-up window, jitter and pause on failure.
-   - A gate on when work *may* run is separate from what wakes it.
+**Account homes.** `halcyond` creates a folder for each account under its state directory, and launches the agent with the vendor's variable pointing at it:
 
-   *From: Temporal Schedules, Gas City orders, Renovate, systemd timers.*
-8. **Capacity, reservation and admission.**
-   - **Kinds of account:** a subscription with observed windows, an API key with a budget and rate limits, and local compute slots.
-   - **Admission:** a background job is admitted only if, for every window, used + estimate ≤ cap − reserve.
-   - **When admission fails:**
-     - a full window retries at `resets_at`;
-     - stale data admits only a bounded probe;
-     - an unknown cost blocks.
-   - **Matching:** two-sided, against host and account, with a typed requirements struct rather than an expression language.
-   - **Holds versus locks:** capacity holds are separate from exclusive locks. A job waiting on the owner releases its capacity but keeps its worktree.
-   - **Limit state per account window:** Available → Warning → Throttled, Exhausted until the reset, SpendCapped, AuthFailed or Unknown.
-   - **Shared accounts:** an account signed in on several machines shares one provider window. Only the machines the account names may run its background work (decision 11).
+| Agent | Variables | Note |
+| --- | --- | --- |
+| Claude Code | `CLAUDE_CONFIG_DIR` | macOS Keychain items are keyed per folder |
+| Codex | `CODEX_HOME` | The keyring entry is keyed per home |
+| Gemini CLI | `GEMINI_CLI_HOME` and `GEMINI_FORCE_FILE_STORAGE=true` | Without the second, all accounts share one Keychain item |
+| OpenCode | `OPENCODE_CONFIG_DIR` and `OPENCODE_DB` | Credentials live in its database |
 
-   *From: Kueue admission checks and lending limits, HTCondor matchmaking, Paperclip's reserve per run, Inngest and Trigger.dev concurrency.*
-9. **Responsibility.** A versioned producer of jobs, declared in its scope with no secrets.
-   - **Declared fields:** trigger, gate, scope, grant names, highest rung, budget, dedup key, group-by, cooldown and escalation.
-   - **Binding:** locally, it is bound to a Context, an identity and the machine that fires it.
-   - **Firing:** a fire becomes a Signal, then a Case, then a Job.
-     - A case is the dedup unit, unique while open. It freezes its escalation policy when created.
-     - Overflow beyond a group cap becomes one storm case that notifies the owner and spawns no agents.
-     - A parent case, such as a host or the tailnet being down, mutes its children.
+Within one Context, accounts of the same vendor may share the vendor's transcript folder, so a session can resume after a switch. Nothing is shared across Contexts.
 
-   *From: Grafana OnCall, Alertmanager, PagerDuty dedup keys, Renovate, gh-aw.*
-10. **Authority ladder and mediated effects.**
-    - **Rungs:** R0 observe, R1 report, R2 act in a sandbox, R3 propose (branch or PR), R4 act with approval, R5 act within a pre-approved allowlist.
-    - **Starting point and climbing:** every run starts at R0 and climbs only by emitting a typed, bounded request.
-    - **Where credentials live:** the agent never holds publish credentials. A trusted executor applies requests with the Context's credential, on the machine that holds it.
-    - **Explicit outcomes:** "no action" and "incomplete" are explicit, and silence is failure.
-    - **Production and unattended runs:** production changes are always R4. An unattended request for approval fails closed.
-    - **What an approval is:** a decision about one exact action, recorded like a receipt.
+**Sign-in.** `halcyon account login <context> <account> [--machine <m>]` opens Ghostty on the Mac, connected to that machine, with a shell already set to the account's home.
+- The owner runs the vendor's own login there. API-key accounts too: Claude's `apiKeyHelper` or console login, `codex login --with-api-key`, Gemini's settings.
+- Halcyon then reads only whether the account is signed in, through the vendor's status command where one exists.
+- It never reads, stores, refreshes or proxies the credential.
 
-    *From: gh-aw safe outputs; HolmesGPT's read-only toolsets, separate remediation server and fail-closed approval; Symphony stripping secret variables.*
-11. **Escalation.** Raised when a run needs input or permission, exhausts its retries (the dead letter), hits a fatal error, starves past its deadline, or needs its result reviewed.
-    - The job waits on the owner.
-    - Delivery follows remote.md: badge and inbox, never auto-focus.
-    - Acceptance is never inferred from an exit code or a passing verifier.
-12. **Checkpoint.** Kinds: harness session, which stays on its host; git ref, which can live off the host; and handoff note. An interrupted command is never re-run blindly; the next attempt is told instead. *From: Hatchet's durable agent recipe, Temporal's heartbeat details.*
+**Switching.**
+- It happens only on a limit or sign-in signal the provider reported, inside the job's Context.
+- At most one switch per turn and three per session-hour, each recorded on the attempt.
+- A window the provider reports as full is never retried before its reset time.
+- For headless jobs, switching is automatic while the Context's toggle is on.
+- For sessions, a new session starts on an available account automatically. A running session switches only when the owner confirms, because restarting an agent under the owner's hands is disruptive.
+
+## Work
+
+**Sessions** replace `rwork`. `halcyon open <machine> <scope> [--agent claude|codex|gemini|opencode|shell]`:
+- **Where the agent runs:** the machine's `halcyond` creates or reuses a tmux window in its own server, `tmux -L halcyon`, at the scope root, with the account home set.
+- **Attaching:** the Mac opens Ghostty attached through `ssh -t`. A session on the Mac itself needs no SSH. Detaching leaves the agent running, and `halcyon sessions` lists sessions to reattach.
+- **State:** comes from pane liveness and from hooks set for each launch (for Claude, `--settings` with hooks that call `halcyond hook`). Halcyon never edits the owner's global agent settings. A session that waits for input while detached raises an escalation.
+- **Usage:** Claude's `rate_limits` reach Halcyon through a statusline command set for each launch. It passes the line on to the owner's own statusline.
+- **Clipboard:** OSC 52 through tmux and Ghostty. Relaying pasted images is out of scope for now.
+
+**Headless jobs.** `halcyon run <machine> <scope> --prompt …`, a schedule or a responsibility creates a job.
+- The machine's scheduler admits it. A runner then starts the agent in a git worktree on branch `halcyon/<job>`, kept under Halcyon's state directory rather than in the scope folder.
+- A job never moves to another machine. While its machine is unreachable, the Mac shows the job as unreachable.
+
+**Adapters** (open decision 1):
+- **Claude:** the unmodified CLI in headless mode, `--output-format stream-json --input-format stream-json`.
+- **Codex:** `codex app-server` over stdio.
+- **Gemini, OpenCode, goose and others:** ACP v1 over stdio.
+- **Common shape:** every adapter maps to one internal interface: start or resume a session, prompt, cancel, permission request, update, end of turn, limit signal.
+- **No Node needed** on machines.
 
 **Job states.**
-- The main path is blocked → queued → running → succeeded | failed | cancelled, with side states waiting on owner, paused and cancelling.
-- One transaction admits a job: it creates the attempt, takes the capacity hold and locks, and queues the outbox command.
-- Paused stops admission only.
-- A deadline counts across all attempts.
+- The main path is blocked → queued → running → succeeded, failed or cancelled. Side states are waiting on owner, paused and cancelling.
+- One transaction admits a job: it creates the attempt, takes the capacity hold and the worktree lock, and queues the runner command.
+- Paused stops admission only. A deadline counts across all attempts.
 
 **Attempt states.**
-- The main path is admitted → starting → running. An attempt then ends as one of: succeeded, failed (retryable or fatal), needs input, preempted (quota, reserve or owner), cancelled, lost, or start timeout.
-- It enters running only after the host has journaled the PID, process start time and harness session ID.
-- A lost attempt is fenced. If its process turns out to be alive, the machine stops it.
+- The main path is admitted → starting → running. An attempt ends as one of: succeeded, failed (retryable or fatal), needs input, preempted, cancelled, lost, or start timeout.
+- It counts as running only once the machine has journaled the runner's PID, process start time and agent session ID.
+- An exhausted quota, preemption, loss or a start timeout requeues the job without spending a retry.
+- Retries default to 3, with backoff and jitter, then escalate.
+- An interrupted command is never re-run blindly. The next attempt is told what was interrupted.
 
-## Execution layer
+**Schedules.** Cron with a time zone, plus:
+- an overlap policy: skip (the default), buffer one, cancel the other, or allow all;
+- a catch-up window;
+- jitter;
+- pause.
 
-### Topology
+Each fire is recorded as `schedule@nominal-time` before dispatch, so a restart cannot fire it twice.
 
-This follows decision 10. The details are proposals.
-- **Every machine runs `halcyond`,** including the Mac, any VPS and the M5 Max. It holds one ledger per Context (SQLite in WAL mode) and is the only writer of those ledgers, in line with SPEC §3's single writer per mutation domain. Each machine runs its own:
-  - scheduler and admission;
-  - schedules and responsibility triggers;
-  - runners.
-- **The Mac aggregates and sends writes:**
-  - It subscribes to each machine's journal by epoch and sequence, and builds a read model across machines and Contexts.
-  - It sends commands: submit, edit, pause, cancel, approve.
-  - Each command carries an idempotency key and the revision it expects. The owning machine accepts or refuses it against its own ledger, and replies with a receipt.
-- **Nothing crosses machines.** A job lives and dies with its machine (decision 12), and no job depends on another machine's job (decision 13). Machines do not talk to each other.
-- **A VPS is just another machine.** It suits responsibilities that must run while every laptop is closed.
-- **Losing the Mac loses only its cached view.** While a machine is unreachable, the Mac shows its work as unreachable, not failed. The machine's ledgers belong in its own backups.
+**Responsibilities.** A responsibility names its scope, trigger, prompt, highest rung, budget and escalation.
+- Stage 4 supports manual and scheduled triggers.
+- Stage 6 adds event triggers, such as CI failures and Alertmanager. Each event goes through a case:
+  - a dedup key that is unique while the case is open;
+  - grouping;
+  - a cap that turns overflow into a single case that starts no agents;
+  - a cooldown.
 
-**Host daemon**, a proposal:
-- **Processes:**
-  - A detached runner per attempt, in its own systemd scope or LaunchAgent session, with a marker file holding the PID, process start time and a respawn descriptor without secrets.
-  - A restartable `halcyond` that holds the ledgers and scheduler but owns no agent processes.
-  - An optional dedicated tmux server (`tmux -L halcyon -D`), never restarted by upgrades, where an owner wants to attach.
-- **Agents:**
-  - ACP v1 over stdio as the common shape and the generic adapter. Gemini, OpenCode and goose speak it natively.
-  - For Claude, the unmodified CLI in headless stream-json mode, the cleanest fit for F1. For Codex, its app-server over stdio.
-  - Paseo and Happier both made the same split. It avoids requiring Node on every host for the ACP adapters.
-  - **Switching models:**
-    - first, the ACP config option whose category is `model`;
-    - otherwise, the agent's own method;
-    - as a last resort, restart the agent and resume the session.
-- **What the daemon adds** beyond any agent protocol:
-  - its own session index;
-  - pending approvals, stored and re-sent on reconnect;
-  - a needs-attention state;
-  - continuation of turns interrupted by a restart.
-- **Transport:**
-  - `ssh host halcyond connect`, a stdio bridge to a 0600 Unix socket, with no network listener.
-  - The owner's ControlMaster is reused through `ssh -G`.
-  - A magic line, then a hello carrying protocol min and max, features, host ID and epoch.
-  - NDJSON, pings every 5 s with 15 s meaning dead, and idempotency keys on every mutation.
-  - Catch-up from a journal by epoch and sequence; a gap or reset sends a snapshot.
+## Capacity
 
-  This follows remote.md's framing and continuity rules.
-- **Install and upgrade:**
-  - An immutable directory per version plus a `current` symlink.
-  - The signature is verified on the Mac before upload.
-  - Connect first; install only when the handshake fails.
-  - Static musl binaries, to avoid glibc floors.
-  - Enabling linger needs the owner's sudo and stays an explicit step.
-- **Language:** Swift through the static Linux SDK, if a one-day check passes:
-  - x86_64 and aarch64 musl builds with FoundationEssentials, SQLite and `posix_spawn`;
-  - an acceptable binary size;
-  - runs on Debian 12 and Arch.
+- **Signals** come only from what agents and servers report:
+  - Claude: `rate_limit_event`, statusline `rate_limits` and the `StopFailure` hook;
+  - Codex: `account/rateLimits`, through its own app-server;
+  - Gemini: its quota errors;
+  - API keys: rate-limit headers;
+  - local servers: their metrics.
+- **Limit state per account window:** available, warning, throttled until `retry-after`, exhausted until the reset, spend-capped, sign-in failed, or unknown.
+- **Admission:** background work is admitted only if, for every window, used plus the estimate stays at or under the cap minus the reserve. The recommended reserve (open decision 2):
+  - background work stops at 70% of a five-hour window and 80% of a weekly window;
+  - it parks when the provider warns;
+  - there are no time-of-day windows by default.
+- **Estimates:** they start from history per scope and kind of job, and are calibrated against real attempts. A kind of job with no history runs only while a fresh observation is under the threshold.
+- **Preemption and parallel attempts:** soft preemption is off, and each job has one live attempt (open decision 3).
+- **Local models:** capacity counts as slots per machine, not windows.
 
-  Otherwise, Go. A Codable protocol package shared with the Mac removes the version skew that troubles Paseo.
-- **State detection,** in order:
-  1. process liveness;
-  2. agent protocol state;
-  3. hooks configured per launch, never in global agent config;
-  4. pane title or program status;
-  5. silence.
+## Authority
 
-  Screen scraping stays off by default.
-- **Worktrees:** a branch `halcyon/<id>` with its base commit recorded. Never remove the main worktree, and never `--force` without confirmation.
+**Rungs.**
 
-**Accounts and providers.**
-
-| Agent | Isolated home | Caveat |
-| --- | --- | --- |
-| Claude Code | `CLAUDE_CONFIG_DIR` | Transcripts live inside it, so changing account means a new attempt with a handoff note. On macOS the Keychain item is keyed per directory |
-| Codex | `CODEX_HOME` | The keyring entry is keyed per home. The app-server ignores `CODEX_API_KEY` |
-| Gemini CLI | `GEMINI_CLI_HOME` with `GEMINI_FORCE_FILE_STORAGE=true` | Without the second variable, every profile shares one fixed macOS Keychain item |
-| OpenCode | `OPENCODE_CONFIG_DIR` with `OPENCODE_DB`, or `XDG_*` | Credentials live in its SQLite database |
-
-**Capacity signals,** from agents only:
-
-| Source | Signals |
+| Rung | Allows |
 | --- | --- |
-| Claude | The SDK `rate_limit_event`, plus the five-hour and seven-day `rate_limits` in statusline data, and the `StopFailure` hook |
-| Codex | `account/rateLimits/read`, through its own app-server, without spending a turn |
-| Gemini | Its private quota call |
-| API keys | Rate-limit response headers |
-| Local servers | Their metrics endpoints |
+| R0 | Observe |
+| R1 | Report |
+| R2 | Act in a sandbox |
+| R3 | Propose: commit on a branch and draft deltas |
+| R4 | Act with approval |
+| R5 | Act within a pre-approved allowlist |
 
-These usage figures are provider percentages that go stale between runs. Estimates of a job's cost must be calibrated against real attempts before any reserve is trusted.
+- Headless jobs default to R3.
+- A scope's `CONTRIBUTING.md` decides whether pushing or merging is ever allowed.
+- Production changes are always R4.
 
-**Gateways.** None at first. Rate limits apply per organisation, so several keys from one org add nothing. Add Bifrost (Apache-2.0, one Go binary) per Context per host, on loopback only, when API keys span several orgs or clouds. Two notes on LiteLLM:
-- It cools a deployment down for a fixed time rather than until the provider's reset.
-- Two of its PyPI releases were malicious in March 2026.
+**Approvals.**
+- A headless agent's permission request goes to the owner's inbox.
+- A Context may auto-answer requests that fall within the job's rung.
+- An unattended request waits as an escalation, and is denied if it expires.
 
-**Local inference.**
-- **Servers:**
-  - `llama-server` in router mode, with `--api-key` and `--metrics`, bound to loopback behind `tailscale serve`.
-  - Ollama as a convenience.
-  - vLLM or SGLang on Linux GPU hosts.
-- **What each agent accepts:**
-  - Codex accepts only the Responses API.
-  - Gemini has no OpenAI-compatible path.
-  - Claude needs an Anthropic-format endpoint, which llama-server, vLLM and Ollama provide.
-- **Catalogue:** a models.dev snapshot plus each server's live `/v1/models`.
-- **What 64 GB runs:** suitable for bounded edits, subagents and private work. Not a replacement for frontier models on long runs.
+**Limits of enforcement.** Every Context runs under one Unix user. Within that, Halcyon can:
+- withhold the owner's git and cloud credentials from an agent's environment (no `SSH_AUTH_SOCK`, no tokens);
+- set the agent's own permission rules for each launch;
+- check remote refs afterwards.
 
-## Adopt, derive, own
+It cannot stop a determined process from reading files the user can read. [remote.md](../G0.T/remote.md) already calls policy advisory for a shell running as the same user. A separate Unix user per Context remains the stronger option if this proves insufficient.
 
-| Disposition | What |
+## Escalations and attention
+
+An escalation is raised when a job:
+- needs input or permission;
+- exhausts its retries;
+- hits a fatal error;
+- starves past its deadline;
+- has a result to review.
+
+The owner sees it in the Mac's inbox and as a count in the bar, with a notification when policy calls for one. Nothing takes focus. While the Mac is closed, escalations wait on their machine and arrive when the Mac reconnects (open decision 5). Acceptance is never inferred from an exit code or a passing check.
+
+## Architecture
+
+**Processes on every machine.**
+- `halcyond` holds the ledgers, scheduler, admission and triggers, and is the SSH endpoint. It can restart freely, because it owns no agent processes.
+- One runner per headless attempt runs in its own systemd scope or launchd job. A marker file holds its PID, process start time and a respawn descriptor without secrets. A restarted `halcyond` adopts the live runners.
+- `tmux -L halcyon -D` hosts sessions under its own unit, and upgrades never restart it.
+
+**On the Mac**, `halcyond` also aggregates:
+- It keeps one SSH connection per enrolled machine and follows each machine's journal.
+- It serves the CLI and UI over a Unix socket with mode 0600.
+- Desktop apps are its clients. The bar, WM and Input do not depend on it.
+
+**Ledgers.**
+- One SQLite file per Context per machine, in WAL mode, written only by that machine's `halcyond`.
+- Contents: jobs, revisions, attempts, schedules and their fires, responsibilities, cases, escalations, capacity observations, and an append-only journal.
+- Agent transcripts stay in the vendors' own folders. Ledgers keep pointers to them.
+
+**Protocol.** `ssh <machine> halcyond connect` bridges stdio to the daemon's socket. There is no network listener.
+- **Opening:** a magic line, then a hello with the protocol minimum and maximum, features, machine ID and journal epoch.
+- **Transport:** newline-delimited JSON-RPC, a ping every 5 s, and the link counted dead after 15 s. The owner's SSH ControlMaster is reused through `ssh -G`.
+- **Catch-up:** the Mac subscribes from a journal position (epoch and sequence). A new epoch, or a gap beyond retention, gets a snapshot instead.
+- **Commands:** submit, edit, pause, cancel, approve, open and scope create. Each carries an idempotency key and the revision it expects. The machine replies with a receipt in the [P0-04](../../discovery/P0-04-control.md#4--actions-and-operation-receipts) states: admitted, verified, denied, stale, superseded, failed or uncertain.
+- **Local use:** the Mac's local socket speaks the same protocol.
+
+**Packages.**
+- `packages/operations`: the model, state machines, admission and scope check. Pure, and testable offline.
+- `packages/operations-protocol`: Codable messages shared by the Mac and Linux builds.
+- `integrations/agents`: the adapters and account homes.
+- `apps/halcyond`: the daemon executable for Linux and macOS. The existing dependency check guards that its graph excludes AppKit.
+- `templates/scope`: the scope templates, built into the CLI and daemon.
+- Reuse `packages/workflows` for tmux pane identity and Ghostty launches.
+
+**Language** (open decision 4). Swift through the static Linux SDK, if a one-day check passes:
+- x86_64 and aarch64 musl builds with FoundationEssentials, SQLite and `posix_spawn`;
+- an acceptable binary size;
+- runs on Debian 12 and Arch.
+
+Otherwise Go. That loses the shared protocol package, so the Mac would need types generated from a schema.
+
+**Install.** From the Mac, `tools/hosts.sh install <machine>`:
+1. builds, signs and verifies the binary;
+2. copies it to a temporary file beside `~/.local/lib/halcyon/<version>/` and moves it into place;
+3. switches the `current` link;
+4. writes the user units;
+5. restarts `halcyond` only.
+
+Each install is an explicit owner action.
+- **Linux:** keeping work running while nobody is logged in needs `loginctl enable-linger`, which needs `sudo`. Halcyon prints that step and never runs it.
+- **macOS:** `halcyond` runs as a background LaunchAgent.
+
+## Privacy and diagnostics
+
+- Prompts, transcripts, tool output and diffs stay on the owning machine. The Mac shows them on demand and keeps none.
+- Activity records only a controlled vocabulary: job started, ended or failed; escalation raised; limit state changed; machine connected. No prompts, paths, titles or account names.
+- `halcyon status` shows, for each machine:
+  - the daemon and protocol versions;
+  - the journal position;
+  - runners;
+  - recent commands with their outcomes;
+  - limit states per account;
+  - the last errors.
+
+  Logs are bounded and rotated.
+- No credentials, transcripts or ledgers go in Git.
+
+## Traceability
+
+| Requirement | Where |
 | --- | --- |
-| Use unmodified, as external tools | OpenSSH, Tailscale, tmux, the vendor CLIs, llama.cpp, models.dev data |
-| Reuse code, keeping the notice | Happier (MIT): the per-vendor tables classifying limit and sign-in errors, recipes for an isolated home per agent, and service unit templates. Paseo (Apache-2.0): the protocol compatibility rules and the SSH arguments. mutagen (MIT): install and handshake. The ACP schema (Apache-2.0) |
-| Patterns only | Symphony, gh-aw, Beads, Gas City, Paperclip, Temporal, River, Kueue, HTCondor, Slurm, HolmesGPT, Alertmanager, Grafana OnCall, Renovate, Wolfpack, agent-deck, distant. Also, because of copyleft or proprietary licences: Zed (GPL), Claude Squad (AGPL), new-api (AGPL), Claude Code |
-| Halcyon owns | Context, identity and job ledgers on each machine. The admission scheduler. The Mac aggregator. Responsibility and case store. Mediated-effect executor. Host daemon. Mac surfaces |
-| Reject | Temporal's server and its replay of workflow code. Gateways or relays that hold OAuth tokens. Org charts and role personas. LLM supervisors, watchdogs or threat gates. Dedup in prompts. Screen scraping as a control channel. Multi-master ledger merging |
+| HAL-01, one writer per mutation class | Each ledger has one writer, its machine's `halcyond` |
+| HAL-02, failure cannot prove absence | An unknown probe is never "dead". Gaps get a snapshot. Stale revisions are refused |
+| HAL-07, local and redacted evidence | Content stays on its machine. Activity uses a controlled vocabulary |
+| HAL-08, the same semantics for people and agents | One protocol and CLI with JSON receipts for the owner, the UI and agents |
+| HAL-10, independent allocation of compute | Capacity holds, the reserve, slots for local models |
+| HAL-11, scoped remote agents and session recovery | Scopes, Contexts, runners outside the daemon, journal catch-up, escalations |
+| HAL-14, bounded cost | Proposed budgets below. Per-Context limits |
 
-## Pitfalls collected
+## Stages
 
-| Risk | Seen in | Guard |
-| --- | --- | --- |
-| A daemon restart kills its agents | Paseo | Runners outside the daemon's process tree |
-| A service restart or logout kills tmux | systemd cgroups, `KillUserProcesses` | A separate scope or unit. Linger as an explicit owner step |
-| A reused PID is mistaken for a live agent | general | Fingerprint by PID plus process start time |
-| Divergent liveness stores | Gas Town's three heartbeat stores | One liveness source per attempt |
-| A quiet but working process is ended and counted as success | gh-aw's watchdog | Success needs an explicit output |
-| Pending work silently dropped, or docs that disagree with code | gh-aw's `queue: single` and its concurrency groups | Checks against the actual behaviour |
-| The main repo deleted during worktree cleanup | agent-deck #1200 | Refuse the main worktree, no forced fallback |
-| Writing another tool's global config | agent-deck's hook injection | Settings per launch only |
-| Shell rc noise corrupting the protocol | general | A magic line before the hello |
-| Unix socket path length on macOS | agent-deck #2837 | Short state paths |
-| Credentials spread across hosts | Happier copying an account-wide key, Paperclip shipping identity keys | Credentials stay in each host's Context home |
-| A listener on every interface by default | Happier's peer transfer | Loopback or SSH stdio only |
-| Retries draining quota | Sidekiq's 25 retries over about 20 days | About 3 retries, then escalate |
-| An interrupted side effect re-run | general | Tell the next attempt instead |
-| Undocumented usage endpoints and headers | Claude's unified headers, `oauth/usage` | Treat as hints. Prefer documented SDK events |
+1. **Scopes.** Templates, `halcyon scope new | list | check` and the registry, on the Mac only and with no daemon. Fixtures use temporary roots and two independent Contexts.
+2. **Daemon.** The Swift check, then `halcyond` with the protocol, journal, status and the Mac's aggregator. Installed on the Mac and one Linux machine with approval. Read-only.
+3. **Sessions.** The tmux unit, `halcyon open`, account homes and sign-in, hooks and session state, and surviving a daemon restart. This replaces `rwork` for daily use.
+4. **Headless jobs.** Ledgers, runners outside the daemon, the three adapters, approvals, escalations, and manual and scheduled triggers.
+5. **Capacity.** Signals, limit states, admission with the reserve, switching with the toggle, and calibration.
+6. **Responsibilities and effects.** Event triggers, cases, the authority ladder and mediated pushes.
+7. **Mac surfaces:**
+   - an on-demand Ops window in Rooftops;
+   - a bar count of escalations;
+   - a launcher prefix for scopes and sessions;
+   - Settings pages for Contexts and machines.
 
-## Dotfiles precedent
+## Targets and verification
 
-The `rw` stack in `arch-hyprland-dotfiles/macos/scripts` is Codex-centred. Keep its transport and operations patterns:
-- `enclave_ssh.py`: SSH masters pinned to a Secure Enclave identity;
-- `remote-codex-proxy.py`: a byte-preserving bridge over plain SSH exec;
-- `tailnet-ssh-recover.py`: bounded reconnects;
-- `remote-clipboard.py`: explicit clipboard relay over OSC 52;
-- `deploy-remotes.sh`: forward deployment of tmux, Mosh, Atuin and terminfo.
+**Offline checks** use no live desktop, network, real agent or credentials:
+- unit tests for the state machines, admission, schedule fires and the scope check;
+- a fixture agent that speaks stream-json, the Codex app-server protocol and ACP;
+- protocol cases for truncation, gaps, duplicates, oversized frames, stale revisions and replayed idempotency keys;
+- a crash at every transition: the daemon killed, a runner killed, the journal reopened;
+- two independent Contexts, with checks that nothing crosses between them.
 
-Leave out the Codex app-server protocol and the proxy that rewrites image paths.
+**Isolated live trials,** with approval: a disposable scope on one Linux machine, a disposable tmux server, and one real account the owner chooses.
 
-## First slice, if approved
+**Proposed budgets:**
+- `halcyond` uses under 30 MB of memory when idle.
+- No timer is faster than the 5 s ping while a client is connected, and none runs while idle.
+- After a reconnect, it catches up 10,000 journal events in under 2 s.
+- An admission decision takes under 10 ms.
 
-The slice would test the riskiest assumptions first. Each step would use offline fixtures with two independent Contexts and no live desktop.
+## Defaults the owner can change
 
-1. The one-day static Linux check for the Swift daemon.
-2. One Context and one host: a detached runner that survives a daemon restart, with journal catch-up over SSH stdio. Read-only from the Mac.
-3. Per-machine ledgers with jobs, attempts, claims, leases and one schedule, plus the Mac read model and two commands (submit and cancel). Trials of daemon restart, Mac sleep, and a machine dropping out and returning.
-4. Capacity observation only, with no switching. Run the limit state machine on real signals and calibrate cost estimates.
-5. One R0/R1 responsibility, for example a CI failure report, on a disposable repo.
+| Default | Value |
+| --- | --- |
+| Push and merge policy in new scopes | None |
+| Background reserve | Stop at 70% of a five-hour window and 80% of a weekly window |
+| Retries | 3, then escalate |
+| Schedule overlap | Skip |
+| Switching | Automatic for headless jobs. The owner confirms inside a running session |
+| Unattended approvals | Wait 24 h, then deny |
+| Rung for headless jobs | R3, propose |
 
-## Open decisions
+## Open
 
-1. Agent adapters: native Claude CLI plus Codex app-server plus generic ACP, with no Node on hosts. Or ACP adapters everywhere, which needs Node.
-2. Interactive reserve defaults: a percentage per window, and time-of-day windows.
-3. Whether soft preemption is on, and the policy for parallel attempts.
-4. The daemon language, after the Swift check.
-5. Where escalations wait while the Mac is closed. Recommendation: on the owning machine, delivered when the Mac reconnects. The tailnet's own alerting path stays authoritative for paging.
+The five open decisions in the [spike](spike.md#open-decisions) appear above as recommendations: agent adapters, the reserve, preemption and parallel attempts, the daemon language, and where escalations wait. Approving this proposal would accept them as defaults.
+
+Deploying `halcyond` beyond the Mac is new. The owner decides whether the standing approval to deploy Halcyon builds also covers an enrolled machine after its first install.
