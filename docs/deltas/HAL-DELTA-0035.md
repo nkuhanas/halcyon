@@ -34,6 +34,8 @@ Under [HAL-OPS](../../contracts/HAL-OPS.md), only the WM may focus or launch. Th
 
 The owner approved updating the WM, bar, Input and Settings from `fe7cdee` and applying the private keyboard map. `tools/apps.sh update` verified Input `1f68fce150a1`, Settings `4b9be1b4aa10`, WM `ee5f099f8f77` and bar `2ffc7425ceb1`. The installed reader checked the map at 711 positions. After apply, the keyboard reported ready with the WM connected and no refused requests. The map now sends physical `Cmd+\`` to the launcher and `Cmd+Tab` to the window list, and blocks `Cmd+Shift+Tab`. No live launcher use is recorded yet, so the deferred live checks in the [proposal](../phases/Launcher/README.md) remain open.
 
+On first use, the bar supervisor failed and restarted the bar each time the launcher opened, four times in a row, because the bar reported owning focus while the launcher panel was key. The fix exempts only the open launcher panel from that health check. It is not deployed yet.
+
 ## Open
 
 The proposal's stages, deployment and the keyboard map change each need owner approval. Stages 1–3 and the map bindings are built and deployed for review, not accepted. The `!` and `:` prefixes, the `Cmd+Tab` release behavior, and what Enter does on calculator, clipboard and terminal rows are proposal defaults, not decisions.

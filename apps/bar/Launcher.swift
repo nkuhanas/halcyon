@@ -87,6 +87,9 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
     }
 
+    /// The one bar window that may be key while it is open (D56).
+    var window: NSWindow? { panel }
+
     // MARK: WM deliveries
 
     func present(_ next: LauncherSnapshot) {

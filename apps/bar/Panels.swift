@@ -307,7 +307,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         guard phase == .active, epoch == generation, !changing, !feed.paused, let activeSince,
               let top = surfaces.first?.display.bounds.maxY else { return }
         let seen = surfaces.filter { $0.confirmed(primaryTop: top) }.count
-        if seen == surfaces.count && seen > 0 && NSApp.keyWindow == nil && NSApp.mainWindow == nil {
+        if seen == surfaces.count && seen > 0 && !keyElsewhere && NSApp.mainWindow == nil {
             lastVerified = seen
             surfaces.forEach { $0.panel.ignoresMouseEvents = false }
             report(.painted)
@@ -318,6 +318,13 @@ final class Panels: NSObject, NSApplicationDelegate {
                 self?.confirm(generation)
             }
         } else { fail() }
+    }
+
+    /// The bar never takes focus. The launcher's non-activating prompt is the one
+    /// window that may be key while it is open (D56); any other key window fails.
+    private var keyElsewhere: Bool {
+        guard let key = NSApp.keyWindow else { return false }
+        return key !== launcher.window
     }
 
     private func report(_ kind: Signal.Kind) {
@@ -342,7 +349,7 @@ final class Panels: NSObject, NSApplicationDelegate {
             health.policyChecks = feed.awake.checks
             health.repairAttempts = feed.awake.attempts
         }
-        health.ownsFocus = NSApp.isActive || NSApp.mainWindow != nil || NSApp.keyWindow != nil
+        health.ownsFocus = NSApp.isActive || NSApp.mainWindow != nil || keyElsewhere
         health.draws = drawTime.count
         health.p95DrawUS = drawTime.p95US
         health.worstDrawUS = drawTime.worstUS
