@@ -64,10 +64,15 @@ package enum ScopeDiscovery {
         }
         let git = gitFolders(dir), kind = layout(dir)
         return ScopeSummary(path: dir, context: context, exists: true, branch: git.map(branch), remote: git.map(remote) ?? false,
-                            layout: kind, latestDelta: deltas(dir, kind).last)
+                            layout: kind, latestDelta: latest(deltas(dir, kind)))
     }
 
     /// Delta file names, oldest first. Timestamped and numbered names both sort in order.
+    /// Timestamped deltas follow kept historical names such as `HAL-DELTA-0036.md`.
+    package static func latest(_ names: [String]) -> String? {
+        names.last(where: ScopeCheck.validName) ?? names.last
+    }
+
     package static func deltas(_ dir: URL, _ layout: DeltaLayout) -> [String] {
         let folder: URL
         switch layout {

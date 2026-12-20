@@ -168,6 +168,8 @@ func discovery(_ machine: ScopeMachine, site: URL, old: URL) throws {
                                             withIntermediateDirectories: true)
     let gone = sandbox.appending(path: "gone", directoryHint: .isDirectory)
     try ScopeRegistry.assign(gone, to: "work", machine)
+    try require(ScopeDiscovery.latest(["2026-12-20T09-11-16Z-adopt-scope.md", "HAL-DELTA-0036.md"]) == "2026-12-20T09-11-16Z-adopt-scope.md"
+                && ScopeDiscovery.latest(["0001.md", "0002.md"]) == "0002.md", "a timestamped delta is the latest")
     let scopes = ScopeDiscovery.scan(machine, contexts: try ScopeRegistry.contexts(machine))
     try require(scopes.map(\.name) == ["gone", "old", "site"], "found \(scopes.map(\.name))")
     try require(!scopes[0].exists && scopes[0].context == "work", "a registered folder that is gone")
@@ -210,8 +212,12 @@ func migration(_ machine: ScopeMachine) throws {
                                        machine: machine, now: now, git: git)
     }
     let result = try ScopeMigration.migrate(repo, slug: "proj", context: "personal", keepNames: false,
-                                            decision: "\"you can move whatever\" (2026-12-20)", machine: machine, now: now, git: git)
+                                            decision: "\"you can move whatever\" (2026-12-20)", machine: machine, now: now, git: git,
+                                            home: repo.deletingLastPathComponent().path)
     let to = result.path
+    let record = try String(contentsOf: to.appending(path: "deltas/\(ScopeTemplates.stamp(now))-adopt-scope.md"), encoding: .utf8)
+    try require(record.contains("from `~/\(repo.lastPathComponent)`") && !record.contains(repo.deletingLastPathComponent().path),
+                "the adoption record names folders from the home")
     try require(!FileManager.default.fileExists(atPath: repo.path) && to.lastPathComponent == "proj", "folder moved")
     let first = try require1(result.renamed["docs/deltas/0001-first.md"]), keys = try require1(result.renamed["docs/deltas/2026-12-05-keys.md"])
     try require(ScopeCheck.validName(String(first.dropFirst(7))) && first.hasSuffix("-0001-first.md")

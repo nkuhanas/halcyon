@@ -168,7 +168,7 @@ func run(_ arguments: [String]) throws -> Int32 {
         guard args.count == 3, let context else { throw Usage() }
         let source = URL(filePath: ScopeRegistry.canonical(folder(args[2])), directoryHint: .isDirectory)
         let result = try ScopeMigration.migrate(source, slug: name ?? source.lastPathComponent.lowercased(), context: context,
-                                                keepNames: keep, decision: decision, machine: machine, now: Date(), git: git)
+                                                keepNames: keep, decision: decision, machine: machine, now: Date(), git: git, home: home)
         let history = moveAgentHistory(from: source, to: result.path, home: home)
         if json {
             try emit(["path": result.path.path, "renamed": result.renamed, "added": result.added, "skipped": result.skipped,

@@ -12,7 +12,7 @@ package enum ScopeMigration {
     }
 
     package static func migrate(_ source: URL, slug: String, context: String, keepNames: Bool, decision: String?,
-                                machine: ScopeMachine, now: Date, git: GitRunner) throws -> Result {
+                                machine: ScopeMachine, now: Date, git: GitRunner, home: String? = nil) throws -> Result {
         let manager = FileManager.default
         guard ScopeName.valid(slug, limit: 64) else {
             throw ScopeError("A scope name is up to 64 lowercase letters, digits and single hyphens")
@@ -106,7 +106,9 @@ package enum ScopeMigration {
             added.append(name)
         }
         let record = "deltas/\(ScopeTemplates.stamp(now))-adopt-scope.md"
-        try Data(adoption(slug: slug, from: source, to: target, base: base, decision: decision, moves: moves,
+        // The record is committed, so it names folders from the home, never the owner's account path.
+        let shown = { (url: URL) in home.map { url.path.hasPrefix($0 + "/") ? "~" + url.path.dropFirst($0.count) : url.path } ?? url.path }
+        try Data(adoption(slug: slug, from: shown(source), to: shown(target), base: base, decision: decision, moves: moves,
                           added: added).utf8).write(to: source.appending(path: record), options: .withoutOverwriting)
         _ = try git(["add", "--"] + Array(Set(staged + added + [record])).sorted(), source)
         _ = try git(["commit", "-q", "-m", "docs: adopt the Halcyon scope layout"], source)
@@ -203,7 +205,7 @@ package enum ScopeMigration {
         }
     }
 
-    private static func adoption(slug: String, from: URL, to: URL, base: String, decision: String?,
+    private static func adoption(slug: String, from: String, to: String, base: String, decision: String?,
                                  moves: [String: String], added: [String]) -> String {
         let renamed = moves.isEmpty ? "no delta moved or renamed" : "\(moves.count) delta files moved or renamed into `deltas/`"
         let files = added.isEmpty ? "" : ", added \(added.map { "`\($0)`" }.joined(separator: ", "))"
@@ -214,7 +216,7 @@ package enum ScopeMigration {
             - **Owner decision:** \(decision ?? "pending")
             - **Authority:** the owner, through `halcyon scope migrate`
             - **Base revision:** \(base)
-            - **What:** moved the repository from `\(from.path)` to `\(to.path)`; \(renamed)\(files). Old deltas keep their contents; only links to moved files changed
+            - **What:** moved the repository from `\(from)` to `\(to)`; \(renamed)\(files). Old deltas keep their contents; only links to moved files changed
             - **Why:** make this repository a Halcyon scope named `\(slug)`
             - **Effects:** the old folder no longer exists, and nothing links to it. Tools that stored the old path need the new one. Deltas older than this one are history: `halcyon scope check` holds only later deltas to the template
             - **Evidence:** none
