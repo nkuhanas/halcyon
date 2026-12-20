@@ -3,8 +3,12 @@ import Foundation
 package enum ScopeCreation {
     /// Builds the scope in a hidden sibling folder and moves it into place only after its first commit,
     /// so a failure leaves nothing behind. Never creates a remote repository and never pushes.
+    /// With `machineScope`, the scope is the machine's own, `<root>/<hostname>`, and `slug` must be the hostname.
     package static func create(slug: String, context: String, remote: String?, machine: ScopeMachine,
-                               now: Date, git: GitRunner) throws -> URL {
+                               now: Date, git: GitRunner, machineScope: Bool = false) throws -> URL {
+        if machineScope, machine.machineScope?.lastPathComponent != slug {
+            throw ScopeError("The machine scope is named after the host: \(machine.hostname)")
+        }
         guard ScopeName.valid(slug, limit: 64) else {
             throw ScopeError("A scope name is up to 64 lowercase letters, digits and single hyphens")
         }
@@ -23,7 +27,7 @@ package enum ScopeCreation {
                              + "`sudo install -d -o \"$USER\" -m 0755 \(machine.root.path)`. Halcyon never runs sudo")
             #endif
         }
-        let parent = machine.root.appending(path: "scopes", directoryHint: .isDirectory)
+        let parent = machineScope ? machine.root : machine.root.appending(path: "scopes", directoryHint: .isDirectory)
         try manager.createDirectory(at: parent, withIntermediateDirectories: true)
         let target = parent.appending(path: slug, directoryHint: .isDirectory)
         guard !manager.fileExists(atPath: target.path) else { throw ScopeError("\(target.path) already exists") }

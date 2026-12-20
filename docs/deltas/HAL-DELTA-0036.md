@@ -74,6 +74,22 @@ The owner stated the last row as leanings, and the proposal uses them as default
 | Delta status | `proposed` is for deltas still being drafted with the owner. Other statuses, such as in progress or applied, are fine. A delta an agent wrote and is already implementing is no longer a draft |
 | Mac mirror | The Mac mirrors everything |
 
+## Owner answers for the full build · 2026-12-20
+
+The owner asked for one implementation of the rest, dogfooded on this Mac alone while the other machines are offline, together with moving the existing projects into Halcyon scopes.
+
+| Question | Owner decision |
+| --- | --- |
+| What to build | Everything recommended: daemon, sessions, headless jobs, capacity, evidence and the Mac surfaces, plus agent operators with delegations and grants from the CLI. Linux builds and event triggers wait |
+| Contexts | Everything on this Mac is personal |
+| Accounts | `~/.claude` and `~/.codex` join the personal Context in place. Other accounts are set up later |
+| Which projects | The agent chooses |
+| Migration | No remnants in `~/projects` and no backwards compatibility. The layout change is fine. The agent may move what it needs to, with the owner's approval |
+| Halcyon's deltas | Move to `deltas/` and keep the numbered names as history. New deltas use timestamps |
+| Machine scope | Create it now |
+| Installs | `halcyond` and the Halcyon tmux server as LaunchAgents, and `halcyon` in `~/.local/bin` |
+| Live trials | Small real Claude and Codex attempts with the owner's accounts are allowed |
+
 ## Stage 1 · scope tooling
 
 Built on 2026-12-19, under the owner's words "Scope tooling can proceed independently of these revisions".

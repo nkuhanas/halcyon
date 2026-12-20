@@ -29,10 +29,10 @@ package enum ScopeCheck {
         case .none: findings.append(ScopeFinding("missing-file", "deltas/"))
         case .docs: findings.append(ScopeFinding("legacy-deltas",
                                                  "deltas live in docs/deltas/. Names and fields are checked only in deltas/"))
-        case .root: findings += deltas(dir)
+        case .root: findings += deltas(dir, since: isRepository ? adoption(dir, git: git) : nil, git: git)
         }
         if isRepository {
-            findings += history(dir, git: git)
+            findings += history(dir, since: adoption(dir, git: git), git: git)
             if let remotes = try? git(["remote"], dir), remotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 findings.append(ScopeFinding("no-remote", "no git remote is set"))
             }
@@ -72,8 +72,22 @@ package enum ScopeCheck {
         return problems
     }
 
-    private static func deltas(_ dir: URL) -> [ScopeFinding] {
-        let names = ScopeDiscovery.deltas(dir, .root)
+    /// The commit that added the creation or adoption delta. Deltas and SPEC changes before it are history.
+    private static func adoption(_ dir: URL, git: GitRunner) -> String? {
+        let out = try? git(["log", "--diff-filter=A", "--no-renames", "--format=%H", "--",
+                            "deltas/*-create-scope.md", "deltas/*-adopt-scope.md"], dir)
+        return out?.split(separator: "\n").last.map(String.init)
+    }
+
+    private static func deltas(_ dir: URL, since adoption: String?, git: GitRunner) -> [ScopeFinding] {
+        var names = ScopeDiscovery.deltas(dir, .root)
+        if let adoption {
+            let later = (try? git(["log", "\(adoption)..HEAD", "--diff-filter=A", "--no-renames", "--name-only", "--format=",
+                                   "--", "deltas/"], dir)) ?? ""
+            let untracked = (try? git(["ls-files", "--others", "--exclude-standard", "--", "deltas/"], dir)) ?? ""
+            let recent = Set((later + "\n" + untracked).split(separator: "\n").map { String($0.dropFirst(7)) })
+            names = names.filter(recent.contains)
+        }
         var findings: [ScopeFinding] = []
         let misnamed = names.filter { !validName($0) }
         if !misnamed.isEmpty { findings.append(ScopeFinding("delta-name", list(misnamed))) }
@@ -88,9 +102,10 @@ package enum ScopeCheck {
         return findings
     }
 
-    /// Commits among the last 500 that change SPEC.md without touching a delta.
-    private static func history(_ dir: URL, git: GitRunner) -> [ScopeFinding] {
-        guard let log = try? git(["log", "-n", "500", "--no-renames", "--format=%x00%h", "--name-only"], dir) else {
+    /// Commits since adoption, or among the last 500, that change SPEC.md without touching a delta.
+    private static func history(_ dir: URL, since adoption: String?, git: GitRunner) -> [ScopeFinding] {
+        let range = adoption.map { ["\($0)..HEAD"] } ?? ["-n", "500"]
+        guard let log = try? git(["log"] + range + ["--no-renames", "--format=%x00%h", "--name-only"], dir) else {
             return [ScopeFinding("history-unreadable", "git log failed, so SPEC changes were not checked")]
         }
         let bare = log.split(separator: "\0").compactMap { chunk -> String? in

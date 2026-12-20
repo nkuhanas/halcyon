@@ -8,6 +8,8 @@ let usage = """
     usage: halcyon context new <id>
            halcyon context list [--json]
            halcyon scope new <slug> --context <id> [--remote <url>] [--json]
+           halcyon scope new --machine --context <id> [--remote <url>] [--json]
+           halcyon scope migrate <path> --context <id> [--name <slug>] [--keep-names] [--decision <owner's words>]
            halcyon scope list [--json]
            halcyon scope check [path] [--json]
            halcyon scope assign <path> --context <id>
@@ -68,6 +70,21 @@ func tilde(_ url: URL, _ home: String) -> String {
     url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
 }
 
+/// Claude Code keeps sessions and memory per folder, under a name made from the path. Follow the move.
+func moveAgentHistory(from old: URL, to new: URL, home: String) -> [String] {
+    func key(_ url: URL) -> String { String(url.path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }) }
+    let projects = URL(filePath: home).appending(path: ".claude/projects", directoryHint: .isDirectory)
+    let from = projects.appending(path: key(old)), to = projects.appending(path: key(new))
+    guard FileManager.default.fileExists(atPath: from.path) else { return [] }
+    guard !FileManager.default.fileExists(atPath: to.path) else { return ["Claude history kept at \(from.path): \(to.path) exists"] }
+    do {
+        try FileManager.default.moveItem(at: from, to: to)
+        return ["Claude history moved to \(to.path)"]
+    } catch {
+        return ["Claude history not moved: \(error)"]
+    }
+}
+
 func run(_ arguments: [String]) throws -> Int32 {
     var args = arguments
     let json = args.contains("--json")
@@ -89,9 +106,11 @@ func run(_ arguments: [String]) throws -> Int32 {
         }
     case ("scope", "new"):
         let context = try option("--context", &args), remote = try option("--remote", &args)
-        guard args.count == 3, let context else { throw Usage() }
-        let path = try ScopeCreation.create(slug: args[2], context: context, remote: remote, machine: machine,
-                                            now: Date(), git: git)
+        let own = args.contains("--machine")
+        args.removeAll { $0 == "--machine" }
+        guard args.count == (own ? 2 : 3), let context else { throw Usage() }
+        let path = try ScopeCreation.create(slug: own ? machine.hostname : args[2], context: context, remote: remote,
+                                            machine: machine, now: Date(), git: git, machineScope: own)
         if json { try emit(["path": path.path, "context": context]) } else { print("Created \(path.path)") }
     case ("scope", "list"):
         guard args.count == 2 else { throw Usage() }
@@ -127,6 +146,24 @@ func run(_ arguments: [String]) throws -> Int32 {
             for finding in findings { print("  \(finding.code) · \(finding.detail)") }
         }
         return findings.isEmpty ? 0 : 1
+    case ("scope", "migrate"):
+        let context = try option("--context", &args), name = try option("--name", &args)
+        let decision = try option("--decision", &args)
+        let keep = args.contains("--keep-names")
+        args.removeAll { $0 == "--keep-names" }
+        guard args.count == 3, let context else { throw Usage() }
+        let source = URL(filePath: ScopeRegistry.canonical(folder(args[2])), directoryHint: .isDirectory)
+        let result = try ScopeMigration.migrate(source, slug: name ?? source.lastPathComponent.lowercased(), context: context,
+                                                keepNames: keep, decision: decision, machine: machine, now: Date(), git: git)
+        let history = moveAgentHistory(from: source, to: result.path, home: home)
+        if json {
+            try emit(["path": result.path.path, "renamed": result.renamed, "added": result.added, "skipped": result.skipped,
+                      "agentHistory": history])
+        } else {
+            print("Moved \(source.path) to \(result.path.path)")
+            print("  \(result.renamed.count) deltas moved or renamed · added \(result.added.joined(separator: ", "))")
+            for note in result.skipped + history { print("  \(note)") }
+        }
     case ("scope", "assign"):
         let context = try option("--context", &args)
         guard args.count == 3, let context else { throw Usage() }

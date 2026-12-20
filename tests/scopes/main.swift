@@ -182,6 +182,82 @@ func discovery(_ machine: ScopeMachine, site: URL, old: URL) throws {
     try require(summary.branch == "feature" && summary.remote, "worktree summary")
 }
 
+func migration(_ machine: ScopeMachine) throws {
+    try require(ScopeMigration.slugify("2026-12-05-keyboard-only-development") == "keyboard-only-development", "date dropped")
+    try require(ScopeMigration.slugify("selectable-cadence-profiles_2026-10-04_00-09-08_EST") == "selectable-cadence-profiles",
+                "timestamp and zone dropped")
+    try require(ScopeMigration.slugify("EVT-DELTA-0025") == "evt-delta-0025", "numbers kept")
+    let repo = machine.extraRoots[0].appending(path: "Proj", directoryHint: .isDirectory)
+    try write("# Proj\n\nSee [first](docs/deltas/0001-first.md) and [keys](docs/deltas/2026-12-05-keys.md#why).\n",
+              repo.appending(path: "SPEC.md"))
+    try write("Deltas live in docs/deltas.\n", repo.appending(path: "AGENTS.md"))
+    try write("# Guide\n[first](deltas/0001-first.md) [web](https://example.invalid/docs/deltas/x.md)\n",
+              repo.appending(path: "docs/guide.md"))
+    try write("# First\n[spec](../../SPEC.md#purpose) [guide](../guide.md) [next](2026-12-05-keys.md)\n",
+              repo.appending(path: "docs/deltas/0001-first.md"))
+    try write("# Keys\n", repo.appending(path: "docs/deltas/2026-12-05-keys.md"))
+    try write("# Register\n", repo.appending(path: "docs/deltas/README.md"))
+    try write("notes\n", repo.appending(path: "NOTES.md"))
+    _ = try git(["init", "-q"], repo)
+    _ = try git(["add", "-A"], repo)
+    _ = try git(["commit", "-q", "-m", "start"], repo)
+    _ = try git(["worktree", "add", "-q", "-b", "side", repo.appending(path: ".smoke/side").path], repo)
+    try write("work in progress\n", repo.appending(path: "docs/deltas/draft.md"))
+    try write("notes, edited\n", repo.appending(path: "NOTES.md"))
+    let now = Date(timeIntervalSince1970: 1_797_800_000)
+    try fails("migrating a scope that already exists") {
+        _ = try ScopeMigration.migrate(repo, slug: "site", context: "personal", keepNames: false, decision: nil,
+                                       machine: machine, now: now, git: git)
+    }
+    let result = try ScopeMigration.migrate(repo, slug: "proj", context: "personal", keepNames: false,
+                                            decision: "\"you can move whatever\" (2026-12-20)", machine: machine, now: now, git: git)
+    let to = result.path
+    try require(!FileManager.default.fileExists(atPath: repo.path) && to.lastPathComponent == "proj", "folder moved")
+    let first = try require1(result.renamed["docs/deltas/0001-first.md"]), keys = try require1(result.renamed["docs/deltas/2026-12-05-keys.md"])
+    try require(ScopeCheck.validName(String(first.dropFirst(7))) && first.hasSuffix("-0001-first.md")
+                && keys.hasSuffix("-keys.md") && result.renamed["docs/deltas/README.md"] == "deltas/README.md", "renamed \(result.renamed)")
+    let spec = try String(contentsOf: to.appending(path: "SPEC.md"), encoding: .utf8)
+    try require(spec.contains("](\(first))") && spec.contains("](\(keys)#why)"), "SPEC links \(spec)")
+    let moved = try String(contentsOf: to.appending(path: first), encoding: .utf8)
+    try require(moved.contains("](../SPEC.md#purpose)") && moved.contains("](../docs/guide.md)")
+                && moved.contains("](\(keys.dropFirst(7)))"), "moved delta links \(moved)")
+    let guide = try String(contentsOf: to.appending(path: "docs/guide.md"), encoding: .utf8)
+    try require(guide.contains("](../\(first))") && guide.contains("https://example.invalid/docs/deltas/x.md"), "guide links")
+    try require(try String(contentsOf: to.appending(path: "AGENTS.md"), encoding: .utf8) == "Deltas live in deltas.\n", "AGENTS updated")
+    try require(result.added.contains("CONTRIBUTING.md") && result.added.contains("deltas/TEMPLATE.md")
+                && result.skipped == ["docs/deltas/draft.md (not committed, left as is)"], "added \(result.added) skipped \(result.skipped)")
+    let status = try git(["status", "--porcelain"], to)
+    try require(status == " M NOTES.md\n?? .smoke/\n?? docs/deltas/\n", "only the owner's edits remain: \(status)")
+    try require(try git(["log", "--format=%s"], to) == "docs: adopt the Halcyon scope layout\nstart\n", "one migration commit")
+    try require(try git(["-C", to.appending(path: ".smoke/side").path, "status", "--porcelain"], to).isEmpty, "worktree repaired")
+    try require(codes(ScopeCheck.run(to, context: "personal", git: git)) == ["no-remote"], "history is exempt")
+    try require(ScopeRegistry.context(of: to, in: try ScopeRegistry.contexts(machine)) == "personal", "migrated scope registered")
+    // A later delta with a bad name is checked; a SPEC change without a delta is reported.
+    try write("- **Status:** applied\n", to.appending(path: "deltas/later.md"))
+    try write("# Proj, changed\n", to.appending(path: "SPEC.md"))
+    _ = try git(["commit", "-q", "-m", "spec only", "--", "SPEC.md"], to)
+    try require(codes(ScopeCheck.run(to, context: "personal", git: git))
+                == ["delta-name", "delta-fields", "spec-without-delta", "no-remote"], "later problems")
+
+    // Numbered names stay when asked, as for Halcyon itself.
+    let numbered = machine.extraRoots[0].appending(path: "numbered", directoryHint: .isDirectory)
+    try write("# N\n", numbered.appending(path: "SPEC.md"))
+    try write("# 1\n", numbered.appending(path: "docs/deltas/HAL-DELTA-0001.md"))
+    _ = try git(["init", "-q"], numbered)
+    _ = try git(["add", "-A"], numbered)
+    _ = try git(["commit", "-q", "-m", "start"], numbered)
+    let kept = try ScopeMigration.migrate(numbered, slug: "numbered", context: "personal", keepNames: true, decision: nil,
+                                          machine: machine, now: now, git: git)
+    try require(kept.renamed == ["docs/deltas/HAL-DELTA-0001.md": "deltas/HAL-DELTA-0001.md"], "numbered names kept")
+    try require(!FileManager.default.fileExists(atPath: kept.path.appending(path: "docs/deltas").path), "empty docs/deltas removed")
+    try require(codes(ScopeCheck.run(kept.path, context: "personal", git: git)) == ["no-remote"], "numbered history exempt")
+}
+
+func require1<T>(_ value: T?) throws -> T {
+    guard let value else { throw Failure(check: "missing value") }
+    return value
+}
+
 do {
     try FileManager.default.createDirectory(at: sandbox, withIntermediateDirectories: false,
                                             attributes: [.posixPermissions: 0o700])
@@ -192,6 +268,7 @@ do {
     let site = try creation(machine)
     let old = try legacy(machine)
     try discovery(machine, site: site, old: old)
+    try migration(machine)
     print("PASS · scopes")
 } catch let failure as Failure {
     print("Scope checks failed · \(failure.check)")
