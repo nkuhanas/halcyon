@@ -247,7 +247,7 @@ extension Daemon {
         case "account.status":
             guard let context = p["context"] as? String, let id = p["account"] as? String,
                   let account = accounts(context).first(where: { $0.id == id }) else { throw Failure("no such account") }
-            var env = ["HOME": home.path, "PATH": System.path]
+            var env = System.base
             for (key, value) in account.variables(expanding: home.path) { env[key] = value }
             let command = account.vendor == "claude" ? ["claude", "auth", "status", "--json"] : ["codex", "login", "status"]
             let result = try System.run(command, env: env)

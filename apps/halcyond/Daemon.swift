@@ -96,6 +96,12 @@ final class Daemon {
         if ProcessInfo.processInfo.environment["HALCYON_ACTIVITY"] != "off" { Activity.start(.operations) }
         let fm = FileManager.default
         _ = try fm.folder(settings)
+        // Bounded log: the LaunchAgent appends standard error here; keep one previous file.
+        let log = try fm.folder(settings.appending(path: "logs")).appending(path: "halcyond.log")
+        if ((try? fm.attributesOfItem(atPath: log.path)[.size]) as? Int ?? 0) > 5 << 20 {
+            try? fm.removeItem(atPath: log.path + ".1")
+            try? fm.moveItem(atPath: log.path, toPath: log.path + ".1")
+        }
         for engine in allEngines() { try adopt(engine) }
         try listen()
         tick()

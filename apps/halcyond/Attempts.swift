@@ -16,9 +16,10 @@ extension Daemon {
             let (path, base, before) = try prepare(engine, launch)
             var instruction = launch.instruction
             if launch.resume == nil, let previous = launch.previous { instruction = try continuation(engine, previous: previous, path: path, base: base) + instruction }
-            var env: [String: String] = ["HOME": home.path, "PATH": System.path, "TERM": "dumb", "HALCYON_ATTEMPT": launch.attempt,
-                                         "HALCYON_SCOPE": launch.scope, "LANG": ProcessInfo.processInfo.environment["LANG"] ?? "en_US.UTF-8"]
-            for key in ["USER", "LOGNAME", "SHELL", "TMPDIR", "LC_ALL", "LC_CTYPE"] { env[key] = ProcessInfo.processInfo.environment[key] }
+            var env = System.base
+            env["TERM"] = "dumb"
+            env["HALCYON_ATTEMPT"] = launch.attempt
+            env["HALCYON_SCOPE"] = launch.scope
             for (key, value) in account.variables(expanding: home.path) { env[key] = value }
             for (key, value) in routes(engine.context, names: launch.policy.routes) { env[key] = value }
             let arguments = launch.vendor == "claude"

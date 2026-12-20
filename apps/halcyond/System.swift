@@ -15,6 +15,24 @@ enum System {
     /// HOME as the environment gives it, so fixtures run against a temporary home.
     static let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
     static let path = home + "/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    /// The variables every agent gets, derived when launchd leaves them out. Claude finds its sign-in
+    /// only with USER and TMPDIR set. Nothing else from halcyond's environment is passed on.
+    static var base: [String: String] {
+        let env = ProcessInfo.processInfo.environment
+        let account = getpwuid(getuid())
+        var temporary = [UInt8](repeating: 0, count: Int(PATH_MAX))
+        let length = temporary.withUnsafeMutableBufferPointer { buffer in
+            buffer.withMemoryRebound(to: CChar.self) { confstr(_CS_DARWIN_USER_TEMP_DIR, $0.baseAddress, $0.count) }
+        }
+        let tmp = length > 1 ? String(decoding: temporary.prefix(length - 1), as: UTF8.self) : NSTemporaryDirectory()
+        let user: String = env["USER"] ?? account.flatMap { String(validatingCString: $0.pointee.pw_name) } ?? ""
+        let shell: String = env["SHELL"] ?? account.flatMap { String(validatingCString: $0.pointee.pw_shell) } ?? "/bin/zsh"
+        var out: [String: String] = ["HOME": home, "PATH": path, "LANG": env["LANG"] ?? "en_US.UTF-8", "TMPDIR": env["TMPDIR"] ?? tmp,
+                                     "USER": user, "SHELL": shell, "LOGNAME": env["LOGNAME"] ?? user]
+        for key in ["LC_ALL", "LC_CTYPE"] { out[key] = env[key] }
+        return out
+    }
+
     /// The tmux server's socket name. Fixtures use their own, never the live server.
     static let tmuxSocket = ProcessInfo.processInfo.environment["HALCYON_TMUX"] ?? "halcyon"
 

@@ -38,7 +38,9 @@ extension Daemon {
         }
         let id = newID("ses")
         let dir = try FileManager.default.folder(folder(context, session: id))
-        var env: [String: String] = ["PATH": System.path, "HALCYON_SESSION": id, "HALCYON_SCOPE": scope]
+        var env = System.base
+        env["HALCYON_SESSION"] = id
+        env["HALCYON_SCOPE"] = scope
         for (key, value) in account?.variables(expanding: home.path) ?? [:] { env[key] = value }
         let (policy, _) = try engine.policy(scope: scope)
         for (key, value) in routes(context, names: policy.routes) { env[key] = value }
