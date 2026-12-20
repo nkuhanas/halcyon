@@ -97,6 +97,8 @@ Built on 2026-12-19, under the owner's words "Scope tooling can proceed independ
 | Other checks | Launcher checks, `tools/verify-bar.sh`, `tests/verify.py` and the docs checks |
 | Read-only run on this Mac | Six scopes under `~/projects`, each with findings. Halcyon's own repository reports only `legacy-deltas` and `no-context` |
 
+**Deployment.** Commit `bb885ec`. `tools/apps.sh update bar` installed and verified bar release `fbfc4702287e`.
+
 **Not yet built:**
 - the assigned identity in `scope list`;
 - the `halcyon` command on `PATH`;
