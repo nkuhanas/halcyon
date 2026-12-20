@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "halcyon:operations-v1",
+  "title": "halcyond operations protocol, version 1",
+  "description": "Newline-delimited JSON over halcyond's 0600 Unix socket, or over `ssh <machine> halcyond connect`. The server sends one hello line, then answers each request with one response line. D57; docs/phases/Agents/README.md#architecture.",
+  "$defs": {
+    "hello": {
+      "type": "object",
+      "required": [
+        "magic",
+        "min",
+        "max",
+        "version",
+        "machine",
+        "pid",
+        "generations",
+        "epochs",
+        "features"
+      ],
+      "properties": {
+        "magic": {
+          "const": "halcyon-operations"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "version": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "generations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "epochs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "method": {
+      "enum": [
+        "account.status",
+        "capacity.show",
+        "delegation.issue",
+        "delegation.revoke",
+        "delegations.list",
+        "escalation.answer",
+        "escalations.list",
+        "evidence.bundle",
+        "job.cancel",
+        "job.edit",
+        "job.pause",
+        "job.resume",
+        "job.show",
+        "job.submit",
+        "jobs.list",
+        "journal.read",
+        "ping",
+        "policy.set",
+        "policy.show",
+        "responsibilities.list",
+        "responsibility.add",
+        "responsibility.fire",
+        "responsibility.pause",
+        "responsibility.remove",
+        "session.close",
+        "session.closed",
+        "session.hook",
+        "session.open",
+        "session.statusline",
+        "sessions.list",
+        "snapshot",
+        "status"
+      ]
+    },
+    "request": {
+      "type": "object",
+      "required": [
+        "method"
+      ],
+      "properties": {
+        "id": {},
+        "method": {
+          "$ref": "#/$defs/method"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "description": "An enrolled agent's key. Without it, a caller inside an attempt is that attempt's identity and anything else is the owner."
+            },
+            "reason": {
+              "type": "string"
+            },
+            "idempotency": {
+              "type": "string",
+              "description": "A replayed key returns the first reply, marked replayed."
+            },
+            "expected": {
+              "type": "integer",
+              "description": "The revision the command expects; a mismatch answers stale."
+            }
+          }
+        }
+      }
+    },
+    "receipt": {
+      "enum": [
+        "admitted",
+        "verified",
+        "denied",
+        "stale",
+        "superseded",
+        "failed",
+        "uncertain"
+      ]
+    },
+    "response": {
+      "type": "object",
+      "oneOf": [
+        {
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "id": {},
+            "result": {
+              "type": "object",
+              "properties": {
+                "receipt": {
+                  "$ref": "#/$defs/receipt"
+                },
+                "replayed": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        {
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "id": {},
+            "error": {
+              "type": "object",
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "limits": {
+      "description": "Frames over 8 MiB are refused and the connection closed.",
+      "const": 8388608
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/hello"
+    },
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    }
+  ]
+}

@@ -40,7 +40,7 @@ package struct Principal: Equatable, Sendable {
 }
 
 /// Receipt states from P0-04.
-package enum Receipt: String, Sendable { case admitted, verified, denied, stale, superseded, failed, uncertain }
+package enum Receipt: String, CaseIterable, Sendable { case admitted, verified, denied, stale, superseded, failed, uncertain }
 
 package enum JobState: String, Sendable {
     case blocked, queued, running, waiting, paused, cancelling, succeeded, failed, cancelled

@@ -448,6 +448,19 @@ func daemonChecks(_ f: Fixture) throws {
     try require(first["receipt"] as? String == "verified" && replay["replayed"] as? Bool == true, "replayed idempotency key")
     try require(try f.call("policy.set", ["scope": "ops", "changes": ["codexApproval": "never"], "expected": 0])["receipt"] as? String == "stale", "stale revision")
 
+    // The contract: halcyond serves exactly the schema's methods, and its hello carries the required fields.
+    let contract = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../docs/phases/Agents/operations-v1.schema.json")
+    let schema = jsonObject(try String(contentsOf: contract, encoding: .utf8))
+    let defs = schema["$defs"] as? [String: Any] ?? [:]
+    let methods = (defs["method"] as? [String: Any])?["enum"] as? [String] ?? []
+    let required = (defs["hello"] as? [String: Any])?["required"] as? [String] ?? []
+    try require(methods.count > 20 && required.allSatisfy { client.hello[$0] != nil }, "hello matches the contract")
+    try require(Set((defs["receipt"] as? [String: Any])?["enum"] as? [String] ?? []) == Set(Receipt.allCases.map(\.rawValue)), "receipts match the contract")
+    for method in methods {
+        do { _ = try f.call(method) } catch { try require(!"\(error)".hasPrefix("unknown method"), "\(method) is served") }
+    }
+    try require("\((try? f.call("not.in.contract")) as Any)" == "nil", "methods outside the contract are refused")
+
     // A headless Claude job: running needs the runner's PID and the agent's session; evidence is archived.
     let done = try f.call("job.submit", ["scope": "site", "prompt": "FIXTURE:succeed", "agents": ["claude"], "reason": "check"])["job"] as? String ?? ""
     try wait("the Claude job") { try f.state(done) == "succeeded" }
