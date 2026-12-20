@@ -1,5 +1,7 @@
 # Phase register
 
+**Launcher** · [Proposal](Launcher/README.md) · [D56](../deltas/HAL-DELTA-0035.md). Behavior decided, not implemented.
+
 **Power, Clipboard and System** · [Controls, lifecycle and tests](Services/README.md) · [D52](../deltas/HAL-DELTA-0031.md)
 
 **Files and Yazi** · [Use, verify and maintain](Files/README.md) · [D49](../deltas/HAL-DELTA-0028.md) · [Startup and memory](../performance/files/README.md)
