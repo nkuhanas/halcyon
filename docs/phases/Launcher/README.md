@@ -1,6 +1,6 @@
 # Launcher · proposal
 
-**Status · implemented for owner review, not deployed.** [D56](../../deltas/HAL-DELTA-0035.md) records the owner's decisions on behavior. Stages 1–3 and the map bindings are built and pass the offline checks. That is a test outcome, not acceptance. The implementation notes below list where the build differs from this proposal.
+**Status · implemented and deployed for owner review.** [D56](../../deltas/HAL-DELTA-0035.md) records the owner's decisions on behavior. Stages 1–3 and the map bindings are built, pass the offline checks and were deployed on 2026-12-19. That is a test outcome, not acceptance. The implementation notes below list where the build differs from this proposal.
 
 The launcher replaces Spotlight on physical `Cmd+\`` and the system app switcher on physical `Cmd+Tab`. In the owner's keyboard map, physical Command is Alt. These are the keys where rofi's app menu (`Alt+\``) and window menu (`Alt+Tab`) were on the Hyprland desktop. It carries over rofi's history ranking, goes to an app that is already open instead of launching it again, and adds a calculator, utility actions, clipboard history and terminal history. As in PowerToys Run, a leading prefix changes what the query searches.
 
