@@ -38,6 +38,8 @@ On first use, the bar supervisor failed and restarted the bar each time the laun
 
 That fix was too narrow: the bar failed again on the next launcher use. Typing also engaged macOS AutoFill and text services for the bar. The second fix suspends the focus check only while the launcher is open and briefly after it closes, gives activation back on close, and turns those text services off for the query field. With owner approval, `tools/apps.sh update bar` verified release `0ddb75aebfba`, and the bar returned to active.
 
+The owner reported that chords did not edit the query: the app underneath stayed frontmost, so its key rules applied, and the bar has no Edit menu. Under the owner's standing approval to deploy new builds, Input `0bff7f90b5d4` and bar `3bb47709fbcf` add the launcher key signal and the query's edit shortcuts.
+
 ## Open
 
 The proposal's stages, deployment and the keyboard map change each need owner approval. Stages 1–3 and the map bindings are built and deployed for review, not accepted. The `!` and `:` prefixes, the `Cmd+Tab` release behavior, and what Enter does on calculator, clipboard and terminal rows are proposal defaults, not decisions.
