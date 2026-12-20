@@ -70,7 +70,7 @@ Every open window, each with its title, app and workspace, in focus order. The p
 - **Apps.** The bar lists `.app` bundles in `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities` and `~/Applications`, and rescans when they change.
 - **History.** A bar-owned private file, `~/Library/Application Support/Halcyon/Launcher/<profile>.json` with mode 600. It holds use counts and last-use times keyed by app bundle ID and action ID, at most 256 entries. It never holds titles, query text, clipboard contents, commands or window IDs. Each profile has its own file, and Settings can clear it.
 - **Privacy.** Titles exist only in WM memory while it reads them, and in the bar while the panel shows them. Titles, clipboard previews and commands are never logged, stored, sent to activity or added to history. Activity records only that the launcher opened and which kind of row was chosen.
-- **Appearance.** `HalcyonAppearance` semantic colors, both palettes and live theme changes, like every other surface.
+- **Appearance.** `HalcyonAppearance` semantic colors, both palettes and live theme changes, like every other surface. The panel uses the [Rooftops](../../design/rooftops/README.md) parts the Appearance panel uses: the title band names the scope, the query sits in a sunken face, results are chamfered faces, and the faceted selector marks the chosen one.
 
 ## Keys
 

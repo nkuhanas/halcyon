@@ -114,6 +114,7 @@ extension Checks {
         }
         let card = LauncherCard(theme: theme)
         card.placeholder("Search apps   > clipboard   ! terminal   : actions")
+        card.title("Launcher", icon: "magnifyingglass")
         let lines = [LauncherLine(title: "= 42", detail: "Copy", symbol: "equal.circle"),
                      LauncherLine(title: "Notes", detail: "3 · 7", symbol: "note.text"),
                      LauncherLine(title: "Terminal", detail: "5", symbol: "terminal"),

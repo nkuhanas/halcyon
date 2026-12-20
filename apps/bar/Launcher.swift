@@ -269,6 +269,13 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             selected = snapshot.mode == .windows && drill == nil && query.text.isEmpty && rows.count > 1 ? 1 : 0
         }
         placeholder()
+        switch query.scope {
+        case .windows: card.title(drill?.app ?? "Windows", icon: "macwindow.on.rectangle")
+        case .apps: card.title("Launcher", icon: "magnifyingglass")
+        case .clipboard: card.title("Clipboard", icon: "doc.on.clipboard")
+        case .terminal: card.title("Terminal history", icon: "terminal")
+        case .actions: card.title("Actions", icon: "command")
+        }
         show(selection: false)
     }
 
