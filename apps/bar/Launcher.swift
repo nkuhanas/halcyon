@@ -7,6 +7,7 @@ import HalcyonAppearance
 import HalcyonUI
 import LauncherCore
 import NativeBar
+import Scopes
 import SuiteLink
 import SuiteModel
 
@@ -18,7 +19,7 @@ private enum LauncherAction {
 private struct LauncherRow {
     enum Kind {
         case app(AppEntry), window(LauncherWindow), value(String), clip(UUID)
-        case command(String, String), action(String, LauncherAction), note
+        case command(String, String), action(String, LauncherAction), scope(String), note
     }
     var title: String
     var detail = ""
@@ -35,6 +36,7 @@ private struct LauncherRow {
         switch kind {
         case .app(let app): "a" + app.bundleID
         case .window(let window): "w\(window.id)"
+        case .scope(let path): "s" + path
         default: nil
         }
     }
@@ -59,6 +61,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     private var apps: [AppEntry] = []
     private var clips: [ClipPreview]?
     private var terminal: [TerminalHistory.Entry]?
+    private var scopes: [ScopeSummary]?
     private var notes: [LauncherScope: String] = [:]
     private var fetching: Set<LauncherScope> = []
     private var generation: UInt64 = 0
@@ -127,7 +130,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         // Typing never activates the bar. If anything did, give the keys back.
         if NSApp.isActive { NSApp.deactivate() }
         generation &+= 1
-        (snapshot, drill, clips, terminal) = (nil, nil, nil, nil)
+        (snapshot, drill, clips, terminal, scopes) = (nil, nil, nil, nil, nil)
         titles = [:]
         notes = [:]
         fetching = []
@@ -232,6 +235,8 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         case .command(let command, let directory):
             copy(command)
             if shift { finish(.terminal(revision: request, directory: directory)) } else { close() }
+        case .scope(let path):
+            finish(.terminal(revision: request, directory: path))
         case .action(let id, let action):
             remember("action:" + id)
             close()
@@ -261,6 +266,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         case .clipboard: rows = clipRows(query.text)
         case .terminal: rows = terminalRows(query.text)
         case .actions: rows = actionRows(query.text)
+        case .scopes: rows = scopeRows(query.text)
         }
         if let previous, let index = rows.firstIndex(where: { $0.key == previous }) {
             selected = index
@@ -275,6 +281,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         case .clipboard: card.title("Clipboard", icon: "doc.on.clipboard")
         case .terminal: card.title("Terminal history", icon: "terminal")
         case .actions: card.title("Actions", icon: "command")
+        case .scopes: card.title("Scopes", icon: "folder")
         }
         show(selection: false)
     }
@@ -335,6 +342,18 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         return rows.isEmpty ? [note(notes[.terminal] ?? "No matching commands")] : Array(rows)
     }
 
+    /// Enter opens a terminal in the scope. Context and folder show beside the name.
+    private func scopeRows(_ text: String) -> [LauncherRow] {
+        guard let scopes else { fetch(.scopes); return [note("Finding scopes…")] }
+        let home = NSHomeDirectory()
+        let rows = Matcher.rank(scopes.filter(\.exists), query: text, key: \.name, boost: { _ in 0 }).map { scope in
+            let place = scope.path.path.hasPrefix(home + "/") ? "~" + scope.path.path.dropFirst(home.count) : scope.path.path
+            return LauncherRow(title: scope.name, detail: (scope.context ?? "no Context") + " · " + place,
+                               symbol: "folder", kind: .scope(scope.path.path))
+        }
+        return rows.isEmpty ? [note(notes[.scopes] ?? "No matching scopes")] : rows
+    }
+
     private func actionRows(_ text: String) -> [LauncherRow] {
         let now = Date()
         let rows = Matcher.rank(actions(), query: text, key: \.title, boost: { row in
@@ -393,8 +412,16 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         let current = generation, revision = self.revision
         let home = FileManager.default.homeDirectoryForCurrentUser
         DispatchQueue.global(qos: .userInitiated).async {
-            var clips: [ClipPreview]?, commands: [TerminalHistory.Entry]?, note: String?
-            if scope == .clipboard {
+            var clips: [ClipPreview]?, commands: [TerminalHistory.Entry]?, found: [ScopeSummary]?, note: String?
+            if scope == .scopes {
+                if let machine = try? ScopeMachine.load(home: home, hostname: ScopeMachine.localHostname) {
+                    found = ScopeDiscovery.scan(machine, contexts: (try? ScopeRegistry.contexts(machine)) ?? [:])
+                    if found?.isEmpty == true { note = "No scopes yet. Create one with halcyon scope new" }
+                } else {
+                    found = []
+                    note = "Scope settings are invalid. Run halcyon scope list for details"
+                }
+            } else if scope == .clipboard {
                 let reading = try? ServiceClient.clipboard(.history, revision: revision)
                 clips = reading?.recent ?? []
                 note = reading == nil ? "Clipboard history is unavailable"
@@ -411,7 +438,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, generation == current else { return }
-                if scope == .clipboard { self.clips = clips } else { terminal = commands }
+                if scope == .clipboard { self.clips = clips } else if scope == .scopes { scopes = found } else { terminal = commands }
                 notes[scope] = note
                 refresh()
             }

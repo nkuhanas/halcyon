@@ -1,6 +1,6 @@
 import Foundation
 
-package enum LauncherScope: String, Sendable { case apps, clipboard, terminal, actions, windows }
+package enum LauncherScope: String, Sendable { case apps, clipboard, terminal, actions, windows, scopes }
 
 package struct LauncherQuery: Equatable, Sendable {
     package let scope: LauncherScope
@@ -15,7 +15,7 @@ package struct LauncherQuery: Equatable, Sendable {
     package static func parse(_ raw: String, windowsOnly: Bool) -> Self {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if windowsOnly { return Self(.windows, trimmed) }
-        let prefixes: [Character: LauncherScope] = [">": .clipboard, "!": .terminal, ":": .actions]
+        let prefixes: [Character: LauncherScope] = [">": .clipboard, "!": .terminal, ":": .actions, "@": .scopes]
         guard let first = trimmed.first, let scope = prefixes[first] else { return Self(.apps, trimmed) }
         return Self(scope, String(trimmed.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines))
     }

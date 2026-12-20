@@ -1,0 +1,133 @@
+import Foundation
+
+/// One problem `halcyon scope check` reports. The check never changes the scope.
+package struct ScopeFinding: Codable, Equatable, Sendable {
+    package let code: String
+    package let detail: String
+    package init(_ code: String, _ detail: String) {
+        self.code = code
+        self.detail = detail
+    }
+}
+
+package enum ScopeCheck {
+    package static let fields = ["Status", "Owner decision", "Authority", "Base revision", "What", "Why",
+                                 "Effects", "Evidence", "Rollback"]
+    package static let statuses = ["proposed", "accepted", "in progress", "applied", "rejected", "superseded"]
+    private static let skipped: Set = ["node_modules", "build", "dist", "target", "vendor", "Pods", "DerivedData"]
+
+    package static func run(_ dir: URL, context: String?, git: GitRunner) -> [ScopeFinding] {
+        let manager = FileManager.default
+        var findings: [ScopeFinding] = []
+        let isRepository = manager.fileExists(atPath: dir.appending(path: ".git").path)
+        if !isRepository { findings.append(ScopeFinding("not-git", "the folder is not a git repository")) }
+        for file in ["SPEC.md", "AGENTS.md", "CONTRIBUTING.md"] where !manager.fileExists(atPath: dir.appending(path: file).path) {
+            findings.append(ScopeFinding("missing-file", file))
+        }
+        let layout = ScopeDiscovery.layout(dir)
+        switch layout {
+        case .none: findings.append(ScopeFinding("missing-file", "deltas/"))
+        case .docs: findings.append(ScopeFinding("legacy-deltas",
+                                                 "deltas live in docs/deltas/. Names and fields are checked only in deltas/"))
+        case .root: findings += deltas(dir)
+        }
+        if isRepository {
+            findings += history(dir, git: git)
+            if let remotes = try? git(["remote"], dir), remotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                findings.append(ScopeFinding("no-remote", "no git remote is set"))
+            }
+        }
+        let nested = nestedScopes(dir)
+        if !nested.isEmpty { findings.append(ScopeFinding("nested-scope", list(nested))) }
+        if context == nil { findings.append(ScopeFinding("no-context", "assign one with `halcyon scope assign`")) }
+        return findings
+    }
+
+    /// `YYYY-MM-DDTHH-MM-SSZ-slug.md`, in UTC.
+    package static func validName(_ name: String) -> Bool {
+        let bytes = Array(name.utf8)
+        guard bytes.count > 25, name.hasSuffix(".md") else { return false }
+        let shape = Array("dddd-dd-ddTdd-dd-ddZ-".utf8)
+        for (index, expected) in shape.enumerated() {
+            let byte = bytes[index]
+            guard expected == UInt8(ascii: "d") ? (0x30...0x39).contains(byte) : byte == expected else { return false }
+        }
+        return ScopeName.valid(String(decoding: bytes[21..<(bytes.count - 3)], as: UTF8.self), limit: 80)
+    }
+
+    /// Fields missing from a delta, and whether its status is one the template allows.
+    package static func fieldProblems(_ text: String) -> [String] {
+        var present: [String: String] = [:]
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) where line.hasPrefix("- **") {
+            let rest = line.dropFirst(4)
+            guard let end = rest.range(of: "**") else { continue }
+            var name = String(rest[..<end.lowerBound])
+            if name.hasSuffix(":") { name.removeLast() }
+            present[name] = rest[end.upperBound...].trimmingCharacters(in: .whitespaces)
+        }
+        var problems = fields.filter { present[$0] == nil }
+        if let status = present["Status"]?.lowercased(), !statuses.contains(where: { status.hasPrefix($0) }) {
+            problems.append("Status \"\(status)\"")
+        }
+        return problems
+    }
+
+    private static func deltas(_ dir: URL) -> [ScopeFinding] {
+        let names = ScopeDiscovery.deltas(dir, .root)
+        var findings: [ScopeFinding] = []
+        let misnamed = names.filter { !validName($0) }
+        if !misnamed.isEmpty { findings.append(ScopeFinding("delta-name", list(misnamed))) }
+        let incomplete = names.compactMap { name -> String? in
+            guard let handle = FileHandle(forReadingAtPath: dir.appending(path: "deltas/" + name).path) else { return name + " (unreadable)" }
+            defer { try? handle.close() }
+            let text = String(decoding: (try? handle.read(upToCount: 65_536)) ?? Data(), as: UTF8.self)
+            let problems = fieldProblems(text)
+            return problems.isEmpty ? nil : "\(name) (\(problems.joined(separator: ", ")))"
+        }
+        if !incomplete.isEmpty { findings.append(ScopeFinding("delta-fields", list(incomplete))) }
+        return findings
+    }
+
+    /// Commits among the last 500 that change SPEC.md without touching a delta.
+    private static func history(_ dir: URL, git: GitRunner) -> [ScopeFinding] {
+        guard let log = try? git(["log", "-n", "500", "--no-renames", "--format=%x00%h", "--name-only"], dir) else {
+            return [ScopeFinding("history-unreadable", "git log failed, so SPEC changes were not checked")]
+        }
+        let bare = log.split(separator: "\0").compactMap { chunk -> String? in
+            let lines = chunk.split(separator: "\n")
+            guard let commit = lines.first else { return nil }
+            let files = lines.dropFirst()
+            let spec = files.contains("SPEC.md")
+            let delta = files.contains { $0.hasPrefix("deltas/") || $0.hasPrefix("docs/deltas/") }
+            return spec && !delta ? String(commit) : nil
+        }
+        return bare.isEmpty ? [] : [ScopeFinding("spec-without-delta", list(bare))]
+    }
+
+    /// Scopes inside this one, at most four folders deep. Scopes do not nest (D57).
+    private static func nestedScopes(_ dir: URL) -> [String] {
+        // Track the relative path: listings can return /private/var where the caller said /var.
+        var queue = [(dir, "")], found: [String] = [], visited = 0
+        while !queue.isEmpty, visited < 5000 {
+            let (folder, relative) = queue.removeFirst()
+            let depth = relative.split(separator: "/").count
+            visited += 1
+            if depth > 0, FileManager.default.fileExists(atPath: folder.appending(path: "SPEC.md").path),
+               ScopeDiscovery.layout(folder) != .none {
+                found.append(relative)
+                continue
+            }
+            guard depth < 4 else { continue }
+            let children = (try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+            queue += children.filter { ScopeDiscovery.directory($0) && !skipped.contains($0.lastPathComponent) }
+                .map { ($0, relative.isEmpty ? $0.lastPathComponent : relative + "/" + $0.lastPathComponent) }
+        }
+        return found.sorted()
+    }
+
+    private static func list(_ items: [String]) -> String {
+        let shown = items.prefix(5).joined(separator: ", ")
+        return items.count > 5 ? "\(items.count): \(shown) and \(items.count - 5) more" : shown
+    }
+}

@@ -36,7 +36,7 @@ func require(_ check: @autoclosure () throws -> Bool, _ message: String) throws 
 
     static func query() throws {
         for (raw, windows, scope, text) in [(">foo", false, LauncherScope.clipboard, "foo"), ("  ! git log ", false, .terminal, "git log"),
-                                            (":theme", false, .actions, "theme"), ("firefox", false, .apps, "firefox"),
+                                            (":theme", false, .actions, "theme"), ("@ site", false, .scopes, "site"), ("@x", true, .windows, "@x"), ("firefox", false, .apps, "firefox"),
                                             ("", false, .apps, ""), ("> ", false, .clipboard, ""),
                                             (" >x ", true, .windows, ">x"), ("a>b", false, .apps, "a>b")] {
             try require(LauncherQuery.parse(raw, windowsOnly: windows) == LauncherQuery(scope, text), "query \(raw)")
@@ -46,7 +46,7 @@ func require(_ check: @autoclosure () throws -> Bool, _ message: String) throws 
                     && Arrival(windows: 3, anyway: false) == .choose && Arrival(windows: 1, anyway: true) == .launch
                     && Arrival(windows: 3, anyway: true) == .launch, "arrival")
         try require(workspaceLabel([7, 3, 7]) == "3 · 7" && workspaceLabel([]) == "", "workspace label")
-        print("PASS · prefixes select clipboard, terminal and actions. Cmd+Tab ignores them")
+        print("PASS · prefixes select clipboard, terminal, actions and scopes. Cmd+Tab ignores them")
     }
 
     static func matcher() throws {

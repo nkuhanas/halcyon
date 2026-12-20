@@ -16,7 +16,7 @@ while True:
     if old == linked:
         break
 assert linked == {"SuiteModel", "SuiteLink", "MachineServices", "FilesLink", "HalcyonNotifications", "DesktopProfile", "StatusBar", "HalcyonEvents", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
-                  "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "LauncherCore"}, linked
+                  "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "LauncherCore", "Scopes"}, linked
 
 legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
 for mode in ["debug", "release"]:

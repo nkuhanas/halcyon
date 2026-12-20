@@ -412,11 +412,12 @@ It stays on the machine unless the owner copies it elsewhere.
 - **Contract:** the protocol is a JSON Schema contract in `contracts/`. Both ends are checked against it, so either end could be rewritten in another language.
 
 **Packages.**
-- `packages/operations`: the model, state machines, admission, policy and scope check. Pure, and testable offline.
+- `packages/operations`: the model, state machines, admission and policy. Pure, and testable offline.
 - `packages/operations-protocol`: the messages generated from, or checked against, the contract.
 - `integrations/agents`: the adapters and account homes.
 - `apps/halcyond`: the daemon executable for Linux and macOS. The existing dependency check guards that its graph excludes AppKit.
-- `templates/scope`: the scope templates, built into the CLI and daemon.
+- `packages/scopes`: the scope templates, discovery, the Context registry, the check and creation. Pure. Built in stage 1.
+- `apps/cli`: the `halcyon` command. Built in stage 1.
 - Reuse `packages/workflows` for tmux pane identity and Ghostty launches, and `packages/delegation` for leases when desktop environments arrive.
 
 **Language.** Swift through the static Linux SDK, qualified within a fixed one-day time box. It must deliver:
@@ -498,7 +499,7 @@ Each install is an explicit owner action.
 
 Each stage ships a small, usable Mac surface with its backend.
 
-1. **Scopes.** Templates, `halcyon scope new | list | check` and the registry, on the Mac only and with no daemon. Fixtures use temporary roots and two independent Contexts. Surface: the launcher lists scopes and opens a terminal in one. May proceed now.
+1. **Scopes.** Templates, `halcyon scope new | list | check` and the registry, on the Mac only and with no daemon. Fixtures use temporary roots and two independent Contexts. Surface: the launcher lists scopes and opens a terminal in one. Built; see [D57](../../deltas/HAL-DELTA-0036.md#stage-1--scope-tooling).
 2. **Daemon.** The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
 3. **Sessions.** Replaces `rwork` for daily use. Includes:
    - the terminal executor and the tmux unit;

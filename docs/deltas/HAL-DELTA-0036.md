@@ -74,6 +74,34 @@ The owner stated the last row as leanings, and the proposal uses them as default
 | Delta status | `proposed` is for deltas still being drafted with the owner. Other statuses, such as in progress or applied, are fine. A delta an agent wrote and is already implementing is no longer a draft |
 | Mac mirror | The Mac mirrors everything |
 
+## Stage 1 · scope tooling
+
+Built on 2026-12-19, under the owner's words "Scope tooling can proceed independently of these revisions".
+
+**Commands.** `halcyon context new | list` and `halcyon scope new | list | check | assign | unassign`. They run through `tools/apps.sh context …` and `tools/apps.sh scope …`, from a fresh release build, in the caller's folder.
+
+**Package.** The pure `Scopes` package holds the templates, discovery, the Context registry, the check and creation.
+- The Context registry is `~/Library/Application Support/Halcyon/Agents/contexts/<id>.json`, one file per Context. A rewrite keeps every field the package doesn't know.
+- Git runs only in the CLI, with the caller's environment, so the owner's identity and commit signing apply.
+- `scope new` builds the scope in a hidden sibling folder and moves it into place only after the first commit. It never creates a remote repository and never pushes.
+
+**Launcher.** The `@` prefix lists scopes with their Context and folder. Enter opens a terminal in the chosen scope.
+
+**This Mac.** Halcyon's machine settings, outside Git, read `~/projects` as an extra root (decision 21).
+
+**Verification.**
+
+| Check | Covers |
+| --- | --- |
+| `halcyon-scope-check` | Temporary homes and git with no system or global config. Two Contexts. A failed commit leaves nothing behind. Legacy layouts, nested scopes and worktrees |
+| Other checks | Launcher checks, `tools/verify-bar.sh`, `tests/verify.py` and the docs checks |
+| Read-only run on this Mac | Six scopes under `~/projects`, each with findings. Halcyon's own repository reports only `legacy-deltas` and `no-context` |
+
+**Not yet built:**
+- the assigned identity in `scope list`;
+- the `halcyon` command on `PATH`;
+- Contexts on this Mac. The owner names them.
+
 ## Effect on earlier records
 
 [SPEC §5](../../SPEC.md#5-authority-concurrency-and-remote-work) requires remote operation over authenticated SSH and Tailscale, with no new public listener and with tmux preserving running work. The design keeps both rules: SSH stdio only, and a dedicated tmux server on each machine.
