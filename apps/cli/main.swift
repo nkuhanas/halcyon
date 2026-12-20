@@ -70,19 +70,32 @@ func tilde(_ url: URL, _ home: String) -> String {
     url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
 }
 
-/// Claude Code keeps sessions and memory per folder, under a name made from the path. Follow the move.
+/// Claude Code keeps sessions and memory per folder, and Codex trusts folders by path. Follow the move.
 func moveAgentHistory(from old: URL, to new: URL, home: String) -> [String] {
     func key(_ url: URL) -> String { String(url.path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }) }
     let projects = URL(filePath: home).appending(path: ".claude/projects", directoryHint: .isDirectory)
     let from = projects.appending(path: key(old)), to = projects.appending(path: key(new))
-    guard FileManager.default.fileExists(atPath: from.path) else { return [] }
-    guard !FileManager.default.fileExists(atPath: to.path) else { return ["Claude history kept at \(from.path): \(to.path) exists"] }
-    do {
-        try FileManager.default.moveItem(at: from, to: to)
-        return ["Claude history moved to \(to.path)"]
-    } catch {
-        return ["Claude history not moved: \(error)"]
+    var notes: [String] = []
+    if FileManager.default.fileExists(atPath: from.path) {
+        if FileManager.default.fileExists(atPath: to.path) {
+            notes.append("Claude history kept at \(from.path): \(to.path) exists")
+        } else if (try? FileManager.default.moveItem(at: from, to: to)) != nil {
+            notes.append("Claude history moved to \(to.path)")
+        } else {
+            notes.append("Claude history not moved from \(from.path)")
+        }
     }
+    // Codex trusts projects by path, one `[projects."<path>"]` table each.
+    let config = URL(filePath: home).appending(path: ".codex/config.toml")
+    if let text = try? String(contentsOf: config, encoding: .utf8) {
+        let header = "[projects.\"\(old.path)\"]"
+        if text.contains(header) {
+            let updated = text.replacingOccurrences(of: header, with: "[projects.\"\(new.path)\"]")
+            notes.append((try? Data(updated.utf8).write(to: config, options: .atomic)) != nil
+                         ? "Codex trust moved to \(new.path)" : "Codex trust not moved")
+        }
+    }
+    return notes
 }
 
 func run(_ arguments: [String]) throws -> Int32 {
