@@ -32,6 +32,8 @@ package struct AdmissionHolds: Codable, Equatable, Sendable {
     }
 
     package var count: Int { keys.count }
+    /// For status only. The full keys stay in the private checkpoint.
+    package var processes: [pid_t] { keys.map(\.pid) }
     var valid: Bool {
         guardian > 1 && birth > 0 && count <= OwnerDesk.limit
             && Set(keys.map(\.number)).count == count

@@ -100,6 +100,8 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let unmatched: Int?
     package let checkpointFailed: Bool?
     package let heldArrivals: Int?
+    /// The processes owning held windows, so status can name the apps.
+    package let heldProcesses: [Int32]?
     package let refusals: Refusals?
     package let floating: FloatingOrder.Counts?
     package let outline: OutlineHealth?
@@ -116,7 +118,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
                  recovery: Transactions.Recovery? = nil, floating: FloatingOrder.Counts? = nil,
                  closes: CloseWatch.Counts? = nil, refusals: Refusals? = nil,
                  outline: OutlineHealth? = nil, unmatched: Int? = nil, checkpointFailed: Bool? = nil, heldArrivals: Int? = nil,
-                 trail: [CommandTrace]? = nil, desk: DeskTrace? = nil, departed: [DepartureTrace]? = nil,
+                 heldProcesses: [Int32]? = nil, trail: [CommandTrace]? = nil, desk: DeskTrace? = nil, departed: [DepartureTrace]? = nil,
                  releasedLive: Int? = nil) {
         self.departed = departed
         self.releasedLive = releasedLive
@@ -142,6 +144,7 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.unmatched = unmatched
         self.checkpointFailed = checkpointFailed
         self.heldArrivals = heldArrivals
+        self.heldProcesses = heldProcesses
     }
 
     package var issue: TrialError? {

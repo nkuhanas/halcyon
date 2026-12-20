@@ -190,6 +190,7 @@ actor Executor {
                              floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
                              outline: outline, unmatched: tx.pendingHomes.count, checkpointFailed: checkpoints?.failed,
                              heldArrivals: admissions.count > 0 ? admissions.count : nil,
+                             heldProcesses: admissions.count > 0 ? admissions.processes : nil,
                              trail: trail.isEmpty ? nil : trail, desk: DeskTrace(tx.desk),
                              departed: departed.isEmpty ? nil : departed, releasedLive: releasedLive)
     }
@@ -224,6 +225,7 @@ actor Executor {
                                     floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
                                     unmatched: unmatched, checkpointFailed: checkpoints?.failed,
                                     heldArrivals: admissions.count > 0 ? admissions.count : nil,
+                             heldProcesses: admissions.count > 0 ? admissions.processes : nil,
                                     departed: departed.isEmpty ? nil : departed, releasedLive: releasedLive)
         try? Wire.report(.finished(receipt))
     }

@@ -323,7 +323,11 @@ extension WindowSession {
                 print("At reconnect · \(reasons) · \(report.rejoined ?? 0) rejoined later")
             }
             if let n = record?.latest?.heldArrivals, n > 0 {
-                print("Automatic placement held · \(n) unconfirmed windows left alone until closed or replaced")
+                let apps = (record?.latest?.heldProcesses ?? []).map { pid in
+                    (NSRunningApplication(processIdentifier: pid)?.localizedName).map { "\($0) (pid \(pid))" } ?? "pid \(pid)"
+                }
+                print("Automatic placement held · \(n) unconfirmed windows left alone until closed or replaced"
+                      + (apps.isEmpty ? "" : " · " + apps.joined(separator: ", ")))
             }
             if record?.latest?.checkpointFailed == true { print("Workspace checkpoint unavailable") }
             if let z = record?.latest?.floating {

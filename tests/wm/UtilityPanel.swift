@@ -178,6 +178,7 @@ private func checkAdmissionHolds() throws {
                                   holds: &holds)
         }
         check(tx.uncertain && tx.desk.members.isEmpty && sink.submitted == 1 && holds.count == 1)
+        check(holds.processes == [pid_t(window.process)])
         refuses { try NativeLedger.preserve(holds, at: file, login: 43) }
         try NativeLedger.preserve(holds, at: file, login: 42)
         guard let ledger = NativeLedger.read(file, login: 42) else { throw TrialError.inventory }
