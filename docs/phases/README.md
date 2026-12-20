@@ -1,5 +1,7 @@
 # Phase register
 
+**Agent operations** · [Spike](Agents/README.md) · [Prior art](Agents/sources.md). Research only. Owner decisions, findings and open decisions for remote agents, durable jobs and standing maintenance. No design accepted.
+
 **Launcher** · [Proposal](Launcher/README.md) · [D56](../deltas/HAL-DELTA-0035.md). Behavior decided. Implemented and deployed for owner review.
 
 **Power, Clipboard and System** · [Controls, lifecycle and tests](Services/README.md) · [D52](../deltas/HAL-DELTA-0031.md)
