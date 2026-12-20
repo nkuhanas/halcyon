@@ -87,8 +87,9 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
     }
 
-    /// The one bar window that may be key while it is open (D56).
-    var window: NSWindow? { panel }
+    private var closedAt: UInt64 = 0
+    /// Open, or closed in the last two seconds while macOS hands focus back (D56).
+    var engaged: Bool { panel != nil || BarChild.now - closedAt < 2_000_000_000 }
 
     // MARK: WM deliveries
 
@@ -119,6 +120,9 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: panel)
         panel.orderOut(nil)
         panel.close()
+        closedAt = BarChild.now
+        // Typing never activates the bar. If anything did, give the keys back.
+        if NSApp.isActive { NSApp.deactivate() }
         generation &+= 1
         (snapshot, drill, clips, terminal) = (nil, nil, nil, nil)
         titles = [:]

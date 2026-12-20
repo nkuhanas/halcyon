@@ -8,6 +8,7 @@ import DesktopProfile
 import NativeBar
 import MachineServices
 import SuiteModel
+import HalcyonActivity
 import HalcyonAppearance
 
 @MainActor
@@ -307,7 +308,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         guard phase == .active, epoch == generation, !changing, !feed.paused, let activeSince,
               let top = surfaces.first?.display.bounds.maxY else { return }
         let seen = surfaces.filter { $0.confirmed(primaryTop: top) }.count
-        if seen == surfaces.count && seen > 0 && !keyElsewhere && NSApp.mainWindow == nil {
+        if seen == surfaces.count && seen > 0 && (launcher.engaged || NSApp.keyWindow == nil && NSApp.mainWindow == nil) {
             lastVerified = seen
             surfaces.forEach { $0.panel.ignoresMouseEvents = false }
             report(.painted)
@@ -320,11 +321,10 @@ final class Panels: NSObject, NSApplicationDelegate {
         } else { fail() }
     }
 
-    /// The bar never takes focus. The launcher's non-activating prompt is the one
-    /// window that may be key while it is open (D56); any other key window fails.
-    private var keyElsewhere: Bool {
-        guard let key = NSApp.keyWindow else { return false }
-        return key !== launcher.window
+    /// The bar never takes focus. While the launcher is open, and briefly after, focus
+    /// is the owner's choice (D56): its panel, the text system's helpers or activation.
+    private var ownsFocus: Bool {
+        !launcher.engaged && (NSApp.isActive || NSApp.mainWindow != nil || NSApp.keyWindow != nil)
     }
 
     private func report(_ kind: Signal.Kind) {
@@ -349,7 +349,8 @@ final class Panels: NSObject, NSApplicationDelegate {
             health.policyChecks = feed.awake.checks
             health.repairAttempts = feed.awake.attempts
         }
-        health.ownsFocus = NSApp.isActive || NSApp.mainWindow != nil || keyElsewhere
+        health.ownsFocus = ownsFocus
+        if health.ownsFocus { Activity.record(.warning, .controlFailed, .focus) }
         health.draws = drawTime.count
         health.p95DrawUS = drawTime.p95US
         health.worstDrawUS = drawTime.worstUS

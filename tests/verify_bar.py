@@ -57,8 +57,8 @@ assert "NSApp.activate" not in notices and "io.halcyon.capture" in notices
 launcher = (root / "apps/bar/Launcher.swift").read_text()
 assert launcher.count("makeKeyAndOrderFront(") == 1 and "role: .prompt" in launcher and "NSPasteboard" not in launcher
 # The supervisor fails a bar that owns focus. Only the open launcher panel is exempt, never activation or main.
-assert "health.ownsFocus = NSApp.isActive || NSApp.mainWindow != nil || keyElsewhere" in panels
-assert "return key !== launcher.window" in panels and "NSApp.keyWindow == nil" not in panels
+assert "!launcher.engaged && (NSApp.isActive || NSApp.mainWindow != nil || NSApp.keyWindow != nil)" in panels
+assert "health.ownsFocus = ownsFocus" in panels and "BarChild.now - closedAt < 2_000_000_000" in launcher
 for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
               "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
     for path in (root / group).glob("*.swift"):

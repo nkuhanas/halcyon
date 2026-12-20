@@ -33,6 +33,9 @@ package struct LauncherLine: Equatable {
         field.font = .systemFont(ofSize: 20)
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
+        // A query, not prose: no correction, completion, predictions or Writing Tools.
+        field.allowsWritingTools = false
+        field.isAutomaticTextCompletionEnabled = false
         field.setAccessibilityLabel("Launcher search")
         list.frame = CGRect(x: 8, y: 6, width: size.width - 16, height: size.height - Self.header - 10)
         addSubview(field)
@@ -47,7 +50,15 @@ package struct LauncherLine: Equatable {
         fill = palette.surface
         line = palette.track
         field.textColor = palette.text
-        (window?.fieldEditor(false, for: field) as? NSTextView)?.insertionPointColor = palette.text
+        if let editor = window?.fieldEditor(false, for: field) as? NSTextView {
+            editor.insertionPointColor = palette.text
+            editor.isAutomaticSpellingCorrectionEnabled = false
+            editor.isContinuousSpellCheckingEnabled = false
+            editor.isAutomaticTextReplacementEnabled = false
+            editor.isAutomaticTextCompletionEnabled = false
+            editor.inlinePredictionType = .no
+            editor.writingToolsBehavior = .none
+        }
         list.palette = palette
         list.highlight = PanelPalette.color(theme.colors.selection)
         placeholder(hint)
