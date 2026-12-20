@@ -36,7 +36,7 @@ The owner approved updating the WM, bar, Input and Settings from `fe7cdee` and a
 
 On first use, the bar supervisor failed and restarted the bar each time the launcher opened, four times in a row, because the bar reported owning focus while the launcher panel was key. The fix exempts only the open launcher panel from that health check. With owner approval, `tools/apps.sh update bar` verified release `a1a361ddfa06`, and the bar returned to active.
 
-That fix was too narrow: the bar failed again on the next launcher use. Typing also engaged macOS AutoFill and text services for the bar. The second fix suspends the focus check only while the launcher is open and briefly after it closes, gives activation back on close, and turns those text services off for the query field. It is not deployed yet.
+That fix was too narrow: the bar failed again on the next launcher use. Typing also engaged macOS AutoFill and text services for the bar. The second fix suspends the focus check only while the launcher is open and briefly after it closes, gives activation back on close, and turns those text services off for the query field. With owner approval, `tools/apps.sh update bar` verified release `0ddb75aebfba`, and the bar returned to active.
 
 ## Open
 
