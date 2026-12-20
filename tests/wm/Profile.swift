@@ -24,7 +24,7 @@ func checkProfile() throws {
     let slots = Set(profile.banks.joined())
     let known = Set(Command.available.compactMap { Command.named($0.route, slots: slots)?.route })
     check(profile.routes.allSatisfy { Command.named($0, slots: slots)?.route == $0 })
-    check(profile.routes == known.subtracting(["app.firefox"]) && profile.routes.count == 4 + 12 + 3 + 8)
+    check(profile.routes == known.subtracting(["app.firefox"]) && profile.routes.count == 4 + 12 + 3 + 2 + 8)
     check(profile.routes.isSuperset(of: ["workspace.2", "send.16", "nudge.left"]) && !profile.routes.contains("workspace.3"))
     let browser = fixture.replacingOccurrences(of: #""integrations":[]"#,
                                                with: #""integrations":[],"firefoxProfile":"lab""#)

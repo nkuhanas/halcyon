@@ -1,13 +1,32 @@
 import DesktopCore
 import WindowPlanner
 
-// The WM receives semantic actions only, from the enrolled Input app or a
-// rail click. Both share the same selection and lifetime checks.
+// The WM receives semantic actions only, from the enrolled Input app, a
+// rail click or the launcher. All share the same selection and lifetime checks.
 package enum Destination: String, CaseIterable, Sendable { case ghostty, yazi, firefox, obsidian }
 
 package enum Command: Equatable, Sendable {
     case workspace(Int), send(Int), move(Side), focus(Side), nudge(Side)
     case solo, fullscreen, float, close, launch(Destination)
+    /// Opens the bar's launcher. The WM answers with a window snapshot and never queues it.
+    case launcher(windows: Bool)
+    /// Launcher requests. Neither has a key route.
+    case window(Int, UInt64), open(String), terminal(String)
+
+    /// The workspace an absolute selection addresses.
+    package var navigation: Int? {
+        switch self {
+        case .workspace(let n), .window(let n, _): n
+        default: nil
+        }
+    }
+
+    package var launches: Bool {
+        switch self {
+        case .launch, .open, .terminal: true
+        default: false
+        }
+    }
 
     package var route: String {
         switch self {
@@ -21,6 +40,10 @@ package enum Command: Equatable, Sendable {
         case .float: "window.float"
         case .close: "window.close"
         case .launch(let destination): "app.\(destination.rawValue)"
+        case .launcher(let windows): windows ? "launcher.windows" : "launcher.search"
+        case .window: "launcher.window"
+        case .open: "launcher.open"
+        case .terminal: "launcher.terminal"
         }
     }
 
@@ -32,6 +55,7 @@ package enum Command: Equatable, Sendable {
             result += [.focus(side), .move(side), .nudge(side)]
         }
         result += Destination.allCases.map(Self.launch)
+        result += [.launcher(windows: false), .launcher(windows: true)]
         for n in 1...20 { result += [.workspace(n), .send(n)] }
         return result
     }()
@@ -66,8 +90,8 @@ package struct FocusStamp: Sendable {
     }
     package func permits(_ command: Command, focused: ManagedWindow?, activation: UInt64) -> Bool {
         switch command {
-        case .workspace: return true
-        case .launch: return activation == self.activation && focused == selected
+        case .workspace, .window, .launcher: return true
+        case .launch, .open, .terminal: return activation == self.activation && focused == selected
         default: return activation == self.activation && selected != nil && selected == focused
         }
     }

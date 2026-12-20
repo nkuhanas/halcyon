@@ -19,11 +19,19 @@ extension ServiceChecks {
         let machine: [MachineAction] = [.refresh, .setLogin(plan: id, enabled: true), .launch(plan: id, index: 0),
             .restoreNetwork(plan: id), .keepAwake(.display, .hour), .endHold(id), .setSleepDisabled(expected: true)]
         for action in machine {
-            try check(ServicePeer.settings.allows(action) && !ServicePeer.input.allows(action), "settings only")
+            try check(ServicePeer.settings.allows(action) && !ServicePeer.input.allows(action)
+                      && !ServicePeer.bar.allows(action), "settings only")
         }
         for action in [ClipboardAction.history, .clear(generation: 0), .remember(true), .forget(id), .restore(id)] {
             try check(ServicePeer.settings.allows(action) && !ServicePeer.input.allows(action), "history separation")
         }
+        // The launcher can search and restore, never change what is kept.
+        try check(ServicePeer.bar.allows(.history) && ServicePeer.bar.allows(.restore(id)) && ServicePeer.bar.allows(ClipboardAction.status)
+                  && ![ClipboardAction.clear(generation: 0), .remember(true), .forget(id), .files([])]
+                      .contains(where: ServicePeer.bar.allows), "launcher clipboard")
+        try check(ServicePeer.bar.allows(.copy("42")) && !ServicePeer.settings.allows(.copy("42"))
+                  && !ServicePeer.input.allows(.copy("42")), "launcher copy")
+        try check(!ServicePeer.bar.allows(.keyboardToggle), "launcher power")
         try check(ServicePeer.input.allows(.keyboardToggle) && !ServicePeer.settings.allows(.keyboardToggle),
                   "input only")
         try check(ServicePeer.input.allows(.files([])) && !ServicePeer.settings.allows(.files([])), "yank separation")

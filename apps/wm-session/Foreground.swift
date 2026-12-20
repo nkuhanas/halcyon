@@ -35,7 +35,7 @@ package enum ForegroundGuard: Sendable {
     }
 
     package func allows(_ command: Command) -> Bool {
-        if case .workspace = command { return self != .locked }
+        if command.navigation != nil { return self != .locked }
         return self == .local
     }
 

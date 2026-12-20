@@ -42,7 +42,7 @@ extension Executor {
 
     private func withheld(_ sample: Sample, _ reason: LaunchCounts.Withheld, _ desk: Transactions,
                           _ status: String) -> Feedback {
-        if case .launch = sample.command {
+        if sample.command.launches {
             launches.lastWithheld = reason
             launches.withheld = (launches.withheld ?? 0) + 1
         }
@@ -95,7 +95,7 @@ extension Executor {
         // window. Its delayed application activation cannot veto a later key.
         if sample.localLaunch {
             if closes.affects(tx.desk.selected) || launching != nil || arrival != nil { throw WindowTransition() }
-            if case .launch(let destination) = sample.command { return try launch(destination, sample, frames, tx) }
+            if case .launch(let destination) = sample.command { return try launch(.route(destination), sample, frames, tx) }
         }
         let selected = workspace ? nil : front(frames)
         guard sample.focus.permits(sample.command, focused: selected?.id, activation: activation) else {
@@ -130,8 +130,12 @@ extension Executor {
             fences.invalidations.continuation.yield(())
             return Feedback(tx, reply ? "Close requested" : "Checking close")
         case .launch(let destination):
-            return try launch(destination, sample, frames, tx)
-        case .workspace: break
+            return try launch(.route(destination), sample, frames, tx)
+        case .open(let bundle):
+            return try launch(.bundle(bundle), sample, frames, tx)
+        case .terminal(let directory):
+            return try launch(.terminal(directory), sample, frames, tx)
+        case .workspace, .window: break
         default:
             if case .send(let n) = sample.command, frames.hasStream(in: n, desk: tx.desk) {
                 return Feedback(tx, "Reserved for stream")
@@ -144,7 +148,8 @@ extension Executor {
         let outcome: Outcome
         do {
             if let slot = sample.destination {
-                guard let result = try tx.navigate(slot, current: { fences.inbox.current(sample.sequence) }, beforeDispatch: {
+                let pick: UInt64? = if case .window(_, let alias) = sample.command { alias } else { nil }
+                guard let result = try tx.navigate(slot, pick: pick, current: { fences.inbox.current(sample.sequence) }, beforeDispatch: {
                     guard ForegroundGuard.current.allows(sample.command) else { throw WMFailure.focusChanged }
                 }) else {
                     if fences.inbox.current(sample.sequence) {
@@ -235,7 +240,7 @@ extension Executor {
         return false
     }
 
-    private func launch(_ destination: Destination, _ sample: Sample,
+    private func launch(_ destination: LaunchTarget, _ sample: Sample,
                         _ frames: NativeFrames, _ tx: Transactions) throws -> Feedback {
         guard launching == nil && arrival == nil else { return withheld(sample, .previousLaunch, tx, "Launch pending") }
         guard sample.home == tx.desk.selected else { return withheld(sample, .destination, tx, "Destination changed") }

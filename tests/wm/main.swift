@@ -36,6 +36,7 @@ do {
     try checkProfile()
     try checkDesk()
     try checkLaunch()
+    try checkLauncher()
     try checkTransactions()
     try checkNavigation()
     try checkSendFollow()

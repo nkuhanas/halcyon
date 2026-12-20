@@ -4,6 +4,9 @@ import Foundation
 import OwnerDesktop
 import SQLite3
 
+/// A profile route, or any installed app the launcher names by bundle ID.
+package enum LaunchTarget: Equatable, Sendable { case route(Destination), bundle(String), terminal(String) }
+
 package struct LaunchSpec: Sendable {
     let bundle: String
     let path: String
@@ -11,16 +14,39 @@ package struct LaunchSpec: Sendable {
     // The launch is an explicit owner action. A fresh instance and a
     // background launch are separate choices. Ghostty creates its first
     // terminal on applicationDidBecomeActive, including when hosting Yazi.
-    package static func configuration(for app: Destination, arguments: [String]) -> NSWorkspace.OpenConfiguration {
+    package static func configuration(for target: LaunchTarget, arguments: [String]) -> NSWorkspace.OpenConfiguration {
         let config = NSWorkspace.OpenConfiguration()
         config.arguments = arguments
+        config.promptsUserIfNeeded = false
+        // Another app opens, or reopens if already running. It decides whether that adds a window.
+        let app: Destination
+        switch target {
+        case .route(let route): app = route
+        case .terminal: app = .ghostty
+        case .bundle: return config
+        }
         config.createsNewApplicationInstance = app != .obsidian
         config.activates = app != .firefox
-        config.promptsUserIfNeeded = false
         return config
     }
 
-    init(_ app: Destination) throws {
+    init(_ target: LaunchTarget) throws {
+        let app: Destination
+        switch target {
+        case .route(let route): app = route
+        case .terminal(let directory):
+            let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            guard let settings = ProfileSnapshot.installed?.profile else { throw TrialError.unsupported }
+            (bundle, path) = ("com.mitchellh.ghostty", "/Applications/Ghostty.app")
+            arguments = try Self.terminalArguments(settings.ghosttyConfig, home: home) + ["--working-directory=" + directory]
+            guard Bundle(path: path)?.bundleIdentifier == bundle else { throw TrialError.unsupported }
+            return
+        case .bundle(let id):
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { throw TrialError.unsupported }
+            (bundle, path, arguments) = (id, url.path, [])
+            guard Bundle(path: path)?.bundleIdentifier == bundle else { throw TrialError.unsupported }
+            return
+        }
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         guard let settings = ProfileSnapshot.installed?.profile else { throw TrialError.unsupported }
         switch app {

@@ -105,6 +105,35 @@ extension Checks {
         print(String(decoding: try encoder.encode(result), as: UTF8.self))
     }
 
+    /// Fixture rows only: no app, title, clipboard item or command from this Mac.
+    static func launcherImage(_ directory: URL, theme: DesktopTheme) throws {
+        func pixels(_ view: NSView) throws -> NSBitmapImageRep {
+            guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { throw Failure("launcher") }
+            view.cacheDisplay(in: view.bounds, to: image)
+            return image
+        }
+        let card = LauncherCard(theme: theme)
+        card.placeholder("Search apps   > clipboard   ! terminal   : actions")
+        let lines = [LauncherLine(title: "= 42", detail: "Copy", symbol: "equal.circle"),
+                     LauncherLine(title: "Notes", detail: "3 · 7", symbol: "note.text"),
+                     LauncherLine(title: "Terminal", detail: "5", symbol: "terminal"),
+                     LauncherLine(title: "Toggle floating", symbol: "macwindow.on.rectangle"),
+                     LauncherLine(title: "No matching apps", note: true)]
+        card.list.lines = lines
+        card.list.selected = 1
+        let shown = try pixels(card)
+        guard let png = shown.representation(using: .png, properties: [:]) else { throw Failure("launcher PNG") }
+        try png.write(to: directory.appendingPathComponent("launcher.png"))
+        // A live theme change repaints in place and keeps the rows and selection.
+        let other = DesktopTheme.allCases.first { $0 != theme }!
+        card.apply(other)
+        let changed = try pixels(card)
+        try expect(shown.colorAt(x: 340, y: 30) != changed.colorAt(x: 340, y: 30), "launcher theme change")
+        try expect(card.list.lines == lines && card.list.selected == 1, "launcher state retention")
+        card.apply(theme)
+        try expect(try pixels(card).tiffRepresentation == shown.tiffRepresentation, "launcher theme return")
+    }
+
     static func memoryImage(_ directory: URL, theme: DesktopTheme = .standard) throws {
         if theme == .standard {
             for option in DesktopTheme.allCases where option != .standard {
@@ -148,6 +177,7 @@ extension Checks {
         power.cacheDisplay(in: power.bounds, to: surface)
         guard let bytes = surface.representation(using: .png, properties: [:]) else { throw Failure("power PNG") }
         try bytes.write(to: directory.appendingPathComponent("power.png"))
+        try launcherImage(directory, theme: theme)
         let powerButtons = power.subviews.compactMap { $0 as? PanelButton }
         powerButtons.first { $0.title == "Mac" }?.performClick(nil)
         powerButtons.first { $0.title == "Mac + display" }?.performClick(nil)

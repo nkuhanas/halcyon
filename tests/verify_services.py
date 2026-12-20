@@ -51,7 +51,11 @@ assert "NSPasteboard" not in swift("apps/settings") + swift("apps/keyboard-sessi
 assert "sameSigner: true" in link and "ProfileSnapshot.current().revision" in link
 assert "DispatchSemaphore(value: 4)" in link and "hello.accepts(" in link
 assert "io.halcyon.settings" in swift("integrations/bar-session")
-assert "CFUserNotificationAlternateResponse" in swift("apps/keyboard-session")
+# Restart asks first, with Cancel as the default, for both the key and the launcher.
+restart = (root / "integrations/suite-link/Restart.swift").read_text()
+assert "CFUserNotificationAlternateResponse" in restart and '"Cancel" as CFString, "Restart"' in restart
+assert "RestartPrompt.confirm()" in swift("apps/keyboard-session") and "RestartPrompt.confirm()" in swift("apps/bar")
+assert "kAERestart" not in swift("apps/keyboard-session") + swift("apps/bar")
 assert "file-selection" not in swift("packages/input")
 assert "withUniqueName" in swift("tests/services") and "NSPasteboard.general" not in swift("tests/services")
 

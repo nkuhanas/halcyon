@@ -286,10 +286,12 @@ package struct RailLink {
     private let input: DispatchSourceRead
     private var pending = Data()
     private let lost: () -> Void
+    private let limit: Int
     private var open = true
 
-    package init(_ fd: Int32, lost: @escaping () -> Void, handle: @escaping (Incoming) -> Bool) {
+    package init(_ fd: Int32, limit: Int = 4096, lost: @escaping () -> Void, handle: @escaping (Incoming) -> Bool) {
         self.fd = fd
+        self.limit = limit
         self.lost = lost
         input = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         input.setCancelHandler { close(fd) }
@@ -322,13 +324,13 @@ package struct RailLink {
             var count = 0
             while let end = pending.firstIndex(of: 10) {
                 let data = pending[..<end]
-                guard count < 24, !data.isEmpty, data.count < 4096,
+                guard count < 24, !data.isEmpty, data.count < limit,
                       let item = try? JSONDecoder().decode(Incoming.self, from: data), handle(item)
                 else { stop(); lost(); return }
                 pending.removeSubrange(...end)
                 count += 1
             }
-            if pending.count < 4096 { return }
+            if pending.count < limit { return }
         }
         stop()
         lost()

@@ -81,7 +81,7 @@ Use the command you need. These are separate operations. On first setup, enroll 
 
 ### Map and storage
 
-Use `profiles/local/keyboard.json`. The [portable example](keyboard.example.json) pairs with [the eight-slot desktop](example.json). It uses Caps plus 1–8 to navigate, Caps+Shift+1 or 2 to send, Caps+Space to float and Caps+Return for fullscreen. It needs no external device or private helper. The installed owner's two-bank layout lives entirely in their private map.
+Use `profiles/local/keyboard.json`. The [portable example](keyboard.example.json) pairs with [the eight-slot desktop](example.json). It uses Caps plus 1–8 to navigate, Caps+Shift+1 or 2 to send, Caps+Space to float and Caps+Return for fullscreen. `Cmd+\`` opens the launcher and `Cmd+Tab` switches windows. It needs no external device or private helper. The installed owner's two-bank layout lives entirely in their private map.
 
 - Version 1 accepts up to 256 KiB and 2,048 position entries. `devices` matches external keyboards by exact numeric vendor and product IDs. `normalize` maps sided modifier names before rule lookup. Built-in keyboards are eligible automatically. An unknown external device never acquires those rules. Each held position also records its attachment so detach can release just that sender.
 - `applications` gives names to bundle IDs, prefix matches and constrained home-relative executable selectors. Rules are first-match in declaration order. Use `keys` for equivalent positions, `require` and `allow` for modifiers, `active` and `inactive` for layers, and `only` or `outside` for application groups. A wildcard catches keyboard positions only. Put specific exceptions first.

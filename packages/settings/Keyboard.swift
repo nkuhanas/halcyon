@@ -124,6 +124,7 @@ package final class KeyboardEditor {
         case "wm.nudge": return "Nudge float " + tail
         case "wm.focus": return "Focus " + tail
         case "wm.app": return "Open " + tail.capitalized
+        case "wm.launcher": return tail == "windows" ? "Switch windows" : "Open launcher"
         case "wm.window":
             return ["close":"Close window", "float":"Toggle floating", "solo":"Toggle solo",
                     "fullscreen":"Toggle fullscreen"][tail] ?? tail.capitalized

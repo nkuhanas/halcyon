@@ -20,7 +20,7 @@ func checkLaunch() throws {
     check(Command.named("app.yazi", slots: []) == .launch(.yazi))
     for app in [Destination.ghostty, .yazi, .obsidian, .firefox] {
         // Construct the actual AppKit configuration, never open a URL.
-        let config = LaunchSpec.configuration(for: app, arguments: ["--fixture"])
+        let config = LaunchSpec.configuration(for: .route(app), arguments: ["--fixture"])
         check(config.arguments == ["--fixture"] && !config.promptsUserIfNeeded)
         if app == .ghostty || app == .yazi { check(config.activates && config.createsNewApplicationInstance) }
         if app == .obsidian { check(config.activates && !config.createsNewApplicationInstance) }

@@ -35,7 +35,18 @@ final class Controller {
     private var closing = false
     private var requests: OwnerInbox { fences.inbox }
     private var navigatingTo: Int?
-    private var railState: RailState?
+    private var railState: RailState? {
+        didSet {
+            guard let w = railState?.selection?.alias, focusOrder.first != w else { return }
+            focusOrder.removeAll { $0 == w }
+            focusOrder.insert(w, at: 0)
+            if focusOrder.count > 256 { focusOrder.removeLast() }
+        }
+    }
+    /// Window numbers, most recently focused first. Memory only.
+    private var focusOrder: [UInt64] = []
+    private var launcher: (snapshot: LauncherSnapshot, at: UInt64)?
+    private var launcherRevision: UInt64 = 0
     private var streaming = false
     private var rail: RailServer?
     private var keyboard: KeyboardServer?
@@ -128,7 +139,8 @@ final class Controller {
     }
 
     private func attachRail(_ state: RailState) throws {
-        let rail = try RailServer(topology) { [weak self] slot in self?.input(.workspace(slot)) }
+        let rail = try RailServer(topology, select: { [weak self] slot in self?.input(.workspace(slot)) },
+                                  launcher: { [weak self] request in self?.launcherRequest(request) })
         self.rail = rail
         rail.update(state)
     }
@@ -274,6 +286,7 @@ final class Controller {
     private func input(_ command: Command) -> Bool {
         guard !closing, active, !rest.suspended else { return false }
         guard let role = foreground(), role.allows(command) else { return false }
+        if case .launcher(let windows) = command { return openLauncher(windows ? .windows : .search) }
         let focus = FocusStamp(railState?.selection, activation: fences.generation.load(ordering: .acquiring))
         // A quick terminal chord can follow an in-flight selection before
         // its page reaches the bar. Only the matching committed home can
@@ -290,7 +303,7 @@ final class Controller {
         }
         rebaseHover(on: pointer)
         cursorIntent = nil
-        if case .workspace(let slot) = command {
+        if let slot = command.navigation {
             if followsWorkspace && role == .local && NSEvent.pressedMouseButtons == 0 {
                 cursorIntent = requests.intent
             }
@@ -307,6 +320,62 @@ final class Controller {
         }
         pump()
         return true
+    }
+
+    /// Built on this thread from the last published state, so the panel never waits for the placement lane.
+    private func openLauncher(_ mode: LauncherMode) -> Bool {
+        guard let rail, let state = railState else { return false }
+        launcherRevision &+= 1
+        var apps: [pid_t: (bundle: String, name: String)] = [:]
+        let windows = state.windows.compactMap { w -> LauncherWindow? in
+            if apps[w.pid] == nil, let app = NSRunningApplication(processIdentifier: w.pid), let bundle = app.bundleIdentifier {
+                apps[w.pid] = (bundle, app.localizedName ?? bundle)
+            }
+            guard let app = apps[w.pid] else { return nil }
+            return LauncherWindow(id: w.id, bundle: app.bundle, app: app.name, slot: w.slot,
+                                  rank: focusOrder.firstIndex(of: w.id) ?? focusOrder.count)
+        }
+        let snapshot = LauncherSnapshot(mode: mode, revision: launcherRevision, windows: windows)
+        guard rail.launcher(snapshot) else { return false }
+        launcher = (snapshot, Clock.now)
+        if mode == .windows { sendTitles(Set(windows.map(\.id)), revision: snapshot.revision) }
+        return true
+    }
+
+    private func sendTitles(_ ids: Set<UInt64>, revision: UInt64) {
+        Task {
+            let items = await executor.launcherTitles(ids)
+            guard launcher?.snapshot.revision == revision else { return }
+            rail?.titles(LauncherTitles(revision: revision, items: items))
+        }
+    }
+
+    /// Only requests against the latest snapshot, within ten minutes, for a
+    /// window it listed or a route the profile grants.
+    private func launcherRequest(_ request: LauncherRequest) {
+        guard let (snapshot, at) = launcher, request.revision == snapshot.revision,
+              Clock.now - at < 600 * Clock.second else { return }
+        let routes = self.snapshot.profile.routes
+        let command: Command?
+        switch request {
+        case .titles(_, let ids):
+            let wanted = Set(ids.prefix(256)).intersection(snapshot.windows.map(\.id))
+            if !wanted.isEmpty { sendTitles(wanted, revision: snapshot.revision) }
+            return
+        case .window(_, let id):
+            // Its workspace now: it may have moved since the snapshot. A closed window is gone.
+            guard snapshot.windows.contains(where: { $0.id == id }) else { return }
+            command = railState?.windows.first { $0.id == id }.map { .window($0.slot, id) }
+        case .launch(_, let bundle):
+            command = LauncherPolicy.launch(bundle, routes: routes)
+        case .terminal(_, let directory):
+            command = LauncherPolicy.terminal(directory, routes: routes)
+        case .action(_, let route):
+            command = LauncherPolicy.action(route, routes: routes, slots: Set(self.snapshot.profile.banks.joined()))
+        }
+        guard let command else { return }
+        launcher = nil
+        input(command)
     }
 
     private func pump() {

@@ -5,6 +5,13 @@ import DesktopProfile
 import OwnerDesktop
 import WindowPlanner
 
+/// A managed window as the launcher sees it: window number, process and workspace.
+struct RailWindow: Equatable, Sendable {
+    let id: UInt64
+    let pid: pid_t
+    let slot: Int
+}
+
 struct RailState: Equatable, Sendable {
     let visible: [Int]
     let selected: Int
@@ -14,6 +21,7 @@ struct RailState: Equatable, Sendable {
     let hasFloatLayer: Bool
     var status: String
     let revision: UInt64
+    let windows: [RailWindow]
 
     init(_ desk: OwnerDesk, _ status: String) {
         self.status = status
@@ -26,6 +34,9 @@ struct RailState: Equatable, Sendable {
             tree.members.isEmpty ? nil : Slot.number(id)
         })
         revision = desk.layout.version.revision
+        windows = desk.members.compactMap { w in
+            desk.home(w).flatMap(Slot.number).map { RailWindow(id: w.alias, pid: pid_t(w.process), slot: $0) }
+        }.sorted { $0.id < $1.id }
     }
 }
 

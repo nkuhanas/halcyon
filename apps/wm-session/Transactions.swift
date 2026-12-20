@@ -376,13 +376,13 @@ package final class Transactions {
 
     // Only absolute navigation can replace an in-progress navigation.
     // In particular a close, send, launch or tile cannot inherit its effects.
-    package func navigate(_ slot: Int, current: () -> Bool,
+    package func navigate(_ slot: Int, pick window: UInt64? = nil, current: () -> Bool,
                           beforeDispatch: () throws -> Void = {}) throws -> Outcome? {
         guard !uncertain || redirect != nil else { throw TrialError.unverified }
         var history = redirect ?? Redirect()
         redirect = nil
         do {
-            let change = DesktopEdit.owner(OwnerIntent(.workspace(slot)))
+            let change = DesktopEdit.owner(OwnerIntent(window.map { .window(slot, $0) } ?? .workspace(slot)))
             if !history.inFlight {
                 do {
                     return try perform(change, observeOnly: false, history: &history,

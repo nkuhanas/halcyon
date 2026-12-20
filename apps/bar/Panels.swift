@@ -18,6 +18,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     let activity = BarActivity()
     private var locked = false
     let feed: Feed
+    let launcher: Launcher
     let themes: ThemeSelection
     let outlines: OutlineSelection
     private let profileRevision: String
@@ -55,6 +56,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         outlines = OutlineSelection(profile: profile.id)
         painter = Painter(theme: themes.current, left: left, right: right)
         feed = Feed(modules: Set(left + right))
+        launcher = Launcher(snapshot)
         self.session = session
         self.mode = mode
     }
@@ -71,6 +73,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         first = BarChild.now
         feed.owner = self
+        launcher.owner = self
         feed.machine.available = { [weak self] in
             guard let self else { return false }
             return phase == .active && mode == .login && !locked && !changing && !feed.paused && lastVerified > 0
@@ -251,6 +254,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         guard phase != .retiring, painter.theme != next else { return }
         painter.theme = next
         lastValues = nil
+        launcher.apply(next)
         guard !changing, !feed.paused, !surfaces.isEmpty else { return }
         paint()
         refreshDetailsTheme()

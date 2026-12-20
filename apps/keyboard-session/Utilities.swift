@@ -77,22 +77,7 @@ import PointerPolicy
             guard let snapshot = ProfileSnapshot.installed,
                   snapshot.profile.integrations.contains(.sleepMode) else { return false }
             return (try? ServiceClient.machine(.keyboardToggle, revision: snapshot.revision))?.power.change == .working
-        case .confirmRestart:
-            // A timeout, Return, Escape or missing response cancels. No
-            // credential, force-quit option or restart command in the profile.
-            var response: CFOptionFlags = 0
-            let error = CFUserNotificationDisplayAlert(45, CFOptionFlags(kCFUserNotificationCautionAlertLevel),
-                nil, nil, nil, "Restart this Mac?" as CFString,
-                "Save your work first. Restarting ends local terminal jobs." as CFString,
-                "Cancel" as CFString, "Restart" as CFString, nil, &response)
-            guard error == 0, response == CFOptionFlags(kCFUserNotificationAlternateResponse) else {
-                return error == 0
-            }
-            let recipient = NSAppleEventDescriptor(bundleIdentifier: "com.apple.loginwindow")
-            let request = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass),
-                eventID: AEEventID(kAERestart), targetDescriptor: recipient,
-                returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
-            return (try? request.sendEvent(options: [.noReply, .neverInteract], timeout: 3)) != nil
+        case .confirmRestart: return RestartPrompt.confirm()
         }
     }
 }

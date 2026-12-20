@@ -3,6 +3,31 @@ import Foundation
 import NativeBar
 
 extension Checks {
+    /// Pages and clicks stay bare frames, so a bar and WM from either side of an update still agree.
+    static func launcherWire(_ rail: NativeRail) throws {
+        let coder = JSONEncoder(), reader = JSONDecoder()
+        guard case .page(let page) = try reader.decode(RailDelivery.self, from: coder.encode(rail)),
+              page.revision == rail.revision else { throw Failure("bare page") }
+        let window = LauncherWindow(id: 9, bundle: "com.example.notes", app: "Notes", slot: 3, rank: 0)
+        let snapshot = LauncherSnapshot(mode: .windows, revision: 4, windows: [window])
+        guard case .launcher(let read) = try reader.decode(RailDelivery.self, from: coder.encode(["launcher": snapshot])),
+              read.windows == [window], read.mode == .windows else { throw Failure("launcher snapshot") }
+        let titles = LauncherTitles(revision: 4, items: [.init(id: 9, title: "Fixture")])
+        guard case .titles(let named) = try reader.decode(RailDelivery.self, from: coder.encode(["titles": titles])),
+              named.items.first?.title == "Fixture" else { throw Failure("launcher titles") }
+        let click = NativeRail.Selection(rail, slot: 2, sequence: 1, now: rail.sent)
+        guard case .selection = try reader.decode(RailRequest.self, from: coder.encode(click)) else { throw Failure("bare click") }
+        for request in [LauncherRequest.window(revision: 4, id: 9), .launch(revision: 4, bundle: "com.example.notes"),
+                        .action(revision: 4, route: "window.solo"), .terminal(revision: 4, directory: "/"),
+                        .titles(revision: 4, ids: [9])] {
+            guard case .launcher(let read) = try reader.decode(RailRequest.self, from: coder.encode(["launcher": request])),
+                  read == request else { throw Failure("launcher request") }
+        }
+        for malformed in [#"{"launcher":{"open":{}}}"#, #"{"launcher":7}"#, #"{}"#] {
+            try expect((try? reader.decode(RailRequest.self, from: Data(malformed.utf8))) == nil, "malformed request")
+        }
+    }
+
     static func nativeRail() throws {
         let session = UUID(), now: UInt64 = 5_000_000_000
         let display: [UInt32] = [7, 55]
@@ -15,6 +40,7 @@ extension Checks {
         let decoded = try JSONDecoder().decode(NativeRail.Page.self, from: JSONEncoder().encode(folded))
         try expect(decoded.valid && decoded.slots(55) == [2, 13], "folded profile wire")
         let rail = NativeRail(session: session, revision: 2, sent: now, page: decoded)
+        try launcherWire(rail)
         for n in 1...20 {
             let click = NativeRail.Selection(rail, slot: n, sequence: 1, now: now)
             try expect(click.applies(to: rail, after: 0, now: now) == [2, 13].contains(n), "off-profile click")

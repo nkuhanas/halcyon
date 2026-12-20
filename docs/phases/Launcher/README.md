@@ -1,6 +1,6 @@
 # Launcher · proposal
 
-**Status · proposal for owner review.** [D56](../../deltas/HAL-DELTA-0035.md) records the owner's decisions on behavior. Nothing here is implemented yet.
+**Status · implemented for owner review, not deployed.** [D56](../../deltas/HAL-DELTA-0035.md) records the owner's decisions on behavior. Stages 1–3 and the map bindings are built and pass the offline checks. That is a test outcome, not acceptance. The implementation notes below list where the build differs from this proposal.
 
 The launcher replaces Spotlight on physical `Cmd+\`` and the system app switcher on physical `Cmd+Tab`. In the owner's keyboard map, physical Command is Alt. These are the keys where rofi's app menu (`Alt+\``) and window menu (`Alt+Tab`) were on the Hyprland desktop. It carries over rofi's history ranking, goes to an app that is already open instead of launching it again, and adds a calculator, utility actions, clipboard history and terminal history. As in PowerToys Run, a leading prefix changes what the query searches.
 
@@ -88,6 +88,20 @@ Bind physical `Cmd+\`` and `Cmd+Tab` in the owner's private keyboard map. Input'
 - From key press to first frame, p95 under 50 ms. From keystroke to updated list with 500 rows, p95 under 16 ms. Record the bar's memory increase with its workload.
 - Unit tests for the matcher, prefixes, history decay and calculator. Negative tests for the new requests. Renders for both palettes. Profile isolation.
 - Offline checks never touch the live desktop.
+
+## Implementation notes
+
+- **Where it lives.** WM: [launcher requests](../../../apps/wm-session/Launcher.swift), the [controller](../../../apps/wm-session/Controller.swift) and the [rail envelopes](../../../integrations/bar-session/Launcher.swift). Bar: [the panel](../../../apps/bar/Launcher.swift) and [its views](../../../packages/bar/LauncherCard.swift). Matching, prefixes, calculator, history and sources: [LauncherCore](../../../packages/launcher/Search.swift).
+- **Pages and clicks stay bare frames** on the rail link, so a bar and WM from either side of an update still agree. Launcher frames use a 256 KiB limit on the bar's stream only.
+- **Key status.** The bar's source guard still forbids key status, except for one call in the launcher's `prompt` panel. The panel never activates the bar.
+- **Copying** a calculator result or a command is a bar-only `copy` request to Input, which owns the pasteboard. It works whether or not clipboard history is on, and has the same 32 KiB limit as a history entry.
+- **Apps** are rescanned off the main thread each time the panel opens, instead of watching the folders.
+- **Shift+Enter** on an app without a profile route opens or reopens it. macOS has no general request for a new window. Ghostty, Files, Obsidian and Firefox use their profile routes, so they get a new window.
+- **Terminal directory.** Shift+Enter on a command asks the WM to open Ghostty in that directory, through the Ghostty route. The WM accepts only an existing absolute directory.
+- **Restart** uses the same confirmation as Input's `confirmRestart`, now shared in [SuiteLink](../../../integrations/suite-link/Restart.swift). The live check must show whether macOS asks to let the bar send it.
+- **`Cmd+Shift+Tab`** is blocked in both maps, so the system switcher never opens. There is no reverse movement yet.
+- **Deferred:** Settings pages (Settings cannot switch pages while it is open, so the action only opens it), activity events, the Settings control to clear launcher history, and the latency and memory measurements, which need the live desktop.
+- **Offline coverage:** route policy, going to a window that may have closed, launch configuration, rail envelopes, the bar's clipboard permissions, both maps compiling, and renders in every palette with a live theme change. Not covered offline: stale or superseded requests in the WM controller and a hung title read, because the controller has no offline harness.
 
 ## Defaults the owner can change
 

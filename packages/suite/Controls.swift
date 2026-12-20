@@ -128,6 +128,8 @@ package enum ClipboardAction: Codable, Equatable, Sendable {
     case forget(UUID)
     case clear(generation: UInt64)
     case files([String])
+    /// Launcher text: a calculator result or a terminal command. Input writes it.
+    case copy(String)
     case status
 }
 

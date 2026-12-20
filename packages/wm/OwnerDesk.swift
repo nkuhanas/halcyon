@@ -286,6 +286,15 @@ package struct OwnerDesk: Sendable {
             try advance(.navigate(Slot.id(n)), tick: input.tick)
             return selection
         }
+        if case .window(let n, let alias) = intent.command {
+            let space = Slot.id(n)
+            try advance(.navigate(space), tick: input.tick)
+            // The launcher names one window. Pick it if it is still on that workspace.
+            if let w = members.first(where: { $0.alias == alias }), home(w) == space, exposed(w), selection != w {
+                try advance(.pick(w, space), tick: input.tick)
+            }
+            return selection
+        }
         guard let w = intent.target, let slot = home(w), exposed(w) else { throw WMFailure.noTarget }
         if selection != w { try advance(.pick(w, slot), tick: input.tick) }
         switch intent.command {
@@ -319,7 +328,7 @@ package struct OwnerDesk: Sendable {
                 else { throw WMFailure.display }
                 floatFrames[w] = try floatingFrame(free, for: w, on: to, from: from)
             }
-        case .workspace, .close, .launch: throw WMFailure.unsupported
+        case .workspace, .window, .close, .launch, .open, .terminal, .launcher: throw WMFailure.unsupported
         }
         return selection
     }

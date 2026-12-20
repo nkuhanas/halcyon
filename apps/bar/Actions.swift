@@ -127,6 +127,30 @@ extension Panels {
         return url
     }
 
+    func openSettings() {
+        guard let url = settingsApp else { NSSound.beep(); return }
+        openSuite(url, arguments: [], background: false)
+    }
+
+    /// Same app, arguments and background launch as Input's capture keys.
+    func capture(_ mode: String) {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Halcyon Capture.app")
+        guard url.resolvingSymlinksInPath().path == url.path,
+              Bundle(url: url)?.bundleIdentifier == "io.halcyon.capture" else { NSSound.beep(); return }
+        openSuite(url, arguments: [mode], background: true)
+    }
+
+    private func openSuite(_ url: URL, arguments: [String], background: Bool) {
+        let options = NSWorkspace.OpenConfiguration()
+        options.activates = !background
+        options.createsNewApplicationInstance = background
+        options.arguments = arguments
+        options.promptsUserIfNeeded = false
+        NSWorkspace.shared.openApplication(at: url, configuration: options) { _, error in
+            if error != nil { DispatchQueue.main.async { NSSound.beep() } }
+        }
+    }
+
     private func showSettings(in card: SurfacePanel, for surface: Surface) {
         outlines.refresh()
         let content = BarDetails(
@@ -140,12 +164,9 @@ extension Panels {
                 if !self.outlines.choose(next) { NSSound.beep() }
             },
             openSettings: settingsApp == nil ? nil : { [weak self, weak card] in
-                guard let self, let card, self.details === card, card.contentView is BarDetails,
-                      let url = self.settingsApp else { return }
+                guard let self, let card, self.details === card, card.contentView is BarDetails else { return }
                 self.closeDetails()
-                NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
-                    if error != nil { DispatchQueue.main.async { NSSound.beep() } }
-                }
+                self.openSettings()
             },
             choose: { [weak self, weak card] next in
                 guard let self, let card, self.details === card, self.painter.theme != next else { return }

@@ -29,6 +29,8 @@ for mode in debug release; do
     tools/build.sh "$mode" halcyon-bar
     tools/build.sh "$mode" halcyon-bar-check
     bin=".build/$mode"
+    tools/build.sh "$mode" halcyon-launcher-check
+    "$bin/halcyon-launcher-check"
     codesign --verify --strict "$bin/halcyon-bar"
     "$bin/halcyon-bar-check"
     "$bin/halcyon-bar-check" --theme-sync
@@ -39,7 +41,7 @@ for mode in debug release; do
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
     "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
     (cd "$scratch/$mode" && shasum -a 256 -c "$references/bar.sha256")
-    for f in themes power memory confirm built-in external activity-menu; do
+    for f in themes power memory confirm built-in external activity-menu launcher; do
         for theme in ivory catppuccin-mocha; do
             if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/$theme/$f.png"; then exit 1; fi
         done

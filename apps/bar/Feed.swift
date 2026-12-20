@@ -59,7 +59,7 @@ final class Feed {
     private(set) var updates: UInt64 = 0
     private(set) var paused = false
 
-    private var connection: RailStream<NativeRail>?
+    private var connection: RailStream<RailDelivery>?
     private var link = RailLink()
     private var release: UInt64 = 0
     private var attached: UInt64 = 0
@@ -88,8 +88,19 @@ final class Feed {
         guard let fd = try? RailEndpoint.connectWriter() else { retryWriter(); return }
         attached = now
         release = 0
-        connection = RailStream(fd, lost: { [weak self] in self?.detach() }) { [weak self] rail in
-            guard let self, !paused else { return false }
+        connection = RailStream(fd, limit: launcherFrameLimit, lost: { [weak self] in self?.detach() }) { [weak self] delivery in
+            guard let self else { return false }
+            let rail: NativeRail
+            switch delivery {
+            case .page(let page): rail = page
+            case .launcher(let snapshot):
+                if !paused { owner?.launcher.present(snapshot) }
+                return true
+            case .titles(let titles):
+                owner?.launcher.receive(titles)
+                return true
+            }
+            guard !paused else { return false }
             let stamp = BarChild.now
             let changed = link.current(stamp)?.revision != rail.revision
             guard link.receive(rail, displays: inputs, now: stamp) else { return false }
@@ -100,6 +111,8 @@ final class Feed {
             return true
         }
     }
+
+    func launcher(_ request: LauncherRequest) { connection?.send(["launcher": request]) }
 
     func select(_ slot: Int, on display: UInt32, now: UInt64) {
         guard let native = link.current(now), let connection,

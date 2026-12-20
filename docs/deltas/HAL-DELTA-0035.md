@@ -22,7 +22,7 @@ The first draft listed every open window in the `Cmd+\`` results. The owner corr
 
 ## Effect on earlier records
 
-[D52](HAL-DELTA-0031.md) let only Settings ask Input for clipboard previews. Clipboard history in the launcher extends that to the bar, only while the panel is searching clipboard history. Previews stay in memory.
+[D52](HAL-DELTA-0031.md) let only Settings ask Input for clipboard previews. Clipboard history in the launcher extends that to the bar, only while the panel is searching clipboard history. Previews stay in memory. The bar can also ask Input to copy a calculator result or a command; it never writes the pasteboard itself.
 
 Terminal history comes from atuin, which the owner's dotfiles install and configure. The launcher only reads it, so the dotfiles ownership boundary is unchanged. Commands reach no log, store or activity event.
 
@@ -32,4 +32,4 @@ Under [HAL-OPS](../../contracts/HAL-OPS.md), only the WM may focus or launch. Th
 
 ## Open
 
-The proposal's stages, deployment and the keyboard map change each need owner approval. The `!` and `:` prefixes, the `Cmd+Tab` release behavior, and what Enter does on calculator, clipboard and terminal rows are proposal defaults, not decisions.
+The proposal's stages, deployment and the keyboard map change each need owner approval. Stages 1–3 and the map bindings are built for review; none is deployed or accepted. The `!` and `:` prefixes, the `Cmd+Tab` release behavior, and what Enter does on calculator, clipboard and terminal rows are proposal defaults, not decisions.

@@ -133,8 +133,8 @@ available = subprocess.run([folder / "halcyon-wm-check", "routes"], input=json.d
                            text=True, capture_output=True, timeout=10, check=True).stdout.split()
 receivers = set(expected.values())
 assert len(expected) == len(receivers) == 56 and len(positions) == 83
-assert len(available) == 60 and receivers < set(available)
-assert {r for r in available if not r.startswith("nudge.")} == receivers
+assert len(available) == 62 and receivers < set(available)
+assert {r for r in available if not r.startswith(("nudge.", "launcher."))} == receivers
 pure = root / "packages/wm"
 for path in pure.glob("*.swift"):
     source = path.read_text()

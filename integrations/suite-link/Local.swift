@@ -16,7 +16,7 @@ package enum ServicePort: Sendable {
 }
 
 package enum ServicePeer: Sendable {
-    case input, settings
+    case input, settings, bar
 
     package func allows(_ action: MachineAction) -> Bool {
         switch action {
@@ -30,7 +30,10 @@ package enum ServicePeer: Sendable {
         switch action {
         case .status: true
         case .files: self == .input
-        case .history, .clear, .remember, .restore, .forget: self == .settings
+        // The launcher reads previews and restores one item only while it searches with `>`.
+        case .history, .restore: self == .settings || self == .bar
+        case .clear, .remember, .forget: self == .settings
+        case .copy: self == .bar
         }
     }
 }
@@ -191,12 +194,13 @@ private final class Lifetime: Sendable {
                 defer { close(client); slots.signal() }
                 do {
                     let role: ServicePeer
-                    do {
-                        try RailEndpoint.authenticate(client, expecting: .settings, sameSigner: true)
+                    if (try? RailEndpoint.authenticate(client, expecting: .settings, sameSigner: true)) != nil {
                         role = .settings
-                    } catch {
-                        try RailEndpoint.authenticate(client, expecting: .input, sameSigner: true)
+                    } else if (try? RailEndpoint.authenticate(client, expecting: .input, sameSigner: true)) != nil {
                         role = .input
+                    } else {
+                        try RailEndpoint.authenticate(client, expecting: .bar, sameSigner: true)
+                        role = .bar
                     }
                     let wire = PacketIO(client, deadline: deadline)
                     let hello = Greeting(revision: revision)

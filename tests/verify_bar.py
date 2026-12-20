@@ -16,7 +16,7 @@ while True:
     if old == linked:
         break
 assert linked == {"SuiteModel", "SuiteLink", "MachineServices", "FilesLink", "HalcyonNotifications", "DesktopProfile", "StatusBar", "HalcyonEvents", "HalcyonActivity", "BarSession", "BarChild", "BarHardware", "BarMemory",
-                  "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"}, linked
+                  "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters", "LauncherCore"}, linked
 
 legacy = re.compile(rb"aerospace|workspacereports|focus-workspace[.]sh|workspace-intent[.]sh|halcyon-wm-v1[.]guard", re.I)
 for mode in ["debug", "release"]:
@@ -53,6 +53,9 @@ assert "activity.stop()" in panels.split("private func didLock() {")[1].split("}
 notices = (root / "apps/bar/Notifications.swift").read_text()
 assert notices.count("Inbox(journal: .local)") == 1 and "role: .notice" in notices and "role: .popover" in notices
 assert "NSApp.activate" not in notices and "io.halcyon.capture" in notices
+# D56: the launcher's prompt panel is the one bar surface that takes keys. It never activates the bar.
+launcher = (root / "apps/bar/Launcher.swift").read_text()
+assert launcher.count("makeKeyAndOrderFront(") == 1 and "role: .prompt" in launcher and "NSPasteboard" not in launcher
 for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integrations/bar-child", "integrations/bar-memory",
               "packages/appearance", "packages/bar", "packages/ui", "packages/events", "packages/notifications"]:
     for path in (root / group).glob("*.swift"):
@@ -61,7 +64,9 @@ for group in ["apps/bar", "integrations/bar", "integrations/bar-session", "integ
                              r"AXUIElement\w*|NSTask|Process|URLSession|CGDisplayCreateImage|"
                              r"SCStream|SCScreenshot\w*|dlopen|dlsym)\b|"
                              r"list-(windows|workspaces|monitors|apps)|--(reload|update|trigger)\b|"
-                             r"addGlobalMonitor|addLocalMonitor|makeKeyAndOrderFront|\.activate\(", text), path
+                             r"addGlobalMonitor|addLocalMonitor|\.activate\(", text), path
+        if path.name != "Launcher.swift" or group != "apps/bar":
+            assert "makeKeyAndOrderFront" not in text, path
         assert "sketchybar" not in text.lower()
         if path.name != "Actions.swift":
             assert not re.search(r"NSWorkspace\.shared\.open|Clients\.toggleSleep\(|Audio\.change\(", text), path

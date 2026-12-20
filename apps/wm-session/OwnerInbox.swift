@@ -25,7 +25,7 @@ package struct Sample: Sendable {
     package func mayLaunch(in desk: OwnerDesk, focused: ManagedWindow?, activation: UInt64,
                            localReceiver: Bool, latest: UInt64, now: UInt64,
                            streamReserved: Bool) -> Bool {
-        guard case .launch = command, home == desk.selected, sequence == latest,
+        guard command.launches, home == desk.selected, sequence == latest,
               fresh(at: now), !streamReserved else { return false }
         if focus.permits(command, focused: focused, activation: activation) { return true }
         guard localLaunch else { return false }
@@ -43,10 +43,7 @@ package struct Sample: Sendable {
         return desk.home(focused) != nil && !desk.exposed(focused)
     }
 
-    package var destination: Int? {
-        if case .workspace(let n) = command { return n }
-        return nil
-    }
+    package var destination: Int? { command.navigation }
 }
 
 // The Cocoa thread offers and consumes work. Absolute selections replace
@@ -126,16 +123,16 @@ package final class OwnerInbox: Sendable {
                        home: Int? = nil, revision: UInt64? = nil, foreground: ForegroundGuard = .local) -> Bool {
         guard foreground.allows(command) else { return false }
         return state.withLock { state in
-            if case .launch = command {
+            if command.launches {
                 state.launches.received += 1
                 if state.pending != nil || state.transfer != nil { state.launches.busy += 1 }
             }
-            if case .workspace = command {
+            if command.navigation != nil {
                 state.counts.received += 1
                 if foreground == .stream {
                     state.counts.fromStream = (state.counts.fromStream ?? 0) + 1
                 }
-                if case .launch = state.pending?.command { state.launches.displaced += 1 }
+                if state.pending?.command.launches == true { state.launches.displaced += 1 }
                 if state.pending?.destination != nil { state.counts.coalesced += 1 }
                 destination.store(intent + 1, ordering: .releasing)
             } else if state.pending != nil || state.transfer != nil { return false }
