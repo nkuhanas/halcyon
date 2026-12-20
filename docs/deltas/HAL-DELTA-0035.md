@@ -42,7 +42,7 @@ The owner reported that chords did not edit the query: the app underneath stayed
 
 At the owner's request, bar `b024455a3281` draws the launcher in the Rooftops design language of the other panels.
 
-The owner reported that launching Slack did nothing. The WM recorded two launches withheld for focus: the launcher's own close changed activation after the WM stamped the request. Launcher requests now carry the focus from when it opened, marked as an explicit choice.
+The owner reported that launching Slack did nothing. The WM recorded two launches withheld for focus: the launcher's own close changed activation after the WM stamped the request. Launcher requests now carry the focus from when it opened, marked as an explicit choice. Under the standing approval, WM `f1ac3d13c1ef` carries the fix.
 
 ## Open
 
