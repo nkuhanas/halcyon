@@ -1,6 +1,6 @@
 # Agent operations · proposal
 
-**Status · revised proposal for owner review.** [D57](../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers and the owner's answers to it. The [spike](spike.md) and the [prior art register](sources.md) hold the research. Stage 1, scope tooling, may proceed. Nothing else is built, installed or deployed. Each later stage, each install on a machine and each deployment needs separate owner approval.
+**Status · built on this Mac.** [D57](../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers, the answers to it, and the 2026-12-20 answers that approved the full build on this Mac. [The full build](../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20) lists what was built, where it differs from this design, and what is not built yet. The [spike](spike.md) and the [prior art register](sources.md) hold the research. The protocol contract is [operations-v1.schema.json](operations-v1.schema.json). Installing on each further machine needs owner approval.
 
 Halcyon is an operator control plane for the owner's machines.
 - **What it owns.** Deterministic operational semantics: attribution, credential routing, lifecycle, provenance, observability and recovery.
@@ -500,8 +500,8 @@ Each install is an explicit owner action.
 Each stage ships a small, usable Mac surface with its backend.
 
 1. **Scopes.** Templates, `halcyon scope new | list | check` and the registry, on the Mac only and with no daemon. Fixtures use temporary roots and two independent Contexts. Surface: the launcher lists scopes and opens a terminal in one. Built; see [D57](../../deltas/HAL-DELTA-0036.md#stage-1--scope-tooling).
-2. **Daemon.** The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
-3. **Sessions.** Replaces `rwork` for daily use. Includes:
+2. **Daemon.** Built on this Mac without the aggregator, the mirror or Linux; see [D57](../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20). The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
+3. **Sessions.** Built on this Mac, without the launcher action or the bar count. Replaces `rwork` for daily use. Includes:
    - the terminal executor and the tmux unit;
    - `halcyon open`;
    - account homes and sign-in;
@@ -509,7 +509,7 @@ Each stage ships a small, usable Mac surface with its backend.
    - session transcripts.
 
    Surface: the launcher opens a session in a scope on a machine, and the bar counts sessions waiting for input.
-4. **Headless jobs.** Includes:
+4. **Headless jobs.** Built on this Mac; the surface is the Settings Operations page. Includes:
    - runners with launch nonces, spools and adoption;
    - the Claude and Codex harnesses;
    - worktree, checkout and host environments;
@@ -518,8 +518,8 @@ Each stage ships a small, usable Mac surface with its backend.
    - bundles.
 
    Surface: an Ops window in Rooftops listing jobs, attempts and escalations.
-5. **Capacity.** Signals, staleness, admission with the reserve, and switching as linked attempts. Surface: limit states in the Ops window.
-6. **Operators and events.** Delegations, enrollment and grants, event triggers and cases. Surface: delegations in Settings.
+5. **Capacity.** Built on this Mac, with a fixed estimate per attempt. Signals, staleness, admission with the reserve, and switching as linked attempts. Surface: limit states in the Ops window.
+6. **Operators and events.** Delegations and grants built, from the CLI only. Event triggers and cases wait. Delegations, enrollment and grants, event triggers and cases. Surface: delegations in Settings.
 7. **More executors.** ACP adapters. Desktop environments when a requirement appears.
 
 ## Targets and verification

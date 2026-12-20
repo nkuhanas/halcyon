@@ -115,10 +115,97 @@ Built on 2026-12-19, under the owner's words "Scope tooling can proceed independ
 
 **Deployment.** Commit `bb885ec`. `tools/apps.sh update bar` installed and verified bar release `fbfc4702287e`.
 
-**Not yet built:**
-- the assigned identity in `scope list`;
-- the `halcyon` command on `PATH`;
-- Contexts on this Mac. The owner names them.
+**Not yet built at stage 1:** the assigned identity in `scope list`, the `halcyon` command on `PATH`, and Contexts on this Mac. The full build below added the last two.
+
+## Full build on this Mac · 2026-12-20
+
+Built under the owner's answers for the full build. Everything runs on this Mac alone.
+
+**Scopes and migration.**
+- `halcyon scope migrate <path> --context <id>` moves a repository to `~/halcyon/scopes/<name>` with no link left behind. It also:
+  - moves `docs/deltas/` to `deltas/` and renames improvised delta names to the timestamp pattern, using each file's first commit time. `--keep-names` keeps numbered names;
+  - rewrites every markdown link to a moved file, adds the missing template files and an adoption delta, and commits only what it staged;
+  - repairs worktrees, and carries Claude Code's per-folder history and Codex's project trust to the new path.
+- `scope check` treats deltas and SPEC changes before the creation or adoption delta as history.
+- `scope new --machine` creates the machine scope.
+
+**Daemon.** `halcyond` serves the operation catalog on a 0600 Unix socket. It keeps one SQLite ledger per Context, in WAL mode, with an append-only journal.
+- **Principals.**
+  - A caller inside an attempt is that attempt's identity, found through the runner's process tree, whatever it claims.
+  - A key file names an enrolled agent.
+  - Anything else is the owner.
+- **Commands** carry idempotency keys and expected revisions, and replies carry receipts in the P0-04 states.
+
+**Headless jobs.**
+- **Runners.** Each attempt has a detached runner with a launch nonce, a marker, a spool and an exit record. A restarted `halcyond` adopts live runners and places every crash window as the recovery table says.
+- **Harnesses and environments.** The Claude stream-json and Codex app-server adapters run in worktree, checkout and host environments, with an allowlisted environment.
+- **Policy.** Each scope's operating policy has a revision. Jobs may override any part, and Codex approvals become escalations.
+- **Retries.** Work failures retry 3 times. Infrastructure failures retry 5 times, with backoff from 30 s to 30 min.
+- **Responsibilities** fire by hand or by cron, with overlap, catch-up and jitter. Each fire is recorded before dispatch.
+
+**Capacity.**
+- **Signals:** Claude's `rate_limit_event` and statusline limits, and Codex's rate-limit reads and updates.
+- **Admission:** the 70% and 80% reserve, with one live probe while a report is stale.
+- **Switching** happens on a reported limit, as a linked attempt. It resumes the agent's session on the same account. On another account it starts fresh with a continuation note written from records.
+
+**Sessions.**
+- `halcyon open` starts a terminal on the `tmux -L halcyon` server. The server's config sets `update-environment` empty.
+- Claude sessions get per-launch `--settings` hooks and a statusline that records limits and passes on the owner's own statusline.
+- A session waiting for input while detached raises an escalation.
+- Transcripts are archived at every end of turn and at the end.
+
+**Evidence.**
+- Every attempt keeps its launch record, spool, harness stream, the agent's own transcript with its hash, a patch and its records, beside the ledger.
+- `halcyon evidence` renders a bundle that answers what, when, why, authority, revision, effects and recovery from records alone.
+- `halcyon snapshot` and `halcyond restore` raise the generation. A snapshot from another machine restores as read-only history.
+
+**Operators.** `halcyon delegation issue | revoke` comes from the owner only. An `agent:` holder receives a key file. An `identity:` holder covers that scope's attempts, each through an expiring grant that ends with the attempt. A responsibility acts on its creator's delegation, checked again at each fire.
+
+**Mac surfaces.**
+- Settings has an Operations page (Command-0) listing:
+  - the daemon;
+  - accounts and their limit states;
+  - escalations, with answers;
+  - sessions, delegations and recent jobs.
+- The bar's activity feed announces jobs, escalations and limit changes. Activity records these as events only, with no content.
+
+**Differences from the proposal.**
+
+| Proposal | Built | Why |
+| --- | --- | --- |
+| A launchd transient unit per runner | A detached runner in its own session, under a LaunchAgent that abandons its process group. The PID and start time are journaled at spawn | No transient units on macOS. The crash windows map to: no PID, a PID without a marker, a marker |
+| The protocol schema in `contracts/` | [operations-v1.schema.json](../phases/Agents/operations-v1.schema.json) beside the proposal | `contracts/` and the glossary are pinned as P0.0 review inputs. Moving the schema there needs the owner to re-baseline that inventory |
+| Separate `operations-protocol` and `integrations/agents` packages | The schema, plus the adapters in `packages/operations` and the runner in `apps/halcyond` | One machine and one language: no second implementation to check against yet |
+| Estimates calibrated from history | A fixed estimate per attempt: 5% of a five-hour window, 1% of a weekly one | Marked as a shortcut in code until there is history to calibrate against |
+| Aggregator, mirror and `ssh` connections on the Mac | `halcyond connect` bridges stdio to the socket. Nothing follows other machines yet | The other machines are offline. Linux builds wait, by the owner's decision |
+| The launcher opens a session; the bar counts waiting sessions | Not built. `halcyon open <scope>` opens one, and escalations reach the bar's activity feed | A terminal launched with a command needs a change to the WM's launch path |
+| Account sign-in through Ghostty on the target machine | `halcyon account login` replaces the current shell with one pointed at the account's home | One machine. The terminal the owner is in serves |
+
+**Findings from building.**
+- libdispatch blocks signals on its threads, and spawned processes inherit that mask. `halcyond` now starts every child with no blocked signals.
+- Claude finds its sign-in only with `USER` and `TMPDIR` set. `halcyond` derives them when launchd leaves them out.
+- Current Claude Code reports every limit window under `unifiedWindows`.
+- tmux 3.7 prints a tab in a format as `_`.
+
+**Verification.**
+
+| Check | Covers |
+| --- | --- |
+| `halcyon-operations-check` | **Engine:** cron and zones, admission and the reserve, staleness, both retry budgets, switching, cancel, pause, stale edits, checkout locks and claims, surviving processes, delegations and revocation, fires and overlap, catch-up, approval expiry, generations and foreign ledgers.<br>**Daemon, against fixture agents in a temporary home and tmux socket:** the contract and hello, oversized and truncated frames, replayed keys and stale revisions, an account mismatch, attribution from inside an attempt, enrolled keys, two Contexts, adoption after the daemon is killed, a killed runner, both launch crash windows, sessions and escalations, snapshot and restore.<br>**Reconstruction:** a crash after a commit and a write outside, then a limit, then success on Codex with a continuation note, and a bundle that answers all seven questions |
+| Other checks | `halcyon-scope-check` with migration fixtures, the input, activity, UI and launcher checks, `tools/verify-input.sh`, `tools/verify-bar.sh`, `tests/verify.py` and the docs checks |
+| Live trials | In the disposable `ops-trial` scope:<br>- one Claude attempt, which reported a claude.ai sign-in, its windows and a patch;<br>- one Codex attempt, which reported a ChatGPT account, its weekly window and a patch;<br>- one shell session opened and closed;<br>- one evidence bundle |
+
+A passing check is not acceptance. The reconstruction trial, in which the owner gives a fresh agent only a scope and a bundle, is still the owner's to run.
+
+**This Mac.**
+- **Context and accounts:** Context `personal`, with `claude-main` and `codex-main` adopted in place on the vendors' default homes.
+- **Machine scope:** `~/halcyon/nkuhanas-macbook`.
+- **Repositories:** six from `~/projects` were migrated into `~/halcyon/scopes/`. Uncommitted work stays uncommitted, untracked drafts stay in place, and each repository has one adoption commit on its current branch, unpushed.
+- **Installed** by `tools/operations.sh install`:
+  - `halcyon` and `halcyond` under `~/.local/lib/halcyon/<version>`, linked from `~/.local/bin`;
+  - the `io.halcyon.halcyond` and `io.halcyon.tmux` LaunchAgents.
+
+**Not built:** Linux builds, event triggers and cases, ACP adapters, desktop executors, the Mac's mirror of other machines, and the launcher and bar session surfaces above.
 
 ## Effect on earlier records
 
@@ -130,7 +217,7 @@ The [profile contract](../../profiles/README.md) keeps credentials, service path
 
 [D53](HAL-DELTA-0032.md) left remote sessions on the dotfiles runtime. The `rw` scripts stay there, unchanged, until a later cutover delta, and Halcyon never edits or removes them. A Halcyon build never installs, relinks, stops or restarts another tool implicitly. Installing on a machine, enabling linger and creating `/srv/halcyon` are explicit owner steps.
 
-Halcyon's own repository is a scope. It keeps `docs/deltas/` and numbered names until the owner migrates it.
+Halcyon's own repository is a scope. The full build moves it last, to `~/halcyon/scopes/halcyon`, with `docs/deltas/` becoming `deltas/` and the numbered names kept as history.
 
 **SPEC §5 profiles.** SPEC §5 gives a principal "an expiring, task-scoped profile". Standing delegation to an agent operator keeps that rule. The delegation lasts, and each attempt receives its own expiring grant derived from it. The proposal maps SPEC §5's project, task, agent and host to scope, job, identity and machine. remote.md's publisher principal is the principal.
 
@@ -142,6 +229,8 @@ Halcyon's own repository is a scope. It keeps `docs/deltas/` and numbered names 
 
 ## Open
 
-Building each stage after stage 1, installing on each machine and deploying all need owner approval.
+- Installing on each further machine needs owner approval. Deploying Halcyon builds on this Mac is covered by the standing approval.
+- Re-baselining the P0.0 inventory, so the protocol schema can live in `contracts/`.
+- The owner's reconstruction trial.
 
 Still open from before: whether the standing approval to deploy Halcyon builds covers an enrolled machine after its first install.

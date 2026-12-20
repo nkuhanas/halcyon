@@ -1,6 +1,6 @@
 # Phase register
 
-**Agent operations** · [Proposal](Agents/README.md) · [D57](../deltas/HAL-DELTA-0036.md) · [Spike](Agents/spike.md) · [Prior art](Agents/sources.md). Owner decisions and review recorded. Revised proposal for review. Scope tooling may proceed; nothing else is built.
+**Agent operations** · [Proposal](Agents/README.md) · [D57](../deltas/HAL-DELTA-0036.md) · [Spike](Agents/spike.md) · [Prior art](Agents/sources.md). Owner decisions and review recorded. Built on this Mac: scopes and migration, halcyond, sessions, headless jobs, capacity, evidence, delegations and the Settings Operations page. Linux builds and event triggers wait.
 
 **Launcher** · [Proposal](Launcher/README.md) · [D56](../deltas/HAL-DELTA-0035.md). Behavior decided. Implemented and deployed for owner review.
 
