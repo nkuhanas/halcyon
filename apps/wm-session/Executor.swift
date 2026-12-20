@@ -10,6 +10,7 @@ struct RailWindow: Equatable, Sendable {
     let id: UInt64
     let pid: pid_t
     let slot: Int
+    let floating: Bool
 }
 
 struct RailState: Equatable, Sendable {
@@ -35,8 +36,22 @@ struct RailState: Equatable, Sendable {
         })
         revision = desk.layout.version.revision
         windows = desk.members.compactMap { w in
-            desk.home(w).flatMap(Slot.number).map { RailWindow(id: w.alias, pid: pid_t(w.process), slot: $0) }
+            desk.home(w).flatMap { home in Slot.number(home).map {
+                RailWindow(id: w.alias, pid: pid_t(w.process), slot: $0,
+                           floating: desk.layout.trees[home]?.isFloating(w.id) == true)
+            } }
         }.sorted { $0.id < $1.id }
+    }
+}
+
+extension DeskTrace {
+    package init(_ desk: OwnerDesk) {
+        self.init(selected: desk.selected, focus: desk.selection?.alias, windows: desk.members.sorted { $0.alias < $1.alias }.map { w in
+            let home = desk.home(w)
+            return Window(window: w.alias, pid: w.process, slot: home.flatMap(Slot.number),
+                          floating: home.flatMap { desk.layout.trees[$0]?.isFloating(w.id) } ?? false,
+                          visible: desk.exposed(w))
+        })
     }
 }
 
@@ -90,6 +105,8 @@ actor Executor {
     var tiling = TilingTimings()
     var launches = LaunchCounts()
     var floatOrder = FloatingOrder()
+    /// The last owner commands, newest last, for `status --json`.
+    var trail: [CommandTrace] = []
     var layers = LayerReconciliation()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
@@ -170,7 +187,8 @@ actor Executor {
                              hover: hoverCosts.summary, navigation: fences.inbox.counts, recovery: tx.recovery,
                              floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
                              outline: outline, unmatched: tx.pendingHomes.count, checkpointFailed: checkpoints?.failed,
-                             heldArrivals: admissions.count > 0 ? admissions.count : nil)
+                             heldArrivals: admissions.count > 0 ? admissions.count : nil,
+                             trail: trail.isEmpty ? nil : trail, desk: DeskTrace(tx.desk))
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {

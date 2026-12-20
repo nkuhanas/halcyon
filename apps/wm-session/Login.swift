@@ -223,6 +223,29 @@ extension WindowSession {
         let secondsAgo: Double?
         let active: Bool
         let login: SessionHealth?
+        let stack: [Stacked]
+    }
+
+    /// One on-screen normal window, front to back, as the WindowServer orders it now. Join
+    /// `window` with `login.latest.desk` to see what the WM believes. Never a title.
+    private struct Stacked: Encodable {
+        let window: UInt32
+        let pid: Int32
+        let bundle: String?
+        let frame: [Int]
+
+        static func current() -> [Stacked] {
+            let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] ?? []
+            return rows.compactMap { row in
+                guard row[kCGWindowLayer as String] as? Int == 0, let number = row[kCGWindowNumber as String] as? UInt32,
+                      let pid = row[kCGWindowOwnerPID as String] as? Int32,
+                      let b = row[kCGWindowBounds as String] as? [String: Double] else { return nil }
+                let frame = [b["X"], b["Y"], b["Width"], b["Height"]].map { Int($0 ?? 0) }
+                return Stacked(window: number, pid: pid, bundle: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+                               frame: frame)
+            }
+        }
     }
 
     static func status(json: Bool) throws {
@@ -235,7 +258,7 @@ extension WindowSession {
         let active = held && record?.phase == .active && state == .armed && (age ?? .infinity) < 35
         if json {
             let value = LiveStatus(state: String(describing: state),
-                                   held: held, secondsAgo: age, active: active, login: record)
+                                   held: held, secondsAgo: age, active: active, login: record, stack: Stacked.current())
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             print(String(decoding: try encoder.encode(value), as: UTF8.self))
@@ -252,6 +275,11 @@ extension WindowSession {
                     if n.cursorMatched != nil || n.cursorUnconfirmed != nil || n.cursorWithheld != nil {
                         print("Cursor · \(n.cursorMatched ?? 0) matched · \(n.cursorUnconfirmed ?? 0) unconfirmed · \(n.cursorWithheld ?? 0) withheld")
                     }
+                }
+                for c in record.latest?.trail?.suffix(5) ?? [] {
+                    let when = Date(timeIntervalSince1970: Double(c.at) / 1000).formatted(date: .omitted, time: .standard)
+                    let veto = c.stamped == c.dispatched ? "" : " · activation moved"
+                    print("Command \(when) · \(c.route)\(c.chosen ? " (launcher)" : "") · \(c.outcome)\(veto)")
                 }
                 if let a = record.latest?.launches.discovery {
                     print("Outside shortcuts · \(a.placed) placed · \(a.background) without focus · \(a.numbered) exact number joins")

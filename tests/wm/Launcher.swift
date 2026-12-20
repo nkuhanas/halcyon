@@ -22,6 +22,14 @@ func checkLauncher() throws {
         check(try tx.navigate(3, pick: target.alias, current: { true }) != nil)
         check(tx.desk.selected == 3 && tx.desk.selection == target)
     }
+    // Diagnosis and the launcher label see the same floating state the planner holds.
+    try tx.apply(.owner(OwnerIntent(.float, target: second)))
+    let trace = DeskTrace(tx.desk)
+    let pair = trace.windows.filter { [first.alias, second.alias].contains($0.window) }
+    check(trace.selected == 3 && trace.focus == second.alias && pair.count == 2)
+    check(pair.allSatisfy { $0.slot == 3 && $0.visible } && trace.windows.filter(\.floating).map(\.window) == [second.alias])
+    try tx.apply(.owner(OwnerIntent(.float, target: second)))
+    check(!DeskTrace(tx.desk).windows.contains(where: \.floating))
     // A window that is no longer there leaves the workspace's own choice.
     try tx.apply(.owner(OwnerIntent(.workspace(1))))
     check(try tx.navigate(3, pick: 999_999, current: { true }) != nil)

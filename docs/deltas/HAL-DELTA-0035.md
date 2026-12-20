@@ -44,6 +44,8 @@ At the owner's request, bar `b024455a3281` draws the launcher in the Rooftops de
 
 The owner reported that launching Slack did nothing. The WM recorded two launches withheld for focus: the launcher's own close changed activation after the WM stamped the request. Launcher requests now carry the focus from when it opened, marked as an explicit choice. Under the standing approval, WM `f1ac3d13c1ef` carries the fix.
 
+The owner then floated Slack from the launcher and lost it. The label said Toggle floating, so they repeated it to undo it. Afterwards Slack was floating on the current workspace behind a frontmost tiled Ghostty. The WM journal held only counters, so the sequence could not be reconstructed. The action label now follows the window's state. WM status now keeps a command trail and a desk summary and shows the live window stack. Launcher edits also honor the explicit choice at the final focus check.
+
 ## Open
 
 The proposal's stages, deployment and the keyboard map change each need owner approval. Stages 1–3 and the map bindings are built and deployed for review, not accepted. The `!` and `:` prefixes, the `Cmd+Tab` release behavior, and what Enter does on calculator, clipboard and terminal rows are proposal defaults, not decisions.

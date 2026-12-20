@@ -26,11 +26,14 @@ package struct LauncherSnapshot: Codable, Sendable {
     package let mode: LauncherMode
     package let revision: UInt64
     package let windows: [LauncherWindow]
+    /// Whether the window focused when the launcher opened floats. Nil without one.
+    package let floating: Bool?
 
-    package init(mode: LauncherMode, revision: UInt64, windows: [LauncherWindow]) {
+    package init(mode: LauncherMode, revision: UInt64, windows: [LauncherWindow], floating: Bool? = nil) {
         self.mode = mode
         self.revision = revision
         self.windows = windows
+        self.floating = floating
     }
 }
 

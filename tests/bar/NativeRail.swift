@@ -9,9 +9,12 @@ extension Checks {
         guard case .page(let page) = try reader.decode(RailDelivery.self, from: coder.encode(rail)),
               page.revision == rail.revision else { throw Failure("bare page") }
         let window = LauncherWindow(id: 9, bundle: "com.example.notes", app: "Notes", slot: 3, rank: 0)
-        let snapshot = LauncherSnapshot(mode: .windows, revision: 4, windows: [window])
+        let snapshot = LauncherSnapshot(mode: .windows, revision: 4, windows: [window], floating: true)
         guard case .launcher(let read) = try reader.decode(RailDelivery.self, from: coder.encode(["launcher": snapshot])),
-              read.windows == [window], read.mode == .windows else { throw Failure("launcher snapshot") }
+              read.windows == [window], read.mode == .windows, read.floating == true else { throw Failure("launcher snapshot") }
+        // A WM without the field still opens the launcher: the action then says Toggle.
+        guard case .launcher(let older) = try reader.decode(RailDelivery.self, from: Data(#"{"launcher":{"mode":"search","revision":1,"windows":[]}}"#.utf8)),
+              older.floating == nil else { throw Failure("launcher snapshot without floating") }
         let titles = LauncherTitles(revision: 4, items: [.init(id: 9, title: "Fixture")])
         guard case .titles(let named) = try reader.decode(RailDelivery.self, from: coder.encode(["titles": titles])),
               named.items.first?.title == "Fixture" else { throw Failure("launcher titles") }

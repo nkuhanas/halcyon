@@ -56,7 +56,8 @@ Halcyon WM owns the migrated desktop and starts at login. The bar shows the writ
 
 ```sh
 cd ~/projects/halcyon
-tools/wm.sh status          # live owner, close counts and held operations
+tools/wm.sh status          # live owner, close counts, held operations and the last commands
+tools/wm.sh status --json   # adds the command trail, where the WM keeps each window, and the live stack
 tools/wm.sh login-status    # selected login manager and installed build
 tools/bar.sh status         # rail and source
 ```

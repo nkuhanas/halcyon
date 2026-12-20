@@ -44,6 +44,40 @@ package enum EndReason: String, Codable, Sendable {
 
 // Keep verified work even when the last transaction or return fails.
 // The guardian still rejects the receipt on ANY unresolved effect.
+/// One owner command, for diagnosis. Routes and outcomes are fixed vocabulary; windows are
+/// WindowServer numbers and processes are ids. Never a title, bundle or argument.
+package struct CommandTrace: Codable, Sendable, Equatable {
+    package let at: Int64
+    package let route: String
+    /// Picked in the launcher (D56).
+    package let chosen: Bool
+    package let outcome: String
+    /// Activation generations when stamped and when dispatched. A difference vetoes key requests.
+    package let stamped, dispatched: UInt64
+    package let focusedBefore, focusedAfter: UInt64?
+    package let frontmost: Int32?
+}
+
+/// Where the WM believes each managed window is, by number. Join with `status --json`'s stack.
+package struct DeskTrace: Codable, Sendable, Equatable {
+    package struct Window: Codable, Sendable, Equatable {
+        package let window: UInt64
+        package let pid: UInt64
+        package let slot: Int?
+        package let floating, visible: Bool
+        package init(window: UInt64, pid: UInt64, slot: Int?, floating: Bool, visible: Bool) {
+            (self.window, self.pid, self.slot, self.floating, self.visible) = (window, pid, slot, floating, visible)
+        }
+    }
+    package let selected: Int
+    package let focus: UInt64?
+    package let windows: [Window]
+
+    package init(selected: Int, focus: UInt64?, windows: [Window]) {
+        (self.selected, self.focus, self.windows) = (selected, focus, windows)
+    }
+}
+
 package struct WriterReceipt: Codable, Sendable, Equatable {
     package let writes, frames, visibleSplits: Int
     package let input: OwnerCosts?
@@ -62,6 +96,8 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let refusals: Refusals?
     package let floating: FloatingOrder.Counts?
     package let outline: OutlineHealth?
+    package let trail: [CommandTrace]?
+    package let desk: DeskTrace?
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
                  interrupted: Bool = false, failure: TrialError? = nil,
@@ -69,7 +105,10 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
                  tiling: TilingCosts? = nil, hover: HoverCosts.Summary? = nil, navigation: OwnerInbox.Counts? = nil,
                  recovery: Transactions.Recovery? = nil, floating: FloatingOrder.Counts? = nil,
                  closes: CloseWatch.Counts? = nil, refusals: Refusals? = nil,
-                 outline: OutlineHealth? = nil, unmatched: Int? = nil, checkpointFailed: Bool? = nil, heldArrivals: Int? = nil) {
+                 outline: OutlineHealth? = nil, unmatched: Int? = nil, checkpointFailed: Bool? = nil, heldArrivals: Int? = nil,
+                 trail: [CommandTrace]? = nil, desk: DeskTrace? = nil) {
+        self.trail = trail
+        self.desk = desk
         self.writes = writes
         self.frames = frames
         self.visibleSplits = visibleSplits

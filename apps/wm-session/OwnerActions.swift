@@ -59,11 +59,16 @@ extension Executor {
     // publication. A pointer transfer needs independent permission.
     func dispatch(_ sample: Sample, cursor: Bool) throws -> (Response, WorkspaceCursor?) {
         let response: Response
+        let before = transactions?.desk.selection?.alias, dispatched = activation
+        var outcome = "Not completed"
+        defer { trace(sample, outcome, before, dispatched) }
         if let tx = transactions, tx.repeatsSelection(sample), departures.pending.isEmpty,
            !closes.affects(tx.desk.selected), fences.inbox.current(sample.sequence) {
             response = .unchanged
+            outcome = "Unchanged"
         } else {
             let reply = try command(sample)
+            outcome = reply.rail.status
             guard reply.navigationVerified else { return (.applied(reply), nil) }
             response = .applied(reply)
         }
@@ -73,6 +78,14 @@ extension Executor {
               !frames.hasStream(in: tx.desk.selected, desk: tx.desk),
               (try? frames.authorized()) != nil else { return (response, nil) }
         return (response, transfer)
+    }
+
+    private func trace(_ sample: Sample, _ outcome: String, _ before: UInt64?, _ dispatched: UInt64) {
+        trail.append(CommandTrace(at: Int64(Date().timeIntervalSince1970 * 1000), route: sample.command.route,
+                                  chosen: sample.focus.chosen, outcome: outcome, stamped: sample.focus.activation,
+                                  dispatched: dispatched, focusedBefore: before,
+                                  focusedAfter: transactions?.desk.selection?.alias, frontmost: foreground))
+        if trail.count > 24 { trail.removeFirst(trail.count - 24) }
     }
 
     private func command(_ sample: Sample) throws -> Feedback {
@@ -161,7 +174,7 @@ extension Executor {
             } else {
                 func authorizeEdit() throws {
                     guard ForegroundGuard.current.allows(sample.command),
-                          selected?.ownsFocus() == true, activation == sample.focus.activation else {
+                          selected?.ownsFocus() == true, sample.focus.chosen || activation == sample.focus.activation else {
                         throw WMFailure.focusChanged
                     }
                     guard fences.inbox.permitsEdit(sample, at: Clock.now) else { throw Superseded() }

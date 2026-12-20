@@ -350,7 +350,8 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
         var rows = [("window.solo", "Toggle solo", "rectangle.inset.filled"),
                     ("window.fullscreen", "Toggle fullscreen", "arrow.up.left.and.arrow.down.right"),
-                    ("window.float", "Toggle floating", "macwindow.on.rectangle"),
+                    ("window.float", snapshot?.floating == true ? "Stop floating" : snapshot?.floating == false ? "Float window" : "Toggle floating",
+                     "macwindow.on.rectangle"),
                     ("window.close", "Close window", "xmark.rectangle")]
             .filter { routes.contains($0.0) }
             .map { row($0.0, $0.1, $0.2, .route($0.0)) }

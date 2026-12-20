@@ -335,7 +335,8 @@ final class Controller {
             return LauncherWindow(id: w.id, bundle: app.bundle, app: app.name, slot: w.slot,
                                   rank: focusOrder.firstIndex(of: w.id) ?? focusOrder.count)
         }
-        let snapshot = LauncherSnapshot(mode: mode, revision: launcherRevision, windows: windows)
+        let focused = state.selection.flatMap { s in state.windows.first { $0.id == s.alias } }
+        let snapshot = LauncherSnapshot(mode: mode, revision: launcherRevision, windows: windows, floating: focused?.floating)
         guard rail.launcher(snapshot) else { return false }
         launcher = (snapshot, Clock.now, state.selection)
         if mode == .windows { sendTitles(Set(windows.map(\.id)), revision: snapshot.revision) }
