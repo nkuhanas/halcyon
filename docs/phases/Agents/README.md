@@ -33,10 +33,10 @@ Recorded after the owner reviewed this spike on 2026-12-19:
 
     | | Project scopes | Machine scope |
     | --- | --- | --- |
-    | Linux | `/srv/scopes/<slug>` | `/srv/<hostname>` |
-    | macOS | `~/projects/<slug>` | `~/<hostname>` |
+    | Linux | `/srv/halcyon/scopes/<slug>` | `/srv/halcyon/<hostname>` |
+    | macOS | `~/halcyon/scopes/<slug>` | `~/halcyon/<hostname>` |
 
-    This Mac does not need its machine scope yet. If Halcyon requires one, creating it here is fine.
+    This replaces an earlier choice of `/srv/scopes` and `~/projects`. Existing scopes in `~/projects` are read as an extra root until the owner moves them. This Mac does not need its machine scope yet. If Halcyon requires one, creating it here is fine.
 22. **Each scope names exactly one Context.**
 
 ## Short answer
@@ -142,9 +142,10 @@ This follows decisions 14–20. Parts marked *proposal* are not agreed yet.
 ```
 
 **Where scopes live** (decision 21).
-- **Linux:** project scopes live under `/srv/scopes`, and the machine scope is `/srv/<hostname>`. Root owns `/srv`, so creating them needs a one-time `sudo` and `chown` to the owner. Halcyon shows that step and never takes it implicitly.
-- **macOS:** project scopes live under `~/projects`, and the machine scope is `~/<hostname>`.
-- **Discovery:** Halcyon reads both locations from each machine's settings, so neither path is hard-coded.
+- **One root per machine:** `/srv/halcyon` on Linux and `~/halcyon` on macOS. Project scopes go in `scopes/` under it. The machine scope is `<root>/<hostname>`.
+- **One sudo per Linux machine.** Root owns `/srv`, so the owner creates `/srv/halcyon` and hands it over with `chown` once, at setup. Halcyon shows the step and never takes it implicitly. After that, Halcyon creates scopes without further privilege.
+- **The root is a per-machine setting.** These paths are only the default, so no scope depends on Halcyon's name. Extra roots can be listed. On this Mac, `~/projects` is read as an extra root until the owner moves each scope. Halcyon never moves a repository itself.
+- **The root holds only scopes.** Halcyon's ledgers, logs and other state stay in its own state directory. A hostname of `scopes` is refused because it would collide.
 - **The machine scope is optional** (*proposal*). When it exists, Halcyon records its own changes to that machine there, such as installing its daemon or creating Context folders. Halcyon does not require one, so nothing needs creating on this Mac now.
 
 **How scopes bound agents and jobs** (*proposal*).
