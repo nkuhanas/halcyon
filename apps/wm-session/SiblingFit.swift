@@ -1,8 +1,9 @@
 import OwnerDesktop
 import WindowPlanner
 
-// A constraint discovered on the EXISTING leaf. This is a new plan for
-// one acknowledged pair, never a looser geometry verification rule.
+// A constraint discovered on one window of a new pair: the existing leaf
+// or the newcomer. This is a new plan for one acknowledged pair, never a
+// looser geometry verification rule.
 struct SiblingFit {
     let edit: DesktopEdit
     let floating: Bool
@@ -31,11 +32,15 @@ struct SiblingFit {
               desk.home(peer.window) == home, !tree.isFloating(peer.window.id),
               let pixels = tree.bounds[peer.window.id], let initial = before.frames[peer.window],
               let actual = after.frames[peer.window], actual.valid,
-              let added = after.frames[new], arrival.verified(added, screens: desk.screens),
+              let added = after.frames[new], added.valid,
               sent[new] == arrival || (sent[new] == nil && before.frames[new] == added),
               after.frames.allSatisfy({ window, frame in
                   window == new || window == peer.window || before.frames[window] == frame
               }) else { return nil }
+        // Exactly one of the pair refused its proposal. A newcomer that refused must have been sent it.
+        let residentFits = peer.verified(actual, screens: desk.screens)
+        guard residentFits != arrival.verified(added, screens: desk.screens), !residentFits || sent[new] == arrival
+        else { return nil }
 
         let box = panel.points(pixels)
         guard initial.matches(box) || Screen.clippedAtEdge(initial, target: box, on: desk.screens) else { return nil }
@@ -54,23 +59,27 @@ struct SiblingFit {
               existing == (near ? region(boundary, end) : region(start, boundary)),
               incoming == (near ? region(start, boundary) : region(boundary, end)) else { return nil }
 
-        let span = horizontal ? actual.width : actual.height
-        let proposed = horizontal ? existing.width : existing.height
+        // The window that refused keeps its own side of the leaf at the size it enforced.
+        let got = residentFits ? added : actual, asked = residentFits ? incoming : existing
+        let span = horizontal ? got.width : got.height
+        let proposed = horizontal ? asked.width : asked.height
         guard span > proposed + 1, span <= end - start else { return nil }
-        let cut = near ? end - span : start + span
+        let cut = near != residentFits ? end - span : start + span
         let retained = near ? region(cut, end) : region(start, cut)
-        let atRequest = retained.offset(x: existing.x, y: existing.y)
+        let remainder = near ? region(start, cut) : region(cut, end)
+        let enforced = residentFits ? remainder : retained
+        let atRequest = enforced.offset(x: asked.x, y: asked.y)
         // macOS can clamp the size at the requested origin or keep the
         // opposite edge on screen. Do not absorb unrelated motion or drift.
-        guard actual.matches(atRequest) || actual.matches(retained)
-                || Screen.clippedAtEdge(actual, target: retained, on: desk.screens) else { return nil }
+        guard got.matches(atRequest) || got.matches(enforced)
+                || Screen.clippedAtEdge(got, target: enforced, on: desk.screens) else { return nil }
         let side: Side = horizontal ? (near ? .left : .right) : (near ? .up : .down)
         let anchor = Placement(direction: side, anchor: peer.window.id, required: true)
-        let remainder = near ? region(start, cut) : region(cut, end)
+        let flexible = residentFits ? retained : remainder
         // Do not produce a tile below the discovery floor. Keep the
         // verified new frame as a float and reverse just the original leaf.
-        if remainder.width < 120 || remainder.height < 80 {
-            guard added.intersection(panel.work) == added.width * added.height else { return nil }
+        if flexible.width < 120 || flexible.height < 80 {
+            guard !residentFits, added.intersection(panel.work) == added.width * added.height else { return nil }
             return Self(edit: .arrived(new, slot, anchor, floating: true), floating: true,
                         resident: peer.window, newcomer: new, restored: box, added: added)
         }

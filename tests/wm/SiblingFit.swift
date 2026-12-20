@@ -3,11 +3,13 @@ import OwnerDesktop
 import WindowPlanner
 import WindowSession
 
-// A 50/50 split on a laptop. The receiving app takes its requested tile
-// but the existing window enforces a larger size. Values are injected,
-// never read from a personal profile or taken as a per-app rule.
+// A 50/50 split on a laptop. One window takes its requested tile and the
+// other enforces a larger size: the existing window, or with `newcomer` the
+// arriving one, which keeps its origin and runs past the panel edge unless
+// `adjusted`. Values are injected, never read from a personal profile or
+// taken as a per-app rule.
 private func leaf(_ side: Side, minimum: Int, secondary: Bool = false,
-                  adjusted: Bool = false) throws {
+                  adjusted: Bool = false, newcomer: Bool = false) throws {
     let model = try Rig(fold: !secondary)
     let slot = secondary ? 18 : 10
     var screens = model.screens
@@ -38,10 +40,11 @@ private func leaf(_ side: Side, minimum: Int, secondary: Bool = false,
         guard confirming else { return }
         checks += 1
         guard checks == 1 else { return }
-        let half = sink.frames[old]!
-        let x = adjusted && newLow && horizontal ? box.right - minimum : half.x
-        let y = adjusted && newLow && !horizontal ? box.bottom - minimum : half.y
-        sink.frames[old] = Rect(x, y, horizontal ? minimum : box.width, horizontal ? box.height : minimum)
+        let refusing = newcomer ? incoming : old, farSide = newcomer ? !newLow : newLow
+        let half = sink.frames[refusing]!
+        let x = adjusted && farSide && horizontal ? box.right - minimum : half.x
+        let y = adjusted && farSide && !horizontal ? box.bottom - minimum : half.y
+        sink.frames[refusing] = Rect(x, y, horizontal ? minimum : box.width, horizontal ? box.height : minimum)
         throw adjusted ? TrialError.frameMismatch : TrialError.sizeMismatch
     }
     let hint = Placement(direction: side, anchor: old.id, required: true)
@@ -58,7 +61,8 @@ private func leaf(_ side: Side, minimum: Int, secondary: Bool = false,
         check(tx.visibleSplits == 1 && tx.recovery.constrainedArrivals == 0 && tx.recovery.fittedSplits == 1)
         check(kept.intersection(added) == 0)
         check(kept.intersection(box) + added.intersection(box) == box.width * box.height)
-        check(horizontal ? kept.width == minimum : kept.height == minimum)
+        let enforced = newcomer ? added : kept
+        check(horizontal ? enforced.width == minimum : enforced.height == minimum)
         check(horizontal ? (added.x < kept.x) == newLow : (added.y < kept.y) == newLow)
     } else {
         check(tx.visibleSplits == 0 && tx.recovery.constrainedArrivals == 1)
@@ -80,12 +84,14 @@ func checkSiblingFit() throws {
             let n = horizontal ? (secondary ? 1150 : 940) : 612
             try leaf(side, minimum: n, secondary: secondary)
             try leaf(side, minimum: n, secondary: secondary, adjusted: true)
+            try leaf(side, minimum: n, secondary: secondary, newcomer: true)
+            try leaf(side, minimum: n, secondary: secondary, adjusted: true, newcomer: true)
             try leaf(side, minimum: horizontal ? (secondary ? 1850 : 1440) : (secondary ? 1020 : 909),
                      secondary: secondary)
         }
     }
     try unsafeFit()
-    print("PASS · 24 constrained sibling splits, placement on 10 and 18, round-trip navigation and 8 unsafe cuts")
+    print("PASS · 24 constrained sibling splits, 16 constrained newcomer splits, placement on 10 and 18, round-trip navigation and 8 unsafe cuts")
 }
 
 private func unsafeFit() throws {
