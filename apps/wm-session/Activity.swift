@@ -25,6 +25,8 @@ enum WMDiagnostics {
         } else if sample.checkpointFailed == false && prior?.checkpointFailed == true {
             Activity.record(.info, .checkpoint, .repaired)
         }
+        let released = (sample.releasedLive ?? 0) - (prior?.releasedLive ?? 0)
+        if released > 0 { Activity.record(.warning, .windowReleased, .inventory, count: released) }
         let floating = (sample.floating?.unconfirmed ?? 0) - (prior?.floating?.unconfirmed ?? 0)
         if floating > 0 { Activity.record(.warning, .floatingOrder, .unconfirmed, count: floating) }
         let close = (sample.closes?.unresolved ?? 0) - (prior?.closes?.unresolved ?? 0)

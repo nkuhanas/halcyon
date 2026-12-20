@@ -276,6 +276,10 @@ extension WindowSession {
                         print("Cursor · \(n.cursorMatched ?? 0) matched · \(n.cursorUnconfirmed ?? 0) unconfirmed · \(n.cursorWithheld ?? 0) withheld")
                     }
                 }
+                for d in record.latest?.departed ?? [] where d.onScreen && !d.hidden {
+                    let when = Date(timeIntervalSince1970: Double(d.at) / 1000).formatted(date: .omitted, time: .standard)
+                    print("Released while visible \(when) · window \(d.window) · pid \(d.pid) · unmanaged until it closes")
+                }
                 for c in record.latest?.trail?.suffix(5) ?? [] {
                     let when = Date(timeIntervalSince1970: Double(c.at) / 1000).formatted(date: .omitted, time: .standard)
                     let veto = c.stamped == c.dispatched ? "" : " · activation moved"

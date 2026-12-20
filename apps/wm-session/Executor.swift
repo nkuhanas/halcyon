@@ -107,6 +107,8 @@ actor Executor {
     var floatOrder = FloatingOrder()
     /// The last owner commands, newest last, for `status --json`.
     var trail: [CommandTrace] = []
+    var departed: [DepartureTrace] = []
+    var releasedLive = 0
     var layers = LayerReconciliation()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
@@ -188,7 +190,8 @@ actor Executor {
                              floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
                              outline: outline, unmatched: tx.pendingHomes.count, checkpointFailed: checkpoints?.failed,
                              heldArrivals: admissions.count > 0 ? admissions.count : nil,
-                             trail: trail.isEmpty ? nil : trail, desk: DeskTrace(tx.desk))
+                             trail: trail.isEmpty ? nil : trail, desk: DeskTrace(tx.desk),
+                             departed: departed.isEmpty ? nil : departed, releasedLive: releasedLive)
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
@@ -220,7 +223,8 @@ actor Executor {
                                     navigation: fences.inbox.counts, recovery: recovery,
                                     floating: floatOrder.summary, closes: closes.counts, refusals: refusals,
                                     unmatched: unmatched, checkpointFailed: checkpoints?.failed,
-                                    heldArrivals: admissions.count > 0 ? admissions.count : nil)
+                                    heldArrivals: admissions.count > 0 ? admissions.count : nil,
+                                    departed: departed.isEmpty ? nil : departed, releasedLive: releasedLive)
         try? Wire.report(.finished(receipt))
     }
 }

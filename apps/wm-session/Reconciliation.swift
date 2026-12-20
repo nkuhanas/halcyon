@@ -85,9 +85,11 @@ extension Executor {
             requestCut(until)
             return nil
         case .retire(let lost, let since):
+            note(departed: lost, hidden: [], server)
             return try detach(lost, pausing: [], since: since, frames, tx, observingStream: stream,
                               sequence: sequence, pointer: pointer)
         case .suspend(let hidden, let lost, let since):
+            note(departed: lost, hidden: hidden, server)
             return try detach(lost, pausing: hidden, since: since, frames, tx, observingStream: stream,
                               sequence: sequence, pointer: pointer)
         }
@@ -142,6 +144,18 @@ extension Executor {
             }
         }
         return nil
+    }
+
+    /// A window the WM stops managing while the WindowServer still shows it is lost to the owner:
+    /// its number is never rematched while it lives. Trace every departure and count those.
+    private func note(departed lost: Set<ManagedWindow>, hidden: Set<ManagedWindow>, _ server: ServerCut) {
+        let at = Int64(Date().timeIntervalSince1970 * 1000)
+        for w in lost.union(hidden).sorted(by: { $0.alias < $1.alias }) {
+            let live = UInt32(exactly: w.alias).flatMap { server.rows[$0] }.map { $0.onScreen && $0.pid == pid_t(w.process) } ?? false
+            departed.append(DepartureTrace(at: at, window: w.alias, pid: w.process, hidden: hidden.contains(w), onScreen: live))
+            if live && !hidden.contains(w) { releasedLive += 1 }
+        }
+        if departed.count > 16 { departed.removeFirst(departed.count - 16) }
     }
 
     private func detach(_ lost: Set<ManagedWindow>, pausing: Set<ManagedWindow>, since: UInt64,

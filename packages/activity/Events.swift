@@ -18,7 +18,7 @@ package enum ActivityEvent: String, Codable, Sendable {
     case accessNeeded, accessGranted, selectionCancelled, recordingStarted, recordingStopped
     case unverifiedAudio, imageSaved, videoSaved, gifSaved, exportFailed, interruptedFile, actionFailed
     case observerStarted, observerStopped, observationGap, observationPartial
-    case dropped, report
+    case dropped, report, windowReleased
 }
 
 // Retired WM causes such as pauseFailed and fixture stay decodable for older journal rows.

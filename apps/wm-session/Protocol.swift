@@ -78,6 +78,13 @@ package struct DeskTrace: Codable, Sendable, Equatable {
     }
 }
 
+/// A managed window the WM stopped managing. `onScreen` means the WindowServer still showed it.
+package struct DepartureTrace: Codable, Sendable, Equatable {
+    package let at: Int64
+    package let window, pid: UInt64
+    package let hidden, onScreen: Bool
+}
+
 package struct WriterReceipt: Codable, Sendable, Equatable {
     package let writes, frames, visibleSplits: Int
     package let input: OwnerCosts?
@@ -98,6 +105,9 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let outline: OutlineHealth?
     package let trail: [CommandTrace]?
     package let desk: DeskTrace?
+    package let departed: [DepartureTrace]?
+    /// Retired while still on screen: the window is left unmanaged until it closes.
+    package let releasedLive: Int?
 
     package init(writes: Int, frames: Int, visibleSplits: Int = 0, input: OwnerCosts? = nil, stream: Bool = false,
                  interrupted: Bool = false, failure: TrialError? = nil,
@@ -106,7 +116,10 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
                  recovery: Transactions.Recovery? = nil, floating: FloatingOrder.Counts? = nil,
                  closes: CloseWatch.Counts? = nil, refusals: Refusals? = nil,
                  outline: OutlineHealth? = nil, unmatched: Int? = nil, checkpointFailed: Bool? = nil, heldArrivals: Int? = nil,
-                 trail: [CommandTrace]? = nil, desk: DeskTrace? = nil) {
+                 trail: [CommandTrace]? = nil, desk: DeskTrace? = nil, departed: [DepartureTrace]? = nil,
+                 releasedLive: Int? = nil) {
+        self.departed = departed
+        self.releasedLive = releasedLive
         self.trail = trail
         self.desk = desk
         self.writes = writes

@@ -89,6 +89,7 @@ package struct ActivityLine: Equatable, Sendable {
         case .restored: return "Previous layout restored"
         case .checkpoint: return repaired ? "Workspace saving restored" : "Workspace state couldn’t be saved"
         case .floatingOrder: return "Floating order unconfirmed"
+        case .windowReleased: return "Window left unmanaged"
         case .workspaceFeed: return repaired ? "Workspace updates restored" : "Workspace data is stale"
         case .displayGuard: return repaired ? "Display sleep policy restored" : "Sleep policy unconfirmed"
         case .controlFailed: return "Control change unconfirmed"
