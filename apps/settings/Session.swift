@@ -18,6 +18,7 @@ final class Session: NSObject {
     private let files: FilesSettings
     private let keyboard: KeyboardSettings
     private let services: ServiceSettings
+    private let operations: OperationsSettings
 
     private struct DeviceReading: Sendable {
         let input: PointerPreferences
@@ -62,6 +63,7 @@ final class Session: NSObject {
         services = ServiceSettings(model.services, revision: snapshot.revision)
         keyboard = KeyboardSettings(model.keyboard, snapshot)
         files = FilesSettings(model.files, profile: p.id, revision: snapshot.revision)
+        operations = OperationsSettings(model.operations, home: FileManager.default.homeDirectoryForCurrentUser)
         model.status = reading.status
         if unavailable { model.unavailable(profileChanged: false) }
         model.selected = reading.status?.states.firstIndex(where: { $0 != .offline }) ?? 0
@@ -88,6 +90,7 @@ final class Session: NSObject {
 
     func start() {
         services.start()
+        operations.start()
         files.start()
         appearance.observe { [weak self] in self?.model.theme = $0 }
         outline.observe { [weak self] in self?.model.outlined = $0 == .on }
@@ -182,6 +185,7 @@ final class Session: NSObject {
         appearance.refresh()
         outline.refresh()
         if model.section == .files { files.refresh() }
+        if model.section == .operations { operations.refresh() }
         services.refresh()
         keyboard.refresh()
         readings.refresh()

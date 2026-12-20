@@ -35,7 +35,7 @@ assert targets == {
     "InputApp": {"PointerSession"},
     "SettingsUI": {"SuiteModel", "KeyboardPolicy", "DesktopProfile", "PointerPolicy", "HalcyonAppearance", "HalcyonUI"},
     "SettingsApp": {"SuiteLink", "SuiteModel", "KeyboardPolicy", "FileDefaults", "FilesLink", "DesktopProfile", "PointerPolicy", "SettingsUI", "HalcyonActivity", "HalcyonAppearance",
-                    "HalcyonUI", "HalcyonEvents", "HalcyonNotifications"},
+                    "HalcyonUI", "HalcyonEvents", "HalcyonNotifications", "Operations", "Scopes"},
     "InputChecks": {"SuiteModel", "KeyboardPolicy", "DesktopProfile", "PointerPolicy", "PointerSession", "SettingsUI", "HalcyonAppearance",
                     "HalcyonUI", "HalcyonEvents"},
     "HalcyonEvents": set(), "HalcyonActivity": {"HalcyonEvents"}, "ActivityRead": {"HalcyonActivity"},

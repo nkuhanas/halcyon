@@ -78,7 +78,7 @@ let package = Package(
                 path: "packages/settings"),
         .executableTarget(name: "SettingsApp",
                           dependencies: ["SuiteLink", "SuiteModel", "FilesLink", "FileDefaults", "DesktopProfile", "PointerPolicy", "KeyboardPolicy", "SettingsUI", "HalcyonActivity", "HalcyonAppearance",
-                                         "HalcyonUI", "HalcyonEvents", "HalcyonNotifications"], path: "apps/settings"),
+                                         "HalcyonUI", "HalcyonEvents", "HalcyonNotifications", "Operations", "Scopes"], path: "apps/settings"),
         .executableTarget(name: "InputChecks",
                           dependencies: ["SuiteModel", "DesktopProfile", "PointerPolicy", "KeyboardPolicy", "PointerSession", "SettingsUI", "HalcyonAppearance",
                                          "HalcyonUI", "HalcyonEvents"], path: "tests/input"),

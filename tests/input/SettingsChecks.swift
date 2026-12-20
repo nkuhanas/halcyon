@@ -46,6 +46,54 @@ private func fixture(_ palette: DesktopTheme) throws -> Preferences {
     return model
 }
 
+/// halcyond replies as fixtures. Headless checks never open the live socket.
+private func operationsFixture(now: Double) -> OperationsSnapshot {
+    OperationsSnapshot.parse(
+        status: ["version": "0.1.0", "machine": "fixture-mac", "pid": 42,
+                 "contexts": ["personal": ["accounts": [["id": "claude-main", "vendor": "claude", "kind": "subscription"],
+                                                        ["id": "codex-main", "vendor": "codex", "kind": "subscription"]]]]],
+        capacity: ["accounts": [
+            ["context": "personal", "account": "claude-main", "admit": true, "reason": "within reserve",
+             "basis": [["window": "five-hour", "state": "available", "used": 20, "age": 90]]],
+            ["context": "personal", "account": "codex-main", "admit": true, "reason": "report stale or missing: one probe attempt",
+             "basis": [["window": "weekly", "state": "available", "used": 64, "age": 4000]]]]],
+        escalations: ["escalations": [
+            ["id": "esc-1", "kind": "approval", "job": "job-1", "created_at": now - 120,
+             "detail": ["method": "item/commandExecution/requestApproval", "detail": ["command": "make deploy"]]],
+            ["id": "esc-2", "kind": "work-retries-exhausted", "job": "job-2", "created_at": now - 3600, "detail": ["error": "tests failed"]],
+            ["id": "esc-3", "kind": "session-waiting", "session": "ses-1", "created_at": now - 30, "detail": ["message": "Claude needs your input"]]]],
+        sessions: ["sessions": [["id": "ses-1", "scope": "/fixture/scopes/site", "agent": "claude", "attached": false, "waiting": true]]],
+        delegations: ["delegations": [["id": "del-1", "holder": "agent:bot", "ops": "observe,submit", "scopes": "site", "revision": 1, "revoked": 0]]],
+        jobs: ["jobs": [["id": "job-1", "state": "running", "scope": "/fixture/scopes/site", "outcome": NSNull()],
+                        ["id": "job-2", "state": "waiting", "scope": "/fixture/scopes/ops", "outcome": "waiting: work-retries-exhausted"]]],
+        now: now)
+}
+
+@MainActor
+func operationsState() throws {
+    let snapshot = operationsFixture(now: 2_000_000_000)
+    check(snapshot.daemon == "halcyond 0.1.0 · fixture-mac · pid 42", "daemon line")
+    let windows = snapshot.accounts.map { $0.windows.joined() }
+    check(windows[0].contains("20%") && windows[1].contains("unknown") && !windows[1].contains("64%"),
+          "a stale window shows as unknown, never a precise remainder")
+    check(snapshot.escalations.map { $0.answers.map(\.value) } == [["accept", "decline"], ["retry", "cancel"], ["dismiss"]],
+          "answers match each escalation kind")
+    check(snapshot.sessions.first?.scope == "site" && snapshot.sessions.first?.waiting == true && snapshot.delegations.first?.live == true,
+          "sessions and delegations")
+    let m = try fixture(.storm)
+    check(m.operations.snapshot == nil, "absent halcyond shows no reading")
+    var sent: [String] = []
+    m.operations.send = { action in
+        if case .answer(let id, let answer) = action { sent.append("\(id)=\(answer)") }
+    }
+    m.operations.snapshot = snapshot
+    m.section = .operations
+    m.theme = .ivory
+    m.operations.send?(.answer(id: "esc-1", answer: "accept"))
+    check(m.operations.snapshot == snapshot && sent == ["esc-1=accept"], "a theme change keeps the reading; answers go to the host")
+    print("PASS · operations page parsing, stale windows, escalation answers and theme retention")
+}
+
 @MainActor
 func settingsState() throws {
     let m = try fixture(.storm)
@@ -164,6 +212,10 @@ func renderSettings(_ folder: URL) throws {
                         state.count = state.recent.count
                     }
                     m.services.clipboard = state
+                }
+                if page == .operations {
+                    // A populated reading, then halcyond absent.
+                    m.operations.snapshot = sizeIndex == 0 ? operationsFixture(now: 2_000_000_000) : nil
                 }
                 if page == .files {
                     m.files.installed = true

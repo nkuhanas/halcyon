@@ -6,8 +6,8 @@ import PointerPolicy
 
 package enum Section: String, CaseIterable {
     case input = "Input", keyboard = "Keyboard", appearance = "Appearance", desktop = "Workspaces", activity = "Activity", files = "Files"
-    case power = "Power", clipboard = "Clipboard", system = "System"
-    // Keep the existing navigation shortcuts when adding a page.
+    case power = "Power", clipboard = "Clipboard", system = "System", operations = "Operations"
+    // Keep the existing navigation shortcuts when adding a page. ⌘0 is the tenth.
     var number: Int {
         switch self {
         case .input: 1
@@ -19,6 +19,7 @@ package enum Section: String, CaseIterable {
         case .power: 7
         case .clipboard: 8
         case .system: 9
+        case .operations: 0
         }
     }
     var icon: String {
@@ -32,6 +33,7 @@ package enum Section: String, CaseIterable {
         case .power: "bolt"
         case .clipboard: "clipboard"
         case .system: "network"
+        case .operations: "person.2.badge.gearshape"
         }
     }
 }
@@ -63,6 +65,7 @@ package final class Preferences {
     package let banks: [[Int]]
     package let focusFollowsPointer, cursorFollowsWorkspace: Bool
     package let files = FilePreferences()
+    package let operations = OperationsModel()
     package let keyboard = KeyboardEditor()
     package var recent: [ActivityNote] = []
     package var activityMessage: String?

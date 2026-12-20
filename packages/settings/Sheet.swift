@@ -30,6 +30,7 @@ package struct SettingsSheet: View {
                     case .power: PowerPage(model: model.services, ink: ink)
                     case .clipboard: ClipboardPage(model: model.services, ink: ink)
                     case .system: SystemPage(model: model.services, ink: ink)
+                    case .operations: OperationsPage(model: model.operations, ink: ink)
                     }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 20)
