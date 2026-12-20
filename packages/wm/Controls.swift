@@ -84,15 +84,20 @@ package enum Slot {
 package struct FocusStamp: Sendable {
     package let selected: ManagedWindow?
     package let activation: UInt64
-    package init(_ selected: ManagedWindow?, activation: UInt64) {
+    /// Picked in the launcher (D56), stamped with the focus from when it opened. Closing the
+    /// launcher hands activation back, so activation alone never vetoes the choice.
+    package let chosen: Bool
+    package init(_ selected: ManagedWindow?, activation: UInt64, chosen: Bool = false) {
         self.selected = selected
         self.activation = activation
+        self.chosen = chosen
     }
     package func permits(_ command: Command, focused: ManagedWindow?, activation: UInt64) -> Bool {
+        let current = chosen || activation == self.activation
         switch command {
         case .workspace, .window, .launcher: return true
-        case .launch, .open, .terminal: return activation == self.activation && focused == selected
-        default: return activation == self.activation && selected != nil && selected == focused
+        case .launch, .open, .terminal: return chosen || current && focused == selected
+        default: return current && selected != nil && selected == focused
         }
     }
 }

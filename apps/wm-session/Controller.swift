@@ -45,7 +45,7 @@ final class Controller {
     }
     /// Window numbers, most recently focused first. Memory only.
     private var focusOrder: [UInt64] = []
-    private var launcher: (snapshot: LauncherSnapshot, at: UInt64)?
+    private var launcher: (snapshot: LauncherSnapshot, at: UInt64, focus: ManagedWindow?)?
     private var launcherRevision: UInt64 = 0
     private var streaming = false
     private var rail: RailServer?
@@ -283,11 +283,11 @@ final class Controller {
     }
 
     @discardableResult
-    private func input(_ command: Command) -> Bool {
+    private func input(_ command: Command, chosen: FocusStamp? = nil) -> Bool {
         guard !closing, active, !rest.suspended else { return false }
         guard let role = foreground(), role.allows(command) else { return false }
         if case .launcher(let windows) = command { return openLauncher(windows ? .windows : .search) }
-        let focus = FocusStamp(railState?.selection, activation: fences.generation.load(ordering: .acquiring))
+        let focus = chosen ?? FocusStamp(railState?.selection, activation: fences.generation.load(ordering: .acquiring))
         // A quick terminal chord can follow an in-flight selection before
         // its page reaches the bar. Only the matching committed home can
         // receive that launch. No other command inherits this hint.
@@ -337,7 +337,7 @@ final class Controller {
         }
         let snapshot = LauncherSnapshot(mode: mode, revision: launcherRevision, windows: windows)
         guard rail.launcher(snapshot) else { return false }
-        launcher = (snapshot, Clock.now)
+        launcher = (snapshot, Clock.now, state.selection)
         if mode == .windows { sendTitles(Set(windows.map(\.id)), revision: snapshot.revision) }
         return true
     }
@@ -353,7 +353,7 @@ final class Controller {
     /// Only requests against the latest snapshot, within ten minutes, for a
     /// window it listed or a route the profile grants.
     private func launcherRequest(_ request: LauncherRequest) {
-        guard let (snapshot, at) = launcher, request.revision == snapshot.revision,
+        guard let (snapshot, at, focus) = launcher, request.revision == snapshot.revision,
               Clock.now - at < 600 * Clock.second else { return }
         let routes = self.snapshot.profile.routes
         let command: Command?
@@ -375,7 +375,7 @@ final class Controller {
         }
         guard let command else { return }
         launcher = nil
-        input(command)
+        input(command, chosen: FocusStamp(focus, activation: fences.generation.load(ordering: .acquiring), chosen: true))
     }
 
     private func pump() {

@@ -48,6 +48,16 @@ func checkLaunch() throws {
         check(!stamp.permits(action, focused: nil, activation: 4))
     }
     check(!FocusStamp(nil, activation: 9).permits(.close, focused: nil, activation: 9))
+    // A launcher choice survives the launcher handing activation back. Window actions still need that window.
+    let chosen = FocusStamp(r.a, activation: 4, chosen: true)
+    for launch in [Command.open("com.example.app"), .terminal("/"), .launch(.firefox)] {
+        check(chosen.permits(launch, focused: r.b, activation: 6) && !stamp.permits(launch, focused: r.a, activation: 6))
+    }
+    for action in [Command.close, .float, .solo, .fullscreen] {
+        check(chosen.permits(action, focused: r.a, activation: 6))
+        check(!chosen.permits(action, focused: r.b, activation: 6) && !chosen.permits(action, focused: nil, activation: 4))
+    }
+    check(!FocusStamp(nil, activation: 4, chosen: true).permits(.close, focused: nil, activation: 4))
     check(FocusStamp(nil, activation: 9).permits(.launch(.ghostty), focused: nil, activation: 9))
     try r.key(.workspace(1))
     check(try !origin.resolve(on: r.desk, tick: 6, intent: 9, activation: 4).1)

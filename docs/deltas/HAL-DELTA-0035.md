@@ -42,6 +42,8 @@ The owner reported that chords did not edit the query: the app underneath stayed
 
 At the owner's request, bar `b024455a3281` draws the launcher in the Rooftops design language of the other panels.
 
+The owner reported that launching Slack did nothing. The WM recorded two launches withheld for focus: the launcher's own close changed activation after the WM stamped the request. Launcher requests now carry the focus from when it opened, marked as an explicit choice.
+
 ## Open
 
 The proposal's stages, deployment and the keyboard map change each need owner approval. Stages 1–3 and the map bindings are built and deployed for review, not accepted. The `!` and `:` prefixes, the `Cmd+Tab` release behavior, and what Enter does on calculator, clipboard and terminal rows are proposal defaults, not decisions.

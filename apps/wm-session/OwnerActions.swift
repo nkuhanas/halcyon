@@ -112,7 +112,7 @@ extension Executor {
                 try target.requestClose {
                     try frames.grant.check(target)
                     guard self.intent == sample.sequence, self.foreground == current,
-                          self.activation == sample.focus.activation, target.ownsFocus() else {
+                          sample.focus.chosen || self.activation == sample.focus.activation, target.ownsFocus() else {
                         throw WMFailure.focusChanged
                     }
                     dispatched = true
