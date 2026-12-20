@@ -136,6 +136,19 @@ package enum ScopeRegistry {
         return id
     }
 
+    /// The whole Context file: scopes, accounts, credential routes and capacity settings. Holds no secrets.
+    package static func settings(_ id: String, _ machine: ScopeMachine) throws -> [String: Any] {
+        try document(id, machine).top
+    }
+
+    /// Changes one top-level setting other than `scopes` and `version`.
+    package static func update(_ id: String, _ key: String, _ machine: ScopeMachine, _ change: (Any?) throws -> Any?) throws {
+        guard key != "scopes", key != "version" else { throw ScopeError("\(key) is not a setting") }
+        var top = try document(id, machine).top
+        top[key] = try change(top[key])
+        try write(top, id, machine)
+    }
+
     private static func document(_ id: String, _ machine: ScopeMachine) throws
         -> (top: [String: Any], scopes: [[String: Any]]) {
         let file = folder(machine).appending(path: id + ".json")

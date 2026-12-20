@@ -1,0 +1,375 @@
+import Darwin
+import Foundation
+import Operations
+import Scopes
+
+// Operations commands: jobs, sessions, escalations, responsibilities, policy, delegations, capacity,
+// accounts, evidence and snapshots, all through this machine's halcyond.
+
+let operationsUsage = """
+           halcyon status [--json]
+           halcyon run <scope> --prompt <text> [--agent claude|codex|claude,codex] [--env worktree|checkout|host]
+                       [--claim <name>]... [--model <m>] [--deadline <2h>] [--after <10m>] [--mode <claude mode>]
+                       [--sandbox <codex sandbox>] [--approval <codex approval>] [--on-uncertain retry|escalate]
+                       [--reason <why>] [--idempotency <key>]
+           halcyon jobs [--all] · halcyon job show|cancel|pause|resume <job> · halcyon job edit <job> [--prompt <t>] [--expected <rev>]
+           halcyon escalations [--all] · halcyon answer <escalation> <answer> [--text <t>]
+           halcyon responsibility add <scope> --prompt <t> [--cron "<m h d M w>"] [--zone <tz>] [--agent <a>] [--env <e>]
+                       [--overlap skip|buffer|cancel|allow] [--catchup <1h>] [--jitter <5m>] [--claim <name>]...
+           halcyon responsibilities · halcyon responsibility fire|pause|resume|remove <id>
+           halcyon policy show <scope> · halcyon policy set <scope> <key>=<value>... [--expected <rev>]
+           halcyon delegation issue <agent:name|identity:scope> --context <id> --ops <a,b> --scopes <x,y|*> [--expires <7d>]
+           halcyon delegations · halcyon delegation revoke <id>
+           halcyon capacity · halcyon capacity set <context> [--five-hour <70>] [--weekly <80>] [--switching on|off]
+           halcyon account add <context> <id> --vendor claude|codex --kind subscription|api-key [--home <path>] [--no-background]
+           halcyon account list · halcyon account status <context> <id> · halcyon account login <context> <id>
+           halcyon open <scope> [--agent claude|codex|shell] [--account <id>] [--detach]
+           halcyon sessions [--all] · halcyon attach <session> · halcyon close <session>
+           halcyon evidence <job|attempt|session> | --since <1d> · halcyon snapshot [--to <folder>]
+    Agents enrolled with a delegation pass --key-file <path> or set HALCYON_KEY_FILE.
+
+"""
+
+func duration(_ text: String) throws -> Double {
+    let units: [Character: Double] = ["s": 1, "m": 60, "h": 3600, "d": 86400]
+    guard let unit = text.last, let scale = units[unit], let value = Double(text.dropLast()), value >= 0 else {
+        throw ScopeError("durations look like 30s, 10m, 2h or 7d")
+    }
+    return value * scale
+}
+
+func options(_ name: String, _ args: inout [String]) throws -> [String] {
+    var out: [String] = []
+    while let value = try option(name, &args) { out.append(value) }
+    return out
+}
+
+func flag(_ name: String, _ args: inout [String]) -> Bool {
+    defer { args.removeAll { $0 == name } }
+    return args.contains(name)
+}
+
+func call(_ machine: ScopeMachine, _ method: String, _ params: [String: Any], key: String?) throws -> [String: Any] {
+    var params = params
+    if let key { params["key"] = key }
+    return try WireClient(socket: Wire.socket(machine.settings)).call(method, params)
+}
+
+func table(_ rows: [[String]]) {
+    guard let first = rows.first else { return }
+    let widths = first.indices.map { column in rows.map { $0[column].count }.max() ?? 0 }
+    for row in rows {
+        print(zip(row, widths).enumerated().map { $0.offset == row.count - 1 ? $0.element.0 : $0.element.0.padding(toLength: $0.element.1, withPad: " ", startingAt: 0) }
+            .joined(separator: "  "))
+    }
+}
+
+func ago(_ value: Any?) -> String {
+    guard let t = (value as? NSNumber)?.doubleValue else { return "—" }
+    let s = Int(Date().timeIntervalSince1970 - t)
+    return s < 60 ? "\(s)s ago" : s < 3600 ? "\(s / 60)m ago" : s < 86400 ? "\(s / 3600)h ago" : "\(s / 86400)d ago"
+}
+
+func text(_ value: Any?) -> String {
+    switch value {
+    case nil, is NSNull: "—"
+    case let string as String: string
+    default: "\(value!)"
+    }
+}
+
+/// Replaces the CLI with `tmux attach`, outside any tmux the caller is in.
+func attach(_ session: String) -> Never {
+    unsetenv("TMUX")
+    exec(["tmux", "-L", ProcessInfo.processInfo.environment["HALCYON_TMUX"] ?? "halcyon", "attach-session", "-t", "=\(session)"])
+    FileHandle.standardError.write(Data("halcyon: cannot run tmux\n".utf8))
+    exit(2)
+}
+
+/// Replaces this process; returns only on failure.
+func exec(_ arguments: [String]) {
+    let argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
+    execvp(arguments[0], argv)
+}
+
+func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home: String) throws -> Int32? {
+    let keyFile = try option("--key-file", &args) ?? ProcessInfo.processInfo.environment["HALCYON_KEY_FILE"]
+    let key = try keyFile.map { try String(contentsOfFile: $0, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) }
+    func send(_ method: String, _ params: [String: Any] = [:]) throws -> [String: Any] { try call(machine, method, params, key: key) }
+    func receipt(_ reply: [String: Any], _ success: String) throws -> Int32 {
+        if json { try emit(reply); return 0 }
+        let state = reply["receipt"] as? String ?? "verified"
+        print(["admitted", "verified"].contains(state) ? success : "\(state): \(success)")
+        return ["admitted", "verified", "superseded"].contains(state) ? 0 : 1
+    }
+
+    switch (args.first, args.dropFirst().first) {
+    case ("status", _):
+        let reply = try send("status")
+        if json { try emit(reply); return 0 }
+        print("halcyond \(text(reply["version"])) · protocol \(text(reply["protocol"])) · \(text(reply["machine"])) · pid \(text(reply["pid"]))")
+        for (id, value) in (reply["contexts"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let context = value as? [String: Any] ?? [:]
+            let accounts = (context["accounts"] as? [[String: Any]] ?? []).map { text($0["id"]) }.joined(separator: ", ")
+            print("  \(id): generation \(text(context["generation"])), journal \(text(context["journal"]))\(context["readOnly"] as? Bool == true ? ", read-only" : "") · accounts \(accounts.isEmpty ? "none" : accounts)")
+        }
+        let runners = reply["runners"] as? [[String: Any]] ?? []
+        print("Runners: \(runners.isEmpty ? "none" : runners.map { "\(text($0["id"])) \(text($0["state"])) pid \(text($0["pid"]))" }.joined(separator: "; "))")
+        print("Sessions: \(text(reply["sessions"]))")
+        for limit in reply["limits"] as? [[String: Any]] ?? [] {
+            print("Limit \(text(limit["account"])) \(text(limit["window"])): \(text(limit["state"]))\((limit["used"] as? NSNumber).map { " \(Int($0.doubleValue))%" } ?? ""), \(limit["stale"] as? Bool == true ? "stale, " : "")observed \(ago(limit["observed_at"])) by \(text(limit["source"]))")
+        }
+        for entry in reply["recent"] as? [[String: Any]] ?? [] {
+            print("Recent: \(ago(entry["at"])) \(text(entry["principal"])) \(text(entry["kind"])) \(text(entry["subject"]))")
+        }
+        for entry in reply["errors"] as? [[String: Any]] ?? [] {
+            print("Error: \(ago(entry["at"])) \(text(entry["kind"])) \(text(entry["subject"])) \(jsonText(entry["data"] ?? [:]).prefix(160))")
+        }
+    case ("run", _):
+        let prompt = try option("--prompt", &args), agent = try option("--agent", &args) ?? "claude"
+        let env = try option("--env", &args) ?? "worktree", claims = try options("--claim", &args)
+        let model = try option("--model", &args), deadline = try option("--deadline", &args), after = try option("--after", &args)
+        let mode = try option("--mode", &args), sandbox = try option("--sandbox", &args), approval = try option("--approval", &args)
+        let uncertain = try option("--on-uncertain", &args), reason = try option("--reason", &args) ?? "requested from the CLI"
+        let idempotency = try option("--idempotency", &args)
+        guard args.count == 2, let prompt else { throw Usage() }
+        var overrides: [String: Any] = [:]
+        if let mode { overrides["claudeMode"] = mode }
+        if let sandbox { overrides["codexSandbox"] = sandbox }
+        if let approval { overrides["codexApproval"] = approval }
+        var params: [String: Any] = ["scope": args[1], "prompt": prompt, "agents": agent.split(separator: ",").map(String.init),
+                                     "environment": env, "claims": claims, "overrides": overrides, "reason": reason]
+        if let model { params["model"] = model }
+        if let deadline { params["deadline"] = try duration(deadline) }
+        if let after { params["after"] = try duration(after) }
+        if let uncertain { params["onUncertain"] = uncertain }
+        if let idempotency { params["idempotency"] = idempotency }
+        let reply = try send("job.submit", params)
+        return try receipt(reply, "Job \(text(reply["job"])) in \(text(reply["context"]))")
+    case ("jobs", _):
+        let reply = try send("jobs.list", ["all": flag("--all", &args)])
+        if json { try emit(reply); return 0 }
+        table([["JOB", "STATE", "AGENTS", "ENV", "SCOPE", "CREATED", "OUTCOME"]] + (reply["jobs"] as? [[String: Any]] ?? []).map {
+            [text($0["id"]), text($0["state"]), text($0["agents"]), text($0["environment"]), URL(filePath: text($0["scope"])).lastPathComponent,
+             ago($0["created_at"]), String(text($0["outcome"]).prefix(70))]
+        })
+    case ("job", "show"):
+        guard args.count == 3 else { throw Usage() }
+        let reply = try send("job.show", ["job": args[2]])
+        if json { try emit(reply); return 0 }
+        let job = reply["job"] as? [String: Any] ?? [:]
+        print("\(text(job["id"])) · \(text(job["state"])) · \(text(job["outcome"]))")
+        print("  scope \(text(job["scope"])) · \(text(job["environment"])) · agents \(text(job["agents"])) · revision \(text(job["revision"]))")
+        print("  by \(text(job["principal"])) (\(text(job["via"]))): \(text(job["reason"]))")
+        print("  retries: work \(text(job["work_retries"])), infrastructure \(text(job["infra_retries"]))")
+        print("  instruction: \(text(job["instruction"]).prefix(300))")
+        for attempt in reply["attempts"] as? [[String: Any]] ?? [] {
+            print("  attempt \(text(attempt["id"])): \(text(attempt["state"])) on \(text(attempt["account"])) (reported \(text(attempt["reported_account"]))) · session \(text(attempt["session"])) · \(text(attempt["error"]))")
+            print("    evidence \(text(attempt["evidence"]))")
+        }
+        for escalation in reply["escalations"] as? [[String: Any]] ?? [] {
+            print("  escalation \(text(escalation["id"])): \(text(escalation["kind"])) \(text(escalation["state"])) \(text(escalation["answer"]))")
+        }
+    case ("job", let verb?) where ["cancel", "pause", "resume"].contains(verb):
+        guard args.count == 3 else { throw Usage() }
+        return try receipt(try send("job.\(verb)", ["job": args[2]]), "\(verb.capitalized) \(args[2])")
+    case ("job", "edit"):
+        let prompt = try option("--prompt", &args), expected = try option("--expected", &args)
+        guard args.count == 3 else { throw Usage() }
+        var params: [String: Any] = ["job": args[2]]
+        if let prompt { params["prompt"] = prompt }
+        if let expected, let value = Int(expected) { params["expected"] = value }
+        let reply = try send("job.edit", params)
+        return try receipt(reply, "Edited \(args[2]), revision \(text(reply["revision"]))")
+    case ("escalations", _):
+        let reply = try send("escalations.list", ["all": flag("--all", &args)])
+        if json { try emit(reply); return 0 }
+        table([["ESCALATION", "KIND", "STATE", "FOR", "RAISED", "DETAIL"]] + (reply["escalations"] as? [[String: Any]] ?? []).map {
+            [text($0["id"]), text($0["kind"]), text($0["state"]), text($0["job"] ?? $0["session"]), ago($0["created_at"]),
+             String(jsonText($0["detail"] ?? [:]).prefix(90))]
+        })
+    case ("answer", _):
+        let reply = try option("--text", &args)
+        guard args.count == 3 else { throw Usage() }
+        var params: [String: Any] = ["id": args[1], "answer": args[2]]
+        if let reply { params["text"] = reply }
+        return try receipt(try send("escalation.answer", params), "Answered \(args[1]): \(args[2])")
+    case ("responsibility", "add"):
+        let prompt = try option("--prompt", &args), cron = try option("--cron", &args), zone = try option("--zone", &args)
+        let agent = try option("--agent", &args) ?? "claude", env = try option("--env", &args) ?? "worktree"
+        let overlap = try option("--overlap", &args) ?? "skip", catchup = try option("--catchup", &args), jitter = try option("--jitter", &args)
+        let claims = try options("--claim", &args)
+        guard args.count == 3, let prompt else { throw Usage() }
+        var params: [String: Any] = ["scope": args[2], "prompt": prompt, "trigger": cron ?? "manual", "agents": agent.split(separator: ",").map(String.init),
+                                     "environment": env, "overlap": overlap, "claims": claims]
+        if let zone { params["zone"] = zone }
+        if let catchup { params["catchup"] = try duration(catchup) }
+        if let jitter { params["jitter"] = try duration(jitter) }
+        let reply = try send("responsibility.add", params)
+        return try receipt(reply, "Responsibility \(text(reply["responsibility"]))")
+    case ("responsibilities", _):
+        let reply = try send("responsibilities.list")
+        if json { try emit(reply); return 0 }
+        table([["RESPONSIBILITY", "SCOPE", "TRIGGER", "ZONE", "OVERLAP", "PAUSED", "NEXT", "LAST FIRE"]] + (reply["responsibilities"] as? [[String: Any]] ?? []).map {
+            let fire = ($0["fires"] as? [[String: Any]])?.first
+            return [text($0["id"]), URL(filePath: text($0["scope"])).lastPathComponent, text($0["trigger"]), text($0["zone"]), text($0["overlap"]),
+                    ($0["paused"] as? NSNumber)?.intValue == 1 ? "yes" : "no",
+                    ($0["next"] as? NSNumber).map { ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: $0.doubleValue)) } ?? "manual",
+                    fire.map { "\(text($0["outcome"]))" } ?? "—"]
+        })
+    case ("responsibility", let verb?) where ["fire", "pause", "resume", "remove"].contains(verb):
+        guard args.count == 3 else { throw Usage() }
+        let method = verb == "resume" ? "responsibility.pause" : "responsibility.\(verb)"
+        let reply = try send(method, ["id": args[2], "paused": verb == "pause"])
+        return try receipt(reply, verb == "fire" ? "Fired \(args[2]): job \(text(reply["job"]))" : "\(verb.capitalized)d \(args[2])")
+    case ("policy", "show"):
+        guard args.count == 3 else { throw Usage() }
+        let reply = try send("policy.show", ["scope": args[2]])
+        if json { try emit(reply); return 0 }
+        print("\(text(reply["scope"])) · revision \(text(reply["revision"]))")
+        for (key, value) in (reply["policy"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) { print("  \(key) = \(jsonText(value))") }
+    case ("policy", "set"):
+        let expected = try option("--expected", &args)
+        guard args.count >= 4 else { throw Usage() }
+        var changes: [String: Any] = [:]
+        for pair in args.dropFirst(3) {
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { throw Usage() }
+            changes[parts[0]] = parts[0] == "routes" ? parts[1].split(separator: ",").map(String.init)
+                : parts[0] == "approvalWait" ? try duration(parts[1]) as Any : parts[1]
+        }
+        var params: [String: Any] = ["scope": args[2], "changes": changes]
+        if let expected, let value = Int(expected) { params["expected"] = value }
+        let reply = try send("policy.set", params)
+        return try receipt(reply, "Policy revision \(text(reply["revision"]))")
+    case ("delegation", "issue"):
+        let context = try option("--context", &args), ops = try option("--ops", &args), scopes = try option("--scopes", &args)
+        let expires = try option("--expires", &args)
+        guard args.count == 3, let context, let ops, let scopes else { throw Usage() }
+        var params: [String: Any] = ["holder": args[2], "context": context, "ops": ops.split(separator: ",").map(String.init),
+                                     "scopes": scopes.split(separator: ",").map(String.init)]
+        if let expires { params["expires"] = try duration(expires) }
+        let reply = try send("delegation.issue", params)
+        if json { try emit(reply); return 0 }
+        print("Delegation \(text(reply["delegation"])) for \(args[2])")
+        if let file = reply["keyFile"] as? String { print("  key file: \(file) — hand it to the agent; it passes --key-file or HALCYON_KEY_FILE") }
+    case ("delegations", _):
+        let reply = try send("delegations.list")
+        if json { try emit(reply); return 0 }
+        table([["DELEGATION", "HOLDER", "OPS", "SCOPES", "REVISION", "STATE", "EXPIRES"]] + (reply["delegations"] as? [[String: Any]] ?? []).map {
+            [text($0["id"]), text($0["holder"]), text($0["ops"]), text($0["scopes"]), text($0["revision"]),
+             ($0["revoked"] as? NSNumber)?.intValue == 1 ? "revoked" : "live",
+             ($0["expires"] as? NSNumber).map { ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: $0.doubleValue)) } ?? "standing"]
+        })
+    case ("delegation", "revoke"):
+        guard args.count == 3 else { throw Usage() }
+        return try receipt(try send("delegation.revoke", ["id": args[2]]), "Revoked \(args[2])")
+    case ("capacity", "set"):
+        let five = try option("--five-hour", &args), weekly = try option("--weekly", &args), switching = try option("--switching", &args)
+        guard args.count == 3 else { throw Usage() }
+        try ScopeRegistry.update(args[2], "capacity", machine) { old in
+            var capacity = old as? [String: Any] ?? [:]
+            var reserve = capacity["reserve"] as? [String: Any] ?? [:]
+            if let five, let value = Double(five) { reserve["five-hour"] = value }
+            if let weekly, let value = Double(weekly) { reserve["weekly"] = value }
+            capacity["reserve"] = reserve
+            if let switching { capacity["switching"] = switching == "on" }
+            return capacity
+        }
+        print("Capacity settings for \(args[2]) saved")
+    case ("capacity", _):
+        let reply = try send("capacity.show")
+        if json { try emit(reply); return 0 }
+        for account in reply["accounts"] as? [[String: Any]] ?? [] {
+            print("\(text(account["context"]))/\(text(account["account"])) (\(text(account["vendor"]))): \(account["admit"] as? Bool == true ? "admits" : "holds") background work — \(text(account["reason"]))")
+            for window in account["basis"] as? [[String: Any]] ?? [] {
+                print("  \(text(window["window"])): \(text(window["state"]))\((window["used"] as? NSNumber).map { " \(Int($0.doubleValue))%" } ?? ""), \(text(window["age"]))s old, from \(text(window["source"]))")
+            }
+        }
+    case ("account", "add"):
+        let vendor = try option("--vendor", &args), kind = try option("--kind", &args), path = try option("--home", &args)
+        let background = !flag("--no-background", &args)
+        guard args.count == 4, let vendor, let kind else { throw Usage() }
+        guard Account.vendors.contains(vendor), Account.kinds.contains(kind) else { throw ScopeError("vendor is claude or codex; kind is subscription or api-key") }
+        guard ScopeName.valid(args[3], limit: 32) else { throw ScopeError("an account ID is up to 32 lowercase letters, digits and hyphens") }
+        try ScopeRegistry.update(args[2], "accounts", machine) { old in
+            var accounts = old as? [[String: Any]] ?? []
+            guard !accounts.contains(where: { $0["id"] as? String == args[3] }) else { throw ScopeError("account \(args[3]) exists") }
+            var entry: [String: Any] = ["id": args[3], "vendor": vendor, "kind": kind, "background": background]
+            if let path { entry["home"] = path }
+            accounts.append(entry)
+            return accounts
+        }
+        print("Added \(args[3]) to \(args[2])\(path == nil ? ", using the vendor's default home" : "")")
+    case ("account", "list"):
+        var rows = [["CONTEXT", "ACCOUNT", "VENDOR", "KIND", "BACKGROUND", "HOME"]]
+        for id in try ScopeRegistry.contexts(machine).keys.sorted() {
+            for account in (try ScopeRegistry.settings(id, machine)["accounts"] as? [[String: Any]] ?? []).compactMap(Account.init) {
+                rows.append([id, account.id, account.vendor, account.kind, account.background ? "yes" : "no", account.home ?? "vendor default"])
+            }
+        }
+        table(rows)
+    case ("account", "status"):
+        guard args.count == 4 else { throw Usage() }
+        let reply = try send("account.status", ["context": args[2], "account": args[3]])
+        if json { try emit(reply); return 0 }
+        print("\(args[3]): \(reply["signedIn"] as? Bool == true ? "signed in" : "not signed in") (\(text(reply["checkedWith"])))")
+    case ("account", "login"):
+        guard args.count == 4 else { throw Usage() }
+        guard let account = (try ScopeRegistry.settings(args[2], machine)["accounts"] as? [[String: Any]] ?? []).compactMap(Account.init)
+            .first(where: { $0.id == args[3] }) else { throw ScopeError("no account \(args[3]) in \(args[2])") }
+        for (name, value) in account.variables(expanding: home) { setenv(name, value, 1) }
+        let command = account.vendor == "claude" ? "claude auth login" : "codex login"
+        print("A shell for \(args[2])/\(args[3]). Sign in with `\(command)`, then exit. Halcyon never sees the credential.")
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        exec([shell, "-l"])
+        throw ScopeError("cannot start \(shell)")
+    case ("open", _):
+        let agent = try option("--agent", &args) ?? "claude", account = try option("--account", &args)
+        let detach = flag("--detach", &args)
+        guard args.count == 2 else { throw Usage() }
+        var params: [String: Any] = ["scope": args[1], "agent": agent]
+        if let account { params["account"] = account }
+        let reply = try send("session.open", params)
+        if json { try emit(reply); return 0 }
+        let session = text(reply["session"])
+        if detach || isatty(1) == 0 {
+            print("Session \(session) · attach with `halcyon attach \(session)`")
+            return 0
+        }
+        attach(session)
+    case ("sessions", _):
+        let reply = try send("sessions.list", ["all": flag("--all", &args)])
+        if json { try emit(reply); return 0 }
+        table([["SESSION", "STATE", "AGENT", "ACCOUNT", "SCOPE", "STARTED", "ATTACHED", "WAITING"]] + (reply["sessions"] as? [[String: Any]] ?? []).map {
+            [text($0["id"]), text($0["state"]), text($0["agent"]), text($0["account"]), URL(filePath: text($0["scope"])).lastPathComponent, ago($0["started_at"]),
+             $0["attached"] as? Bool == true ? "yes" : "no", $0["waiting"] as? Bool == true ? "yes" : "no"]
+        })
+    case ("attach", _):
+        guard args.count == 2 else { throw Usage() }
+        attach(args[1])
+    case ("close", _):
+        guard args.count == 2 else { throw Usage() }
+        return try receipt(try send("session.close", ["session": args[1]]), "Closed \(args[1])")
+    case ("evidence", _):
+        let since = try option("--since", &args)
+        var params: [String: Any] = [:]
+        if let since { params["since"] = Date().timeIntervalSince1970 - (try duration(since)) }
+        else {
+            guard args.count == 2 else { throw Usage() }
+            let id = args[1]
+            params[id.hasPrefix("ses-") ? "session" : id.contains("-a") && id.split(separator: "-").count == 3 ? "attempt" : "job"] = id
+        }
+        let reply = try send("evidence.bundle", params)
+        if json { try emit(reply); return 0 }
+        print("Bundle: \(text(reply["path"]))")
+    case ("snapshot", _):
+        let to = try option("--to", &args)
+        let reply = try send("snapshot", to.map { ["to": folder($0).path] } ?? [:])
+        if json { try emit(reply); return 0 }
+        print("Snapshot: \(text(reply["path"]))")
+    default:
+        return nil
+    }
+    return 0
+}

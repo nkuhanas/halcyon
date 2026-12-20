@@ -4,7 +4,7 @@ import Foundation
 /// Never persist an Error description, title, filename, argument or arbitrary message.
 // observer is retired. It stays so older journal rows still decode.
 package enum Product: String, Codable, CaseIterable, Sendable {
-    case wm, bar, capture, preview, shadow, observer, profile, activity, input, settings, files
+    case wm, bar, capture, preview, shadow, observer, profile, activity, input, settings, files, operations
 }
 
 package enum Severity: String, Codable, CaseIterable, Sendable {
@@ -19,6 +19,7 @@ package enum ActivityEvent: String, Codable, Sendable {
     case unverifiedAudio, imageSaved, videoSaved, gifSaved, exportFailed, interruptedFile, actionFailed
     case observerStarted, observerStopped, observationGap, observationPartial
     case dropped, report, windowReleased
+    case jobStarted, jobEnded, escalationRaised, limitChanged
 }
 
 // Retired WM causes such as pauseFailed and fixture stay decodable for older journal rows.

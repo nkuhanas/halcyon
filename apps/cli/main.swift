@@ -1,8 +1,8 @@
 import Foundation
 import Scopes
 
-// `halcyon`, the operations CLI. Stage 1 covers Contexts and scopes on this machine only (D57).
-// Git runs with the caller's own environment, so the owner's identity and commit signing apply.
+// `halcyon`, the operations CLI (D57). Contexts and scopes work without a daemon; everything else goes
+// through this machine's halcyond. Git runs with the caller's own environment, so the owner's identity applies.
 
 let usage = """
     usage: halcyon context new <id>
@@ -15,7 +15,7 @@ let usage = """
            halcyon scope assign <path> --context <id>
            halcyon scope unassign <path>
 
-    """
+    """ + operationsUsage
 
 struct Usage: Error {}
 
@@ -39,6 +39,7 @@ let git: GitRunner = { arguments, directory in
 }
 
 func emit(_ object: [String: Any]) throws {
+    guard JSONSerialization.isValidJSONObject(object) else { throw ScopeError("the reply is not JSON") }
     let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
     FileHandle.standardOutput.write(data + Data("\n".utf8))
 }
@@ -191,7 +192,8 @@ func run(_ arguments: [String]) throws -> Int32 {
         let id = try ScopeRegistry.unassign(folder(args[2]), machine)
         print("Removed \(args[2]) from \(id)")
     default:
-        throw Usage()
+        guard let status = try operations(&args, json: json, machine: machine, home: home) else { throw Usage() }
+        return status
     }
     return 0
 }

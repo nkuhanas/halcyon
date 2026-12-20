@@ -51,7 +51,7 @@ assert targets == {
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"SuiteModel", "DesktopProfile", "NativeBar", "BarChild"},
     "LauncherCore": set(), "LauncherChecks": {"LauncherCore"},
-    "Scopes": set(), "HalcyonCLI": {"Scopes"}, "ScopeChecks": {"Scopes"},
+    "Scopes": set(), "HalcyonCLI": {"Scopes", "Operations"}, "Operations": set(), "Halcyond": {"Scopes", "Operations", "HalcyonActivity"}, "OperationsChecks": {"Operations", "Scopes"}, "ScopeChecks": {"Scopes"},
     "StatusBar": {"MachineServices", "SuiteModel", "SuiteLink", "LauncherCore", "Scopes", "FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
     "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},

@@ -1,0 +1,629 @@
+import Darwin
+import Foundation
+import Operations
+import Scopes
+
+// Offline checks for agent operations (D57): the engine, admission, schedules and delegations,
+// then the real halcyond against fixture agents in a temporary home, with its own tmux socket.
+// No live desktop, network, real agent or credential is used. The same binary is the fixture agent.
+
+struct Failure: Error, CustomStringConvertible { let description: String }
+
+func require(_ condition: @autoclosure () throws -> Bool, _ message: @autoclosure () -> String) throws {
+    guard try condition() else { throw Failure(description: message()) }
+}
+
+func fails(_ message: String, _ body: () throws -> Void) throws {
+    do { try body() } catch { return }
+    throw Failure(description: "expected a failure: \(message)")
+}
+
+func wait(_ what: String, _ seconds: Double = 20, _ condition: () throws -> Bool) throws {
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+        if (try? condition()) == true { return }
+        usleep(100_000)
+    }
+    throw Failure(description: "timed out waiting for \(what)")
+}
+
+// MARK: Fixture agents
+
+func plan(_ text: String) -> String {
+    guard let range = text.range(of: "FIXTURE:") else { return "succeed" }
+    let spec = text[range.upperBound...].split(separator: " ").first.map(String.init) ?? "succeed"
+    let attempt = ProcessInfo.processInfo.environment["HALCYON_ATTEMPT"].flatMap { $0.split(separator: "-").last.map(String.init) } ?? "a1"
+    for part in spec.split(separator: ",") where part.contains("=") {
+        let pair = part.split(separator: "=")
+        if pair[0] == attempt { return String(pair[1]) }
+    }
+    return spec.contains("=") ? "succeed" : spec
+}
+
+func say(_ value: [String: Any]) {
+    print(jsonText(value))
+    fflush(stdout)
+}
+
+func home() -> String { ProcessInfo.processInfo.environment["HOME"] ?? "" }
+
+func shell(_ arguments: [String], cwd: String) {
+    let task = Process()
+    task.executableURL = URL(filePath: "/usr/bin/env")
+    task.arguments = arguments
+    task.currentDirectoryURL = URL(filePath: cwd)
+    task.standardOutput = FileHandle.nullDevice
+    task.standardError = FileHandle.nullDevice
+    try? task.run()
+    task.waitUntilExit()
+}
+
+func fakeClaude() -> Never {
+    var prompt = ""
+    while let line = readLine() {
+        let message = jsonObject(line)
+        let content = ((message["message"] as? [String: Any])?["content"] as? [[String: Any]]) ?? []
+        prompt += content.compactMap { $0["text"] as? String }.joined()
+    }
+    let mode = plan(prompt)
+    let session = UUID().uuidString.lowercased()
+    let cwd = FileManager.default.currentDirectoryPath
+    say(["type": "system", "subtype": "init", "session_id": session, "claude_code_version": "fixture",
+         "apiKeySource": mode == "mismatch" ? "ANTHROPIC_API_KEY" : ProcessInfo.processInfo.environment["FAKE_KEY_SOURCE"] ?? "none"])
+    let folder = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"] ?? home() + "/.claude"
+    let transcript = ClaudeStream.transcript(folder: folder, cwd: cwd, session: session)
+    try? FileManager.default.createDirectory(atPath: (transcript as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try? Data((jsonText(["prompt": prompt, "mode": mode]) + "\n").utf8).write(to: URL(filePath: transcript))
+    let result = { (error: Bool, text: String) in
+        say(["type": "result", "subtype": error ? "error_during_execution" : "success", "is_error": error, "result": text,
+             "session_id": session, "permission_denials": [], "total_cost_usd": 0])
+    }
+    switch mode {
+    case "commit-crash":
+        try? "work\n".write(toFile: cwd + "/work.txt", atomically: true, encoding: .utf8)
+        shell(["git", "add", "work.txt"], cwd: cwd)
+        shell(["git", "commit", "-q", "-m", "fixture work"], cwd: cwd)
+        try? "outside\n".write(toFile: home() + "/outside.txt", atomically: true, encoding: .utf8)
+        try? "half\n".write(toFile: cwd + "/half.txt", atomically: true, encoding: .utf8)
+        exit(3)
+    case "limit":
+        // Resets in seconds, so later checks on this account are not held.
+        say(["type": "rate_limit_event", "rate_limit_info": ["status": "rejected", "rateLimitType": "five_hour", "resetsAt": Date().timeIntervalSince1970 + 3]])
+        result(true, "Claude usage limit reached. Your limit will reset at 5pm")
+    case "hang":
+        while !FileManager.default.fileExists(atPath: home() + "/release") { usleep(100_000) }
+        result(false, "released")
+    case "whoami":
+        let socket = Wire.socket(URL(filePath: home()).appending(path: "Library/Application Support/Halcyon/Agents"))
+        var record: [String: Any] = [:]
+        if let client = try? WireClient(socket: socket) {
+            record["ping"] = (try? client.call("ping"))?["principal"] ?? NSNull()
+            do { _ = try client.call("job.submit", ["scope": "site", "prompt": "escalate myself"]); record["submit"] = "admitted" }
+            catch { record["submit"] = "\(error)" }
+        }
+        try? jsonText(record).write(toFile: home() + "/whoami.json", atomically: true, encoding: .utf8)
+        result(false, "done")
+    case "mismatch":
+        sleep(30)
+    default:
+        say(["type": "rate_limit_event", "rate_limit_info": ["status": "allowed", "rateLimitType": "five_hour", "utilization": 0.2,
+                                                              "resetsAt": Date().timeIntervalSince1970 + 3600]])
+        result(false, "done")
+    }
+    exit(0)
+}
+
+func fakeCodex() -> Never {
+    var thread = ""
+    var pendingApproval = false
+    while let line = readLine() {
+        let message = jsonObject(line)
+        let id = message["id"]
+        let params = message["params"] as? [String: Any] ?? [:]
+        if message["method"] == nil, let id = id as? Int, id == 900 {
+            let decision = (message["result"] as? [String: Any])?["decision"] as? String
+            say(["method": "turn/completed", "params": ["threadId": thread, "turn": ["id": "t1", "status": decision == "accept" ? "completed" : "failed",
+                                                                                     "error": decision == "accept" ? NSNull() as Any : ["message": "declined"] as Any]]])
+            pendingApproval = false
+            continue
+        }
+        guard let method = message["method"] as? String, let id else { continue }
+        switch method {
+        case "initialize": say(["id": id, "result": ["userAgent": "fixture"]])
+        case "account/read":
+            say(["id": id, "result": ["account": ["type": ProcessInfo.processInfo.environment["FAKE_CODEX_ACCOUNT"] ?? "chatgpt", "email": "fixture", "planType": "plus"],
+                                      "requiresOpenaiAuth": true]])
+        case "thread/start", "thread/resume":
+            thread = params["threadId"] as? String ?? UUID().uuidString.lowercased()
+            let path = home() + "/.codex/sessions/\(thread).jsonl"
+            try? FileManager.default.createDirectory(atPath: home() + "/.codex/sessions", withIntermediateDirectories: true)
+            try? Data("{\"fixture\":true}\n".utf8).write(to: URL(filePath: path))
+            say(["id": id, "result": ["thread": ["id": thread, "path": path, "cliVersion": "fixture"], "model": "fixture"]])
+        case "turn/start":
+            say(["id": id, "result": ["turn": ["id": "t1"]]])
+            let text = ((params["input"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+            switch plan(text) {
+            case "approve":
+                pendingApproval = true
+                say(["id": 900, "method": "item/commandExecution/requestApproval",
+                     "params": ["threadId": thread, "turnId": "t1", "itemId": "i1", "command": "make deploy", "cwd": "/", "reason": "fixture"]])
+            case "limit":
+                say(["method": "turn/completed", "params": ["threadId": thread, "turn": ["id": "t1", "status": "failed",
+                                                                                         "error": ["message": "usage limit", "codexErrorInfo": "usageLimitExceeded"]]]])
+            default:
+                say(["method": "account/rateLimits/updated", "params": ["rateLimits": ["primary": ["usedPercent": 30, "windowDurationMins": 300]]]])
+                say(["method": "turn/completed", "params": ["threadId": thread, "turn": ["id": "t1", "status": "completed"]]])
+            }
+        case "account/rateLimits/read":
+            say(["id": id, "result": ["rateLimits": ["primary": ["usedPercent": 30, "windowDurationMins": 300, "resetsAt": Int(Date().timeIntervalSince1970) + 3600],
+                                                     "secondary": ["usedPercent": 10, "windowDurationMins": 10080]]]])
+        default: say(["id": id, "error": ["code": -32601, "message": "fixture"]])
+        }
+    }
+    _ = pendingApproval
+    exit(0)
+}
+
+// MARK: Engine checks
+
+func engineChecks(_ root: URL) throws {
+    // Cron and its zone.
+    let quarter = try Cron("*/15 * * * *", zone: "UTC")
+    let base = ISO8601DateFormatter().date(from: "2026-12-20T10:07:00Z")!
+    try require(quarter.next(after: base) == ISO8601DateFormatter().date(from: "2026-12-20T10:15:00Z"), "every 15 minutes")
+    let weekday = try Cron("0 9 * * 1-5", zone: "America/New_York")
+    try require(weekday.next(after: base) == ISO8601DateFormatter().date(from: "2026-12-21T14:00:00Z"), "09:00 New York on Monday")
+    try fails("a bad cron") { _ = try Cron("61 * * * *", zone: "UTC") }
+    try fails("an unknown zone") { _ = try Cron("* * * * *", zone: "Mars/Base") }
+
+    // Admission against the reserve, staleness and limit states.
+    let now = 1_000_000.0
+    func window(_ used: Double?, _ state: String = "available", age: Double = 0, reset: Double? = nil) -> [Window] {
+        [Window(account: "a", name: "five-hour", used: used, resetsAt: reset, observedAt: now - age, source: "test", state: state)]
+    }
+    let reserve = Defaults.reserve
+    try require(Capacity.admit(windows: window(65), holds: 0, sinceStale: 0, reserve: reserve, interactiveSince: nil, now: now).admit, "65% + estimate fits 70%")
+    try require(!Capacity.admit(windows: window(66), holds: 0, sinceStale: 0, reserve: reserve, interactiveSince: nil, now: now).admit, "66% + estimate passes 70%")
+    try require(!Capacity.admit(windows: window(60), holds: 2, sinceStale: 0, reserve: reserve, interactiveSince: nil, now: now).admit, "local holds count")
+    try require(Capacity.admit(windows: window(10, age: 700), holds: 0, sinceStale: 0, reserve: reserve, interactiveSince: nil, now: now).admit, "stale: one probe")
+    try require(!Capacity.admit(windows: window(10, age: 700), holds: 0, sinceStale: 1, reserve: reserve, interactiveSince: nil, now: now).admit, "stale: only one probe")
+    try require(!Capacity.admit(windows: window(10, age: 5), holds: 0, sinceStale: 1, reserve: reserve, interactiveSince: now, now: now).admit, "interactive session makes it stale")
+    let full = Capacity.admit(windows: window(100, "exhausted", reset: now + 600), holds: 0, sinceStale: 0, reserve: reserve, interactiveSince: nil, now: now)
+    try require(!full.admit && full.until == now + 600, "exhausted until the reset")
+    try require(!Capacity.admit(windows: window(10, "warning"), holds: 0, sinceStale: 0, reserve: reserve, interactiveSince: nil, now: now).admit, "warning parks")
+
+    // Policy overrides.
+    let policy = Policy().applying(["claudeMode": "acceptEdits", "routes": ["git"]])
+    try require(policy.claudeMode == "acceptEdits" && policy.routes == ["git"] && policy.approvalRoute == "owner", "overrides merge")
+    try fails("an unknown policy field") { try Policy.validate(["mode": "x"]) }
+    try fails("a bad Claude mode") { try Policy.validate(["claudeMode": "yolo"]) }
+
+    // Adapters.
+    let started = ClaudeStream.events(["type": "system", "subtype": "init", "session_id": "s", "apiKeySource": "none"])
+    try require(started.first?["type"] as? String == "started" && started.first?["reported"] as? String == "none", "Claude init")
+    let limited = ClaudeStream.events(["type": "result", "is_error": true, "result": "Claude usage limit reached", "session_id": "s"])
+    try require(limited.first?["limited"] as? Bool == true, "Claude limit result")
+    let windows = CodexWire.limits(["primary": ["usedPercent": 40, "windowDurationMins": 300], "secondary": ["usedPercent": 100, "windowDurationMins": 10080]])
+    try require(windows.count == 2 && windows[0]["window"] as? String == "five-hour" && windows[1]["state"] as? String == "exhausted", "Codex windows")
+    try require(Account(id: "c", vendor: "claude", kind: "subscription", home: nil, background: true).matches(reported: "ANTHROPIC_API_KEY") == false, "mismatch detected")
+
+    // The engine.
+    var clock = now
+    let ledger = try Ledger(path: root.appending(path: "engine.sqlite"))
+    let engine = try Engine(ledger: ledger, context: "alpha", machine: "m1", clock: { clock })
+    let claude = Account(id: "claude-a", vendor: "claude", kind: "subscription", home: nil, background: true)
+    let codex = Account(id: "codex-a", vendor: "codex", kind: "subscription", home: nil, background: true)
+    let (r1, job) = try engine.submit(scope: "/s/site", agents: ["claude", "codex"], environment: .worktree, instruction: "do it",
+                                      reason: "test", origin: "test", idempotency: "k1", by: .owner)
+    let (r2, same) = try engine.submit(scope: "/s/site", agents: ["claude"], environment: .worktree, instruction: "do it",
+                                       reason: "test", origin: "test", idempotency: "k1", by: .owner)
+    try require(r1 == .admitted && r2 == .superseded && same == job, "idempotent submit")
+    var launches = try engine.admit(accounts: [claude, codex], reserve: reserve, survivors: [])
+    try require(launches.count == 1 && launches[0].account == "claude-a", "first account admitted")
+    try require(try engine.admit(accounts: [claude, codex], reserve: reserve, survivors: []).isEmpty, "one live attempt per job")
+    try engine.finish(launches[0].attempt, .failed, error: "boom")
+    try require(try engine.job(job)?["state"]?.text == "queued", "work failure retries")
+    // Three more work failures exhaust the budget and escalate.
+    for _ in 0..<3 {
+        launches = try engine.admit(accounts: [claude, codex], reserve: reserve, survivors: [])
+        try engine.finish(launches[0].attempt, .failed, error: "boom")
+    }
+    try require(try engine.job(job)?["state"]?.text == "waiting", "work budget exhausted")
+    let escalation = try ledger.row("SELECT * FROM escalations WHERE job=?", [.text(job)])
+    try require(escalation?["kind"]?.text == "work-retries-exhausted", "escalated")
+    _ = try engine.answer(escalation?["id"]?.text ?? "", "retry", text: nil, by: .owner)
+    launches = try engine.admit(accounts: [claude, codex], reserve: reserve, survivors: [])
+    try require(launches.first?.resume == nil || launches.first?.account == "claude-a", "retry after the answer")
+    // A switch moves to another account at once; the full window blocks its account.
+    _ = try engine.observe(account: "claude-a", windows: [["window": "five-hour", "state": "exhausted", "resetsAt": clock + 3600]], source: "test")
+    try engine.finish(launches[0].attempt, .switched, error: "limit")
+    launches = try engine.admit(accounts: [claude, codex], reserve: reserve, survivors: [])
+    try require(launches.first?.account == "codex-a" && launches.first?.resume == nil && launches.first?.previous != nil, "switched to codex with a continuation")
+    // Infrastructure failures back off.
+    try engine.finish(launches[0].attempt, .lost, error: "gone", uncertain: true)
+    try require(try engine.job(job)?["state"]?.text == "blocked", "infrastructure backoff")
+    try require(try engine.admit(accounts: [claude, codex], reserve: reserve, survivors: []).isEmpty, "not before the backoff")
+    // The switch spent one infrastructure retry, so this is the second: 60 s.
+    clock += 61
+    launches = try engine.admit(accounts: [claude, codex], reserve: reserve, survivors: [])
+    try require(launches.first?.account == "codex-a", "after the backoff, still not the exhausted account")
+    // Cancel ends the live attempt through halcyond.
+    let (cancelled, live) = try engine.cancel(job, by: .owner)
+    try require(cancelled == .verified && live == launches[0].attempt && (try engine.job(job)?["state"]?.text) == "cancelling", "cancelling")
+    try engine.finish(launches[0].attempt, .cancelled)
+    try require(try engine.job(job)?["state"]?.text == "cancelled", "cancelled")
+
+    // Host environments need claims; a checkout is one attempt at a time per scope.
+    try fails("host work without a claim") {
+        _ = try engine.submit(scope: "/s/ops", agents: ["claude"], environment: .host, instruction: "x", reason: "", origin: "", idempotency: nil, by: .owner)
+    }
+    _ = try engine.observe(account: "claude-a", windows: [["window": "five-hour", "used": 10, "state": "available"]], source: "test")
+    let (_, c1) = try engine.submit(scope: "/s/ops", agents: ["claude"], environment: .checkout, instruction: "x", reason: "", origin: "", idempotency: nil, by: .owner)
+    let (_, c2) = try engine.submit(scope: "/s/ops", agents: ["claude"], environment: .checkout, instruction: "y", reason: "", origin: "", idempotency: nil, by: .owner)
+    launches = try engine.admit(accounts: [claude], reserve: reserve, survivors: [])
+    try require(launches.map(\.job) == [c1], "the checkout admits one job")
+    try require((try engine.job(c2)?["outcome"]?.text ?? "").contains("checkout is held"), "the second waits on the checkout")
+    try engine.finish(launches[0].attempt, .lost, error: "gone", uncertain: true, survivor: 99999)
+    clock += 60
+    try require(try engine.admit(accounts: [claude], reserve: reserve, survivors: [launches[0].attempt]).isEmpty, "a surviving process holds the checkout")
+    // Edits check the revision; pause stops admission only.
+    let revision = try engine.job(c2)?["revision"]?.int ?? 0
+    try require(try engine.edit(c2, expected: revision + 5, changes: ["instruction": "z"], by: .owner).0 == .stale, "stale edit refused")
+    try require(try engine.edit(c2, expected: revision, changes: ["instruction": "z"], by: .owner).0 == .verified, "current edit applied")
+    try require(try engine.pause(c2, true, by: .owner) == .verified && (try engine.job(c2)?["state"]?.text) == "paused", "paused")
+
+    // Delegations.
+    let delegation = try engine.issue(holder: "agent:bot", ops: ["observe", "submit"], scopes: ["site"], expires: clock + 3600, keyHash: "h", by: .owner)
+    let bot = Principal(id: "agent:bot", method: .key, delegation: delegation, revision: 1, attempt: nil)
+    try require(try engine.authorize(bot, .submit, scope: "site") == nil, "delegated submit")
+    try require(try engine.authorize(bot, .cancel, scope: "site") != nil, "operation outside the delegation")
+    try require(try engine.authorize(bot, .submit, scope: "ops") != nil, "scope outside the delegation")
+    try require(try engine.authorize(bot, .delegate, scope: nil) != nil, "never delegated")
+    try fails("an agent issues a delegation") { _ = try engine.issue(holder: "agent:x", ops: ["observe"], scopes: ["*"], expires: nil, keyHash: nil, by: bot) }
+    // A responsibility acts on its creator's delegation, checked again at each trigger.
+    let responsibility = try engine.responsibility(scope: "/s/site", trigger: "*/5 * * * *", zone: "UTC", instruction: "tend", agents: ["claude"],
+                                                   environment: .worktree, overlap: "skip", catchup: 0, jitter: 0, claims: [], overrides: [:], by: bot)
+    clock += 301
+    let fired = try engine.fireDue()
+    try require(fired.count == 1, "a scheduled fire")
+    try require(try engine.fireDue().isEmpty, "a fire happens once")
+    clock += 300
+    try require(try engine.fireDue().isEmpty, "overlap skip while the first is unfinished")
+    try require(try ledger.row("SELECT count(*) AS n FROM fires WHERE responsibility=? AND outcome LIKE 'skipped%'", [.text(responsibility)])?["n"]?.int == 1, "skip recorded")
+    try engine.revoke(delegation, by: .owner)
+    clock += 300
+    _ = try engine.fireDue()
+    try require(try ledger.row("SELECT count(*) AS n FROM escalations WHERE kind='delegation-blocked'")?["n"]?.int == 1, "a revoked delegation blocks the trigger")
+    clock += 2 * 3600
+    _ = try engine.fireDue()
+    try require(try ledger.row("SELECT count(*) AS n FROM fires WHERE responsibility=? AND outcome LIKE 'missed%'", [.text(responsibility)])?["n"]?.int ?? 0 > 0,
+                "fires past the catch-up window are recorded as missed")
+
+    // Approvals expire to the policy's answer.
+    let approval = try engine.escalate(job: c2, attempt: nil, session: nil, kind: "approval", detail: [:], scope: "/s/ops", expires: clock + 10)
+    clock += 11
+    let expired = try engine.expire()
+    try require(expired.first?["id"]?.text == approval && (try ledger.row("SELECT answer FROM escalations WHERE id=?", [.text(approval)])?["answer"]?.text) == "decline",
+                "expired approval declined")
+
+    // A restore raises the generation and loses live attempts; another machine's ledger is history only.
+    let generation = engine.generation
+    try engine.restored(sameMachine: true)
+    try require(engine.generation == generation + 1, "generation raised")
+    let other = try Engine(ledger: try Ledger(path: root.appending(path: "engine.sqlite")), context: "alpha", machine: "m2")
+    try require(other.readOnly, "another machine's ledger is read-only")
+    try require(try other.submit(scope: "/s/site", agents: ["claude"], environment: .worktree, instruction: "x", reason: "", origin: "", idempotency: nil, by: .owner).0 == .denied,
+                "no work from history")
+}
+
+// MARK: The daemon
+
+final class Fixture {
+    let root: URL
+    let home: URL
+    let tmux: String
+    var daemon: Process?
+    let halcyond: String
+
+    init() throws {
+        // Short: a Unix socket path holds at most 103 bytes.
+        root = URL(filePath: "/private/tmp/hops-\(UUID().uuidString.prefix(8).lowercased())", directoryHint: .isDirectory)
+        home = root.appending(path: "home", directoryHint: .isDirectory)
+        tmux = "halcyon-check-\(getpid())"
+        halcyond = URL(filePath: CommandLine.arguments[0]).deletingLastPathComponent().appending(path: "halcyond").path
+        try FileManager.default.createDirectory(at: home.appending(path: ".local/bin"), withIntermediateDirectories: true)
+        let me = URL(filePath: CommandLine.arguments[0]).standardizedFileURL.path
+        for (name, mode) in [("claude", "fake-claude"), ("codex", "fake-codex")] {
+            let file = home.appending(path: ".local/bin/\(name)")
+            try "#!/bin/sh\nexec '\(me)' \(mode) \"$@\"\n".write(to: file, atomically: true, encoding: .utf8)
+            chmod(file.path, 0o755)
+        }
+        try "[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[init]\n\tdefaultBranch = main\n".write(to: home.appending(path: ".gitconfig"), atomically: true, encoding: .utf8)
+        setenv("HOME", home.path, 1)
+        setenv("HALCYON_TMUX", tmux, 1)
+        setenv("HALCYON_ACTIVITY", "off", 1)
+        setenv("GIT_CONFIG_NOSYSTEM", "1", 1)
+        unsetenv("GIT_CONFIG_GLOBAL")
+        unsetenv("TMUX")
+    }
+
+    var machine: ScopeMachine { try! ScopeMachine.load(home: home, hostname: ScopeMachine.localHostname) }
+    var socket: URL { Wire.socket(machine.settings) }
+
+    func start() throws {
+        let task = Process()
+        task.executableURL = URL(filePath: halcyond)
+        task.arguments = ["serve"]
+        task.standardOutput = FileHandle.nullDevice
+        let log = root.appending(path: "halcyond.log")
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: log)
+        handle.seekToEndOfFile()
+        task.standardError = handle
+        try task.run()
+        daemon = task
+        try wait("halcyond to listen") { (try? WireClient(socket: socket, timeout: 2)) != nil }
+    }
+
+    func kill() {
+        guard let daemon else { return }
+        Darwin.kill(daemon.processIdentifier, SIGKILL)
+        daemon.waitUntilExit()
+        self.daemon = nil
+    }
+
+    func call(_ method: String, _ params: [String: Any] = [:]) throws -> [String: Any] {
+        try WireClient(socket: socket).call(method, params)
+    }
+
+    func job(_ id: String) throws -> [String: Any] { try call("job.show", ["job": id]) }
+    func state(_ id: String) throws -> String { (try job(id)["job"] as? [String: Any])?["state"] as? String ?? "" }
+    func attempts(_ id: String) throws -> [[String: Any]] { try job(id)["attempts"] as? [[String: Any]] ?? [] }
+
+    func cleanup() {
+        kill()
+        // Runners and fixture agents left by a failed check all name this fixture's folder.
+        let stop = Process()
+        stop.executableURL = URL(filePath: "/usr/bin/pkill")
+        stop.arguments = ["-KILL", "-f", root.path]
+        try? stop.run()
+        stop.waitUntilExit()
+        FileManager.default.createFile(atPath: home.path + "/release", contents: nil)
+        let task = Process()
+        task.executableURL = URL(filePath: "/usr/bin/env")
+        task.arguments = ["tmux", "-L", tmux, "kill-server"]
+        task.standardError = FileHandle.nullDevice
+        try? task.run()
+        task.waitUntilExit()
+        if ProcessInfo.processInfo.environment["HALCYON_KEEP"] == nil { try? FileManager.default.removeItem(at: root) }
+        else { FileHandle.standardError.write(Data("kept \(root.path)\n".utf8)) }
+    }
+}
+
+let git: GitRunner = { arguments, directory in
+    let task = Process()
+    task.executableURL = URL(filePath: "/usr/bin/env")
+    task.arguments = ["git"] + arguments
+    task.currentDirectoryURL = directory
+    let output = Pipe()
+    task.standardOutput = output
+    task.standardError = FileHandle.nullDevice
+    try task.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    task.waitUntilExit()
+    guard task.terminationStatus == 0 else { throw Failure(description: "git \(arguments.joined(separator: " ")) failed") }
+    return String(decoding: data, as: UTF8.self)
+}
+
+func daemonChecks(_ f: Fixture) throws {
+    let machine = f.machine
+    try ScopeRegistry.create("alpha", machine)
+    try ScopeRegistry.create("beta", machine)
+    let site = try ScopeCreation.create(slug: "site", context: "alpha", remote: nil, machine: machine, now: Date(), git: git)
+    let ops = try ScopeCreation.create(slug: "ops", context: "alpha", remote: nil, machine: machine, now: Date(), git: git)
+    _ = try ScopeCreation.create(slug: "lab", context: "beta", remote: nil, machine: machine, now: Date(), git: git)
+    try ScopeRegistry.update("alpha", "accounts", machine) { _ in
+        [["id": "claude-a", "vendor": "claude", "kind": "subscription", "background": true],
+         ["id": "codex-a", "vendor": "codex", "kind": "subscription", "background": true]]
+    }
+    try ScopeRegistry.update("beta", "accounts", machine) { _ in [["id": "claude-b", "vendor": "claude", "kind": "subscription", "background": true]] }
+    try f.start()
+
+    // Protocol: hello, unknown methods, oversized and truncated frames, idempotency and revisions.
+    let client = try WireClient(socket: f.socket)
+    try require(client.hello["magic"] as? String == Wire.magic && (client.hello["generations"] as? [String: Any])?["alpha"] != nil, "hello")
+    try fails("an unknown method") { _ = try client.call("nope") }
+    let raw = try WireClient(socket: f.socket)
+    try fails("an oversized frame") { try raw.send(String(repeating: "x", count: Wire.frameLimit + 70_000)); _ = try raw.call("ping") }
+    let truncated = try WireClient(socket: f.socket)
+    try truncated.send("{\"id\":1,\"method\":\"ping\"")
+    _ = try f.call("ping")
+    let first = try f.call("policy.set", ["scope": "ops", "changes": ["codexApproval": "on-request"], "expected": 0, "idempotency": "p1"])
+    let replay = try f.call("policy.set", ["scope": "ops", "changes": ["codexApproval": "on-request"], "expected": 0, "idempotency": "p1"])
+    try require(first["receipt"] as? String == "verified" && replay["replayed"] as? Bool == true, "replayed idempotency key")
+    try require(try f.call("policy.set", ["scope": "ops", "changes": ["codexApproval": "never"], "expected": 0])["receipt"] as? String == "stale", "stale revision")
+
+    // A headless Claude job: running needs the runner's PID and the agent's session; evidence is archived.
+    let done = try f.call("job.submit", ["scope": "site", "prompt": "FIXTURE:succeed", "agents": ["claude"], "reason": "check"])["job"] as? String ?? ""
+    try wait("the Claude job") { try f.state(done) == "succeeded" }
+    let attempt = try f.attempts(done)[0]
+    try require(attempt["session"] as? String != nil && attempt["reported_account"] as? String == "none" && attempt["pid"] as? Int != nil, "attempt identity recorded")
+    let evidence = attempt["evidence"] as? String ?? ""
+    for name in ["launch.json", "spool.ndjson", "stream.ndjson", "transcript.jsonl", "transcript.json", "record.json", "marker.json", "exit.json"] {
+        try require(FileManager.default.fileExists(atPath: evidence + "/" + name), "evidence has \(name)")
+    }
+    let capacity = try f.call("capacity.show")["accounts"] as? [[String: Any]] ?? []
+    try require(capacity.contains { $0["account"] as? String == "claude-a" && ($0["basis"] as? [[String: Any]])?.first?["used"] as? Double == 20 }, "Claude limits observed")
+
+    // The effective account must match the routed one.
+    let mismatch = try f.call("job.submit", ["scope": "site", "prompt": "FIXTURE:mismatch", "agents": ["claude"]])["job"] as? String ?? ""
+    try wait("the mismatch to fail") { (try f.attempts(mismatch).first?["error"] as? String ?? "").contains("account mismatch") }
+    _ = try f.call("job.cancel", ["job": mismatch])
+
+    // Reconstruction: a crash mid-turn after a commit and a write outside, then a limit, then success after a switch.
+    let story = try f.call("job.submit", ["scope": "site", "prompt": "FIXTURE:a1=commit-crash,a2=limit,a3=succeed", "agents": ["claude", "codex"],
+                                          "reason": "reconstruction fixture"])["job"] as? String ?? ""
+    try wait("the reconstruction job", 40) { try f.state(story) == "succeeded" }
+    let chain = try f.attempts(story)
+    try require(chain.map { $0["state"] as? String ?? "" } == ["failed", "switched", "succeeded"], "crash, switch, success: \(chain.map { $0["state"] ?? "" })")
+    try require(chain[2]["account"] as? String == "codex-a" && chain[2]["continues"] as? String == chain[1]["id"] as? String, "linked attempt on another account")
+    let firstEffects = jsonObject(try String(contentsOfFile: (chain[0]["evidence"] as? String ?? "") + "/record.json", encoding: .utf8))["effects"] as? String
+    try require((firstEffects ?? "").contains("fixture work") && (firstEffects ?? "").contains("half.txt"), "commit and uncommitted change observed")
+    let continuation = jsonObject(try String(contentsOfFile: (chain[2]["evidence"] as? String ?? "") + "/launch.json", encoding: .utf8))["instruction"] as? String ?? ""
+    try require(continuation.contains("continuation note") && continuation.contains("fixture work"), "continuation written from records")
+    let bundle = try f.call("evidence.bundle", ["job": story])["path"] as? String ?? ""
+    let text = try String(contentsOfFile: bundle + "/bundle.md", encoding: .utf8)
+    for heading in ["### What", "### Why", "### When", "### Authority", "### Revision", "### Effects", "### Recovery"] {
+        try require(text.contains(heading), "bundle answers \(heading)")
+    }
+    try require(text.contains("reconstruction fixture") && text.contains("fixture work") && text.contains("not observed"), "bundle content")
+    try require(FileManager.default.fileExists(atPath: bundle + "/attempts/\(chain[0]["id"] as? String ?? "")/patch.diff")
+                && FileManager.default.fileExists(atPath: bundle + "/records.json"), "bundle carries patches and records")
+
+    // Codex approvals become escalations; the answer reaches the runner.
+    let approve = try f.call("job.submit", ["scope": "ops", "prompt": "FIXTURE:approve", "agents": ["codex"]])["job"] as? String ?? ""
+    var request = ""
+    try wait("the approval escalation") {
+        request = ((try f.call("escalations.list")["escalations"] as? [[String: Any]]) ?? []).first { $0["job"] as? String == approve }?["id"] as? String ?? ""
+        return !request.isEmpty
+    }
+    _ = try f.call("escalation.answer", ["id": request, "answer": "accept"])
+    try wait("the approved job") { try f.state(approve) == "succeeded" }
+    try require(jsonObject(try String(contentsOfFile: (try f.attempts(approve)[0]["evidence"] as? String ?? "") + "/launch.json", encoding: .utf8))["codexApproval"] as? String == "on-request",
+                "policy reached the harness")
+
+    // Attribution: a process inside an attempt is that attempt, even when it claims nothing.
+    let who = try f.call("job.submit", ["scope": "site", "prompt": "FIXTURE:whoami", "agents": ["claude"]])["job"] as? String ?? ""
+    try wait("the whoami job") { try f.state(who) == "succeeded" }
+    let whoami = jsonObject(try String(contentsOfFile: f.home.path + "/whoami.json", encoding: .utf8))
+    let principal = whoami["ping"] as? [String: Any] ?? [:]
+    try require(principal["id"] as? String == "identity:site" && principal["identifiedBy"] as? String == "runner-process-tree", "attributed to the attempt: \(principal)")
+    try require((whoami["submit"] as? String ?? "").contains("denied"), "no delegation, no submit")
+
+    // Delegations from the CLI side: a key names an enrolled agent within its bounds.
+    let issued = try f.call("delegation.issue", ["context": "alpha", "holder": "agent:bot", "ops": ["observe", "submit"], "scopes": ["site"]])
+    let key = try String(contentsOfFile: issued["keyFile"] as? String ?? "", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    try require(try f.call("ping", ["key": key])["principal"].map { ($0 as? [String: Any])?["id"] as? String } == "agent:bot", "key identifies the agent")
+    try fails("a delegated agent outside its scopes") { _ = try f.call("job.submit", ["scope": "ops", "prompt": "x", "key": key]) }
+    try fails("a delegated agent issuing delegations") { _ = try f.call("delegation.issue", ["context": "alpha", "holder": "agent:x", "ops": ["observe"], "scopes": ["*"], "key": key]) }
+    _ = try f.call("delegation.revoke", ["id": issued["delegation"] as? String ?? ""])
+    try fails("a revoked key") { _ = try f.call("ping", ["key": key]) }
+
+    // Two Contexts: beta's job uses beta's account and nothing of alpha's.
+    let lab = try f.call("job.submit", ["scope": "lab", "prompt": "FIXTURE:succeed", "agents": ["claude"]])["job"] as? String ?? ""
+    try wait("the beta job") { try f.state(lab) == "succeeded" }
+    try require(try f.attempts(lab)[0]["account"] as? String == "claude-b", "beta used its own account")
+    let stranded = try f.call("job.submit", ["scope": "lab", "prompt": "x", "agents": ["codex"]])["job"] as? String ?? ""
+    try wait("the stranded job to block") { ((try f.job(stranded)["job"] as? [String: Any])?["outcome"] as? String ?? "").contains("no account of codex") }
+    _ = try f.call("job.cancel", ["job": stranded])
+
+    // Responsibilities fired by hand, with overlap.
+    let duty = try f.call("responsibility.add", ["scope": "site", "prompt": "FIXTURE:hang", "agents": ["claude"]])["responsibility"] as? String ?? ""
+    let fire = try f.call("responsibility.fire", ["id": duty])["job"] as? String ?? ""
+    try wait("the hanging job to run") { try f.state(fire) == "running" && (try f.attempts(fire).first?["state"] as? String) == "running" }
+    try require(try f.call("responsibility.fire", ["id": duty])["receipt"] as? String == "denied", "overlap skip")
+
+    // Adoption: kill halcyond while the runner works; a new halcyond adopts it.
+    let before = try f.call("status")
+    f.kill()
+    try f.start()
+    let after = try f.call("status")
+    try require(((after["runners"] as? [[String: Any]]) ?? []).contains { $0["id"] as? String == (try? f.attempts(fire).first?["id"] as? String) ?? "" }, "runner adopted")
+    let epochs = { (s: [String: Any]) in ((s["contexts"] as? [String: Any])?["alpha"] as? [String: Any])?["epoch"] as? String }
+    try require(epochs(before) == epochs(after), "the journal reopened in the same epoch")
+    FileManager.default.createFile(atPath: f.home.path + "/release", contents: nil)
+    try wait("the adopted job") { try f.state(fire) == "succeeded" }
+    try FileManager.default.removeItem(atPath: f.home.path + "/release")
+
+    // A killed runner: lost, effects uncertain, its surviving agent recorded.
+    let victim = try f.call("job.submit", ["scope": "site", "prompt": "FIXTURE:hang", "agents": ["claude"]])["job"] as? String ?? ""
+    try wait("the victim to run") { (try f.attempts(victim).first?["state"] as? String) == "running" }
+    let runner = try f.attempts(victim)[0]
+    let folder = machine.settings.appending(path: "evidence/alpha/attempts/\(runner["id"] as? String ?? "")").path
+    let marker = jsonObject(try String(contentsOfFile: folder + "/marker.json", encoding: .utf8))
+    Darwin.kill(pid_t(runner["pid"] as? Int ?? 0), SIGKILL)
+    try wait("the lost attempt") { (try f.attempts(victim).first?["state"] as? String) == "lost" }
+    let lost = try f.attempts(victim)[0]
+    try require((lost["effects"] as? String ?? "").contains("\"uncertain\":true") && lost["survivor"] as? Int == marker["child"] as? Int, "uncertain, survivor recorded")
+    try require(try f.state(victim) == "blocked", "a lost attempt backs off")
+    _ = try f.call("job.cancel", ["job": victim])
+    Darwin.kill(pid_t(marker["child"] as? Int ?? 0), SIGKILL)
+
+    // Launch crash windows, staged while halcyond is down.
+    f.kill()
+    let engine = try Engine(ledger: try Ledger(path: machine.settings.appending(path: "ledgers/alpha.sqlite")), context: "alpha", machine: machine.hostname)
+    let (_, never) = try engine.submit(scope: ScopeRegistry.canonical(ops), agents: ["claude"], environment: .checkout, instruction: "x", reason: "", origin: "", idempotency: nil, by: .owner)
+    _ = try engine.admit(accounts: [Account(id: "claude-a", vendor: "claude", kind: "subscription", home: nil, background: true)], reserve: Defaults.reserve, survivors: [])
+    let (_, ghost) = try engine.submit(scope: ScopeRegistry.canonical(site), agents: ["claude"], environment: .worktree, instruction: "x", reason: "", origin: "", idempotency: nil, by: .owner)
+    let launched = try engine.admit(accounts: [Account(id: "claude-a", vendor: "claude", kind: "subscription", home: nil, background: true)], reserve: Defaults.reserve, survivors: [])
+    let sleeper = Process()
+    sleeper.executableURL = URL(filePath: "/bin/sleep")
+    sleeper.arguments = ["60"]
+    try sleeper.run()
+    for launch in launched where launch.job == ghost {
+        try engine.starting(launch.attempt, path: "/", base: nil, pid: sleeper.processIdentifier, pidStart: nil)
+    }
+    try f.start()
+    try wait("no runner, no marker: launch failed") { (try f.attempts(never).first?["state"] as? String) == "launch-failed" }
+    try wait("a runner without a marker: lost", 15) { (try f.attempts(ghost).first?["state"] as? String) == "lost" }
+    sleeper.waitUntilExit()
+    for id in [never, ghost] { _ = try f.call("job.cancel", ["job": id]) }
+
+    // Sessions on the fixture's own tmux server: waiting while detached escalates; input clears it.
+    let opened = try f.call("session.open", ["scope": "site", "agent": "shell"])
+    let session = opened["session"] as? String ?? ""
+    try require(((try f.call("sessions.list")["sessions"] as? [[String: Any]]) ?? []).contains { $0["id"] as? String == session }, "session listed")
+    _ = try f.call("session.hook", ["session": session, "event": ["hook_event_name": "Notification", "message": "waiting"]])
+    try require(((try f.call("escalations.list")["escalations"] as? [[String: Any]]) ?? []).contains { $0["session"] as? String == session }, "waiting while detached")
+    _ = try f.call("session.hook", ["session": session, "event": ["hook_event_name": "UserPromptSubmit"]])
+    try require(!((try f.call("escalations.list")["escalations"] as? [[String: Any]]) ?? []).contains { $0["session"] as? String == session }, "input clears it")
+    _ = try f.call("session.close", ["session": session])
+    try require(((try f.call("sessions.list", ["all": true])["sessions"] as? [[String: Any]]) ?? []).first { $0["id"] as? String == session }?["state"] as? String == "ended", "session ended")
+
+    // Snapshot and restore: the generation goes up; another machine's snapshot is history only.
+    let snapshot = try f.call("snapshot")["path"] as? String ?? ""
+    let generation = ((try f.call("status")["contexts"] as? [String: Any])?["alpha"] as? [String: Any])?["generation"] as? Int ?? 0
+    f.kill()
+    let restore = Process()
+    restore.executableURL = URL(filePath: f.halcyond)
+    restore.arguments = ["restore", snapshot]
+    restore.standardOutput = FileHandle.nullDevice
+    try restore.run()
+    restore.waitUntilExit()
+    try require(restore.terminationStatus == 0, "restore ran")
+    try f.start()
+    try require(((try f.call("status")["contexts"] as? [String: Any])?["alpha"] as? [String: Any])?["generation"] as? Int == generation + 1, "generation raised")
+    f.kill()
+    var manifest = jsonObject(try String(contentsOfFile: snapshot + "/manifest.json", encoding: .utf8))
+    manifest["machine"] = "elsewhere"
+    try jsonText(manifest).write(toFile: snapshot + "/manifest.json", atomically: true, encoding: .utf8)
+    let foreign = Process()
+    foreign.executableURL = URL(filePath: f.halcyond)
+    foreign.arguments = ["restore", snapshot]
+    foreign.standardOutput = FileHandle.nullDevice
+    try foreign.run()
+    foreign.waitUntilExit()
+    try f.start()
+    try require(try f.call("job.submit", ["scope": "site", "prompt": "x"])["receipt"] as? String == "denied", "foreign history admits no work")
+}
+
+// MARK: Main
+
+switch CommandLine.arguments.dropFirst().first {
+case "fake-claude": fakeClaude()
+case "fake-codex": fakeCodex()
+default: break
+}
+
+let fixture = try Fixture()
+do {
+    try engineChecks(fixture.root)
+    try daemonChecks(fixture)
+    fixture.cleanup()
+    print("PASS · operations")
+} catch {
+    let log = (try? String(contentsOf: fixture.root.appending(path: "halcyond.log"), encoding: .utf8)) ?? ""
+    FileHandle.standardError.write(Data("Operations checks failed · \(error)\n\(log.suffix(2000))\n".utf8))
+    fixture.cleanup()
+    exit(1)
+}

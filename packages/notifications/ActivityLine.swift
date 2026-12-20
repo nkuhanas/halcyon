@@ -38,6 +38,7 @@ package struct ActivityLine: Equatable, Sendable {
         case .observer: "Observer"
         case .profile: "Profile"
         case .activity: "Activity"
+        case .operations: "Operations"
         }
     }
 
@@ -61,6 +62,7 @@ package struct ActivityLine: Equatable, Sendable {
         case .input: return "computermouse"
         case .settings: return "gearshape"
         case .files: return "folder"
+        case .operations: return "person.2.badge.gearshape"
         default: return "info.circle"
         }
     }
@@ -114,6 +116,10 @@ package struct ActivityLine: Equatable, Sendable {
         case .observationPartial: return "Partial observation"
         case .dropped: return "Some activity is missing"
         case .report: return "Crash report received"
+        case .jobStarted: return "Agent job started"
+        case .jobEnded: return issue ? "Agent job needs attention" : "Agent job ended"
+        case .escalationRaised: return "An agent is waiting on you"
+        case .limitChanged: return "Agent usage limit changed"
         }
     }
 
