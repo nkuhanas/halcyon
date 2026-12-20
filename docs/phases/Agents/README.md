@@ -22,7 +22,13 @@ Recorded after the owner reviewed this spike on 2026-12-19:
 11. **Background work per account.** Each account names the machines allowed to run its background work, one by default. Interactive use is allowed anywhere.
 12. **Work stays on its machine.** A job lives and dies with the machine it runs on. If that machine is unavailable, its work waits until the machine returns. Project work depends on its execution environment, so it is never moved.
 13. **No dependencies across machines,** for now.
-14. **Provenance scopes are first class.** Each bubble of work that needs its own chain of provenance (what, why and when) carries `SPEC.md`, `deltas/`, `AGENTS.md` and `CONTRIBUTING.md`, with local and remote git. Usually there is one for the whole machine, then one per project or other scope of the machine. Halcyon makes this workflow the default. It is independent of jobs and their dispatch, but it is relevant to scoping agents and jobs. The details are still to be agreed.
+14. **Provenance scopes are first class.** Each bubble of work that needs its own chain of provenance (what, why and when) carries `SPEC.md`, `deltas/`, `AGENTS.md` and `CONTRIBUTING.md`, with local and remote git. Usually there is one for the whole machine, then one per project or other scope of the machine. Halcyon makes this workflow the default. It is independent of jobs and their dispatch, but it is relevant to scoping agents and jobs. The name is **scope**.
+15. **Scope layout.** A scope's root holds `SPEC.md`, `AGENTS.md`, `CONTRIBUTING.md` and `deltas/`. Deltas sit at the root, not in `docs/deltas/`. Each delta file is named with a UTC timestamp and a slug, `YYYY-MM-DDTHH-MM-SSZ-slug.md`. Halcyon gives a delta template, so agents stop inventing a different format each time.
+16. **Scope location.** On Linux the owner usually uses `/srv/<slug>`, and is open to a better option.
+17. **Scope coverage is not standardised.** The agent assigned to a scope records the work it is asked to do there, in the spec and delta format. Agents record their work in their own scope and do not touch other scopes unless the owner explicitly asks.
+18. **No nested scopes** until sub-scoping is designed. Groups of scopes are allowed for display only.
+19. **Agent authority in a scope.** Agents commit on a branch and draft deltas as proposals. They push or merge only where the scope's `CONTRIBUTING.md` allows it. Owner decisions are written only from the owner's own words.
+20. **What Halcyon provides.** Templates (including the delta template), discovery of the scopes on each machine, a check, and starting agents inside a scope.
 
 ## Short answer
 
@@ -94,16 +100,69 @@ Kueue models the same rule: a queue with no cohort cannot borrow at all.
 | Capacity | HAL-10 allocates compute separately. HAL-14 budgets cost | Windowed capacity that is observed, not metered, with an interactive reserve |
 | Authority | Credential use, destructive effects and external communication need separate policy (SPEC §5) | An authority ladder and mediated effects |
 | Attention | Decision → attention, with badges and no auto-focus (remote.md). Activity notifications | Escalation cases and an approval inbox |
+| Provenance | Halcyon's own `SPEC.md`, deltas, `AGENTS.md` and `CONTRIBUTING.md` | Scopes as a default on every machine, which bound identities and jobs |
 | Evidence | The bounded activity journal, HAL-07 | Attempt journals on hosts under the same privacy rules: no transcripts in Git or default traces |
 | Desktop independence | tmux preserves execution. Execution is separate from presentation (remote.md) | Scheduling runs in each machine's headless daemon. On the Mac, that daemon is separate from the bar, WM and Input. Desktop apps are clients |
+
+## Scopes
+
+This follows decisions 14–20. Parts marked *proposal* are not agreed yet.
+
+**Shape.**
+- A scope is the root of a git repository with a remote. Its root holds:
+  - `SPEC.md`: what is true now;
+  - `deltas/`: one file per change, recording what, why and when;
+  - `AGENTS.md`: how agents work in this scope;
+  - `CONTRIBUTING.md`: how changes are made and checked.
+- There is one scope for the machine, then one per project or other scope of the machine. Scopes do not nest. A group is a display label only.
+- Halcyon standardises the format, not what a scope covers.
+
+**Delta template** (*proposal*). The file is `deltas/2026-12-19T21-40-00Z-short-slug.md`: the UTC time of writing, then a lowercase slug of a few words joined by hyphens.
+
+```markdown
+# Title
+
+- **Status:** proposed | accepted | rejected | superseded by `deltas/<file>`
+- **Owner decision:** the owner's words and the date, or "pending"
+- **Base revision:** the commit the change starts from
+- **What:** the SPEC sections or behaviour that change, before and after
+- **Why:** the request or reason
+- **Effects:** consumers, compatibility and migration
+- **Evidence:** checks run and their results, kept apart from the decision
+- **Rollback:** how to undo it
+```
+
+**Where scopes live** (*proposal*).
+- Halcyon reads a list of scope roots per machine instead of assuming one path.
+- **On Linux, keep `/srv/<slug>`.** The filesystem standard reserves `/srv` for data a machine serves. It sits outside any home folder, so a scope there reads as belonging to the machine. It is owned by root, so creating a scope there needs a one-time `sudo` and `chown` to the owner. Halcyon does not take that step implicitly.
+- **On macOS, use `~/projects`.** The root volume is read-only, and `/srv` would need `/etc/synthetic.conf` plus a reboot. The owner's scopes already live in `~/projects`.
+- **The machine scope** is `<root>/<hostname>`.
+
+**How scopes bound agents and jobs** (*proposal*).
+- An identity is assigned to one scope, matching the owner's phrase "the agent assigned to that scope". It records its work there, and acts on another scope only when the owner explicitly asks.
+- Every job runs in exactly one scope, with its working directory inside it. Halcyon starts the agent at the scope root, so the agent reads that scope's `AGENTS.md`.
+- Each scope names exactly one Context, so a work project's jobs only use work accounts (open decision 7).
+- Responsibilities are declared in their scope.
+- An agent's output is commits on a branch and proposed deltas (decision 19).
+
+**What Halcyon provides** (*proposal for decision 20*).
+- **Create:** a new scope gets the repository, the four files, the delta template, and a first delta recording its creation.
+- **Discover:** the Mac's combined view lists the scopes under each machine's roots, with each scope's Context, remote and latest delta.
+- **Check:** the check reports problems and never rewrites anything. It flags:
+  - a SPEC change with no delta in the same range of commits;
+  - a delta whose name or fields don't match the template;
+  - a nested scope;
+  - a missing remote;
+  - deltas kept in `docs/deltas/`.
+- **Existing scopes** keep their current layout until the owner migrates them. That includes Halcyon's own repository.
 
 ## Proposed primitives
 
 Each primitive is followed by its invariant and the systems it was derived from.
 
 1. **Context.** Every object belongs to exactly one Context. Each machine has a separate ledger and config homes per Context. Nothing fails over or borrows across Contexts. Checks use an independent second Context. *From: Kueue cohorts; Paperclip and Gas City as the negative examples.*
-2. **Identity.** Name, Context, responsibilities, grant names, allowed hosts, and memory as explicit, schema-bounded handoff notes. An identity is a declaration copied to each machine in its Context. Its notes stay with each job's ledger, and the Mac aggregates them. A change of harness or model creates new attempts under the same identity. A restored harness transcript is data, never identity or instruction. *From: Gas Town's identity, sandbox and session layers; Gas City's agents as pure configuration; gh-aw's "restored history is untrusted".*
-3. **Job.** An immutable revision of intent: spec, requirements, class (interactive or background), priority, idempotency key, retry policy, deadlines, concurrency keys, dependencies, identity. An edit creates a new revision. A terminal state is written, never inferred from an exit code. *From: gh-aw's work queue, Temporal, River.*
+2. **Identity.** Name, assigned scope, Context, responsibilities, grant names, allowed hosts, and memory as explicit, schema-bounded handoff notes. An identity is a declaration copied to each machine in its Context. Its notes stay with each job's ledger, and the Mac aggregates them. A change of harness or model creates new attempts under the same identity. A restored harness transcript is data, never identity or instruction. *From: Gas Town's identity, sandbox and session layers; Gas City's agents as pure configuration; gh-aw's "restored history is untrusted".*
+3. **Job.** An immutable revision of intent: spec, requirements, class (interactive or background), priority, idempotency key, retry policy, deadlines, concurrency keys, dependencies, identity. It runs in exactly one scope. An edit creates a new revision. A terminal state is written, never inferred from an exit code. *From: gh-aw's work queue, Temporal, River.*
 4. **Attempt.** One execution on one host, under one account, harness and harness session, with an epoch. Append-only.
    - Changing account after side effects may have happened makes a new attempt.
    - A retry appends an attempt. Preemption, an exhausted quota, a lost host or a start timeout requeue the job without spending a retry.
@@ -135,7 +194,7 @@ Each primitive is followed by its invariant and the systems it was derived from.
    - **Shared accounts:** an account signed in on several machines shares one provider window. Only the machines the account names may run its background work (decision 11).
 
    *From: Kueue admission checks and lending limits, HTCondor matchmaking, Paperclip's reserve per run, Inngest and Trigger.dev concurrency.*
-9. **Responsibility.** A versioned producer of jobs, declared in the project repo with no secrets.
+9. **Responsibility.** A versioned producer of jobs, declared in its scope with no secrets.
    - **Declared fields:** trigger, gate, scope, grant names, highest rung, budget, dedup key, group-by, cooldown and escalation.
    - **Binding:** locally, it is bound to a Context, an identity and the machine that fires it.
    - **Firing:** a fire becomes a Signal, then a Case, then a Job.
@@ -330,4 +389,5 @@ The slice would test the riskiest assumptions first. Each step would use offline
 3. Whether soft preemption is on, and the policy for parallel attempts.
 4. The daemon language, after the Swift check.
 5. Where escalations wait while the Mac is closed. Recommendation: on the owning machine, delivered when the Mac reconnects. The tailnet's own alerting path stays authoritative for paging.
-6. The details of provenance scopes (decision 14).
+6. Scope roots: `/srv` on Linux and `~/projects` on macOS, with the machine scope at `<root>/<hostname>`.
+7. Whether each scope names exactly one Context.
