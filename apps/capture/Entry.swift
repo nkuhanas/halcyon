@@ -2,12 +2,14 @@ import HalcyonActivity
 import AppKit
 import CaptureMedia
 import DesktopProfile
+import SuiteModel
 
 @main
 enum CaptureEntry {
     static let usage = """
     Halcyon Capture
     Open the installed app to choose a mode. Shortcuts use full, still, video, gif or stop.
+    clipToggle keeps the last moments of one display in memory. clip saves them.
     For a specific local file, without screen access
         halcyon-capture inspect FILE
         halcyon-capture frame MOVIE.mp4 SECONDS > frame.png
@@ -34,7 +36,7 @@ enum CaptureEntry {
             }
             dispatchMain()
         }
-        guard args.isEmpty || (args.count == 1 && (args[0] == "stop" || CaptureKind(rawValue: args[0]) != nil)),
+        guard args.isEmpty || (args.count == 1 && (["stop", "clip", "clipToggle"].contains(args[0]) || CaptureKind(rawValue: args[0]) != nil)),
               Bundle.main.bundleIdentifier == "io.halcyon.capture", getuid() != 0 else {
             FileHandle.standardError.write(Data((usage + "\n").utf8))
             exit(64)
@@ -45,7 +47,15 @@ enum CaptureEntry {
             let running = try CaptureLock.running(in: folder)
             let kind = args.first.flatMap(CaptureKind.init(rawValue:))
             var gate: CaptureGate?
-            if !args.isEmpty {
+            var recorder: ClipController?
+            let clip = args == ["clip"]
+            if args == ["clipToggle"] {
+                guard let hold = try ClipGate.toggle(ClipStore.lock, in: folder) else { return }
+                // Without access, fall through to the permission card.
+                if CGPreflightScreenCaptureAccess(), let profile = ProfileSnapshot.installed?.profile {
+                    recorder = ClipController(folder: folder, gate: hold, profile: profile.id)
+                } else { hold.close() }
+            } else if !args.isEmpty, !clip {
                 switch try CaptureGate.enter(kind, in: folder) {
                 case .acquired(let hold): gate = hold
                 case .idle, .stopSent: return
@@ -63,7 +73,12 @@ enum CaptureEntry {
                 Activity.record(.error, .failed, .runtime)
                 exit(70)
             }
-            let controller = CaptureController(folder: folder, initial: kind, gate: gate)
+            if let recorder {
+                app.delegate = recorder
+                withExtendedLifetime((running, recorder)) { app.run() }
+                return
+            }
+            let controller = CaptureController(folder: folder, initial: kind, gate: gate, clip: clip)
             gate = nil
             app.delegate = controller
             withExtendedLifetime((running, controller)) { app.run() }

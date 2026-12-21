@@ -41,7 +41,7 @@ for mode in debug release; do
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
     "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
     (cd "$scratch/$mode" && shasum -a 256 -c "$references/bar.sha256")
-    for f in themes power memory confirm built-in external activity-menu launcher; do
+    for f in themes power clip memory confirm built-in external activity-menu launcher; do
         for theme in ivory catppuccin-mocha; do
             if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/$theme/$f.png"; then exit 1; fi
         done

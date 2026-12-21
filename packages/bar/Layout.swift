@@ -93,8 +93,8 @@ package struct Layout: Equatable, Sendable {
             }
             func module(_ kind: Module) {
                 let value = values[kind] ?? .missing(kind)
-                let font = Face(semibold: kind == .vpn || kind == .sleep,
-                                size: style.size + (kind == .vpn ? 1 : kind == .sleep ? 2 : 0))
+                let font = Face(semibold: kind == .vpn || kind == .sleep || kind == .clip,
+                                size: style.size + (kind == .vpn ? 1 : kind == .sleep || kind == .clip ? 2 : 0))
                 append(key: .module(kind), text: style.shorten ? value.compact : value.text,
                        font: font, ink: value.color.resolve(colors), pad: style.padding, height: 22,
                        target: value.target, hint: value.hint)

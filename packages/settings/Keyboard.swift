@@ -130,7 +130,8 @@ package final class KeyboardEditor {
                     "fullscreen":"Toggle fullscreen"][tail] ?? tail.capitalized
         case "capture":
             return ["full":"Capture display", "still":"Capture selection", "gif":"Record GIF",
-                    "video":"Toggle recording", "stop":"Stop recording"][tail] ?? tail.capitalized
+                    "video":"Toggle recording", "stop":"Stop recording", "clip":"Save clip",
+                    "clipToggle":"Toggle clipping"][tail] ?? tail.capitalized
         default: return action
         }
     }

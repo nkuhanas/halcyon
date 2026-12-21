@@ -57,7 +57,7 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
             Set(profile.preserveOnClose).count == profile.preserveOnClose.count else { throw Issue.rules }
         guard Set(profile.integrations).count == profile.integrations.count else { throw Issue.integrations }
         let items = profile.bar.left + profile.bar.right
-        let supported = ["cpu", "memory", "gpu", "disk", "volume", "network", "vpn", "sleep", "battery", "clock"]
+        let supported = ["cpu", "memory", "gpu", "disk", "volume", "network", "vpn", "clip", "sleep", "battery", "clock"]
         guard !items.isEmpty, Set(items).isSubset(of: supported), Set(items).count == items.count,
               !items.contains("vpn") || profile.integrations.contains(.tailscale),
               !items.contains("sleep") || profile.integrations.contains(.sleepMode)

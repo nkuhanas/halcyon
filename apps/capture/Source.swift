@@ -45,14 +45,7 @@ struct Source {
             filter = single
             expected = size
         } else {
-            // Omit selection UI, previous receipts and focus strips from documentation.
-            let exclude = content.applications.filter {
-                $0.processID == getpid() || CaptureLayers.omit($0.bundleIdentifier)
-            }
-            let all = exclude.isEmpty
-                ? SCContentFilter(display: display, excludingWindows: [])
-                : SCContentFilter(display: display, excludingApplications: exclude, exceptingWindows: [])
-            all.includeMenuBar = true
+            let all = Self.filter(display, content)
             config.sourceRect = area.plan.rect
             config.destinationRect = CGRect(x: 0, y: 0, width: area.plan.content.width, height: area.plan.content.height)
             expected = area.plan.output
@@ -61,6 +54,24 @@ struct Source {
         config.width = expected.width
         config.height = expected.height
         configuration = config
+    }
+
+    // Omit selection UI, previous receipts and focus strips from documentation.
+    private static func filter(_ display: SCDisplay, _ content: SCShareableContent) -> SCContentFilter {
+        let exclude = content.applications.filter {
+            $0.processID == getpid() || CaptureLayers.omit($0.bundleIdentifier)
+        }
+        let all = exclude.isEmpty
+            ? SCContentFilter(display: display, excludingWindows: [])
+            : SCContentFilter(display: display, excludingApplications: exclude, exceptingWindows: [])
+        all.includeMenuBar = true
+        return all
+    }
+
+    static func filter(_ id: UInt32) async throws -> SCContentFilter {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard let display = content.displays.first(where: { $0.displayID == id }) else { throw CaptureIssue.changed }
+        return filter(display, content)
     }
 
     func screenshot() async throws -> CGImage {

@@ -109,6 +109,8 @@ extension Panels {
         guard let details else { return }
         if let card = details.contentView as? PowerCard {
             showPower(in: details, display: card.display)
+        } else if let card = details.contentView as? ClipCard {
+            showClip(in: details, display: card.display)
         } else if let card = details.contentView as? ActivityCard {
             card.apply(painter.theme)
         } else if let memory = details.contentView as? MemoryCard {
@@ -235,6 +237,41 @@ extension Panels {
         showPower(in: card, display: surface.display.id)
         card.ignoresMouseEvents = false
         card.orderFrontRegardless()
+    }
+
+    func toggleClip(_ surface: Surface) {
+        let same = (details?.contentView as? ClipCard)?.display == surface.display.id
+        closeDetails()
+        guard !same, let frame = SurfacePlacement.belowRail(surface.panel.frame, in: surface.display.bounds,
+                                                            size: ClipCard.size) else { return }
+        activity.suppress()
+        let card = SurfacePanel(frame: frame, role: .popover)
+        details = card
+        surface.view.openPanel = .module(.clip)
+        showClip(in: card, display: surface.display.id)
+        feed.refresh(.clip)
+        card.ignoresMouseEvents = false
+        card.orderFrontRegardless()
+    }
+
+    func refreshClip() {
+        (details?.contentView as? ClipCard)?.refresh(feed.clip, length: clipLength.current.seconds)
+    }
+
+    // Capture owns the recorder and its permission. These are its own shortcuts.
+    private func showClip(in panel: SurfacePanel, display: UInt32) {
+        clipLength.refresh()
+        panel.contentView = ClipCard(theme: painter.theme, display: display, request: { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .save: closeDetails(); capture("clip")
+            case .toggle: capture("clipToggle")
+            case .settings: openSettings()
+            }
+        }, close: { [weak self, weak panel] in
+            if self?.details === panel { self?.closeDetails() }
+        })
+        refreshClip()
     }
 
     func refreshPower() {

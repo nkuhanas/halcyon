@@ -215,6 +215,20 @@ extension Checks {
         powerButtons.first { $0.title == "End timer" }?.performClick(nil)
         try expect(sent == [.keepAwake(.system, .hour), .keepAwake(.display, .hour), .endHold(hold.id)],
                    "power powerButtons")
+        var asked: [ClipCard.Action] = []
+        let clip = ClipCard(theme: theme, display: 2, request: { asked.append($0) }, close: {})
+        let clipButtons = clip.subviews.compactMap { $0 as? PanelButton }
+        clip.refresh(nil, length: 30)
+        clipButtons.first { $0.title == "Save clip" }?.performClick(nil)
+        clipButtons.first { $0.title == "Turn on" }?.performClick(nil)
+        clip.refresh(Checks.clip, length: 30)
+        for title in ["Save clip", "Turn off", "Length…"] { clipButtons.first { $0.title == title }?.performClick(nil) }
+        try expect(asked == [.toggle, .save, .toggle, .settings], "nothing to save while clipping is off")
+        clip.layoutSubtreeIfNeeded()
+        guard let picture = clip.bitmapImageRepForCachingDisplay(in: clip.bounds) else { throw Failure("clip") }
+        clip.cacheDisplay(in: clip.bounds, to: picture)
+        guard let clipPNG = picture.representation(using: .png, properties: [:]) else { throw Failure("clip PNG") }
+        try clipPNG.write(to: directory.appendingPathComponent("clip.png"))
         var history = 0, settings = 0
         var outlineRequests: [OutlineMode] = []
         let current = BarDetails(theme: theme, summary: "Halcyon WM  ·  2 displays  ·  10/10 readings",

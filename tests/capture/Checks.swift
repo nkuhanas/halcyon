@@ -3,6 +3,7 @@ import HalcyonUI
 import CaptureMedia
 import CaptureUI
 import Foundation
+import SuiteModel
 
 struct Failure: Error { let label: String }
 func expect(_ result: Bool, _ message: String) throws {
@@ -28,6 +29,14 @@ struct Checks {
                 }
                 withExtendedLifetime(gate) { _exit(0) }
             }
+            if args.count == 2, args[0] == "save-peer" {
+                guard try ClipGate.save(ClipStore.lock, in: URL(fileURLWithPath: args[1])) == 1 else { throw Failure(label: "save peer") }
+                return
+            }
+            if args.count == 2, args[0] == "toggle-peer" {
+                guard try ClipGate.toggle(ClipStore.lock, in: URL(fileURLWithPath: args[1])) == nil else { throw Failure(label: "toggle peer") }
+                return
+            }
             if args.first == "benchmark" {
                 try await bench(Array(args.dropFirst()))
                 return
@@ -42,6 +51,9 @@ struct Checks {
             try controls()
             try modeRail(out)
             try await gates(temp)
+            try clipRing()
+            try await clipGate(temp)
+            try await clipMovie(temp)
             try lifecycle()
             try await media(temp, out)
             try Render.check(out)

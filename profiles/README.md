@@ -33,7 +33,7 @@ A release that changes the format refuses the earlier profile with `Invalid prof
 | `cursorFollowsWorkspace` | Optional boolean. Defaults to false. Explicit navigation across monitors can keep the same fractional position. Local hover and closes leave the pointer still. Upgrade all profile readers with `tools/apps.sh update all` before adding the key to an older selected profile. |
 | `ghosttyConfig`, `firefoxProfile` | `application` uses the terminal defaults. `xdg` explicitly selects `~/.config/ghostty/config.ghostty`. The Firefox route requires a unique selector name. Only its own selector database is used. |
 | `theme` | `poimandres-storm`, `ivory` or `catppuccin-mocha`. The runtime choice is scoped to the profile ID and base palette. |
-| `bar.left`, `bar.right` | Ordered unique module names among `cpu`, `memory`, `gpu`, `disk`, `volume`, `network`, `vpn`, `sleep`, `battery` and `clock`. The workspace rail stays bound to the WM's authenticated page. |
+| `bar.left`, `bar.right` | Ordered unique module names among `cpu`, `memory`, `gpu`, `disk`, `volume`, `network`, `vpn`, `clip`, `sleep`, `battery` and `clock`. `clip` shows whether Capture is keeping a clip. The workspace rail stays bound to the WM's authenticated page. |
 | `integrations` | `tailscale` permits the VPN module. `sleepMode` enables native sleep policy and assertion maintenance even with a hidden module. `loginApps` enables an optional data-only System plan. |
 
 ## System

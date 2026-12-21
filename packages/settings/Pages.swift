@@ -77,6 +77,37 @@ struct AppearancePage: View {
     }
 }
 
+struct CapturePage: View {
+    let model: Preferences
+    let ink: Inks
+    private func label(_ length: ClipLength) -> String {
+        length.seconds < 60 ? "\(length.seconds) s" : "\(length.seconds / 60) min"
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            PageHeading(title: "Capture")
+            Text("CLIPPING").captionInk(ink)
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Clip length").font(.system(size: 15, weight: .medium))
+                    Text("How much of the recent past a saved clip covers.")
+                        .font(.system(size: 13)).foregroundStyle(ink.subtle)
+                }
+                Spacer()
+                Picker("Clip length", selection: Binding(get: { model.clip }, set: { model.onClip?($0) })) {
+                    ForEach(ClipLength.allCases, id: \.self) { Text(label($0)).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 250)
+            }
+            .padding(16).engraved(ink)
+            Text("While clipping is on, Capture keeps one display in memory without sound. Only a saved clip is written, to Movies/Recordings. Locking, sleeping or turning it off clears the rest.")
+                .font(.system(size: 13)).foregroundStyle(ink.subtle).fixedSize(horizontal: false, vertical: true)
+            if let note = model.clipMessage { Text(note).foregroundStyle(ink.warning) }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 struct DesktopPage: View {
     let model: Preferences
     let ink: Inks

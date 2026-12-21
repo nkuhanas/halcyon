@@ -6,9 +6,9 @@ import PointerPolicy
 
 package enum Section: String, CaseIterable {
     case input = "Input", keyboard = "Keyboard", appearance = "Appearance", desktop = "Workspaces", activity = "Activity", files = "Files"
-    case power = "Power", clipboard = "Clipboard", system = "System", operations = "Operations"
-    // Keep the existing navigation shortcuts when adding a page. ⌘0 is the tenth.
-    var number: Int {
+    case power = "Power", clipboard = "Clipboard", system = "System", operations = "Operations", capture = "Capture"
+    // Keep the existing navigation shortcuts when adding a page. ⌘0 is the tenth and last.
+    var number: Int? {
         switch self {
         case .input: 1
         case .appearance: 2
@@ -20,6 +20,7 @@ package enum Section: String, CaseIterable {
         case .clipboard: 8
         case .system: 9
         case .operations: 0
+        case .capture: nil
         }
     }
     var icon: String {
@@ -34,6 +35,7 @@ package enum Section: String, CaseIterable {
         case .clipboard: "clipboard"
         case .system: "network"
         case .operations: "person.2.badge.gearshape"
+        case .capture: "record.circle"
         }
     }
 }
@@ -62,6 +64,8 @@ package final class Preferences {
     package let services = ServicePages()
     package var theme: DesktopTheme
     package var outlined: Bool
+    package var clip = ClipLength.standard
+    package var clipMessage: String?
     package let banks: [[Int]]
     package let focusFollowsPointer, cursorFollowsWorkspace: Bool
     package let files = FilePreferences()
@@ -81,6 +85,7 @@ package final class Preferences {
     @ObservationIgnored package var onSave: ((PointerPreferences) -> Void)?
     @ObservationIgnored package var onChoose: ((DesktopTheme) -> Void)?
     @ObservationIgnored package var onOutline: ((Bool) -> Void)?
+    @ObservationIgnored package var onClip: ((ClipLength) -> Void)?
     @ObservationIgnored package var onReload: (() -> Void)?
     @ObservationIgnored package var onAccess: (() -> Void)?
     @ObservationIgnored package var onRetry: (() -> Bool)?

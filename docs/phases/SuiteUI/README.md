@@ -59,6 +59,8 @@ Open **Halcyon Capture** in your Applications folder. When screen access is avai
 | Caps+R | Select a region, optionally enable Mac audio, then press Return or Record. Repeat Caps+R to finish the MP4 |
 | Caps+Fn+S or Fn/F18+Print | Select a region for a silent GIF. Repeat to finish |
 | Caps+Command+S or Command+Print | Stop a recording |
+| Caps+Shift+C | Turn [clipping](README.md#clipping) on or off |
+| Caps+C | Save the last moments as a clip |
 | Caps+Shift+S or Shift+Print | Keep the separate OBS workflow |
 
 In **Space** mode you can select a participating Halcyon float directly, including Settings. Click the exposed part of a tile to choose that window instead. The [picker](../../../integrations/capture-ui/Selection.swift) ignores the focus strips and its own controls. An unrecognized work-layer float blocks the tile under it. If the highlighted window changes identity, layer or frame, release and choose again.
@@ -72,6 +74,16 @@ PNG files go to `~/Pictures/Screenshots`, MP4 and GIF files to `~/Movies/Recordi
 [Acquisition](../../../apps/capture/Source.swift) uses [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos) and the [recording output](https://developer.apple.com/documentation/screencapturekit/screcordingoutput). A launch can check access. Only the explicit permission button may request it. After granting, reissue the shortcut. Capture never starts from an old permission request. No microphone or upload. Mac audio is opt-in for MP4. Protected content, display changes or a disappearing window can limit capture. The selector refuses ambiguous or changed targets. A banner suppression hint is best effort, never a guarantee that a frame excludes all other UI.
 
 The recorder requests 30 fps H.264 up to 4096 × 2304 or its portrait equivalent for at most four hours. GIF uses a 15 fps timebase, fits 800 × 900 and stops at sixty seconds. Sparse video timestamps can produce fewer GIF blocks. A conversion failure can preserve a validated silent MP4. An interrupted file with uncertain completion is marked unverified. Check the recording before relying on it. ESC during selection and Stop while recording have different meanings. Normal saves use private files, same-volume publication and collision-safe names.
+
+### Clipping
+
+While clipping is on, Capture keeps the last 15 seconds to 2 minutes of one display, so you can save something that already happened. It starts off and records the display under the pointer. The bar's `clip` item shows a filled dot while it is on. Hover for a summary or click for controls. Set the length in **Halcyon Settings → Capture**.
+
+- Footage stays in the memory of a [separate Capture process](../../../apps/capture/Clipping.swift). Locking, sleeping or switching users discards it, and clipping resumes with an empty buffer when you return. Turning it off ends the process.
+- The [buffer](../../../packages/capture/Clip.swift) is 30 fps HEVC in two-second segments. A save waits for the current segment, so a clip runs up to two seconds past the key press and up to two seconds over its length. Saving rewraps the segments without encoding again and writes `clip-*.mp4` to `~/Movies/Recordings`.
+- There is no sound. Halcyon's own overlays are left out, as in other captures.
+- If the display disconnects, clipping starts over on the display under the pointer. Stopping it from the macOS recording menu turns it off.
+- `tools/apps.sh update capture` waits until clipping is off.
 
 ### Agent-readable media
 

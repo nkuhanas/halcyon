@@ -10,7 +10,7 @@ package struct EventSignal: Sendable {
     package enum Topic: String, Sendable {
         case activity, appearance, captureSurface, pointerPreferences, pointerStatus
         case keyPreferences, keyStatus, inputOwnership
-        case machineStatus, clipboardStatus
+        case machineStatus, clipboardStatus, clipStatus
     }
     private let name: String
 

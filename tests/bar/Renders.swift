@@ -55,7 +55,7 @@ extension Checks {
                                light.dividers == fitted.dividers,
                                "palette changed geometry")
                     let pills = fitted.pills
-                    try expect(pills.count == (bank.slots.isEmpty ? 11 : 20), "missing item")
+                    try expect(pills.count == (bank.slots.isEmpty ? 12 : 21), "missing item")
                     var right: CGFloat = 0
                     for pill in pills {
                         try expect(pill.frame.minX >= right && pill.frame.maxX <= screen.bounds.width, "overlap or clipping")
@@ -74,7 +74,7 @@ extension Checks {
               let b = painter.layout(laptop, values: sample(), bank: second),
               let slot = a.pills.first(where: { $0.key == .slot(4) }) else { throw Failure("slot") }
         for (layout, start) in [(a, 1), (b, 11)] {
-            let modules: [Destination] = [.volume(11), .openVPN, .sleep(disabled: true), .about, .memory]
+            let modules: [Destination] = [.volume(11), .openVPN, .clip, .sleep(disabled: true), .about, .memory]
             let required = Set(modules + (start..<(start + 10)).map(Destination.workspace))
             var released = Set<Destination>()
             for pill in layout.pills {
@@ -91,7 +91,7 @@ extension Checks {
             throw Failure("missing fallback")
         }
         let safe = Set(fallback.pills.compactMap(\.target))
-        try expect(safe == [.volume(nil), .openVPN, .about, .memory], "lost rollback or armed an unknown target")
+        try expect(safe == [.volume(nil), .openVPN, .clip, .about, .memory], "lost rollback or armed an unknown target")
         let p = CGPoint(x: slot.frame.midX, y: 17)
         let press = Gesture(in: a, at: p, generation: 4)
         try expect(press?.release(in: a, at: p, generation: 4) == .workspace(4), "local release")
@@ -114,9 +114,9 @@ extension Checks {
         else { throw Failure("stress indicators") }
         let ink = DesktopTheme.storm.colors
         let normal: [Module: UInt32] = [.cpu: ink.yellow, .memory: ink.yellow, .gpu: ink.peach, .disk: ink.subtle,
-                                       .volume: ink.green, .network: ink.blue, .vpn: ink.green, .sleep: ink.peach,
+                                       .volume: ink.green, .network: ink.blue, .vpn: ink.green, .clip: ink.red, .sleep: ink.peach,
                                        .battery: ink.green, .clock: ink.lavender]
-        try expect(a.dividers.count == 9, "flat rail dividers")
+        try expect(a.dividers.count == 10, "flat rail dividers")
         for (key, tint) in normal {
             try expect(a.pills.first { $0.key == .module(key) }?.color == tint, "lost meter color")
         }

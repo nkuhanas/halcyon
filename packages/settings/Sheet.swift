@@ -31,6 +31,7 @@ package struct SettingsSheet: View {
                     case .clipboard: ClipboardPage(model: model.services, ink: ink)
                     case .system: SystemPage(model: model.services, ink: ink)
                     case .operations: OperationsPage(model: model.operations, ink: ink)
+                    case .capture: CapturePage(model: model, ink: ink)
                     }
                 }
                 .padding(.horizontal, 28).padding(.vertical, 20)
@@ -85,7 +86,7 @@ package struct SettingsSheet: View {
                             Circle().fill(ink.warning).frame(width: 6, height: 6).accessibilityLabel("Unsaved")
                         }
                     }
-                    .padding(.leading, 13).padding(.trailing, 10).frame(height: 36)
+                    .padding(.leading, 13).padding(.trailing, 10).frame(height: 33)
                     .foregroundStyle(active ? ink.accent : ink.text)
                     .background(active ? ink.face.opacity(0.60) : .clear)
                     .overlay(alignment: .leading) {
@@ -95,8 +96,8 @@ package struct SettingsSheet: View {
                 }
                 .accessibilityAddTraits(active ? [.isSelected] : [])
                 .buttonStyle(.plain)
-                .keyboardShortcut(KeyEquivalent(Character("\(page.number)")), modifiers: .command)
-                .help("\(page.rawValue)  ⌘\(page.number)")
+                .keyboardShortcut(page.number.map { KeyboardShortcut(KeyEquivalent(Character("\($0)")), modifiers: .command) })
+                .help(page.number.map { "\(page.rawValue)  ⌘\($0)" } ?? page.rawValue)
             }
             Spacer()
             Rectangle().fill(ink.line.opacity(0.6)).frame(height: 1)

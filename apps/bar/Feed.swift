@@ -33,6 +33,7 @@ final class Feed {
         var battery: Battery?
         var awake: PowerReading?
         var request: Hold?
+        var clip: ClipState?
         var network: SystemReading.Network?
         var tunnel: TunnelSample?
         var sampled: UInt64 = 0
@@ -41,6 +42,7 @@ final class Feed {
     private var prior: CPUTicks?
     let machine = Machine()
     var awake: PowerReading { machine.power }
+    private(set) var clip: ClipState?
     private(set) var workspaceSamples: UInt64 = 0
     private var inputs: [UInt32] = []
     private var due: [Job: UInt64] = [:]
@@ -257,6 +259,7 @@ final class Feed {
             updates &+= 1
             if job == .quick { prior = result.ticks }
             if job == .audio { audio.listen(result.output?.device) }
+            if job == .clip { clip = result.clip; owner?.refreshClip() }
             if let reading = result.awake { machine.observe(reading, requested: result.request) }
             if owner?.mode == .login {
                 if job == .power {
@@ -312,6 +315,9 @@ final class Feed {
         case .audio:
             result.output = Audio.output()
             result.samples[.volume] = .volume(result.output)
+        case .clip:
+            result.clip = ClipStore.installed.read()
+            result.samples[.clip] = .clip(result.clip)
         case .power:
             result.battery = Sensors.battery()
             result.samples[.battery] = .battery(result.battery)

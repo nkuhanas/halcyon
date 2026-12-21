@@ -11,17 +11,18 @@ package struct CaptureFiles: Sendable {
     private let destination: URL
     private let stem: String
     package var movie: URL { staging.appendingPathComponent("clip.mp4") }
+    var segments: URL { staging.appendingPathComponent("segments.mp4") }
     package var gif: URL { staging.appendingPathComponent("clip.gif") }
     package var image: URL { staging.appendingPathComponent("still.png") }
 
-    package init(home: URL, kind: CaptureKind, at time: Date) throws {
+    package init(home: URL, kind: CaptureKind, at time: Date, clip: Bool = false) throws {
         let parent = home.appendingPathComponent(kind.records ? "Movies" : "Pictures", isDirectory: true)
         destination = parent.appendingPathComponent(kind.records ? "Recordings" : "Screenshots", isDirectory: true)
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.timeZone = .current
         format.dateFormat = "yyyyMMdd_HHmmss"
-        stem = (kind.records ? "recording-" : "screenshot-") + format.string(from: time)
+        stem = (clip ? "clip-" : kind.records ? "recording-" : "screenshot-") + format.string(from: time)
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true,
                                attributes: [.posixPermissions: 0o700])
@@ -33,7 +34,7 @@ package struct CaptureFiles: Sendable {
     }
 
     package func cleanup() {
-        for file in [movie, gif, image] { _ = unlink(file.path) }
+        for file in [movie, gif, image, segments] { _ = unlink(file.path) }
         _ = rmdir(staging.path)
     }
 
@@ -92,6 +93,12 @@ package struct SavedCapture: Sendable {
         try Task.checkCancellation()
         return try SavedCapture(file: files.publish(files.image), info: info, png: bytes,
                                 thumbnail: preview, fallback: false)
+    }
+
+    /// A movie this app already checked and published.
+    package static func existing(_ file: URL) async throws -> SavedCapture {
+        try await SavedCapture(file: file, info: MediaInfo.inspectVideo(file), png: nil,
+                               thumbnail: ImageCodec.frame(file, seconds: 0, maximum: 180), fallback: false)
     }
 
     @concurrent

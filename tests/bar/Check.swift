@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import HalcyonAppearance
 import NativeBar
+import SuiteModel
 import SystemMeters
 
 struct Failure: Error, CustomStringConvertible {
@@ -79,6 +80,12 @@ enum Checks {
                   occupied: [1, 2, 6, 9, 13, 16, 17, 19], fresh: true)
     }
 
+    static var clip: ClipState {
+        var state = ClipState(limit: 30)
+        (state.held, state.bytes, state.width, state.height) = (31, 14_200_000, 2560, 1440)
+        return state
+    }
+
     static func sample(maximum: Bool = false) -> [Module: Value] {
         [.cpu: .cpu(maximum ? 100 : 18),
          .memory: .memory(MemoryUse(freePercent: maximum ? 0 : 43, physicalBytes: 16 << 30)),
@@ -86,7 +93,7 @@ enum Checks {
          .disk: .disk(StartupDisk(capacity: 1000, available: maximum ? 0 : 452, blockSize: 1_000_000_000)),
          .volume: .volume(Output(device: 11, percent: maximum ? 100 : 38, muted: false, canMute: true, canAdjust: true)),
          .network: .network(maximum ? .offline : .wifi),
-         .vpn: .vpn(.online), .sleep: .sleep(disabled: true),
+         .vpn: .vpn(.online), .clip: .clip(clip), .sleep: .sleep(disabled: true),
          .battery: .battery(Battery(current: maximum ? 100 : 80, maximum: 100, supply: .adapter,
                                     charging: false, watts: maximum ? 140 : 90)),
          .clock: .clock(Date(timeIntervalSince1970: 1_766_073_720), zone: .gmt)]
@@ -97,6 +104,11 @@ enum Checks {
         try expect(Value.network(.offline).color == Ink.red && Value.network(.ethernet).text == "ETH", "link")
         try expect(Value.sleep(disabled: nil).target == nil, "unknown power allowed toggle")
         try expect(Value.sleep(disabled: true).text == "☀" && Value.sleep(disabled: false).text == "☾", "sleep policy")
+        var paused = clip
+        paused.paused = true
+        try expect(Value.clip(nil).text == "○" && Value.clip(clip).text == "◉" && Value.clip(paused).text == "◎" &&
+                   Value.clip(clip).hint == "Clipping is on · 30 of 30 s ready  ·  14 MB  ·  2560 × 1440 · Click for controls" &&
+                   [nil, clip, paused].allSatisfy { Value.clip($0).target == .clip }, "clipping state")
         for (json, expected) in [
             (#"{"BackendState":"Running","ExitNodeStatus":{"Online":true}}"#, ExitState.online),
             (#"{"BackendState":"Running","ExitNodeStatus":{"Online":false}}"#, .absent),
@@ -112,6 +124,6 @@ enum Checks {
         model.set(.cpu, .cpu(90), at: 4)
         try expect(model.read(at: 6)[.cpu]?.text == "CPU 18%", "late reading")
         try expect(model.read(at: .max).values.allSatisfy { !$0.available }, "stale signal")
-        print("PASS · ten meters, mute and exit status, power semantics, expiry and delayed observations")
+        print("PASS · eleven meters, mute and exit status, power semantics, expiry and delayed observations")
     }
 }

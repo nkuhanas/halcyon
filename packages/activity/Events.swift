@@ -20,6 +20,7 @@ package enum ActivityEvent: String, Codable, Sendable {
     case observerStarted, observerStopped, observationGap, observationPartial
     case dropped, report, windowReleased
     case jobStarted, jobEnded, escalationRaised, limitChanged
+    case clippingStarted, clippingStopped
 }
 
 // Retired WM causes such as pauseFailed and fixture stay decodable for older journal rows.

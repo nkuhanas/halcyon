@@ -14,6 +14,7 @@ final class Session: NSObject {
     let model: Preferences
     private let appearance: ThemeSelection
     private let outline: OutlineSelection
+    private let clip: ClipSelection
     private let revision: String
     private let files: FilesSettings
     private let keyboard: KeyboardSettings
@@ -57,9 +58,11 @@ final class Session: NSObject {
         revision = snapshot.revision
         appearance = ThemeSelection(profile: p.id, base: p.theme)
         outline = OutlineSelection(profile: p.id)
+        clip = ClipSelection(profile: p.id)
         model = Preferences(input: reading.input, theme: appearance.current, outlined: outline.current == .on,
                             banks: p.banks, focusFollowsPointer: p.focusFollowsPointer,
                             cursorFollowsWorkspace: p.cursorFollowsWorkspace == true)
+        model.clip = clip.current
         services = ServiceSettings(model.services, revision: snapshot.revision)
         keyboard = KeyboardSettings(model.keyboard, snapshot)
         files = FilesSettings(model.files, profile: p.id, revision: snapshot.revision)
@@ -94,6 +97,7 @@ final class Session: NSObject {
         files.start()
         appearance.observe { [weak self] in self?.model.theme = $0 }
         outline.observe { [weak self] in self?.model.outlined = $0 == .on }
+        clip.observe { [weak self] in self?.model.clip = $0 }
         model.onChoose = { [weak self] in
             guard let self else { return }
             if appearance.choose($0) {
@@ -104,6 +108,10 @@ final class Session: NSObject {
         model.onOutline = { [weak self] in
             guard let self else { return }
             model.appearanceMessage = outline.choose($0 ? .on : .off) ? nil : "Couldn’t save the outline setting."
+        }
+        model.onClip = { [weak self] in
+            guard let self else { return }
+            model.clipMessage = clip.choose($0) ? nil : "Couldn’t save the clip length."
         }
         model.onReload = { [weak self] in self?.refresh() }
         model.onRetry = { EventSignal(.pointerPreferences).publish() }
@@ -184,6 +192,7 @@ final class Session: NSObject {
     func refresh() {
         appearance.refresh()
         outline.refresh()
+        clip.refresh()
         if model.section == .files { files.refresh() }
         if model.section == .operations { operations.refresh() }
         services.refresh()
@@ -200,5 +209,6 @@ final class Session: NSObject {
         journal.stop()
         appearance.stop()
         outline.stop()
+        clip.stop()
     }
 }

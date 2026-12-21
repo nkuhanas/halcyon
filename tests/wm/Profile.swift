@@ -14,6 +14,7 @@ func checkProfile() throws {
     let data = Data(fixture.utf8)
     let profile = try DesktopProfile.decode(data)
     check(profile.cursorFollowsWorkspace == nil)
+    check(try DesktopProfile.decode(Data(fixture.replacingOccurrences(of: #"["clock"]"#, with: #"["clip","clock"]"#).utf8)).bar.left == ["clip", "clock"])
     for enabled in [true, false] {
         let text = fixture.replacingOccurrences(of: #""version":2"#,
                     with: #""version":2,"cursorFollowsWorkspace":\#(enabled)"#)

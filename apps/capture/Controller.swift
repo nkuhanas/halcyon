@@ -16,6 +16,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     private let scope = ViewScope()
     let folder: URL
     let initial: CaptureKind?
+    private let clip: Bool
     let theme: ThemeSelection
     let island: IslandWindow
     var phase: Phase = .menu
@@ -33,8 +34,9 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     private var revealing = false
     var hidden = false
 
-    init(folder: URL, initial: CaptureKind?, gate: CaptureGate?) {
+    init(folder: URL, initial: CaptureKind?, gate: CaptureGate?, clip: Bool = false) {
         self.folder = folder
+        self.clip = clip
         self.initial = initial
         self.gate = gate
         let profile = ProfileSnapshot.installed?.profile
@@ -70,6 +72,11 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         }
         Activity.record(.info, .ready)
         if let initial { begin(initial) }
+        else if clip {
+            guard claimPanel() else { return }
+            surfaceChanged.publish()
+            saveClip()
+        }
         else if CGPreflightScreenCaptureAccess() {
             guard claimPanel() else { return }
             island.present(.launch)
@@ -225,9 +232,9 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     }
 
     @concurrent
-    static func files(_ home: URL, _ kind: CaptureKind, _ time: Date) async throws -> CaptureFiles {
+    static func files(_ home: URL, _ kind: CaptureKind, _ time: Date, clip: Bool = false) async throws -> CaptureFiles {
         do {
-            let files = try CaptureFiles(home: home, kind: kind, at: time)
+            let files = try CaptureFiles(home: home, kind: kind, at: time, clip: clip)
             guard !kind.records || files.spaceAvailable() else { files.cleanup(); throw CaptureIssue.storage }
             return files
         } catch { throw CaptureIssue.storage }
@@ -293,7 +300,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         }
     }
 
-    func succeed(_ saved: SavedCapture, on screen: Surface) {
+    func succeed(_ saved: SavedCapture, on screen: Surface?) {
         if saved.fallback { Activity.record(.warning, .exportFailed, .encoder) }
         Activity.record(.info, saved.png != nil ? .imageSaved : saved.info.format == "gif" ? .gifSaved : .videoSaved)
         guard !hidden else { quit(); return }
@@ -302,7 +309,8 @@ final class CaptureController: NSObject, NSApplicationDelegate {
             let copied = CaptureClipboard.image(png, to: .general)
             if !copied { Activity.record(.warning, .actionFailed, .clipboard) }
             title = copied ? "Screenshot saved and copied" : "PNG saved · copy failed"
-        } else if saved.fallback { title = "GIF failed · kept MP4" }
+        } else if clip { title = "Clip saved" }
+        else if saved.fallback { title = "GIF failed · kept MP4" }
         else if let stopReason { title = "\(saved.info.format.uppercased()) saved · \(stopReason)" }
         else { title = "\(saved.info.format.uppercased()) saved" }
         phase = .receipt
@@ -317,6 +325,8 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         let description = item.info.pixels.description + note + "  ·  Drag to attach"
         island.present(.saved(title: title, detail: description, preview: item.thumbnail, png: item.png != nil),
                        screen: screen, saved: item)
+        // Clipping hides this card once it exists.
+        surfaceChanged.publish()
         dismissAfterReading()
     }
 

@@ -4,10 +4,10 @@ import SystemMeters
 import HalcyonAppearance
 
 package enum Module: String, CaseIterable, Sendable, Codable {
-    case cpu, memory, gpu, disk, volume, network, vpn, sleep, battery, clock
+    case cpu, memory, gpu, disk, volume, network, vpn, clip, sleep, battery, clock
 
     package static let left: [Self] = [.cpu, .memory, .gpu, .disk, .volume, .network, .vpn]
-    package static let right: [Self] = [.sleep, .battery, .clock]
+    package static let right: [Self] = [.clip, .sleep, .battery, .clock]
 
     package var name: String {
         switch self {
@@ -18,6 +18,7 @@ package enum Module: String, CaseIterable, Sendable, Codable {
         case .volume: "VOL"
         case .network: "LINK"
         case .vpn: "VPN"
+        case .clip: "Clipping"
         case .sleep: "Sleep"
         case .battery: "BAT"
         case .clock: "Clock"
@@ -28,7 +29,7 @@ package enum Module: String, CaseIterable, Sendable, Codable {
         let seconds: UInt64 = switch self {
         case .cpu, .memory: 7
         case .gpu: 10
-        case .volume, .disk, .sleep: 16
+        case .volume, .disk, .clip, .sleep: 16
         case .network: 40
         case .battery: 65
         case .vpn: 32
@@ -41,13 +42,13 @@ package enum Module: String, CaseIterable, Sendable, Codable {
 /// The shared feed schedules only enabled modules. An explicit keep-awake
 /// policy can outlive its visible control. It is the only background demand.
 package enum ReadingJob: CaseIterable, Sendable {
-    case quick, gpu, disk, audio, network, power, sleep, exit
+    case quick, gpu, disk, audio, network, power, sleep, exit, clip
 
     package var interval: UInt64 {
         let seconds: UInt64 = switch self {
         case .quick: 2
         case .gpu: 3
-        case .disk, .sleep: 5
+        case .disk, .sleep, .clip: 5
         case .audio: 10
         case .power, .network: 30
         case .exit: 15
@@ -66,6 +67,7 @@ package enum ReadingJob: CaseIterable, Sendable {
             case .network: jobs.insert(.network)
             case .vpn: jobs.insert(.exit)
             case .battery: jobs.insert(.power)
+            case .clip: jobs.insert(.clip)
             case .sleep: jobs.insert(.sleep)
             case .clock: break
             }
@@ -127,6 +129,7 @@ package enum Destination: Equatable, Hashable, Sendable {
     case openVPN
     case sleep(disabled: Bool)
     case about
+    case clip
     case memory
 }
 
@@ -171,9 +174,10 @@ package struct Value: Equatable, Sendable {
         case .clock: .about
         case .memory: .memory
         case .volume: .volume(nil)
+        case .clip: .clip
         default: nil
         }
-        let short = module == .sleep ? "?" : module.name + " ?"
+        let short = module == .sleep || module == .clip ? "?" : module.name + " ?"
         return Self(short, Ink.dim, module.name + " unavailable", target: target, available: false)
     }
 
@@ -230,6 +234,11 @@ package struct Value: Equatable, Sendable {
         case .absent: return Self("", Ink.red, "No online exit node" + action, target: .openVPN)
         case .unknown: return Self("", Ink.dim, "Exit status unavailable" + action, target: .openVPN, available: false)
         }
+    }
+    package static func clip(_ state: ClipState?) -> Self {
+        let hint = ClipState.title(state) + (state.map { " · " + $0.detail } ?? "") + " · Click for controls"
+        guard let state else { return Self("○", Ink.subtle, hint, target: .clip) }
+        return Self(state.paused ? "◎" : "◉", state.paused ? Ink.yellow : Ink.red, hint, target: .clip)
     }
     package static func sleep(disabled: Bool?, timer: String? = nil) -> Self {
         guard let disabled else { return .missing(.sleep) }

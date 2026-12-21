@@ -7,12 +7,26 @@ package enum OutlineMode: String, Sendable {
     package static func key(profile: String) -> String { "focusOutline." + profile }
 }
 
+/// How much a clip keeps, in seconds.
+package enum ClipLength: String, CaseIterable, Sendable {
+    case quarter = "15", half = "30", minute = "60", double = "120"
+    package static let standard: Self = .half
+    package var seconds: Int { Int(rawValue)! }
+}
+
+package typealias ClipSelection = AppearanceChoice<ClipLength>
 package typealias OutlineSelection = AppearanceChoice<OutlineMode>
 package typealias ThemeSelection = AppearanceChoice<DesktopTheme>
 
 extension AppearanceChoice where Option == OutlineMode {
     package convenience init(profile: String) {
         self.init(key: OutlineMode.key(profile: profile), fallback: .standard)
+    }
+}
+
+extension AppearanceChoice where Option == ClipLength {
+    package convenience init(profile: String) {
+        self.init(key: "clipLength." + profile, fallback: .standard)
     }
 }
 

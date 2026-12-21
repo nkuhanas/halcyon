@@ -49,7 +49,7 @@ package struct ActivityLine: Equatable, Sendable {
         if repaired { return "checkmark.circle" }
         switch item.event {
         case .imageSaved: return "photo"
-        case .videoSaved, .recordingStarted, .recordingStopped: return "video.fill"
+        case .videoSaved, .recordingStarted, .recordingStopped, .clippingStarted, .clippingStopped: return "video.fill"
         case .gifSaved: return "rectangle.stack"
         case .accessGranted: return "checkmark.shield"
         case .selectionCancelled: return "xmark"
@@ -103,6 +103,8 @@ package struct ActivityLine: Equatable, Sendable {
         case .selectionCancelled: return "Selection cancelled"
         case .recordingStarted: return "Recording started"
         case .recordingStopped: return "Recording stopped"
+        case .clippingStarted: return "Clipping on"
+        case .clippingStopped: return "Clipping off"
         case .unverifiedAudio: return "Audio track unverified"
         case .imageSaved: return "Screenshot saved"
         case .videoSaved: return "Recording saved"

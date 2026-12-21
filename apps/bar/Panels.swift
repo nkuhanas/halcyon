@@ -10,6 +10,7 @@ import MachineServices
 import SuiteModel
 import HalcyonActivity
 import HalcyonAppearance
+import HalcyonEvents
 
 @MainActor
 final class Panels: NSObject, NSApplicationDelegate {
@@ -22,6 +23,8 @@ final class Panels: NSObject, NSApplicationDelegate {
     let launcher: Launcher
     let themes: ThemeSelection
     let outlines: OutlineSelection
+    let clipLength: ClipSelection
+    private var clipping: EventToken?
     private let profileRevision: String
     var surfaces: [Surface] = []
     var details: SurfacePanel?
@@ -55,6 +58,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         profileRevision = snapshot.revision
         themes = ThemeSelection(profile: profile.id, base: profile.theme)
         outlines = OutlineSelection(profile: profile.id)
+        clipLength = ClipSelection(profile: profile.id)
         painter = Painter(theme: themes.current, left: left, right: right)
         feed = Feed(modules: Set(left + right))
         launcher = Launcher(snapshot)
@@ -88,6 +92,7 @@ final class Panels: NSObject, NSApplicationDelegate {
             }
         }
         feed.machine.changed = { [weak self] in self?.refreshPower() }
+        clipping = EventSignal(.clipStatus).observe { [weak self] in self?.feed.refresh(.clip) }
         actions.owner = self
         observeDesktop()
         themes.observe { [weak self] next in self?.applyTheme(next) }
@@ -384,6 +389,11 @@ final class Panels: NSObject, NSApplicationDelegate {
               let source = surfaces.first(where: { $0.view === view }), !source.panel.ignoresMouseEvents else { return }
         if case .sleep = target, case .secondary = kind, mode == .login, !locked {
             togglePower(source)
+            return
+        }
+        if target == .clip {
+            if case .wheel = kind { return }
+            if !locked { toggleClip(source) }
             return
         }
         if target == .memory {

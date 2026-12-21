@@ -23,7 +23,7 @@ package enum Layer: String, Codable, CaseIterable, Sendable {
 /// Closed vocabulary. There is no script, executable, argument vector,
 /// arbitrary event sequence or networking destination in a keyboard profile.
 package enum KeyAction: Sendable, Equatable {
-    package enum Capture: String, Sendable, CaseIterable { case still, full, gif, video, stop }
+    package enum Capture: String, Sendable, CaseIterable { case still, full, gif, video, stop, clip, clipToggle }
     package enum Utility: String, Sendable, CaseIterable {
         case toggleCaps, launchOBS, toggleSleep, confirmRestart, pasteFiles
     }
