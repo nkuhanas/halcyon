@@ -136,6 +136,17 @@ func creation(_ machine: ScopeMachine) throws -> URL {
     try require(try git(["status", "--porcelain"], site).isEmpty, "everything committed")
     try require(ScopeCheck.run(site, context: "personal", git: git).isEmpty, "a new scope passes its check")
     try require(ScopeRegistry.context(of: site, in: try ScopeRegistry.contexts(machine)) == "personal", "registered")
+    // A folder the owner chose, anywhere.
+    let chosen = machine.root.deletingLastPathComponent().appending(path: "elsewhere/deep", directoryHint: .isDirectory)
+    try fails("a missing folder") {
+        _ = try ScopeCreation.create(slug: "notes", context: "personal", remote: nil, machine: machine, now: now, git: git, in: chosen)
+    }
+    try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+    let notes = try ScopeCreation.create(slug: "notes", context: "personal", remote: nil, machine: machine, now: now, git: git, in: chosen)
+    try require(notes.path == chosen.appending(path: "notes").path
+                && codes(ScopeCheck.run(notes, context: "personal", git: git)) == ["no-remote"], "a scope in a chosen folder")
+    try require(try FileManager.default.contentsOfDirectory(atPath: chosen.path) == ["notes"], "nothing else in the chosen folder")
+    _ = try ScopeRegistry.unassign(notes, machine)
     return site
 }
 

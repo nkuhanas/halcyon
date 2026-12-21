@@ -91,7 +91,7 @@ The delta that accepts this proposal would bring this vocabulary into SPEC §5 a
 
 ## Scopes
 
-**Create.** `halcyon scope new <slug> --context <id> [--remote <url>]` makes `<root>/scopes/<slug>`:
+**Create.** `halcyon scope new <slug> --context <id> [--in <folder>] [--remote <url>]` makes `<root>/scopes/<slug>`, or `<folder>/<slug>` in a folder that exists:
 1. Runs `git init`.
 2. Adds the four files from the templates, plus a first delta recording the creation.
 3. Commits them together.
@@ -221,8 +221,11 @@ Every adapter maps to one internal interface: start or resume a session, prompt,
 The desktop environment would reuse the allocation leases and attention tickets in [packages/delegation](../../../packages/delegation/Authority.swift). Its identity fields `project`, `task` and `attempt` map to scope, job and attempt.
 
 **Sessions** replace `rwork`. `hal`, short for `halcyon open`, opens a scope's sessions as tabs and creates no job. `halcyon open <scope> [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>]` opens one without asking:
-- **Choosing:** `hal` fills the terminal with three columns: machines when `machine.json` names others, this machine's scopes, and what the chosen scope has open or can open. Arrows or `h j k l` move, Enter chooses, `/` finds, `n` goes to new tabs, `1`–`9` open a tab, `x` closes one after asking, and `q` leaves. It reads `halcyond` every two seconds while it shows. Another machine's `hal` takes the same window. Leaving a tab or another machine comes back to this screen. `hal <scope>` returns straight to that scope's open tabs. An unknown account is refused, never replaced by another.
+- **Choosing:** `hal` fills the terminal with three columns: machines when `machine.json` names others, this machine's scopes, and what the chosen scope has open or can open. Arrows or `h j k l` move, Enter chooses, `/` finds, `n` goes to new tabs, `1`–`9` open a tab, `x` closes one after asking, Tab switches to Contexts, and `q` leaves. It reads `halcyond` every two seconds while it shows. Another machine's `hal` takes the same window. Leaving a tab or another machine comes back to this screen. `hal <scope>` returns straight to that scope's open tabs. An unknown account is refused, never replaced by another.
 - **Look:** `hal` and the bar in a tab use only the terminal's 16 colours. On the Mac, `hal` loads the desktop theme into those colours and the background, follows theme changes, and gives the terminal its own back when it ends. Tabs on another machine follow too. Claude and Codex draw their own screens.
+- **Making:** **new scope** at the end of the scopes picks a folder from `/` down, makes folders on the way, then asks for the scope's name and its Context, as `scope new --in` would. Tab lists the Contexts: each one's accounts, who is signed in, and its scopes. There, Enter on an account opens its sign-in, **Claude account** and **Codex account** add a subscription account and open its sign-in, Enter on a scope moves it to another Context, and **new context** makes one. `hal` does not delete or rename a Context.
+- **Connecting:** while SSH connects to another machine, the screen stays and says so, so a key or Touch ID prompt never meets a blank window.
+- **Icons:** Nerd Font icons from its Material Design set mark machines, scopes, Contexts and kinds of tab. Ghostty draws them without a patched font.
 - **Own window:** the WM action `app.halcyon` opens `hal` in a Ghostty window without a title bar. The launcher lists it as **Agents and machines**.
 - **Tabs:** `Ctrl-b c` offers new tabs over the current one. Each tab is its own session with its own account, and never inherits another tab's. The bar shows the scope and its Context, each tab by its account, a mark on tabs that wait, and the scopes they are in.
 - **Where it runs:** each session is a tmux window on the machine's own server, `tmux -L halcyon`, at the scope root, with the account home set. The windows of a scope share one tmux session. The ledger records the scope, account or host, and the agent's own session ID.

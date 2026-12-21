@@ -123,6 +123,31 @@ func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine) -> [
     return [machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [host, command]
 }
 
+/// Adds an account to a Context and returns the folder its sign-in lives in, nil for the vendor's default one.
+func addAccount(_ id: String, to context: String, vendor: String, kind: String, home path: String?, background: Bool,
+                _ machine: ScopeMachine) throws -> String? {
+    guard Account.vendors.contains(vendor), Account.kinds.contains(kind) else { throw ScopeError("vendor is claude or codex; kind is subscription or api-key") }
+    guard ScopeName.valid(id, limit: 32) else { throw ScopeError("an account ID is up to 32 lowercase letters, digits and hyphens") }
+    // One sign-in lives in each folder. When another account has the vendor's default one, this account gets its own.
+    let taken = try ScopeRegistry.contexts(machine).keys.contains { other in
+        (try ScopeRegistry.settings(other, machine)["accounts"] as? [[String: Any]] ?? []).contains { $0["vendor"] as? String == vendor && $0["home"] == nil }
+    }
+    let own = machine.settings.appending(path: "accounts/\(context)/\(id)", directoryHint: .isDirectory)
+    let place = path ?? (taken ? own.path : nil)
+    try ScopeRegistry.update(context, "accounts", machine) { old in
+        var accounts = old as? [[String: Any]] ?? []
+        guard !accounts.contains(where: { $0["id"] as? String == id }) else { throw ScopeError("account \(id) exists") }
+        var entry: [String: Any] = ["id": id, "vendor": vendor, "kind": kind, "background": background]
+        if let place { entry["home"] = place }
+        accounts.append(entry)
+        return accounts
+    }
+    if path == nil, taken {
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+    return place
+}
+
 /// Replaces this process; returns only on failure.
 func exec(_ arguments: [String]) {
     #if os(Linux)
@@ -368,25 +393,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         let vendor = try option("--vendor", &args), kind = try option("--kind", &args), path = try option("--home", &args)
         let background = !flag("--no-background", &args)
         guard args.count == 4, let vendor, let kind else { throw Usage() }
-        guard Account.vendors.contains(vendor), Account.kinds.contains(kind) else { throw ScopeError("vendor is claude or codex; kind is subscription or api-key") }
-        guard ScopeName.valid(args[3], limit: 32) else { throw ScopeError("an account ID is up to 32 lowercase letters, digits and hyphens") }
-        // One sign-in lives in each folder. When another account has the vendor's default one, this account gets its own.
-        let taken = try ScopeRegistry.contexts(machine).keys.contains { id in
-            (try ScopeRegistry.settings(id, machine)["accounts"] as? [[String: Any]] ?? []).contains { $0["vendor"] as? String == vendor && $0["home"] == nil }
-        }
-        let own = machine.settings.appending(path: "accounts/\(args[2])/\(args[3])", directoryHint: .isDirectory)
-        let place = path ?? (taken ? own.path : nil)
-        try ScopeRegistry.update(args[2], "accounts", machine) { old in
-            var accounts = old as? [[String: Any]] ?? []
-            guard !accounts.contains(where: { $0["id"] as? String == args[3] }) else { throw ScopeError("account \(args[3]) exists") }
-            var entry: [String: Any] = ["id": args[3], "vendor": vendor, "kind": kind, "background": background]
-            if let place { entry["home"] = place }
-            accounts.append(entry)
-            return accounts
-        }
-        if path == nil, taken {
-            try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        }
+        let place = try addAccount(args[3], to: args[2], vendor: vendor, kind: kind, home: path, background: background, machine)
         print("Added \(args[3]) to \(args[2]), in \(place ?? "the vendor's default folder"). Sign in with `halcyon account login \(args[2]) \(args[3])`")
     case ("account", "list"):
         var rows = [["CONTEXT", "ACCOUNT", "VENDOR", "KIND", "BACKGROUND", "HOME"]]

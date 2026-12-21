@@ -9,7 +9,7 @@ import Scopes
 let usage = """
     usage: halcyon context new <id>
            halcyon context list [--json]
-           halcyon scope new <slug> --context <id> [--remote <url>] [--json]
+           halcyon scope new <slug> --context <id> [--in <folder>] [--remote <url>] [--json]
            halcyon scope new --machine --context <id> [--remote <url>] [--json]
            halcyon scope migrate <path> --context <id> [--name <slug>] [--in-place] [--keep-names] [--decision <owner's words>]
            halcyon scope list [--json]
@@ -111,12 +111,13 @@ func run(_ arguments: [String]) throws -> Int32 {
             print("\(id)\t\(scopes.count) scope\(scopes.count == 1 ? "" : "s")")
         }
     case ("scope", "new"):
-        let context = try option("--context", &args), remote = try option("--remote", &args)
+        let context = try option("--context", &args), remote = try option("--remote", &args), parent = try option("--in", &args)
         let own = args.contains("--machine")
         args.removeAll { $0 == "--machine" }
         guard args.count == (own ? 2 : 3), let context else { throw Usage() }
         let path = try ScopeCreation.create(slug: own ? machine.hostname : args[2], context: context, remote: remote,
-                                            machine: machine, now: Date(), git: git, machineScope: own)
+                                            machine: machine, now: Date(), git: git, machineScope: own,
+                                            in: parent.map { URL(filePath: ScopeRegistry.canonical(folder($0)), directoryHint: .isDirectory) })
         if json { try emit(["path": path.path, "context": context]) } else { print("Created \(path.path)") }
     case ("scope", "list"):
         guard args.count == 2 else { throw Usage() }

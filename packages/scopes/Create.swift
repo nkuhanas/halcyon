@@ -4,8 +4,9 @@ package enum ScopeCreation {
     /// Builds the scope in a hidden sibling folder and moves it into place only after its first commit,
     /// so a failure leaves nothing behind. Never creates a remote repository and never pushes.
     /// With `machineScope`, the scope is the machine's own, `<root>/<hostname>`, and `slug` must be the hostname.
+    /// With `in`, the scope is `<folder>/<slug>` in a folder the owner chose, which must exist.
     package static func create(slug: String, context: String, remote: String?, machine: ScopeMachine,
-                               now: Date, git: GitRunner, machineScope: Bool = false) throws -> URL {
+                               now: Date, git: GitRunner, machineScope: Bool = false, in chosen: URL? = nil) throws -> URL {
         if machineScope, machine.machineScope?.lastPathComponent != slug {
             throw ScopeError("The machine scope is named after the host: \(machine.hostname)")
         }
@@ -19,7 +20,8 @@ package enum ScopeCreation {
             throw ScopeError("No Context \(context). Create it with `halcyon context new \(context)`")
         }
         let manager = FileManager.default
-        if !ScopeDiscovery.directory(machine.root) {
+        if let chosen, !ScopeDiscovery.directory(chosen) { throw ScopeError("\(chosen.path) is not a folder") }
+        if chosen == nil, !ScopeDiscovery.directory(machine.root) {
             #if os(macOS)
             try manager.createDirectory(at: machine.root, withIntermediateDirectories: true)
             #else
@@ -27,7 +29,7 @@ package enum ScopeCreation {
                              + "`sudo install -d -o \"$USER\" -m 0755 \(machine.root.path)`. Halcyon never runs sudo")
             #endif
         }
-        let parent = machineScope ? machine.root : machine.root.appending(path: "scopes", directoryHint: .isDirectory)
+        let parent = chosen ?? (machineScope ? machine.root : machine.root.appending(path: "scopes", directoryHint: .isDirectory))
         try manager.createDirectory(at: parent, withIntermediateDirectories: true)
         let target = parent.appending(path: slug, directoryHint: .isDirectory)
         guard !manager.fileExists(atPath: target.path) else { throw ScopeError("\(target.path) already exists") }
@@ -151,7 +153,7 @@ package enum ScopeTemplates {
 
         - **Status:** applied
         - **Owner decision:** pending
-        - **Authority:** the owner, through `halcyon scope new`
+        - **Authority:** the owner, through `halcyon scope new` or `hal`
         - **Base revision:** none, this is the first commit
         - **What:** adds `SPEC.md`, `AGENTS.md`, `CONTRIBUTING.md` and `deltas/` from Halcyon's templates
         - **Why:** start a record of what changes in this scope, why and when

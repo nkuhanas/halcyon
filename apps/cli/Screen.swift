@@ -6,7 +6,7 @@ import Synchronization
 /// Shows `Home` on this terminal, does what it asks for, and comes back when that ends.
 @MainActor
 final class Screen {
-    private enum Next { case quit, machine(String), show(group: String, window: String?) }
+    private enum Next { case quit, machine(String), show(group: String, window: String?), signIn(context: String, account: String) }
 
     private let machine: ScopeMachine, key: String?, userHome: String
     private var home: Home, next: Next?, last = "", reading = false
@@ -25,7 +25,14 @@ final class Screen {
             let status: Int32, name: String
             switch visit() {
             case .quit: return 0
-            case .machine(let host): (status, name) = (try Terminal.run(remote(host, [], machine)), host)
+            case .machine(let host):
+                (status, name) = (try Terminal.run(remote(host, [], machine)), host)
+                home.connecting = nil
+            case .signIn(let context, let account):
+                // `halcyon account login` opens a shell for the vendor's own sign-in. How that shell ends says nothing.
+                _ = try Terminal.run([Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? "halcyon", "account", "login", context, account])
+                Self.identities.withLock { $0.asked.remove("\(context)/\(account)"); $0.known["\(context)/\(account)"] = nil }
+                continue
             case .show(let group, let window):
                 (status, name) = (try show(group, window), group)
                 if insideHalcyon { return status }
@@ -42,7 +49,8 @@ final class Screen {
     private func visit() -> Next {
         (next, last) = (nil, "")
         Self.enter()
-        defer { Self.leave() }
+        // While SSH connects, this screen stays and says so. The other machine's hal then draws over it.
+        defer { Self.leave(keep: home.connecting != nil) }
         let input = DispatchSource.makeReadSource(fileDescriptor: 0, queue: .main)
         input.setEventHandler { [unowned self] in MainActor.assumeIsolated { read() } }
         let resize = DispatchSource.makeSignalSource(signal: SIGWINCH, queue: .main)
@@ -68,10 +76,11 @@ final class Screen {
         Terminal.write("\u{1b}[?1049h\u{1b}[?25l\u{1b}[2J\u{1b}]2;Halcyon\u{1b}\\")
     }
 
-    static func leave() {
+    static func leave(keep: Bool = false) {
         guard var mode = saved else { return }
         saved = nil
-        Terminal.write("\u{1b}[?25h\u{1b}[?1049l")
+        // A kept screen shows what SSH asks or reports on its last line.
+        Terminal.write(keep ? "\u{1b}[\(Terminal.size.height);1H\u{1b}[?25h" : "\u{1b}[?25h\u{1b}[?1049l")
         tcsetattr(0, TCSADRAIN, &mode)
     }
 
@@ -104,7 +113,7 @@ final class Screen {
         do {
             switch action {
             case .quit: next = .quit
-            case .machine(let host): next = .machine(host)
+            case .machine(let host): (home.connecting, next) = (host, .machine(host))
             case .show(let group, let window): next = .show(group: group, window: window)
             case .open(let scope, let choice):
                 var params: [String: Any] = ["scope": scope]
@@ -116,6 +125,29 @@ final class Screen {
             case .close(let session):
                 _ = try call(machine, "session.close", ["session": session], key: key)
                 refresh()
+            case .makeFolder(let path):
+                try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
+                home.done(action)
+            case .createScope(let path, let context):
+                let target = URL(filePath: path, directoryHint: .isDirectory)
+                _ = try ScopeCreation.create(slug: target.lastPathComponent, context: context, remote: nil, machine: machine,
+                                             now: Date(), git: git, in: target.deletingLastPathComponent())
+                home.done(action)
+                refresh()
+            case .createContext(let id):
+                try ScopeRegistry.create(id, machine)
+                home.done(action)
+                refresh()
+            case .move(let scope, let context):
+                let path = URL(filePath: scope, directoryHint: .isDirectory)
+                let old = try ScopeRegistry.unassign(path, machine)
+                do { try ScopeRegistry.assign(path, to: context, machine) } catch { try? ScopeRegistry.assign(path, to: old, machine); throw error }
+                home.done(action)
+                refresh()
+            case .addAccount(let context, let vendor, let id):
+                _ = try addAccount(id, to: context, vendor: vendor, kind: "subscription", home: nil, background: true, machine)
+                next = .signIn(context: context, account: id)
+            case .login(let context, let account): next = .signIn(context: context, account: account)
             }
         } catch {
             home.notice = "\(error)"
@@ -146,6 +178,7 @@ final class Screen {
             state.accounts = (status["contexts"] as? [String: [String: Any]] ?? [:]).mapValues { $0["accounts"] as? [[String: Any]] ?? [] }
             state.limits = status["limits"] as? [[String: Any]] ?? []
             state.scopes = try scopes(machine)
+            state.contexts = try ScopeRegistry.contexts(machine)
             state.hosts = sshHosts(home + "/.ssh/config", home: home)
         } catch {
             state.problem = "\(error)"
