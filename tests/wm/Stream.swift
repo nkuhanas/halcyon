@@ -83,6 +83,32 @@ func checkStreamFit() throws {
         }
     }
 
+    // Moonlight connects in one window, then hides it and plays the video in another.
+    // The video takes over the workspace without waiting for local control.
+    for panel in 0...1 {
+        let (tx, sink, connecting, frame) = try streamFixture(on: panel)
+        var holds = AdmissionHolds(guardian: 10, birth: 20)
+        check(try tx.tileStream(connecting, observed: frame, holds: &holds, authorize: {}))
+        let slot = tx.desk.selected, other = sink.frames[r.a], playing = r.window(99)
+        sink.frames[playing] = frame
+        for (visible, replaced): ([UInt32], Bool) in [([4, 99], false), ([4], false), ([], false), ([98, 99], false), ([99], true)] {
+            check(StreamFit.replaced(4, by: visible) == replaced)
+        }
+        refuses { try tx.bindVideo(playing, slot: slot, matched: frame, current: { true }) }
+        sink.frames[connecting] = nil
+        var loss = Departures()
+        check(try loss.inspect([connecting: .offstage], now: 0) == .wait(until: 90_000_000))
+        guard case .suspend(let hidden, let closed, _) = try loss.inspect([connecting: .offstage], now: 90_000_000)
+        else { fatalError("a replaced stream window kept its workspace") }
+        let sent = sink.submitted
+        _ = try tx.depart(closed, suspending: hidden, observeOnly: true)
+        try tx.bindVideo(playing, slot: slot, matched: frame, current: { true })
+        check(sink.submitted == sent)
+        check(try tx.tileStream(playing, observed: frame, holds: &holds, authorize: {}))
+        check(tx.desk.home(playing) == Slot.id(slot) && sink.frames[playing] == r.screens[panel].work)
+        check(sink.frames[r.a] == other && holds.count == 0)
+    }
+
     // Upgrade a parked stream from the previous writer's floating checkpoint.
     // The rebind itself must be passive, including when the stream is hidden.
     do {

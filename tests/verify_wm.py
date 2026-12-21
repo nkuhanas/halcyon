@@ -54,6 +54,8 @@ reconcile = (session_path.parent / "Reconciliation.swift").read_text()
 assert reconcile.index("let focus = FocusRead(") < reconcile.index("outline = OutlineObservation(") < reconcile.index(
     "guard focus == .reconcile, NSEvent.pressedMouseButtons == 0") < reconcile.index("try tx.notice(")
 assert reconcile.index("guard CursorFocus.accepts(") < reconcile.index("try tx.notice(")
+# A launch that ended or ran out of time must not hold a stream back until local control returns.
+assert reconcile.index("retireEndedLaunch()") < reconcile.index("if !replacedStream(") < reconcile.index("try observeStream(")
 assert "closeFocus = CloseFocus(after:" in reconcile and "try await keepCursorFocus(sequence)" in reconcile
 close_focus = (session_path.parent / "CloseFocus.swift").read_text()
 assert "try await follow(" in close_focus and "afterClose: pending" in close_focus

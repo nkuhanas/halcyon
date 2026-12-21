@@ -352,6 +352,7 @@ extension WindowSession {
                 if let count = launches.withheld, let reason = launches.lastWithheld {
                     print("Withheld launches · \(count) · most recent \(reason.rawValue)")
                 }
+                if let wait = launches.stream { print("Moonlight without a workspace · last waited on \(wait.rawValue)") }
                 if input.busy + input.deferred + input.displaced + input.expired > 0 {
                     print("Launch queue · \(input.busy) busy · \(input.deferred) waits · "
                           + "\(input.displaced) displaced · \(input.expired) expired while waiting")

@@ -63,8 +63,11 @@ extension Executor {
         let (frames, tx) = try primary()
         let stream = ForegroundGuard.current == .stream
         if stream && !fences.inbox.awaitingNavigation(sequence) {
-            departures.pause()
-            return try observeStream(frames, tx, sequence)
+            _ = retireEndedLaunch()
+            if !replacedStream(frames, tx) {
+                departures.pause()
+                return try observeStream(frames, tx, sequence)
+            }
         }
         streamFit.reset()
         let server = try ServerCut()
@@ -97,18 +100,7 @@ extension Executor {
         if !frames.suspended.isEmpty, let feedback = try revisit(server, frames, tx, sequence: sequence) {
             return feedback
         }
-        if let ticket = arrival, let pid = pid_t(exactly: ticket.process) {
-            let process = try? Lifetime(pid)
-            if process.map({ $0.birth != ticket.birth }) ?? (NSRunningApplication(processIdentifier: pid) == nil) {
-                // A closed receiver cannot acquire a later window. Leave
-                // its launch unverified and free the slot for new work.
-                retireLaunch()
-            }
-        }
-        if let expiry = launching?.expires ?? arrival?.origin.expires, Clock.now >= expiry {
-            retireLaunch()
-            return Feedback(tx, "No matching window")
-        }
+        if retireEndedLaunch() { return Feedback(tx, "No matching window") }
         if !tx.pendingHomes.isEmpty, launching == nil, arrival == nil, closeFocus == nil,
            let update = try recoverHomes(server, frames, tx, sequence: sequence) { return update }
         if let update = try discover(server, frames, tx, sequence, pointer) { return update }
@@ -143,6 +135,20 @@ extension Executor {
             }
         }
         return nil
+    }
+
+    /// True when the launch ran out of time. Also runs under a stream, which waits for an open launch.
+    private func retireEndedLaunch() -> Bool {
+        if let ticket = arrival, let pid = pid_t(exactly: ticket.process) {
+            let process = try? Lifetime(pid)
+            let ended = process.map { $0.birth != ticket.birth } ?? (NSRunningApplication(processIdentifier: pid) == nil)
+            // A closed receiver cannot acquire a later window. Leave
+            // its launch unverified and free the slot for new work.
+            if ended { retireLaunch() }
+        }
+        guard let expiry = launching?.expires ?? arrival?.origin.expires, Clock.now >= expiry else { return false }
+        retireLaunch()
+        return true
     }
 
     /// A window the WM stops managing while the WindowServer still shows it is lost to the owner:
@@ -183,6 +189,7 @@ extension Executor {
         for entry in hold { frames.suspended[entry.handle.number] = entry }
         for id in all { closes.departed(id, hidden: pausing.contains(id)) }
         departures = Departures()
+        if observingStream { requestCut(Clock.now) }
         let removedFront = all.contains { Int32($0.process) == foreground || $0 == oldSelection }
         let pinned = pointerOwnsFocus && tx.desk.screens.count > 1
         let local = !pinned || CursorFocus.ownsSelection(pointer, in: tx.desk)

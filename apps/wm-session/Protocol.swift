@@ -33,6 +33,11 @@ package struct LaunchCounts: Codable, Sendable, Equatable {
     package enum Withheld: String, Sendable, Codable {
         case previousLaunch, destination, focus, expired, superseded, stream, unavailable, closing
     }
+    /// Why the stream in front last had no workspace. Nil once it gets one.
+    package enum StreamWait: String, Sendable, Codable {
+        case launch, occupied, unmatched
+    }
+    package var stream: StreamWait?
     package var lastWithheld: Withheld?
     package var withheld: Int?
     package var requested = 0
