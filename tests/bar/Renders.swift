@@ -52,13 +52,8 @@ extension Checks {
                     }
                     try expect(light.pills.map(\.hit) == fitted.pills.map(\.hit) &&
                                light.pills.map(\.target) == fitted.pills.map(\.target) &&
-                               light.dividers == fitted.dividers && light.skyline == fitted.skyline,
+                               light.dividers == fitted.dividers,
                                "palette changed geometry")
-                    if let crest = fitted.skyline {
-                        let rail = CGRect(origin: .zero, size: screen.rail.size)
-                        try expect(rail.contains(crest) && !fitted.pills.contains { $0.hit.intersects(crest) } &&
-                                   crest.maxX <= (screen.notch?.left ?? rail.maxX), "decoration overlaps controls")
-                    }
                     let pills = fitted.pills
                     try expect(pills.count == (bank.slots.isEmpty ? 11 : 20), "missing item")
                     var right: CGFloat = 0
@@ -121,7 +116,7 @@ extension Checks {
         let normal: [Module: UInt32] = [.cpu: ink.yellow, .memory: ink.yellow, .gpu: ink.peach, .disk: ink.subtle,
                                        .volume: ink.green, .network: ink.blue, .vpn: ink.green, .sleep: ink.peach,
                                        .battery: ink.green, .clock: ink.lavender]
-        try expect(a.skyline != nil && a.dividers.count == 9, "flat rail dividers")
+        try expect(a.dividers.count == 9, "flat rail dividers")
         for (key, tint) in normal {
             try expect(a.pills.first { $0.key == .module(key) }?.color == tint, "lost meter color")
         }

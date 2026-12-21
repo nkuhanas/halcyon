@@ -1,6 +1,5 @@
 import AppKit
 import HalcyonAppearance
-import HalcyonUI
 
 // The same point-based renderer serves the live NSView and private bitmaps.
 // Redraw only dirty columns. The strip is opaque so readings have the
@@ -79,10 +78,6 @@ package final class Painter {
         box(0, 0, layout.surface.rail.width, 1, theme.line)
         for x in layout.dividers where x >= dirty.minX - 1 && x <= dirty.maxX + 1 {
             box(x - 0.5, 11, 1, 12, (theme.line & 0x00ffffff) | 0xc4000000)
-        }
-        if let frame = layout.skyline, dirty.intersects(frame) {
-            RooftopsArt.image(.rail, theme: layout.theme)?.draw(in: frame, from: .zero, operation: .sourceOver,
-                                                                fraction: 1, respectFlipped: true, hints: nil)
         }
         for item in layout.pills where dirty.intersects(item.hit) {
             let frame = item.frame, x = snap(frame.midX)

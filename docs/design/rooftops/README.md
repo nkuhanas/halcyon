@@ -4,7 +4,7 @@
 
 Click the **clock** to switch between Poimandres Storm, Ivory and Catppuccin Mocha. Right-click for Activity. **RAM** opens the process inspector. Choosing a theme updates the current profile and leaves other profiles, wallpaper, keyboard routes and macOS appearance alone.
 
-![The same 34-point rail rendered in Storm, Ivory and Mocha. Hardware readings keep their own colors.](native/rail.png)
+![The same 34-point rail rendered in Storm, Ivory and Mocha. Hardware readings keep their own colors. The skyline shown here has since been removed from the rail.](native/rail.png)
 
 ## One marker for Capture
 
@@ -22,9 +22,9 @@ The animation uses detached Swift drawing with a scripted 25 fps timeline. It sh
 <img src="native/confirm.png" width="384" alt="Ivory confirmation for a synthetic browser process. Cancel is prominent.">
 <img src="native/activity.png" width="420" alt="Activity in Storm with Recent and Issues buttons">
 
-All examples use invented content. The AppKit views share [semantic colors](../../../packages/appearance/Rooftops.swift), [controls](../../../packages/ui/ControlFace.swift) and [paper and title drawing](../../../packages/ui/Rooftops.swift). The tilted skyline and gold links appear in the heading. Fainter paired rules, a four-point dot grid and an engraving carry the same motif below. Flat rail items use fine separators. A pointed tab marks focus, a solid block marks another visible space, a square marks occupancy, a diamond marks missing counts and dashes mark stale state. Active popovers underline their source. Wider meter labels and workspace targets take priority over the small skyline near the camera cutout.
+All examples use invented content. The AppKit views share [semantic colors](../../../packages/appearance/Rooftops.swift), [controls](../../../packages/ui/ControlFace.swift) and [paper and title drawing](../../../packages/ui/Rooftops.swift). The tilted skyline and gold links appear in the heading. Fainter paired rules, a four-point dot grid and an engraving carry the same motif below. Flat rail items use fine separators. A pointed tab marks focus, a solid block marks another visible space, a square marks occupancy, a diamond marks missing counts and dashes mark stale state. Active popovers underline their source.
 
-- Keep titles, values and controls out of the art. The three local SVGs ship in the Swift executable. AppKit rasterizes each part on demand and caches at most one rendition per palette. The engraving uses its final opacity and maximum 208-point size at 2×.
+- Keep titles, values and controls out of the art. The two local SVGs ship in the Swift executable. AppKit rasterizes each part on demand and caches at most one rendition per palette. The engraving uses its final opacity and maximum 208-point size at 2×.
 - Use the [faceted selector](../../../packages/ui/Selector.swift) for persistent choices. Its tip holds the pointing axis. The body rolls once in 4.8 seconds and two unoutlined squares orbit in 3.2 seconds. Only the small selector view owns a display link. It requests 24 fps within 15–30 while visible. Reduce Motion gives a still mark and immediate selection changes. Hidden, occluded and detached markers stop.
 - Keep the rail, meter providers and WM event-driven. A decorative view has no action or accessibility target. Keyboard selection and button labels remain part of the real controls.
 

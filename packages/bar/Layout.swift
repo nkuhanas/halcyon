@@ -56,7 +56,6 @@ package struct Layout: Equatable, Sendable {
     package let surface: DisplayFrame
     package let theme: DesktopTheme
     package let pills: [Pill]
-    package let skyline: CGRect?
     package let dividers: [CGFloat]
     package let density: Int
 
@@ -151,16 +150,7 @@ package struct Layout: Equatable, Sendable {
                     dividers.append((a.frame.maxX + b.frame.minX) * 0.5)
                 }
             }
-            let rightEdge = surface.notch?.left ?? rightStart
-            let space = rightEdge - leftEnd - 12
-            var skyline: CGRect?
-            if space >= 54 {
-                let width = min(84, space)
-                let origin = surface.notch != nil ? rightEdge - 6 - width :
-                    min(rightEdge - 6 - width, max(leftEnd + 6, (surface.bounds.width - width) / 2))
-                skyline = CGRect(x: origin, y: 2, width: width, height: width * 42 / 132)
-            }
-            return Self(surface: surface, theme: theme, pills: cells, skyline: skyline, dividers: dividers, density: index)
+            return Self(surface: surface, theme: theme, pills: cells, dividers: dividers, density: index)
         }
         return nil
     }
@@ -180,9 +170,6 @@ package struct Layout: Equatable, Sendable {
         }
         for (prior, next) in zip(old.dividers, dividers) where prior != next {
             rects.append(CGRect(x: min(prior, next) - 1, y: 0, width: abs(prior - next) + 2, height: Self.height))
-        }
-        if old.skyline != skyline {
-            for frame in [old.skyline, skyline].compactMap({ $0 }) { rects.append(frame.integral) }
         }
         return rects
     }

@@ -1,20 +1,18 @@
 import AppKit
 import HalcyonAppearance
 
-/// SwiftPM embeds the three local drawings in the executable. AppKit can
+/// SwiftPM embeds the two local drawings in the executable. AppKit can
 /// resolve a single SVG use, but skips references inside another symbol.
 /// Keep the crowns in their branches and never load a URL from a profile.
 @MainActor
 package enum RooftopsArt {
-    package enum Part: CaseIterable { case rail, title, links }
+    package enum Part: CaseIterable { case title, links }
     private static var cache: [DesktopTheme: [Part: NSImage]] = [:]
 
-    // Fixed upper bound of three images per theme. The rail only needs its
-    // own miniature. No parsing or vector traversal on meter updates.
+    // Fixed upper bound of two images per theme.
     package static func image(_ part: Part, theme: DesktopTheme) -> NSImage? {
         if let cached = cache[theme]?[part] { return cached }
         let bytes = switch part {
-        case .rail: PackageResources.Rail_svg
         case .title: PackageResources.Title_svg
         case .links: PackageResources.Links_svg
         }
