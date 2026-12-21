@@ -15,7 +15,8 @@ def run(*args):
 
 pkg = json.loads(run("xcrun", "swift", "package", "dump-package"))
 assert not pkg["dependencies"] and pkg["swiftLanguageVersions"] == ["6"]
-targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in pkg["targets"]}
+# A dependency for one platform only is written `target`, with its platforms.
+targets = {t["name"]: {next(iter(d.values()))[0] for d in t["dependencies"]} for t in pkg["targets"]}
 assert targets == {
     "FilesLink": {"DesktopProfile"}, "FileDefaults": {"DesktopProfile"},
     "FileSession": {"DesktopCore", "AppWorkflows", "HalcyonAppearance", "DesktopProfile", "BarChild", "FileDefaults"},
@@ -51,7 +52,7 @@ assert targets == {
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"SuiteModel", "DesktopProfile", "NativeBar", "BarChild"},
     "LauncherCore": set(), "LauncherChecks": {"LauncherCore"},
-    "Scopes": set(), "HalcyonCLI": {"Scopes", "Operations"}, "Operations": set(), "Halcyond": {"Scopes", "Operations", "HalcyonActivity"}, "OperationsChecks": {"Operations", "Scopes"}, "ScopeChecks": {"Scopes"},
+    "Scopes": set(), "HalcyonCLI": {"Scopes", "Operations", "ProcessLaunch"}, "ProcessLaunch": {"Operations", "CLinux"}, "CLinux": set(), "Operations": {"CLinux"}, "Halcyond": {"Scopes", "Operations", "ProcessLaunch", "HalcyonActivity"}, "OperationsChecks": {"Operations", "Scopes"}, "ScopeChecks": {"Scopes"},
     "StatusBar": {"MachineServices", "SuiteModel", "SuiteLink", "LauncherCore", "Scopes", "FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
     "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
@@ -143,6 +144,6 @@ for group in ["packages", "integrations"]:
         if path == root / "integrations/bar-session/Supervisor.swift":
             assert "waitpid(child" in text
             text = text.replace("kill(child, SIGKILL)", "")
-        if path not in {root / "integrations/bar-child/Launch.swift"}:
+        if path not in {root / "integrations/bar-child/Launch.swift", root / "integrations/process/Launch.swift"}:
             assert not re.search(r"\b(posix_spawn|kill|execve)\s*\(", text), path
 print("PASS · dependency direction and source guards")

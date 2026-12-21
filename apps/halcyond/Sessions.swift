@@ -1,5 +1,7 @@
 import Foundation
+#if os(macOS)
 import HalcyonActivity
+#endif
 import Operations
 
 /// Sessions are execution resources: a terminal on the machine's own tmux server, with or without a job.
@@ -50,6 +52,8 @@ extension Daemon {
 
             """
         guard (try? String(contentsOf: tmuxConf, encoding: .utf8)) != text else { return }
+        // The first thing an install writes, before anything else has made this folder.
+        _ = try FileManager.default.folder(settings)
         try text.write(to: tmuxConf, atomically: true, encoding: .utf8)
         _ = try? System.run(["tmux", "-L", System.tmuxSocket, "source-file", tmuxConf.path])
     }
@@ -100,7 +104,7 @@ extension Daemon {
             guard let codex = System.which("codex") else { throw Failure("codex is not installed") }
             command = [codex]
         case "ssh":
-            guard let ssh = System.which("ssh") else { throw Failure("ssh is not installed") }
+            guard let ssh = machine.ssh ?? System.which("ssh") else { throw Failure("ssh is not installed") }
             env["SSH_AUTH_SOCK"] = ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"]
             // 255 is ssh's own failure; the remote shell's last status is not. A dropped connection can leave a full-screen
             // program's mode and mouse reporting on, so those are turned off first.
@@ -111,7 +115,7 @@ extension Daemon {
                 done
                 """#, host ?? "", ssh]
         default:
-            command = [ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh", "-l"]
+            command = [System.base["SHELL"] ?? "/bin/sh", "-l"]
         }
         let name = account?.id ?? host ?? agent, title = URL(filePath: scope).lastPathComponent
         let run = ["-n", name, "-c", scope, "--", "/usr/bin/env"] + env.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" } + command
@@ -127,8 +131,13 @@ extension Daemon {
             window = try tmux(["new-session"] + create + ["-s", group] + System.base.sorted { $0.key < $1.key }.flatMap { ["-e", "\($0.key)=\($0.value)"] } + run)
         }
         window = window.trimmingCharacters(in: .whitespacesAndNewlines)
+        #if os(Linux)
+        let label = "\(title) · \(context) · \(machine.hostname)"
+        #else
+        let label = "\(title) · \(context)"
+        #endif
         // The tab always says where it is and whose account it uses. tmux doesn't expand formats inside these values.
-        for (key, value) in ["@halcyon": id, "@scope": scope, "@label": "\(title) · \(context)", "@who": account.flatMap { identities["\(context)/\($0.id)"] } ?? ""] {
+        for (key, value) in ["@halcyon": id, "@scope": scope, "@label": label, "@who": account.flatMap { identities["\(context)/\($0.id)"] } ?? ""] {
             _ = try? tmux(["set-option", "-w", "-t", window, key, value])
         }
         try engine.ledger.run("""

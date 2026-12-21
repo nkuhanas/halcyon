@@ -1,6 +1,6 @@
-import Darwin
 import Foundation
 import Operations
+import ProcessLaunch
 
 /// `halcyond runner <attempt folder>`: owns one agent and its pipes, outside halcyond.
 /// Appends every event to the spool, writes a marker when live and an exit record before it exits.
@@ -46,22 +46,20 @@ final class Runner {
         let cwd = launch["cwd"] as? String ?? "/"
         var input: [Int32] = [0, 0], output: [Int32] = [0, 0]
         guard pipe(&input) == 0, pipe(&output) == 0 else { throw Failure("no pipes") }
-        var actions: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&actions)
+        var actions = Platform.spawnActions()
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_adddup2(&actions, input[0], 0)
         posix_spawn_file_actions_adddup2(&actions, output[1], 1)
         posix_spawn_file_actions_addopen(&actions, 2, dir.appending(path: "agent.err").path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
-        posix_spawn_file_actions_addchdir(&actions, cwd)
-        var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
+        Platform.changeFolder(&actions, cwd)
+        var attributes = Platform.spawnAttributes(Int32(POSIX_SPAWN_SETPGROUP))
         defer { posix_spawnattr_destroy(&attributes) }
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))
         posix_spawnattr_setpgroup(&attributes, 0)
-        child = try System.spawn(executable, arguments, env: env, actions: &actions, attributes: &attributes)
+        child = try Platform.spawn(executable, arguments, env: env, actions: &actions, attributes: &attributes)
         close(input[0])
         close(output[1])
         stdin = FileHandle(fileDescriptor: input[1], closeOnDealloc: true)
+        Platform.surviveClosed(input[1], pipe: true)
         let me = getpid()
         try writeJSON(["pid": Int(me), "start": System.started(me) ?? 0, "nonce": launch["nonce"] ?? "",
                        "child": Int(child), "childStart": System.started(child) ?? 0], dir.appending(path: "marker.json"))
@@ -70,18 +68,13 @@ final class Runner {
         let fd = output[0]
         read.setEventHandler { MainActor.assumeIsolated { self.drain(fd) } }
         read.resume()
-        let exit = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .main)
-        exit.setEventHandler { MainActor.assumeIsolated { self.drain(fd); self.finish() } }
-        exit.resume()
+        let exit = System.watch(child) { self.drain(fd); self.finish() }
         signal(SIGTERM, SIG_IGN)
         let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         term.setEventHandler { MainActor.assumeIsolated { self.cancel() } }
         term.resume()
-        let inboxFD = open(dir.appending(path: "inbox").path, O_EVTONLY)
-        let inbox = DispatchSource.makeFileSystemObjectSource(fileDescriptor: inboxFD, eventMask: .write, queue: .main)
-        inbox.setEventHandler { MainActor.assumeIsolated { self.answers() } }
-        inbox.resume()
-        sources = [read, exit, term, inbox]
+        sources = [read, exit, term]
+        if let inbox = System.watch(dir.appending(path: "inbox").path, { self.answers() }) { sources.append(inbox) }
 
         let instruction = launch["instruction"] as? String ?? ""
         if vendor == "claude" {
@@ -101,7 +94,7 @@ final class Runner {
     func drain(_ fd: Int32) {
         var chunk = [UInt8](repeating: 0, count: 65536)
         while true {
-            let count = Darwin.read(fd, &chunk, chunk.count)
+            let count = read(fd, &chunk, chunk.count)
             guard count > 0 else { break }
             buffer.append(contentsOf: chunk[0..<count])
             if count < chunk.count { break }

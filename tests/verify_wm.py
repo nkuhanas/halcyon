@@ -27,7 +27,7 @@ def dependencies(name):
 
 
 manifest = json.loads(run("xcrun", "swift", "package", "dump-package"))
-graph = {t["name"]: {item["byName"][0] for item in t["dependencies"]} for t in manifest["targets"]}
+graph = {t["name"]: {next(iter(item.values()))[0] for item in t["dependencies"]} for t in manifest["targets"]}
 assert dependencies("WindowManager") == {
     "WindowManager", "WindowSession", "HalcyonEvents", "HalcyonActivity", "OwnerDesktop", "DesktopCore", "WindowPlanner", "BarChild",
     "BarSession", "KeyboardLink", "DesktopProfile", "HalcyonUI", "HalcyonAppearance",

@@ -17,7 +17,7 @@ def swift(folder):
 
 
 manifest = json.loads(subprocess.check_output(["xcrun", "swift", "package", "dump-package"], cwd=root))
-targets = {item["name"]: {dep["byName"][0] for dep in item["dependencies"]} for item in manifest["targets"]}
+targets = {item["name"]: {next(iter(dep.values()))[0] for dep in item["dependencies"]} for item in manifest["targets"]}
 assert not manifest["dependencies"] and manifest["swiftLanguageVersions"] == ["6"]
 
 

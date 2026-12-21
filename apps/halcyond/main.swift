@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import Operations
 import Scopes
@@ -71,7 +70,7 @@ MainActor.assumeIsolated {
                 } catch {
                     print(jsonText(["id": request["id"] ?? NSNull(), "error": ["message": "\(error)"]]))
                 }
-                fflush(stdout)
+                fflush(nil)
             }
         case "version":
             print("halcyond \(Daemon.version) protocol \(Wire.version)")

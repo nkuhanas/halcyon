@@ -1,4 +1,6 @@
 import Foundation
+import Operations
+import ProcessLaunch
 import Scopes
 
 // `halcyon`, the operations CLI (D57). Contexts and scopes work without a daemon; everything else goes
@@ -20,22 +22,12 @@ let usage = """
 struct Usage: Error {}
 
 let git: GitRunner = { arguments, directory in
-    let task = Process()
-    task.executableURL = URL(filePath: "/usr/bin/env")
-    task.arguments = ["git"] + arguments
-    task.currentDirectoryURL = directory
-    let output = Pipe(), errors = Pipe()
-    task.standardOutput = output
-    task.standardError = errors
-    try task.run()
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    let message = errors.fileHandleForReading.readDataToEndOfFile()
-    task.waitUntilExit()
-    guard task.terminationStatus == 0 else {
-        let reason = String(decoding: message, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        throw ScopeError("git \(arguments.first ?? "") failed: \(reason.isEmpty ? "status \(task.terminationStatus)" : reason)")
+    let result = try Platform.run(["git"] + arguments, cwd: directory.path)
+    guard result.status == 0 else {
+        let reason = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
+        throw ScopeError("git \(arguments.first ?? "") failed: \(reason.isEmpty ? "status \(result.status)" : reason)")
     }
-    return String(decoding: data, as: UTF8.self)
+    return result.out
 }
 
 func emit(_ object: [String: Any]) throws {

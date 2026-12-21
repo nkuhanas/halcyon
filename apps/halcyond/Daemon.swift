@@ -1,7 +1,7 @@
-import CryptoKit
-import Darwin
 import Foundation
+#if os(macOS)
 import HalcyonActivity
+#endif
 import Operations
 import Scopes
 
@@ -95,7 +95,9 @@ final class Daemon {
     // MARK: Serving
 
     func serve() throws {
+        #if os(macOS)
         if ProcessInfo.processInfo.environment["HALCYON_ACTIVITY"] != "off" { Activity.start(.operations) }
+        #endif
         let fm = FileManager.default
         _ = try fm.folder(settings)
         // Bounded log: the LaunchAgent appends standard error here; keep one previous file.
@@ -117,7 +119,7 @@ final class Daemon {
         }
         guard path.utf8.count < MemoryLayout.size(ofValue: sockaddr_un().sun_path) else { throw Failure("socket path too long: \(path)") }
         unlink(path)
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let fd = Platform.streamSocket()
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(path.utf8)) }
@@ -126,7 +128,7 @@ final class Daemon {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         umask(old)
-        guard bound == 0, Darwin.listen(fd, 32) == 0 else { throw Failure("cannot listen on \(path)") }
+        guard bound == 0, socketListen(fd) == 0 else { throw Failure("cannot listen on \(path)") }
         chmod(path, 0o600)
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { MainActor.assumeIsolated { self.accept(fd) } }
@@ -135,10 +137,9 @@ final class Daemon {
     }
 
     func accept(_ server: Int32) {
-        let fd = Darwin.accept(server, nil, nil)
+        let fd = socketAccept(server)
         guard fd >= 0 else { return }
-        var on: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        Platform.surviveClosed(fd)
         let client = Client(fd)
         clients[fd] = client
         var epochs: [String: Any] = [:], generations: [String: Any] = [:]
@@ -159,7 +160,7 @@ final class Daemon {
     func read(_ fd: Int32) {
         guard let client = clients[fd] else { return }
         var chunk = [UInt8](repeating: 0, count: 65536)
-        let count = Darwin.read(fd, &chunk, chunk.count)
+        let count = socketRead(fd, &chunk)
         guard count > 0 else { drop(fd); return }
         client.buffer.append(contentsOf: chunk[0..<count])
         while let end = client.buffer.firstIndex(of: 10) {
@@ -180,7 +181,7 @@ final class Daemon {
     func send(_ fd: Int32, _ value: [String: Any]) {
         var data = Data((jsonText(value) + "\n").utf8)
         while !data.isEmpty {
-            let written = data.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+            let written = data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
             guard written > 0 else { return }
             data.removeFirst(written)
         }
@@ -295,11 +296,10 @@ final class Daemon {
 enum Keys {
     /// The ledger keeps only the key's hash. The key file the owner hands to the agent is the secret.
     static func hash(_ key: String) -> String { hash(Data(key.utf8)) }
-    static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    static func hash(_ data: Data) -> String { Platform.sha256(data) }
 
     static func make() -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        arc4random_buf(&bytes, bytes.count)
-        return bytes.map { String(format: "%02x", $0) }.joined()
+        // The system's cryptographic generator on both platforms.
+        (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     }
 }

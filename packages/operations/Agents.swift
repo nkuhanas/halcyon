@@ -148,10 +148,11 @@ package struct WireError: Error, CustomStringConvertible {
 package final class WireClient {
     private let fd: Int32
     private var buffer = Data()
+    private var asked = "the connection"
     package private(set) var hello: [String: Any] = [:]
 
     package init(socket path: URL, timeout: Int = 30) throws {
-        let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        let fd = Platform.streamSocket()
         self.fd = fd
         guard fd >= 0 else { throw WireError(description: "no socket") }
         var address = sockaddr_un()
@@ -159,8 +160,7 @@ package final class WireClient {
         let bytes = Array(path.path.utf8)
         guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { throw WireError(description: "socket path too long") }
         withUnsafeMutableBytes(of: &address.sun_path) { raw in raw.copyBytes(from: bytes) }
-        var on: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        Platform.surviveClosed(fd)
         var limit = timeval(tv_sec: timeout, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
         let connected = withUnsafePointer(to: &address) {
@@ -177,6 +177,7 @@ package final class WireClient {
     deinit { close(fd) }
 
     package func call(_ method: String, _ params: [String: Any] = [:]) throws -> [String: Any] {
+        asked = method
         let text = jsonText(["id": 1, "method": method, "params": params]) + "\n"
         try send(text)
         let reply = try line()
@@ -204,7 +205,7 @@ package final class WireClient {
             guard buffer.count < Wire.frameLimit else { throw WireError(description: "reply too large") }
             var chunk = [UInt8](repeating: 0, count: 65536)
             let count = read(fd, &chunk, chunk.count)
-            guard count > 0 else { throw WireError(description: count == 0 ? "halcyond closed the connection" : "halcyond did not answer") }
+            guard count > 0 else { throw WireError(description: count == 0 ? "halcyond closed the connection" : "halcyond did not answer \(asked)") }
             buffer.append(contentsOf: chunk[0..<count])
         }
     }

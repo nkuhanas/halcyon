@@ -7,7 +7,7 @@ import subprocess
 root = Path(__file__).resolve().parents[1]
 package = json.loads(subprocess.check_output(["xcrun", "swift", "package", "dump-package"], cwd=root))
 assert not package["dependencies"] and package["swiftLanguageVersions"] == ["6"]
-targets = {t["name"]: {d["byName"][0] for d in t["dependencies"]} for t in package["targets"]}
+targets = {t["name"]: {next(iter(d.values()))[0] for d in t["dependencies"]} for t in package["targets"]}
 linked = {"StatusBar"}
 while True:
     old = linked.copy()

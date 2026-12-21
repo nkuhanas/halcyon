@@ -66,7 +66,12 @@ func names() throws {
 func machine() throws -> ScopeMachine {
     let home = sandbox.appending(path: "home", directoryHint: .isDirectory)
     let defaults = try ScopeMachine.load(home: home, hostname: "Box.local")
-    try require(defaults.root.path == home.appending(path: "halcyon").path && defaults.extraRoots.isEmpty, "default root")
+    #if os(Linux)
+    let root = "/srv/halcyon"
+    #else
+    let root = home.path + "/halcyon"
+    #endif
+    try require(defaults.root.path == root && defaults.extraRoots.isEmpty && defaults.ssh == nil && defaults.machines.isEmpty, "defaults")
     try require(defaults.machineScope?.lastPathComponent == "box", "machine scope from hostname")
     try require(try ScopeMachine.load(home: home, hostname: "scopes").machineScope == nil, "hostname scopes refused")
     let file = defaults.settings.appending(path: "machine.json")
@@ -74,7 +79,9 @@ func machine() throws -> ScopeMachine {
     try fails("rejects an unknown settings version") { _ = try ScopeMachine.load(home: home, hostname: "box") }
     try write(#"{"version": 1, "extraRoots": ["relative"]}"#, file)
     try fails("rejects a relative root") { _ = try ScopeMachine.load(home: home, hostname: "box") }
-    try write(#"{"version": 1, "extraRoots": ["~/projects"]}"#, file)
+    // Named, so the tests never touch the real root on Linux. There the owner creates it; Halcyon does not.
+    try write(#"{"version": 1, "root": "~/halcyon", "extraRoots": ["~/projects"]}"#, file)
+    try FileManager.default.createDirectory(at: home.appending(path: "halcyon/scopes"), withIntermediateDirectories: true)
     let loaded = try ScopeMachine.load(home: home, hostname: "box")
     try require(loaded.extraRoots.map(\.path) == [home.appending(path: "projects").path], "extra root expands ~")
     return loaded

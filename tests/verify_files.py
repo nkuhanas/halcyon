@@ -17,7 +17,7 @@ def run(*command):
 
 
 package = json.loads(run("xcrun", "swift", "package", "dump-package"))
-graph = {entry["name"]: {dep["byName"][0] for dep in entry["dependencies"]} for entry in package["targets"]}
+graph = {entry["name"]: {next(iter(dep.values()))[0] for dep in entry["dependencies"]} for entry in package["targets"]}
 
 
 def links(name):

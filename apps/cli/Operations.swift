@@ -1,6 +1,6 @@
-import Darwin
 import Foundation
 import Operations
+import ProcessLaunch
 import Scopes
 import Synchronization
 
@@ -24,8 +24,9 @@ let operationsUsage = """
            halcyon capacity · halcyon capacity set <context> [--five-hour <70>] [--weekly <80>] [--switching on|off]
            halcyon account add <context> <id> --vendor claude|codex --kind subscription|api-key [--home <path>] [--no-background]
            halcyon account list · halcyon account status <context> <id> · halcyon account login <context> <id>
-           halcyon open [<scope>] [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>] [--detach]
-                       (`hal` is short for this. It picks a scope, returns to its open tabs, or picks what to open)
+           halcyon open [<machine>] [<scope>] [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>] [--detach]
+                       (`hal` is short for this. It picks a scope, returns to its open tabs, or picks what to open.
+                       With a machine named in machine.json, that machine's own `hal` does)
            halcyon sessions [--all] · halcyon attach <session> · halcyon close <session>
            halcyon evidence <job|attempt|session> | --since <1d> · halcyon snapshot [--to <folder>]
     Agents enrolled with a delegation pass --key-file <path> or set HALCYON_KEY_FILE.
@@ -84,15 +85,8 @@ private let socketName = ProcessInfo.processInfo.environment["HALCYON_TMUX"] ?? 
 
 /// Runs a tmux command on Halcyon's server and returns its output, or nil when it fails.
 func tmux(_ arguments: [String]) -> String? {
-    let task = Process(), output = Pipe()
-    task.executableURL = URL(filePath: "/usr/bin/env")
-    task.arguments = ["tmux", "-u"] + (insideHalcyon ? [] : ["-L", socketName]) + arguments
-    task.standardOutput = output
-    task.standardError = FileHandle.nullDevice
-    guard (try? task.run()) != nil else { return nil }
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    task.waitUntilExit()
-    return task.terminationStatus == 0 ? String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : nil
+    guard let result = try? Platform.run(["tmux", "-u"] + (insideHalcyon ? [] : ["-L", socketName]) + arguments), result.status == 0 else { return nil }
+    return result.out.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 /// This terminal is already one of Halcyon's tabs, or the picker over one.
@@ -124,8 +118,21 @@ func show(_ group: String, _ window: String?) throws {
     throw ScopeError("cannot run tmux")
 }
 
+/// Continues in another machine's own `halcyon open`, over the owner's ssh. Its tabs live there, so they outlast the connection.
+func open(on host: String, _ arguments: [String], _ machine: ScopeMachine) throws -> Never {
+    let quoted = arguments.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
+    let command = (["PATH=\"$HOME/.local/bin:$PATH\" halcyon open"] + quoted).joined(separator: " ")
+    exec([machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [host, command])
+    throw ScopeError("cannot run \(machine.ssh ?? "ssh")")
+}
+
 /// Replaces this process; returns only on failure.
 func exec(_ arguments: [String]) {
+    #if os(Linux)
+    // Ignored while this process used sockets, and the next program would inherit that.
+    signal(SIGPIPE, SIG_DFL)
+    #endif
     let argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
     execvp(arguments[0], argv)
 }
@@ -136,14 +143,11 @@ private let identities = Mutex<[String: String]>([:])
 func choose(_ choices: [Picker.Choice], _ prompt: String) throws -> String? {
     // Foundation's Process gives a child its own process group, and the terminal stops a background group that reads from it.
     let input = Pipe(), output = Pipe()
-    var actions: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?, pid: pid_t = 0
-    posix_spawn_file_actions_init(&actions)
-    posix_spawnattr_init(&attributes)
+    var actions = Platform.spawnActions(), attributes = Platform.spawnAttributes(0), pid: pid_t = 0
     defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
     posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0)
     posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1)
-    posix_spawn_file_actions_addinherit_np(&actions, 2)
-    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
+    Platform.closeOthers(&actions, &attributes)
     let words = ["fzf", "--delimiter=\t", "--with-nth=2..", "--no-multi", "--tiebreak=index", "--layout=reverse", "--height=~50%", "--prompt=\(prompt) › "]
     var arguments: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
     defer { arguments.forEach { free($0) } }
@@ -155,9 +159,7 @@ func choose(_ choices: [Picker.Choice], _ prompt: String) throws -> String? {
     input.fileHandleForWriting.write(Data(Picker.menu(choices).utf8))
     try input.fileHandleForWriting.close()
     let line = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    var status: Int32 = 0
-    while waitpid(pid, &status, 0) < 0, errno == EINTR {}
-    return status == 0 ? line.split(separator: "\t").first.map(String.init) : nil
+    return Platform.wait(pid) == 0 ? line.split(separator: "\t").first.map(String.init) : nil
 }
 
 /// Hosts named in the owner's SSH config and the files it includes. Nothing else in it is used.
@@ -176,6 +178,7 @@ func sshHosts(_ file: String, home: String, depth: Int = 0) -> [String] {
 
 /// Where `open` goes: a scope's open tabs, or a new one. nil when the owner backs out.
 enum Destination {
+    case machine(String)
     case tabs(String)
     case new([String: Any])
 }
@@ -206,7 +209,9 @@ func pick(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, ke
         guard matches.count == 1 else { throw ScopeError(matches.isEmpty ? "no scope \(given) in a Context" : "\(given) names more than one scope; give its path") }
         path = matches[0].path
     } else {
-        guard let chosen = try choose(Picker.scopes(scopes, sessions: sessions, directory: ScopeRegistry.canonical(folder("."))), machine.hostname) else { return nil }
+        guard let chosen = try choose(Picker.scopes(scopes, sessions: sessions, directory: ScopeRegistry.canonical(folder(".")),
+                                                         machines: tab ? [] : machine.machines), machine.hostname) else { return nil }
+        if chosen.hasPrefix(Picker.machine) { return .machine(String(chosen.dropFirst(Picker.machine.count))) }
         path = chosen
     }
     guard let scope = scopes.first(where: { $0.path == path }) else { throw ScopeError("no scope at \(path)") }
@@ -224,7 +229,7 @@ func pick(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, ke
     var host = String(choice.dropFirst(Picker.ssh.count))
     if host.isEmpty {
         print("ssh ", terminator: "")
-        fflush(stdout)
+        fflush(nil)
         host = readLine()?.trimmingCharacters(in: .whitespaces) ?? ""
         if host.isEmpty { return nil }
     }
@@ -469,9 +474,11 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         for (name, value) in account.variables(expanding: home) { setenv(name, value, 1) }
         let command = account.vendor == "claude" ? "claude auth login" : "codex login"
         print("A shell for \(args[2])/\(args[3]). Sign in with `\(command)`, then exit. Halcyon never sees the credential.")
-        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/sh"
         exec([shell, "-l"])
         throw ScopeError("cannot start \(shell)")
+    case ("open", let host?) where machine.machines.contains(host):
+        try open(on: host, Array(args.dropFirst(2)) + (json ? ["--json"] : []), machine)
     case ("open", _):
         let agent = try option("--agent", &args), account = try option("--account", &args), host = try option("--host", &args)
         let detach = flag("--detach", &args), tab = flag("--tab", &args)
@@ -482,6 +489,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
             let given = args.count == 2 ? args[1] : tab && insideHalcyon ? tmux(["display-message", "-p", "#{@scope}"]) : nil
             switch try pick(machine, given, tab: tab, home: home, key: key) {
             case nil: return tab ? 0 : 130
+            case .machine(let host): try open(on: host, [], machine)
             case .tabs(let group):
                 try show(group, nil)
                 return 0

@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(SQLite3)
 import SQLite3
+#else
+import CLinux
+#endif
 
 package enum Value: Equatable, Sendable {
     case null, int(Int64), real(Double), text(String)

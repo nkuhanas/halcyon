@@ -1,6 +1,6 @@
 # Agent operations · proposal
 
-**Status · built on this Mac.** [D57](../../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers, the answers to it, and the 2026-12-20 answers that approved the full build on this Mac. [The full build](../../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20) lists what was built, where it differs from this design, and what is not built yet. The [spike](spike.md) and the [prior art register](sources.md) hold the research. The protocol contract is [operations-v1.schema.json](operations-v1.schema.json). Installing on each further machine needs owner approval.
+**Status · built on this Mac.** [D57](../../../deltas/HAL-DELTA-0036.md) records the owner's decisions, including the 2026-12-19 review this revision answers, the answers to it, and the 2026-12-20 answers that approved the full build on this Mac. [The full build](../../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20) lists what was built, where it differs from this design, and what is not built yet. The [spike](spike.md) and the [prior art register](sources.md) hold the research. The protocol contract is [operations-v1.schema.json](operations-v1.schema.json). Halcyon also [runs on Linux](../../../deltas/2026-12-21T08-12-15Z-linux-machines.md). Installing on each further machine needs owner approval.
 
 Halcyon is an operator control plane for the owner's machines.
 - **What it owns.** Deterministic operational semantics: attribution, credential routing, lifecycle, provenance, observability and recovery.
@@ -221,11 +221,11 @@ Every adapter maps to one internal interface: start or resume a session, prompt,
 The desktop environment would reuse the allocation leases and attention tickets in [packages/delegation](../../../packages/delegation/Authority.swift). Its identity fields `project`, `task` and `attempt` map to scope, job and attempt.
 
 **Sessions** replace `rwork`. `hal`, short for `halcyon open`, opens a scope's sessions as tabs and creates no job. `halcyon open <scope> [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>]` opens one without asking:
-- **Choosing:** `hal` lists scopes with their open tabs. A scope with open tabs is returned to as it was left. Otherwise a second list offers the accounts of the scope's Context with who is signed in to each, a shell, and SSH hosts. An unknown account is refused, never replaced by another. Choosing a machine waits for a second one.
+- **Choosing:** `hal` lists scopes with their open tabs. A scope with open tabs is returned to as it was left. Otherwise a second list offers the accounts of the scope's Context with who is signed in to each, a shell, and SSH hosts. An unknown account is refused, never replaced by another. Other machines named in `machine.json` come after the scopes, and choosing one opens its own `hal`.
 - **Tabs:** `Ctrl-b c` opens the second list over the current tab and adds what you choose. Each tab is its own session with its own account, and never inherits another tab's. The status line shows the scope, the tabs, and who is signed in to the current one.
 - **Where it runs:** each session is a tmux window on the machine's own server, `tmux -L halcyon`, at the scope root, with the account home set. The windows of a scope share one tmux session. The ledger records the scope, account or host, and the agent's own session ID.
 - **SSH:** hosts come from the `Host` names in the owner's SSH config, the hosts used before, or typing one. The owner's own `ssh` does the rest, and only the owner can open one. A dropped connection keeps its tab: Enter reconnects and Ctrl-C closes it. What runs on the other machine outside a multiplexer there ends with the connection.
-- **Attaching:** `Ctrl-b d` detaches the whole scope and leaves every tab running. A second terminal on the same scope gets its own view, so each can show a different tab. For another machine, the Mac opens Ghostty attached through `ssh -t`. `halcyon sessions` lists every tab.
+- **Attaching:** `Ctrl-b d` detaches the whole scope and leaves every tab running. A second terminal on the same scope gets its own view, so each can show a different tab. For another machine, `hal <machine>` attaches in the same terminal, through the owner's own SSH command. `halcyon sessions` lists every tab.
 - **State:** comes from pane liveness and from hooks set for each launch. For Claude, these are `--settings` hooks that call `halcyond hook`. Halcyon never edits the owner's global agent settings. A session waiting for input while detached raises an escalation.
 - **Evidence:** the agent's transcript is archived when the session ends, as it is for an attempt.
 - **Usage:** Claude's `rate_limits` reach Halcyon through a statusline command set for each launch. It passes the line on to the owner's own statusline.
@@ -423,14 +423,14 @@ It stays on the machine unless the owner copies it elsewhere.
 - `apps/cli`: the `halcyon` command. Built in stage 1.
 - Reuse `packages/workflows` for tmux pane identity and Ghostty launches, and `packages/delegation` for leases when desktop environments arrive.
 
-**Language.** Swift through the static Linux SDK, qualified within a fixed one-day time box. It must deliver:
+**Language.** Swift on both. The Linux build uses glibc with Swift's libraries inside, not the static SDK this section planned, as [the delta](../../../deltas/2026-12-21T08-12-15Z-linux-machines.md) records. The plan was Swift through the static Linux SDK, qualified within a fixed one-day time box. It had to deliver:
 - x86_64 and aarch64 musl builds with FoundationEssentials, SQLite and `posix_spawn`;
 - an acceptable binary size;
 - runs on Debian 12 and Arch.
 
 If it fails or overruns, Go. One language everywhere is not a requirement, because the schema contract keeps the two ends compatible.
 
-**Install.** From the Mac, `tools/hosts.sh install <machine>`:
+**Install.** From the Mac, `tools/linux.sh install <machine>` does this for x86_64 Linux:
 1. builds, signs and verifies the binary;
 2. copies it to a temporary file beside `~/.local/lib/halcyon/<version>/` and moves it into place;
 3. switches the `current` link;
@@ -503,7 +503,7 @@ Each install is an explicit owner action.
 Each stage ships a small, usable Mac surface with its backend.
 
 1. **Scopes.** Templates, `halcyon scope new | list | check` and the registry, on the Mac only and with no daemon. Fixtures use temporary roots and two independent Contexts. Surface: the launcher lists scopes and opens a terminal in one. Built; see [D57](../../../deltas/HAL-DELTA-0036.md#stage-1--scope-tooling).
-2. **Daemon.** Built on this Mac without the aggregator, the mirror or Linux; see [D57](../../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20). The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
+2. **Daemon.** Built on this Mac and for Linux, without the aggregator or the mirror; see [D57](../../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20). The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
 3. **Sessions.** Built on this Mac, without the launcher action or the bar count. Replaces `rwork` for daily use. Includes:
    - the terminal executor and the tmux unit;
    - `halcyon open` and its short name, `hal`;

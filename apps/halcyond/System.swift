@@ -1,6 +1,6 @@
-import Darwin
 import Foundation
 import Operations
+import ProcessLaunch
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
@@ -8,11 +8,6 @@ struct Failure: Error, CustomStringConvertible {
 }
 
 enum System {
-    struct Output {
-        let status: Int32
-        let out, err: String
-    }
-
     /// HOME as the environment gives it, so fixtures run against a temporary home.
     static let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
     static let path = home + "/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -21,13 +16,17 @@ enum System {
     static var base: [String: String] {
         let env = ProcessInfo.processInfo.environment
         let account = getpwuid(getuid())
+        #if os(Linux)
+        let tmp = "/tmp"
+        #else
         var temporary = [UInt8](repeating: 0, count: Int(PATH_MAX))
         let length = temporary.withUnsafeMutableBufferPointer { buffer in
             buffer.withMemoryRebound(to: CChar.self) { confstr(_CS_DARWIN_USER_TEMP_DIR, $0.baseAddress, $0.count) }
         }
         let tmp = length > 1 ? String(decoding: temporary.prefix(length - 1), as: UTF8.self) : NSTemporaryDirectory()
+        #endif
         let user: String = env["USER"] ?? account.flatMap { String(validatingCString: $0.pointee.pw_name) } ?? ""
-        let shell: String = env["SHELL"] ?? account.flatMap { String(validatingCString: $0.pointee.pw_shell) } ?? "/bin/zsh"
+        let shell: String = env["SHELL"] ?? account.flatMap { String(validatingCString: $0.pointee.pw_shell) } ?? "/bin/sh"
         var out: [String: String] = ["HOME": home, "PATH": path, "LANG": env["LANG"] ?? "en_US.UTF-8", "TMPDIR": env["TMPDIR"] ?? tmp,
                                      "USER": user, "SHELL": shell, "LOGNAME": env["LOGNAME"] ?? user]
         for key in ["LC_ALL", "LC_CTYPE"] { out[key] = env[key] }
@@ -37,55 +36,34 @@ enum System {
     /// The tmux server's socket name. Fixtures use their own, never the live server.
     static let tmuxSocket = ProcessInfo.processInfo.environment["HALCYON_TMUX"] ?? "halcyon"
 
-    /// Runs a command to completion. Standard error goes through a file, so neither pipe can fill and block.
-    static func run(_ arguments: [String], cwd: String? = nil, env: [String: String]? = nil, input: Data? = nil) throws -> Output {
-        let task = Process()
-        task.executableURL = URL(filePath: "/usr/bin/env")
-        task.arguments = arguments
-        if let cwd { task.currentDirectoryURL = URL(filePath: cwd, directoryHint: .isDirectory) }
+    static func run(_ arguments: [String], cwd: String? = nil, env: [String: String]? = nil, input: Data? = nil) throws -> Platform.Output {
         var environment = env ?? ProcessInfo.processInfo.environment
         if environment["PATH"] == nil { environment["PATH"] = path }
-        task.environment = environment
-        let output = Pipe()
-        let errors = FileManager.default.temporaryDirectory.appending(path: "halcyond-\(UUID().uuidString).err")
-        FileManager.default.createFile(atPath: errors.path, contents: nil)
-        defer { try? FileManager.default.removeItem(at: errors) }
-        task.standardOutput = output
-        task.standardError = try FileHandle(forWritingTo: errors)
-        let feed = Pipe()
-        task.standardInput = input == nil ? FileHandle.nullDevice : feed
-        try task.run()
-        if let input {
-            feed.fileHandleForWriting.write(input)
-            try? feed.fileHandleForWriting.close()
-        }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
-        return Output(status: task.terminationStatus, out: String(decoding: data, as: UTF8.self),
-                      err: (try? String(contentsOf: errors, encoding: .utf8)) ?? "")
+        return try Platform.run(arguments, cwd: cwd, env: environment, input: input)
     }
 
     /// Asks a Codex app-server which account it uses. It answers only while its input stays open, so this holds it open,
     /// for at most 10 seconds.
     static func codexAccount(_ command: [String], env: [String: String]) throws -> [String: Any] {
-        let task = Process(), input = Pipe(), output = Pipe()
-        task.executableURL = URL(filePath: "/usr/bin/env")
-        task.arguments = command
-        task.environment = env
-        task.standardInput = input
-        task.standardOutput = output
-        task.standardError = FileHandle.nullDevice
+        let input = Pipe(), output = Pipe()
+        var actions = Platform.spawnActions(), attributes = Platform.spawnAttributes(0)
+        defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
+        posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0)
+        posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1)
+        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
         // A codex that exits at once must not take halcyond with it.
-        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        try task.run()
-        let pid = task.processIdentifier
+        Platform.surviveClosed(input.fileHandleForWriting.fileDescriptor, pipe: true)
+        let pid = try Platform.spawn("/usr/bin/env", command, env: env, actions: &actions, attributes: &attributes)
+        try? input.fileHandleForReading.close()
+        try? output.fileHandleForWriting.close()
         let limit = DispatchWorkItem { kill(pid, SIGKILL) }
         DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: limit)
         defer {
-            limit.cancel()
             try? input.fileHandleForWriting.close()
-            task.terminate()
-            task.waitUntilExit()
+            kill(pid, SIGTERM)
+            // The limit still ends one that ignores this, and must not reach a reused PID.
+            _ = Platform.wait(pid)
+            limit.cancel()
         }
         let messages = CodexWire.initialize(1) + CodexWire.notification("initialized") + CodexWire.request(2, "account/read", [:])
         try input.fileHandleForWriting.write(contentsOf: Data(messages.utf8))
@@ -114,42 +92,30 @@ enum System {
 
     /// Starts a process in its own session, so it outlives halcyond. Its output goes to files.
     static func detach(_ executable: String, _ arguments: [String], env: [String: String], cwd: String, log: String) throws -> pid_t {
-        var actions: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&actions)
+        var actions = Platform.spawnActions()
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
         posix_spawn_file_actions_addopen(&actions, 1, log, O_WRONLY | O_CREAT | O_APPEND, 0o600)
         posix_spawn_file_actions_adddup2(&actions, 1, 2)
-        posix_spawn_file_actions_addchdir(&actions, cwd)
-        var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
+        Platform.changeFolder(&actions, cwd)
+        var attributes = Platform.spawnAttributes(Platform.newSession)
         defer { posix_spawnattr_destroy(&attributes) }
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
-        return try spawn(executable, arguments, env: env, actions: &actions, attributes: &attributes)
+        return try Platform.spawn(executable, arguments, env: env, actions: &actions, attributes: &attributes)
     }
 
-    static func spawn(_ executable: String, _ arguments: [String], env: [String: String],
-                      actions: inout posix_spawn_file_actions_t?, attributes: inout posix_spawnattr_t?) throws -> pid_t {
-        // libdispatch blocks signals on its threads, and a spawned process inherits the mask:
-        // start every child with no blocked signals and default dispositions, so it can be stopped.
-        var flags: Int16 = 0
-        posix_spawnattr_getflags(&attributes, &flags)
-        posix_spawnattr_setflags(&attributes, flags | Int16(POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
-        var none = sigset_t(), all = sigset_t()
-        sigemptyset(&none)
-        sigfillset(&all)
-        posix_spawnattr_setsigmask(&attributes, &none)
-        posix_spawnattr_setsigdefault(&attributes, &all)
-        let argv = ([executable] + arguments).map { strdup($0) } + [nil]
-        let envp = env.map { strdup("\($0.key)=\($0.value)") } + [nil]
-        defer { (argv + envp).forEach { free($0) } }
-        var pid: pid_t = 0
-        let status = posix_spawn(&pid, executable, &actions, &attributes, argv, envp)
-        guard status == 0 else { throw Failure("cannot start \(executable): \(String(cString: strerror(status)))") }
-        return pid
+    #if os(Linux)
+    /// Fields of /proc/<pid>/stat from the state on. The name before them can hold spaces and brackets.
+    private static func stat(_ pid: pid_t) -> [Substring]? {
+        guard let text = try? String(contentsOfFile: "/proc/\(pid)/stat", encoding: .utf8), let end = text.lastIndex(of: ")") else { return nil }
+        let fields = text[text.index(after: end)...].split(separator: " ")
+        // A finished process stays listed until its parent collects it.
+        return fields.count > 19 && fields[0] != "Z" ? fields : nil
     }
 
-    static func info(_ pid: pid_t) -> kinfo_proc? {
+    /// Process start time in seconds since boot, to tell a live process from a reused PID.
+    static func started(_ pid: pid_t) -> Double? { stat(pid).flatMap { Double($0[19]) }.map { $0 / 100 } }
+    #else
+    private static func info(_ pid: pid_t) -> kinfo_proc? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.size
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
@@ -163,6 +129,7 @@ enum System {
         let time = info.kp_proc.p_un.__p_starttime
         return Double(time.tv_sec) + Double(time.tv_usec) / 1_000_000
     }
+    #endif
 
     static func alive(_ pid: pid_t, start: Double?) -> Bool {
         guard pid > 0, let now = started(pid) else { return false }
@@ -171,8 +138,11 @@ enum System {
     }
 
     static func parent(_ pid: pid_t) -> pid_t? {
-        guard let info = info(pid) else { return nil }
-        let parent = info.kp_eproc.e_ppid
+        #if os(Linux)
+        let parent = stat(pid).flatMap { pid_t($0[1]) } ?? 0
+        #else
+        let parent = info(pid)?.kp_eproc.e_ppid ?? 0
+        #endif
         return parent > 1 ? parent : nil
     }
 
@@ -187,10 +157,59 @@ enum System {
     }
 
     static func peer(_ fd: Int32) -> pid_t? {
+        #if os(Linux)
+        Platform.peer(fd)
+        #else
         var pid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
         return getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 ? pid : nil
+        #endif
     }
+
+    // MARK: Watching
+
+    /// Calls back when a file or folder changes, until the source is cancelled.
+    static func watch(_ path: String, _ changed: @escaping @MainActor () -> Void) -> (any DispatchSourceProtocol)? {
+        #if os(Linux)
+        // shortcut: looks five times a second while an attempt runs. Use inotify if a machine runs dozens at once.
+        nonisolated(unsafe) var last = ""
+        return poll {
+            let now = (try? FileManager.default.attributesOfItem(atPath: path)).map { "\($0[.size] ?? 0) \(($0[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)" } ?? ""
+            if now != last { last = now; changed() }
+        }
+        #else
+        let fd = open(path, O_EVTONLY)
+        guard fd >= 0 else { return nil }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend], queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { changed() } }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        return source
+        #endif
+    }
+
+    /// Calls back once when a process ends.
+    static func watch(_ pid: pid_t, _ ended: @escaping @MainActor () -> Void) -> any DispatchSourceProtocol {
+        #if os(Linux)
+        nonisolated(unsafe) var done = false
+        return poll { if !done, started(pid) == nil { done = true; ended() } }
+        #else
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { ended() } }
+        source.resume()
+        return source
+        #endif
+    }
+
+    #if os(Linux)
+    private static func poll(_ look: @escaping @MainActor () -> Void) -> any DispatchSourceProtocol {
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: 0.2, leeway: .milliseconds(50))
+        timer.setEventHandler { MainActor.assumeIsolated { look() } }
+        timer.resume()
+        return timer
+    }
+    #endif
 
     static func which(_ name: String) -> String? {
         path.split(separator: ":").map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -200,6 +219,23 @@ enum System {
         URL(filePath: CommandLine.arguments[0]).standardizedFileURL.resolvingSymlinksInPath().path
     }
 }
+
+// The daemon's own methods have the plain names.
+func socketAccept(_ fd: Int32) -> Int32 { accept(fd, nil, nil) }
+func socketListen(_ fd: Int32) -> Int32 { listen(fd, 32) }
+func socketRead(_ fd: Int32, _ chunk: inout [UInt8]) -> Int { read(fd, &chunk, chunk.count) }
+
+#if os(Linux)
+// The Mac's event journal feeds its own apps. Here standard error goes to systemd's journal.
+enum Severity: String { case info, warning, error }
+enum ActivityEvent: String { case jobStarted, jobEnded, escalationRaised, limitChanged }
+enum Cause: String { case none, failed, lost }
+enum Activity {
+    static func record(_ level: Severity, _ event: ActivityEvent, _ reason: Cause) {
+        FileHandle.standardError.write(Data("\(level) · \(event)\(reason == .none ? "" : " · \(reason)")\n".utf8))
+    }
+}
+#endif
 
 extension FileManager {
     func folder(_ url: URL) throws -> URL {

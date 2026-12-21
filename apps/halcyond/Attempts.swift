@@ -1,6 +1,7 @@
-import Darwin
 import Foundation
+#if os(macOS)
 import HalcyonActivity
+#endif
 import Operations
 
 extension Daemon {
@@ -102,19 +103,13 @@ extension Daemon {
     func watch(_ engine: Engine, _ attempt: String, pid: pid_t) {
         unwatch(attempt)
         let dir = folder(engine.context, attempt: attempt)
-        let fd = open(dir.appending(path: "spool.ndjson").path, O_EVTONLY)
         var sources: [any DispatchSourceProtocol] = []
-        if fd >= 0 {
-            let spool = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend], queue: .main)
-            spool.setEventHandler { MainActor.assumeIsolated { self.follow(engine, attempt) } }
-            spool.setCancelHandler { close(fd) }
-            spool.resume()
-            sources.append(spool)
-        }
-        let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
-        exit.setEventHandler { MainActor.assumeIsolated { self.runnerExited(engine, attempt) } }
-        exit.resume()
-        sources.append(exit)
+        if let spool = System.watch(dir.appending(path: "spool.ndjson").path, { self.follow(engine, attempt) }) { sources.append(spool) }
+        sources.append(System.watch(pid) {
+            self.runnerExited(engine, attempt)
+            // Collect it if it was this halcyond's child.
+            waitpid(pid, nil, WNOHANG)
+        })
         watchers[attempt] = sources
         follow(engine, attempt)
         // A runner that died before its exit source was armed.

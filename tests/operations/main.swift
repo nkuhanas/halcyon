@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import Operations
 import Scopes
@@ -27,6 +26,15 @@ func wait(_ what: String, _ seconds: Double = 20, _ condition: () throws -> Bool
     throw Failure(description: "timed out waiting for \(what)")
 }
 
+#if os(Linux)
+let temporary = "/tmp"
+#else
+let temporary = "/private/tmp"
+#endif
+
+/// Free, so the fixture's own `kill` does not shadow it.
+func destroy(_ pid: pid_t) { kill(pid, SIGKILL) }
+
 // MARK: Fixture agents
 
 func plan(_ text: String) -> String {
@@ -42,7 +50,7 @@ func plan(_ text: String) -> String {
 
 func say(_ value: [String: Any]) {
     print(jsonText(value))
-    fflush(stdout)
+    fflush(nil)
 }
 
 func home() -> String { ProcessInfo.processInfo.environment["HOME"] ?? "" }
@@ -100,7 +108,7 @@ func fakeClaude() -> Never {
         while !FileManager.default.fileExists(atPath: home() + "/release") { usleep(100_000) }
         result(false, "released")
     case "whoami":
-        let socket = Wire.socket(URL(filePath: home()).appending(path: "Library/Application Support/Halcyon/Agents"))
+        let socket = Wire.socket(try! ScopeMachine.load(home: URL(filePath: home()), hostname: "").settings)
         var record: [String: Any] = [:]
         if let client = try? WireClient(socket: socket) {
             record["ping"] = (try? client.call("ping"))?["principal"] ?? NSNull()
@@ -172,6 +180,20 @@ func fakeCodex() -> Never {
 
 // MARK: Engine checks
 
+/// Linux has no CryptoKit. The digest it uses instead is checked against published vectors, and against CryptoKit on the Mac.
+func digestChecks() throws {
+    for (text, expected) in [("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+                             ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+                             ("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
+                             (String(repeating: "a", count: 1_000_000), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")] {
+        try require(Platform.digest(Data(text.utf8)) == expected, "SHA-256 of \(text.count) bytes")
+    }
+    for count in 0..<200 {
+        let data = Data((0..<count).map { _ in UInt8.random(in: 0...255) })
+        try require(Platform.digest(data) == Platform.sha256(data), "SHA-256 of \(count) random bytes")
+    }
+}
+
 func pickerChecks() throws {
     let scopes = ["site", "ops", "lab"].map { Picker.Scope(path: "/s/\($0)", name: $0, context: $0 == "lab" ? "beta" : "alpha", branch: "main") }
     let sessions: [[String: Any]] = [
@@ -181,6 +203,8 @@ func pickerChecks() throws {
         ["id": "ses-3", "state": "ended", "scope": "/s/ops", "account": NSNull(), "agent": "shell", "started_at": 200.0]]
     func keys(_ directory: String) -> [String] { Picker.scopes(scopes, sessions: sessions, directory: directory).map(\.key) }
     try require(keys("/") == ["/s/site", "/s/ops", "/s/lab"], "open scopes, then recent ones")
+    try require(Picker.scopes(scopes, sessions: sessions, directory: "/", machines: ["box"]).last.map { [$0.key] + $0.columns } == ["machine:box", "→", "box", "machine", "", ""],
+                "other machines come last")
     try require(keys("/s/lab/deep") == ["/s/lab", "/s/site", "/s/ops"] && keys("/s/labs").first == "/s/site", "the scope you are in comes first")
     try require(Picker.scopes(scopes, sessions: sessions, directory: "/").first?.columns == ["●", "site", "alpha", "main", "claude-a, me@box · waiting for you"], "open scope row")
     let accounts: [[String: Any]] = [["id": "claude-a", "vendor": "claude"], ["id": "codex-a", "vendor": "codex"]]
@@ -366,10 +390,11 @@ final class Fixture {
     let tmux: String
     var daemon: Process?
     let halcyond: String
+    private var settings: URL?
 
     init() throws {
         // Short: a Unix socket path holds at most 103 bytes.
-        root = URL(filePath: "/private/tmp/hops-\(UUID().uuidString.prefix(8).lowercased())", directoryHint: .isDirectory)
+        root = URL(filePath: "\(temporary)/hops-\(UUID().uuidString.prefix(8).lowercased())", directoryHint: .isDirectory)
         home = root.appending(path: "home", directoryHint: .isDirectory)
         tmux = "halcyon-check-\(getpid())"
         halcyond = URL(filePath: CommandLine.arguments[0]).deletingLastPathComponent().appending(path: "halcyond").path
@@ -390,7 +415,17 @@ final class Fixture {
         setenv("HALCYON_ACTIVITY", "off", 1)
         setenv("GIT_CONFIG_NOSYSTEM", "1", 1)
         unsetenv("GIT_CONFIG_GLOBAL")
+        // The root is /srv/halcyon on Linux, where the owner creates it. The tests stay in their own home.
+        try FileManager.default.createDirectory(at: home.appending(path: "halcyon"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: machine.settings, withIntermediateDirectories: true)
+        try configure("")
         unsetenv("TMUX")
+    }
+
+    func configure(_ more: String) throws {
+        let file = settings ?? machine.settings.appending(path: "machine.json")
+        settings = file
+        try "{\"version\": 1, \"root\": \"~/halcyon\"\(more)}".write(to: file, atomically: true, encoding: .utf8)
     }
 
     var machine: ScopeMachine { try! ScopeMachine.load(home: home, hostname: ScopeMachine.localHostname) }
@@ -413,7 +448,7 @@ final class Fixture {
 
     func kill() {
         guard let daemon else { return }
-        Darwin.kill(daemon.processIdentifier, SIGKILL)
+        destroy(daemon.processIdentifier)
         daemon.waitUntilExit()
         self.daemon = nil
     }
@@ -474,6 +509,8 @@ func output(_ arguments: [String]) throws -> String {
 }
 
 func daemonChecks(_ f: Fixture) throws {
+    let conf = try output(["HOME=\(f.root.path)/new", f.halcyond, "tmux-conf"]).trimmingCharacters(in: .newlines)
+    try require(FileManager.default.fileExists(atPath: conf), "an install writes the tmux settings on a new machine")
     let machine = f.machine
     try ScopeRegistry.create("alpha", machine)
     try ScopeRegistry.create("beta", machine)
@@ -612,13 +649,13 @@ func daemonChecks(_ f: Fixture) throws {
     let runner = try f.attempts(victim)[0]
     let folder = machine.settings.appending(path: "evidence/alpha/attempts/\(runner["id"] as? String ?? "")").path
     let marker = jsonObject(try String(contentsOfFile: folder + "/marker.json", encoding: .utf8))
-    Darwin.kill(pid_t(runner["pid"] as? Int ?? 0), SIGKILL)
+    destroy(pid_t(runner["pid"] as? Int ?? 0))
     try wait("the lost attempt") { (try f.attempts(victim).first?["state"] as? String) == "lost" }
     let lost = try f.attempts(victim)[0]
     try require((lost["effects"] as? String ?? "").contains("\"uncertain\":true") && lost["survivor"] as? Int == marker["child"] as? Int, "uncertain, survivor recorded")
     try require(try f.state(victim) == "blocked", "a lost attempt backs off")
     _ = try f.call("job.cancel", ["job": victim])
-    Darwin.kill(pid_t(marker["child"] as? Int ?? 0), SIGKILL)
+    destroy(pid_t(marker["child"] as? Int ?? 0))
 
     // Launch crash windows, staged while halcyond is down.
     f.kill()
@@ -680,12 +717,20 @@ func daemonChecks(_ f: Fixture) throws {
     try require(Set([tabA, tabB, tabC].map { $0["tmux"] as? String }) == ["lab"] && Set([tabA, tabB, tabC].map { $0["window"] as? String }).count == 3, "one scope, three tabs")
     func environment(_ reply: [String: Any]) throws -> String {
         let pid = try output(["tmux", "-L", f.tmux, "display-message", "-p", "-t", reply["window"] as? String ?? "", "#{pane_pid}"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        #if os(Linux)
+        return " " + (try String(contentsOfFile: "/proc/\(pid)/environ", encoding: .utf8)).replacingOccurrences(of: "\0", with: " ")
+        #else
         return try output(["ps", "-E", "-ww", "-o", "command=", "-p", pid])
+        #endif
     }
     // A terminal without a locale still shows symbols, not "_".
     let terminal = Process(), typed = Pipe()
     terminal.executableURL = URL(filePath: "/usr/bin/script")
-    terminal.arguments = ["-q", "/dev/null", URL(filePath: f.halcyond).deletingLastPathComponent().appending(path: "halcyon").path, "attach", tabA["session"] as? String ?? ""]
+    #if os(Linux)
+    terminal.arguments = ["-q", "-c", "'\(cli)' attach \(tabA["session"] as? String ?? "")", "/dev/null"]
+    #else
+    terminal.arguments = ["-q", "/dev/null", cli, "attach", tabA["session"] as? String ?? ""]
+    #endif
     terminal.environment = ProcessInfo.processInfo.environment.filter { $0.key != "LANG" && !$0.key.hasPrefix("LC_") }.merging(["TERM": "xterm-256color"]) { $1 }
     (terminal.standardInput, terminal.standardOutput) = (typed, FileHandle.nullDevice)
     try terminal.run()
@@ -707,6 +752,16 @@ func daemonChecks(_ f: Fixture) throws {
     _ = try output(["tmux", "-L", f.tmux, "send-keys", "-t", pane, "Enter"])
     try wait("a reconnected tab to close when the remote shell ends") { try !windows("#{window_id}").contains(pane) }
     for tab in [tabA, tabC] { _ = try f.call("session.close", ["session": tab["session"] as? String ?? ""]) }
+
+    // Another machine: its own `halcyon open` gets the rest of the line, through the owner's own ssh command.
+    let wrapper = f.home.appending(path: "my-ssh")
+    try "#!/bin/sh\nprintf '%s\\n' \"$@\"\n".write(to: wrapper, atomically: true, encoding: .utf8)
+    chmod(wrapper.path, 0o755)
+    try f.configure(#", "ssh": "~/my-ssh", "machines": ["box"]"#)
+    try require(try output([cli, "open", "box", "it's", "--agent", "codex"]) == "box\nPATH=\"$HOME/.local/bin:$PATH\" halcyon open 'it'\\''s' '--agent' 'codex'\n", "another machine opens its own scope")
+    try f.configure(#", "machines": ["-oProxyCommand=x"]"#)
+    try fails("an option is not a machine") { _ = try ScopeMachine.load(home: f.home, hostname: "x") }
+    try f.configure("")
 
     // Snapshot and restore: the generation goes up; another machine's snapshot is history only.
     let snapshot = try f.call("snapshot")["path"] as? String ?? ""
@@ -745,6 +800,7 @@ default: break
 
 let fixture = try Fixture()
 do {
+    try digestChecks()
     try pickerChecks()
     try engineChecks(fixture.root)
     try daemonChecks(fixture)

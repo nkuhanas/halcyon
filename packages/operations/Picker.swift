@@ -16,6 +16,8 @@ package enum Picker {
 
     /// Keys of the second list: `account:<id>`, `shell`, `ssh:<host>`, and `ssh:` to type a host.
     package static let shell = "shell", account = "account:", ssh = "ssh:"
+    /// Keys of the first list are scope paths, and `machine:<ssh host>` for another machine.
+    package static let machine = "machine:"
 
     private static func text(_ value: Any?) -> String { value as? String ?? "" }
     private static func time(_ session: [String: Any]) -> Double { (session["started_at"] as? NSNumber)?.doubleValue ?? 0 }
@@ -26,7 +28,8 @@ package enum Picker {
     }
 
     /// Scopes with their open tabs. The one holding `directory` comes first, then open ones, then the most recently used.
-    package static func scopes(_ scopes: [Scope], sessions: [[String: Any]], directory: String) -> [Choice] {
+    /// Other machines come last.
+    package static func scopes(_ scopes: [Scope], sessions: [[String: Any]], directory: String, machines: [String] = []) -> [Choice] {
         let rows = scopes.map { scope in
             let open = live(sessions, in: scope.path), waiting = open.contains { $0["waiting"] as? Bool == true }
             let tabs = open.isEmpty ? "" : open.map(name).joined(separator: ", ") + (waiting ? " · waiting for you" : "")
@@ -38,7 +41,7 @@ package enum Picker {
             if $0.here != $1.here { return $0.here }
             if $0.live != $1.live { return $0.live }
             return $0.used != $1.used ? $0.used > $1.used : $0.choice.columns[1] < $1.choice.columns[1]
-        }.map(\.choice)
+        }.map(\.choice) + machines.map { Choice(key: machine + $0, columns: ["→", $0, "machine", "", ""]) }
     }
 
     /// The Context's accounts, a shell and SSH hosts, with the one this scope opened last on top.
