@@ -163,7 +163,7 @@ extension Daemon {
 
             ## Session \(id)
 
-            - **Scope:** `\(row["scope"]?.text ?? "")`; **agent:** \(row["agent"]?.text ?? ""); **account:** `\(row["account"]?.text ?? "none")`
+            - **Scope:** `\(row["scope"]?.text ?? "")`; **agent:** \(row["agent"]?.text ?? ""); **account:** `\(row["account"]?.text ?? "none")`\(row["host"]?.text.map { "; **host:** `\($0)`" } ?? "")
             - **Opened by:** `\(row["principal"]?.text ?? "")`; **state:** \(row["state"]?.text ?? ""); **agent session:** `\(row["agent_session"]?.text ?? "unknown")`
             - **Transcript:** \(FileManager.default.fileExists(atPath: target.appending(path: "transcript.jsonl").path) ? "`sessions/\(id)/transcript.jsonl`" : "not archived")
             - **Records:** \(journal.count) journal entries in records.json

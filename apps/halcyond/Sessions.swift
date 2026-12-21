@@ -3,7 +3,16 @@ import HalcyonActivity
 import Operations
 
 /// Sessions are execution resources: a terminal on the machine's own tmux server, with or without a job.
+/// Each one is a tmux window, shown as a tab. The tabs of a scope share one tmux session, so they detach and return together.
 extension Daemon {
+    struct Tab {
+        let window, group: String
+        /// Some attached terminal shows this tab now.
+        var seen: Bool
+    }
+
+    var cli: String { URL(filePath: halcyond).deletingLastPathComponent().appending(path: "halcyon").path }
+
     var tmuxConf: URL { settings.appending(path: "tmux.conf") }
 
     func tmux(_ arguments: [String]) throws -> String {
@@ -23,12 +32,21 @@ extension Daemon {
             set -s extended-keys on
             set -s terminal-features[100] "xterm*:extkeys"
             set -g status-style "bg=default,fg=default"
-            set -g status-left-length 100
-            set -g status-right " Ctrl-b d to leave it running "
+            set -g status-left " #{@label}  "
+            set -g status-left-length 60
+            set -g status-right " #{@who}   Ctrl-b  c new tab  n next  d detach "
+            set -g status-right-length 140
+            set -g base-index 1
+            set -g renumber-windows on
+            setw -g window-status-current-style reverse
+            setw -g automatic-rename off
+            setw -g allow-rename off
+            bind c display-popup -EE -w 90% -h 60% -T " New tab " "'\(cli)' open --tab"
             source-file -q ~/.tmux.conf
             set -g update-environment ""
             set -g set-clipboard on
-            set-hook -g session-closed 'run-shell -b "\(halcyond) tmux-closed #{hook_session_name}"'
+            set-hook -g session-closed 'run-shell -b "\(halcyond) tmux-closed"'
+            set-hook -g window-unlinked 'run-shell -b "\(halcyond) tmux-closed"'
 
             """
         guard (try? String(contentsOf: tmuxConf, encoding: .utf8)) != text else { return }
@@ -45,9 +63,14 @@ extension Daemon {
             guard let match = accounts(context).first(where: { $0.id == id }) else { throw Failure("Context \(context) has no account \(id)") }
             return match.vendor
         } ?? "claude"
-        guard ["claude", "codex", "shell"].contains(agent) else { throw Failure("agent is claude, codex or shell") }
-        var account: Account?
-        if agent != "shell" {
+        guard ["claude", "codex", "shell", "ssh"].contains(agent) else { throw Failure("agent is claude, codex, shell or ssh") }
+        var account: Account?, host: String?
+        if agent == "ssh" {
+            // This is the owner's own connection, with the owner's SSH agent.
+            guard principal.isOwner else { throw Failure("denied: only the owner opens SSH sessions") }
+            guard let name = params["host"] as? String, Picker.host(name) else { throw Failure("give an SSH host, such as box or me@box") }
+            host = name
+        } else if agent != "shell" {
             let candidates = accounts(context).filter { $0.vendor == agent }
             account = candidates.first { named == nil || $0.id == named }
             guard account != nil else {
@@ -56,9 +79,8 @@ extension Daemon {
         }
         let id = newID("ses")
         let dir = try FileManager.default.folder(folder(context, session: id))
-        var env = System.base
-        env["HALCYON_SESSION"] = id
-        env["HALCYON_SCOPE"] = scope
+        // Only this tab gets these. The tmux session's environment reaches every later tab, and would carry an account along.
+        var env = ["HALCYON_SESSION": id, "HALCYON_SCOPE": scope, "PATH": System.path]
         for (key, value) in account?.variables(expanding: home.path) ?? [:] { env[key] = value }
         let (policy, _) = try engine.policy(scope: scope)
         for (key, value) in routes(context, names: policy.routes) { env[key] = value }
@@ -77,36 +99,61 @@ extension Daemon {
         case "codex":
             guard let codex = System.which("codex") else { throw Failure("codex is not installed") }
             command = [codex]
+        case "ssh":
+            guard let ssh = System.which("ssh") else { throw Failure("ssh is not installed") }
+            env["SSH_AUTH_SOCK"] = ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"]
+            // 255 is ssh's own failure; the remote shell's last status is not. A dropped connection can leave a full-screen
+            // program's mode and mouse reporting on, so those are turned off first.
+            command = ["/bin/sh", "-c", #"""
+                while "$1" -- "$0"; [ $? -eq 255 ]; do
+                    printf '\033[?1049l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?25h\033[m\nDisconnected from %s. Enter reconnects, Ctrl-C closes this tab. ' "$0"
+                    read -r _ || exit
+                done
+                """#, host ?? "", ssh]
         default:
             command = [ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh", "-l"]
         }
-        let flags = env.sorted { $0.key < $1.key }.flatMap { ["-e", "\($0.key)=\($0.value)"] }
-        _ = try tmux(["new-session", "-d", "-s", id, "-c", scope] + flags + ["--"] + command)
-        // The session always says where it is and whose account it uses. tmux expands # and % in this text.
-        let label = [URL(filePath: scope).lastPathComponent, context, account?.id ?? agent, account.flatMap { identities["\(context)/\($0.id)"] }]
-            .compactMap { $0 }.joined(separator: " · ").replacingOccurrences(of: "#", with: "##").replacingOccurrences(of: "%", with: "%%")
-        _ = try? tmux(["set-option", "-t", "=\(id):", "status-left", " \(label)  "])
+        let name = account?.id ?? host ?? agent, title = URL(filePath: scope).lastPathComponent
+        let run = ["-n", name, "-c", scope, "--", "/usr/bin/env"] + env.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" } + command
+        let create = ["-d", "-P", "-F", "#{window_id}"]
+        var group = "", window = ""
+        let groups = (try? tmux(["list-windows", "-a", "-F", "#{session_name} #{@scope}"]))?.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 1) } ?? []
+        if let existing = groups.first(where: { $0.count == 2 && $0[1] == scope }) {
+            group = String(existing[0])
+            window = try tmux(["new-window"] + create + ["-t", "=\(group):"] + run)
+        } else {
+            group = String(title.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+            if groups.contains(where: { $0.first.map(String.init) == group }) { group += "-" + id.suffix(4) }
+            window = try tmux(["new-session"] + create + ["-s", group] + System.base.sorted { $0.key < $1.key }.flatMap { ["-e", "\($0.key)=\($0.value)"] } + run)
+        }
+        window = window.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The tab always says where it is and whose account it uses. tmux doesn't expand formats inside these values.
+        for (key, value) in ["@halcyon": id, "@scope": scope, "@label": "\(title) · \(context)", "@who": account.flatMap { identities["\(context)/\($0.id)"] } ?? ""] {
+            _ = try? tmux(["set-option", "-w", "-t", window, key, value])
+        }
         try engine.ledger.run("""
-            INSERT INTO sessions(id,scope,account,agent,tmux,state,started_at,principal) VALUES(?,?,?,?,?,?,?,?)
-            """, [.text(id), .text(scope), account.map { .text($0.id) } ?? .null, .text(agent), .text(id), .text("live"),
-                  .real(engine.now), .text(principal.id)])
-        try engine.journal("session.opened", principal, id, ["scope": scope, "agent": agent, "account": account?.id ?? NSNull(),
+            INSERT INTO sessions(id,scope,account,agent,tmux,state,started_at,principal,host) VALUES(?,?,?,?,?,?,?,?,?)
+            """, [.text(id), .text(scope), account.map { .text($0.id) } ?? .null, .text(agent), .text(group), .text("live"),
+                  .real(engine.now), .text(principal.id), host.map { .text($0) } ?? .null])
+        try engine.journal("session.opened", principal, id, ["scope": scope, "agent": agent, "account": account?.id ?? NSNull(), "host": host ?? NSNull(),
                                                              "harnessMode": policy.claudeMode ?? "default", "routes": policy.routes])
-        return ["receipt": Receipt.verified.rawValue, "session": id, "context": context,
-                "attach": ["tmux", "-L", System.tmuxSocket, "attach-session", "-t", "=\(id)"]]
+        return ["receipt": Receipt.verified.rawValue, "session": id, "context": context, "tmux": group, "window": window]
     }
 
     func sessions(_ params: [String: Any]) -> [[String: Any]] {
         sweepSessions()
         var out: [[String: Any]] = []
         let all = params["all"] as? Bool ?? false
-        let attached = attachedSessions()
+        let tabs = tabs()
         for engine in allEngines() {
             let rows = (try? engine.ledger.rows("SELECT * FROM sessions \(all ? "" : "WHERE state='live'") ORDER BY started_at DESC LIMIT 200")) ?? []
             for row in rows {
                 var item = row.mapValues(\.json)
+                let tab = tabs[row["id"]?.text ?? ""]
                 item["context"] = engine.context
-                item["attached"] = attached[row["id"]?.text ?? ""] ?? false
+                item["attached"] = tab?.seen ?? false
+                item["window"] = tab?.window ?? NSNull()
+                if let tab { item["tmux"] = tab.group }
                 item["waiting"] = ((try? engine.ledger.row("SELECT count(*) AS n FROM escalations WHERE session=? AND state='open'", [row["id"] ?? .null]))??["n"]?.int ?? 0) > 0
                 out.append(item)
             }
@@ -114,20 +161,22 @@ extension Daemon {
         return out
     }
 
-    func attachedSessions() -> [String: Bool] {
-        // tmux prints a tab in a format as "_"; session names hold no spaces.
-        guard let text = try? tmux(["list-sessions", "-F", "#{session_name} #{session_attached}"]) else { return [:] }
-        var out: [String: Bool] = [:]
+    /// Every live tab by its session ID. Two terminals on one scope list the same tab twice.
+    func tabs() -> [String: Tab] {
+        // tmux prints a tab character in a format as "_"; none of these fields hold spaces.
+        guard let text = try? tmux(["list-windows", "-a", "-F", "#{window_id} #{session_name} #{&&:#{window_active},#{session_attached}} #{@halcyon}"]) else { return [:] }
+        var out: [String: Tab] = [:]
         for line in text.split(separator: "\n") {
-            let parts = line.split(separator: " ")
-            if parts.count == 2 { out[String(parts[0])] = parts[1] != "0" }
+            let parts = line.split(separator: " ").map(String.init)
+            guard parts.count == 4 else { continue }
+            out[parts[3], default: Tab(window: parts[0], group: parts[1], seen: false)].seen = out[parts[3]]?.seen == true || parts[2] == "1"
         }
         return out
     }
 
-    /// Sessions whose tmux session is gone have ended.
+    /// Sessions whose tab is gone have ended.
     func sweepSessions() {
-        let live = attachedSessions()
+        let live = tabs()
         for engine in allEngines() {
             for row in (try? engine.ledger.rows("SELECT id FROM sessions WHERE state='live'")) ?? [] {
                 if let id = row["id"]?.text, live[id] == nil { endSession(engine, id) }
@@ -165,7 +214,7 @@ extension Daemon {
         case "UserPromptSubmit":
             try engine.ledger.run("UPDATE escalations SET state='answered', answer='input given', answered_by='session' WHERE session=? AND state='open'", [.text(id)])
         case "Notification":
-            let attached = attachedSessions()[id] ?? false
+            let attached = tabs()[id]?.seen ?? false
             let open = try engine.ledger.row("SELECT id FROM escalations WHERE session=? AND state='open'", [.text(id)])
             if !attached, open == nil {
                 let scope = try engine.ledger.row("SELECT scope FROM sessions WHERE id=?", [.text(id)])?["scope"]?.text ?? ""

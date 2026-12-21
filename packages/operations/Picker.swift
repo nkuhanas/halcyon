@@ -1,6 +1,6 @@
 import Foundation
 
-/// The two lists behind `halcyon open` when no scope is named: what to open, then which account.
+/// The two lists behind `halcyon open`: which scope, then what to open in it.
 package enum Picker {
     package struct Choice: Equatable, Sendable {
         package let key: String
@@ -14,24 +14,25 @@ package enum Picker {
         }
     }
 
-    package static let shell = "shell"
+    /// Keys of the second list: `account:<id>`, `shell`, `ssh:<host>`, and `ssh:` to type a host.
+    package static let shell = "shell", account = "account:", ssh = "ssh:"
 
-    /// Live sessions and scopes. The scope holding `directory` comes first, then live sessions, then the most recently used.
-    package static func openings(scopes: [Scope], sessions: [[String: Any]], directory: String, now: Double) -> [Choice] {
-        func text(_ value: Any?) -> String { value as? String ?? "" }
-        func time(_ session: [String: Any]) -> Double { (session["started_at"] as? NSNumber)?.doubleValue ?? 0 }
-        func here(_ path: String) -> Bool { directory == path || directory.hasPrefix(path + "/") }
-        var rows: [(here: Bool, live: Bool, used: Double, choice: Choice)] = []
-        for session in sessions where text(session["state"]) == "live" {
-            let path = text(session["scope"]), minutes = max(0, Int(now - time(session)) / 60)
-            let state = session["waiting"] as? Bool == true ? "waiting for you" : session["attached"] as? Bool == true ? "open elsewhere" : "running"
-            rows.append((here(path), true, time(session), Choice(key: text(session["id"]), columns: [
-                "●", URL(filePath: path).lastPathComponent, session["account"] as? String ?? text(session["agent"]),
-                "\(state), started \(minutes < 60 ? "\(minutes)m" : minutes < 1440 ? "\(minutes / 60)h" : "\(minutes / 1440)d") ago"])))
-        }
-        for scope in scopes {
-            let used = sessions.filter { text($0["scope"]) == scope.path }.map(time).max() ?? 0
-            rows.append((here(scope.path), false, used, Choice(key: scope.path, columns: [" ", scope.name, scope.context, scope.branch])))
+    private static func text(_ value: Any?) -> String { value as? String ?? "" }
+    private static func time(_ session: [String: Any]) -> Double { (session["started_at"] as? NSNumber)?.doubleValue ?? 0 }
+    private static func name(_ session: [String: Any]) -> String { session["account"] as? String ?? session["host"] as? String ?? text(session["agent"]) }
+
+    package static func live(_ sessions: [[String: Any]], in scope: String) -> [[String: Any]] {
+        sessions.filter { text($0["state"]) == "live" && text($0["scope"]) == scope }.sorted { time($0) < time($1) }
+    }
+
+    /// Scopes with their open tabs. The one holding `directory` comes first, then open ones, then the most recently used.
+    package static func scopes(_ scopes: [Scope], sessions: [[String: Any]], directory: String) -> [Choice] {
+        let rows = scopes.map { scope in
+            let open = live(sessions, in: scope.path), waiting = open.contains { $0["waiting"] as? Bool == true }
+            let tabs = open.isEmpty ? "" : open.map(name).joined(separator: ", ") + (waiting ? " · waiting for you" : "")
+            return (here: directory == scope.path || directory.hasPrefix(scope.path + "/"), live: !open.isEmpty,
+                    used: sessions.filter { text($0["scope"]) == scope.path }.map(time).max() ?? 0,
+                    choice: Choice(key: scope.path, columns: [open.isEmpty ? " " : "●", scope.name, scope.context, scope.branch, tabs]))
         }
         return rows.sorted {
             if $0.here != $1.here { return $0.here }
@@ -40,21 +41,26 @@ package enum Picker {
         }.map(\.choice)
     }
 
-    /// The Context's accounts and a plain shell, with the one this scope used last on top.
-    package static func accounts(_ accounts: [[String: Any]], identities: [String: String], limits: [[String: Any]],
-                                 sessions: [[String: Any]], scope: String) -> [Choice] {
-        let last = sessions.filter { $0["scope"] as? String == scope }
-            .max { (($0["started_at"] as? NSNumber)?.doubleValue ?? 0) < (($1["started_at"] as? NSNumber)?.doubleValue ?? 0) }
-            .map { $0["account"] as? String ?? shell }
-        let rows = accounts.compactMap { account -> Choice? in
+    /// The Context's accounts, a shell and SSH hosts, with the one this scope opened last on top.
+    package static func tabs(accounts: [[String: Any]], identities: [String: String], limits: [[String: Any]], hosts: [String],
+                             sessions: [[String: Any]], scope: String) -> [Choice] {
+        var rows = accounts.compactMap { account -> Choice? in
             guard let id = account["id"] as? String else { return nil }
             let used = limits.filter { $0["account"] as? String == id && $0["stale"] as? Bool == false }.compactMap { limit -> String? in
                 guard let window = limit["window"] as? String else { return nil }
                 if limit["state"] as? String == "exhausted" { return "\(window) limit reached" }
                 return (limit["used"] as? NSNumber).map { "\(window) \(Int($0.doubleValue))% used" }
             }
-            return Choice(key: id, columns: [id, account["vendor"] as? String ?? "", identities[id] ?? "sign-in unknown", used.joined(separator: ", ")])
-        } + [Choice(key: shell, columns: [shell, "", "no agent", ""])]
+            return Choice(key: self.account + id, columns: [text(account["vendor"]), id, identities[id] ?? "sign-in unknown", used.joined(separator: ", ")])
+        }
+        rows.append(Choice(key: shell, columns: [shell, "", "", ""]))
+        var recent: [String] = []
+        for host in sessions.sorted(by: { time($0) > time($1) }).compactMap({ $0["host"] as? String }) + hosts where !recent.contains(host) { recent.append(host) }
+        rows += recent.map { Choice(key: ssh + $0, columns: ["ssh", $0, "", ""]) }
+        rows.append(Choice(key: ssh, columns: ["ssh", "another machine…", "", ""]))
+        let last = sessions.filter { text($0["scope"]) == scope }.max { time($0) < time($1) }.map { session in
+            (session["account"] as? String).map { self.account + $0 } ?? (session["host"] as? String).map { ssh + $0 } ?? text(session["agent"])
+        }
         return rows.filter { $0.key == last } + rows.filter { $0.key != last }
     }
 
@@ -65,5 +71,24 @@ package enum Picker {
         return clean.map { key, columns in
             key + "\t" + zip(columns, widths).map { $0.padding(toLength: $1, withPad: " ", startingAt: 0) }.joined(separator: "  ")
         }.joined(separator: "\n") + "\n"
+    }
+
+    /// An SSH destination: `box`, `me@box` or an address. Never an option.
+    package static func host(_ text: String) -> Bool {
+        text.count <= 255 && text.range(of: "^[A-Za-z0-9_][A-Za-z0-9_.:@%-]*$", options: .regularExpression) != nil
+    }
+
+    /// Hosts and Include patterns named in one SSH config file. Patterns with wildcards are not hosts.
+    package static func ssh(config: String) -> (hosts: [String], includes: [String]) {
+        var hosts: [String] = [], includes: [String] = []
+        for line in config.split(separator: "\n") {
+            let words = line.split { $0 == " " || $0 == "\t" || $0 == "=" }.map { $0.trimmingCharacters(in: ["\""]) }
+            switch words.first?.lowercased() {
+            case "host": hosts += words.dropFirst().filter(host)
+            case "include": includes += words.dropFirst()
+            default: break
+            }
+        }
+        return (hosts, includes)
     }
 }

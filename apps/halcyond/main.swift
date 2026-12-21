@@ -8,7 +8,7 @@ import Scopes
 //   runner <folder>        one attempt's runner, started by serve
 //   hook <session>         Claude hook events for a session (stdin), never blocks the agent
 //   statusline <session>   records Claude's rate limits, then prints the owner's own statusline
-//   tmux-closed <session>  the Halcyon tmux server's session-closed hook
+//   tmux-closed            the Halcyon tmux server's hook for a closed tab or session
 //   tmux-conf              writes the tmux server's config and prints its path, for its LaunchAgent
 //   restore <snapshot>     with halcyond stopped
 //   connect                bridges stdio to the socket, for `ssh <machine> halcyond connect`
@@ -56,7 +56,7 @@ MainActor.assumeIsolated {
             try daemon.writeTmuxConf()
             print(daemon.tmuxConf.path)
         case "tmux-closed":
-            if arguments.count == 2 { notify("session.closed", ["session": arguments[1]]) }
+            notify("session.closed", [:])
         case "restore":
             guard arguments.count == 2 else { throw Failure("usage: halcyond restore <snapshot folder>") }
             try restore(arguments[1])

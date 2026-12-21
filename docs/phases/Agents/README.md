@@ -220,10 +220,12 @@ Every adapter maps to one internal interface: start or resume a session, prompt,
 
 The desktop environment would reuse the allocation leases and attention tickets in [packages/delegation](../../../packages/delegation/Authority.swift). Its identity fields `project`, `task` and `attempt` map to scope, job and attempt.
 
-**Sessions** replace `rwork`. `halcyon open <machine> <scope> [--agent claude|codex|gemini|opencode|shell]` creates or reuses a session and creates no job:
-- **Choosing:** with no scope, it lists live sessions and scopes, then the accounts of that scope's Context with who is signed in to each. Built on this Mac; the machine choice waits for a second one. An unknown account is refused, never replaced by another.
-- **Where it runs:** a tmux window on the machine's own server, `tmux -L halcyon`, at the scope root, with the account home set. The session records its scope, account and the agent's own session ID.
-- **Attaching:** the Mac opens Ghostty attached through `ssh -t`. A session on the Mac itself needs no SSH. Detaching leaves the agent running, and `halcyon sessions` lists sessions to reattach.
+**Sessions** replace `rwork`. `hal`, short for `halcyon open`, opens a scope's sessions as tabs and creates no job. `halcyon open <scope> [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>]` opens one without asking:
+- **Choosing:** `hal` lists scopes with their open tabs. A scope with open tabs is returned to as it was left. Otherwise a second list offers the accounts of the scope's Context with who is signed in to each, a shell, and SSH hosts. An unknown account is refused, never replaced by another. Choosing a machine waits for a second one.
+- **Tabs:** `Ctrl-b c` opens the second list over the current tab and adds what you choose. Each tab is its own session with its own account, and never inherits another tab's. The status line shows the scope, the tabs, and who is signed in to the current one.
+- **Where it runs:** each session is a tmux window on the machine's own server, `tmux -L halcyon`, at the scope root, with the account home set. The windows of a scope share one tmux session. The ledger records the scope, account or host, and the agent's own session ID.
+- **SSH:** hosts come from the `Host` names in the owner's SSH config, the hosts used before, or typing one. The owner's own `ssh` does the rest, and only the owner can open one. A dropped connection keeps its tab: Enter reconnects and Ctrl-C closes it. What runs on the other machine outside a multiplexer there ends with the connection.
+- **Attaching:** `Ctrl-b d` detaches the whole scope and leaves every tab running. A second terminal on the same scope gets its own view, so each can show a different tab. For another machine, the Mac opens Ghostty attached through `ssh -t`. `halcyon sessions` lists every tab.
 - **State:** comes from pane liveness and from hooks set for each launch. For Claude, these are `--settings` hooks that call `halcyond hook`. Halcyon never edits the owner's global agent settings. A session waiting for input while detached raises an escalation.
 - **Evidence:** the agent's transcript is archived when the session ends, as it is for an attempt.
 - **Usage:** Claude's `rate_limits` reach Halcyon through a statusline command set for each launch. It passes the line on to the owner's own statusline.
@@ -504,7 +506,7 @@ Each stage ships a small, usable Mac surface with its backend.
 2. **Daemon.** Built on this Mac without the aggregator, the mirror or Linux; see [D57](../../../deltas/HAL-DELTA-0036.md#full-build-on-this-mac--2026-12-20). The Swift time box first. Then `halcyond` with the protocol contract, journal, principals, evidence store, snapshots and restores, status, and the Mac's aggregator and mirror. Installed on the Mac and one Linux machine with approval. Read-only. Surface: a Machines page in Settings.
 3. **Sessions.** Built on this Mac, without the launcher action or the bar count. Replaces `rwork` for daily use. Includes:
    - the terminal executor and the tmux unit;
-   - `halcyon open`;
+   - `halcyon open` and its short name, `hal`;
    - account homes and sign-in;
    - credential routing and the effective-account check;
    - session transcripts.

@@ -52,6 +52,7 @@ package final class Ledger {
         sqlite3_busy_timeout(db, 5_000)
         try exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
         try exec(Self.schema)
+        if try row("SELECT 1 AS n FROM pragma_table_info('sessions') WHERE name='host'") == nil { try exec("ALTER TABLE sessions ADD COLUMN host TEXT") }
     }
 
     deinit { sqlite3_close_v2(db) }
@@ -74,7 +75,7 @@ package final class Ledger {
             reported_account TEXT, harness_version TEXT, error TEXT, evidence TEXT, survivor INTEGER, basis TEXT);
         CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, scope TEXT NOT NULL, account TEXT, agent TEXT NOT NULL,
             tmux TEXT NOT NULL, agent_session TEXT, transcript TEXT, state TEXT NOT NULL, started_at REAL NOT NULL,
-            ended_at REAL, principal TEXT NOT NULL, evidence TEXT, attached INTEGER NOT NULL DEFAULT 0);
+            ended_at REAL, principal TEXT NOT NULL, evidence TEXT, attached INTEGER NOT NULL DEFAULT 0, host TEXT);
         CREATE TABLE IF NOT EXISTS escalations(id TEXT PRIMARY KEY, job TEXT, attempt TEXT, session TEXT, kind TEXT NOT NULL,
             detail TEXT NOT NULL, route TEXT NOT NULL, state TEXT NOT NULL, answer TEXT, answered_by TEXT,
             created_at REAL NOT NULL, expires_at REAL, on_expiry TEXT NOT NULL DEFAULT 'decline');

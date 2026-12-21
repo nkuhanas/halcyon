@@ -199,7 +199,9 @@ func run(_ arguments: [String]) throws -> Int32 {
 }
 
 do {
-    exit(try run(Array(CommandLine.arguments.dropFirst())))
+    // `hal` is this program under its short name: `halcyon open`.
+    let short = URL(filePath: CommandLine.arguments[0]).lastPathComponent == "hal"
+    exit(try run((short ? ["open"] : []) + CommandLine.arguments.dropFirst()))
 } catch is Usage {
     FileHandle.standardError.write(Data(usage.utf8))
     exit(64)

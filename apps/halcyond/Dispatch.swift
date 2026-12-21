@@ -268,7 +268,7 @@ extension Daemon {
             guard let id = p["session"] as? String, let engine = sessionEngine(id) else { throw Failure("unknown session") }
             let scope = try engine.ledger.row("SELECT scope FROM sessions WHERE id=?", [.text(id)])?["scope"]?.text
             try authorize(principal, .cancel, engine, scope: scope)
-            _ = try? tmux(["kill-session", "-t", "=\(id)"])
+            if let window = tabs()[id]?.window { _ = try? tmux(["kill-window", "-t", window]) }
             endSession(engine, id)
             return ["receipt": Receipt.verified.rawValue]
         case "session.hook":
@@ -276,7 +276,7 @@ extension Daemon {
         case "session.statusline":
             return try sessionStatus(p)
         case "session.closed":
-            if let id = p["session"] as? String, let engine = sessionEngine(id) { endSession(engine, id) }
+            sweepSessions()
             return ["receipt": Receipt.verified.rawValue]
 
         case "evidence.bundle":

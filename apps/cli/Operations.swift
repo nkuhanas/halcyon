@@ -24,8 +24,8 @@ let operationsUsage = """
            halcyon capacity · halcyon capacity set <context> [--five-hour <70>] [--weekly <80>] [--switching on|off]
            halcyon account add <context> <id> --vendor claude|codex --kind subscription|api-key [--home <path>] [--no-background]
            halcyon account list · halcyon account status <context> <id> · halcyon account login <context> <id>
-           halcyon open [<scope>] [--agent claude|codex|shell] [--account <id>] [--detach]
-                       (with no scope: pick a live session, or a scope and an account)
+           halcyon open [<scope>] [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>] [--detach]
+                       (`hal` is short for this. It picks a scope, returns to its open tabs, or picks what to open)
            halcyon sessions [--all] · halcyon attach <session> · halcyon close <session>
            halcyon evidence <job|attempt|session> | --since <1d> · halcyon snapshot [--to <folder>]
     Agents enrolled with a delegation pass --key-file <path> or set HALCYON_KEY_FILE.
@@ -80,12 +80,47 @@ func text(_ value: Any?) -> String {
     }
 }
 
-/// Replaces the CLI with `tmux attach`, outside any tmux the caller is in.
-func attach(_ session: String) -> Never {
+private let socketName = ProcessInfo.processInfo.environment["HALCYON_TMUX"] ?? "halcyon"
+
+/// Runs a tmux command on Halcyon's server and returns its output, or nil when it fails.
+func tmux(_ arguments: [String]) -> String? {
+    let task = Process(), output = Pipe()
+    task.executableURL = URL(filePath: "/usr/bin/env")
+    task.arguments = ["tmux"] + (insideHalcyon ? [] : ["-L", socketName]) + arguments
+    task.standardOutput = output
+    task.standardError = FileHandle.nullDevice
+    guard (try? task.run()) != nil else { return nil }
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    task.waitUntilExit()
+    return task.terminationStatus == 0 ? String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : nil
+}
+
+/// This terminal is already one of Halcyon's tabs, or the picker over one.
+var insideHalcyon: Bool {
+    guard let path = ProcessInfo.processInfo.environment["TMUX"]?.split(separator: ",").first else { return false }
+    return URL(filePath: String(path)).lastPathComponent == socketName
+}
+
+/// Goes to a scope's tabs, and to one of them when `window` names it. Returns only from inside Halcyon's tmux.
+func show(_ group: String, _ window: String?) throws {
+    if insideHalcyon {
+        // Keep this terminal's own view when the tab is already part of it.
+        if let window, tmux(["list-windows", "-F", "#{window_id}"])?.split(separator: "\n").contains(Substring(window)) == true {
+            _ = tmux(["select-window", "-t", window])
+        } else {
+            _ = tmux(["switch-client", "-t", "=\(group):\(window ?? "")"])
+        }
+        return
+    }
     unsetenv("TMUX")
-    exec(["tmux", "-L", ProcessInfo.processInfo.environment["HALCYON_TMUX"] ?? "halcyon", "attach-session", "-t", "=\(session)"])
-    FileHandle.standardError.write(Data("halcyon: cannot run tmux\n".utf8))
-    exit(2)
+    let base = ["tmux", "-L", socketName]
+    // A second terminal gets its own view of the same tabs, so each can show a different one. The view ends when it detaches.
+    if tmux(["list-clients", "-t", "=\(group)", "-F", "x"])?.isEmpty == false {
+        exec(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on"] + (window.map { [";", "select-window", "-t", $0] } ?? []))
+    } else {
+        exec(base + ["attach-session", "-t", "=\(group):\(window ?? "")"])
+    }
+    throw ScopeError("cannot run tmux")
 }
 
 /// Replaces this process; returns only on failure.
@@ -124,8 +159,28 @@ func choose(_ choices: [Picker.Choice], _ prompt: String) throws -> String? {
     return status == 0 ? line.split(separator: "\t").first.map(String.init) : nil
 }
 
-/// Picks a live session to return to, or a scope and an account. nil when the owner backs out.
-func pick(_ machine: ScopeMachine, key: String?) throws -> (session: String?, params: [String: Any])? {
+/// Hosts named in the owner's SSH config and the files it includes. Nothing else in it is used.
+func sshHosts(_ file: String, home: String, depth: Int = 0) -> [String] {
+    guard depth < 4, let text = try? String(contentsOfFile: file, encoding: .utf8) else { return [] }
+    let found = Picker.ssh(config: text)
+    return found.hosts + found.includes.flatMap { pattern -> [String] in
+        let path = pattern.hasPrefix("~/") ? home + pattern.dropFirst(1) : pattern.hasPrefix("/") ? pattern : home + "/.ssh/" + pattern
+        var matches = glob_t()
+        defer { globfree(&matches) }
+        guard glob(path, 0, nil, &matches) == 0 else { return [] }
+        return (0..<Int(matches.gl_pathc)).compactMap { matches.gl_pathv[$0].map { String(cString: $0) } }
+            .flatMap { sshHosts($0, home: home, depth: depth + 1) }
+    }
+}
+
+/// Where `open` goes: a scope's open tabs, or a new one. nil when the owner backs out.
+enum Destination {
+    case tabs(String)
+    case new([String: Any])
+}
+
+/// Picks a scope unless one is given. An open scope is returned to as it is, unless a new tab is wanted.
+func pick(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, key: String?) throws -> Destination? {
     let status = try call(machine, "status", [:], key: key)
     let sessions = try call(machine, "sessions.list", ["all": true], key: key)["sessions"] as? [[String: Any]] ?? []
     let contexts = (status["contexts"] as? [String: [String: Any]] ?? [:]).mapValues { $0["accounts"] as? [[String: Any]] ?? [] }
@@ -144,18 +199,35 @@ func pick(_ machine: ScopeMachine, key: String?) throws -> (session: String?, pa
             }
         }
     }
-    let directory = ScopeRegistry.canonical(folder("."))
-    guard let chosen = try choose(Picker.openings(scopes: scopes, sessions: sessions, directory: directory, now: Date().timeIntervalSince1970),
-                                  machine.hostname) else { return nil }
-    guard let scope = scopes.first(where: { $0.path == chosen }) else { return (chosen, [:]) }
+    let path: String
+    if let given {
+        let matches = scopes.filter { $0.name == given || $0.path == ScopeRegistry.canonical(folder(given)) }
+        guard matches.count == 1 else { throw ScopeError(matches.isEmpty ? "no scope \(given) in a Context" : "\(given) names more than one scope; give its path") }
+        path = matches[0].path
+    } else {
+        guard let chosen = try choose(Picker.scopes(scopes, sessions: sessions, directory: ScopeRegistry.canonical(folder("."))), machine.hostname) else { return nil }
+        path = chosen
+    }
+    guard let scope = scopes.first(where: { $0.path == path }) else { throw ScopeError("no scope at \(path)") }
+    if !tab, let group = Picker.live(sessions, in: path).last?["tmux"] as? String { return .tabs(group) }
     lookup.wait()
     let known = identities.withLock { $0 }.reduce(into: [String: String]()) { out, entry in
         if entry.key.hasPrefix(scope.context + "/") { out[String(entry.key.dropFirst(scope.context.count + 1))] = entry.value }
     }
     let limits = (status["limits"] as? [[String: Any]] ?? []).filter { $0["context"] as? String == scope.context }
-    guard let account = try choose(Picker.accounts(contexts[scope.context] ?? [], identities: known, limits: limits, sessions: sessions, scope: scope.path),
-                                   "\(scope.name) · \(scope.context)") else { return nil }
-    return (nil, ["scope": scope.path].merging(account == Picker.shell ? ["agent": account] : ["account": account]) { $1 })
+    let rows = Picker.tabs(accounts: contexts[scope.context] ?? [], identities: known, limits: limits,
+                           hosts: sshHosts(home + "/.ssh/config", home: home), sessions: sessions, scope: path)
+    guard let choice = try choose(rows, "\(scope.name) · \(scope.context)") else { return nil }
+    if choice == Picker.shell { return .new(["scope": path, "agent": "shell"]) }
+    if choice.hasPrefix(Picker.account) { return .new(["scope": path, "account": String(choice.dropFirst(Picker.account.count))]) }
+    var host = String(choice.dropFirst(Picker.ssh.count))
+    if host.isEmpty {
+        print("ssh ", terminator: "")
+        fflush(stdout)
+        host = readLine()?.trimmingCharacters(in: .whitespaces) ?? ""
+        if host.isEmpty { return nil }
+    }
+    return .new(["scope": path, "agent": "ssh", "host": host])
 }
 
 func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home: String) throws -> Int32? {
@@ -400,19 +472,27 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         exec([shell, "-l"])
         throw ScopeError("cannot start \(shell)")
     case ("open", _):
-        let agent = try option("--agent", &args), account = try option("--account", &args)
-        let detach = flag("--detach", &args)
+        let agent = try option("--agent", &args), account = try option("--account", &args), host = try option("--host", &args)
+        let detach = flag("--detach", &args), tab = flag("--tab", &args)
+        guard args.count <= 2 else { throw Usage() }
         var params: [String: Any] = [:]
-        if args.count == 1, agent == nil, account == nil, !json, isatty(0) != 0, isatty(1) != 0 {
-            guard let picked = try pick(machine, key: key) else { return 130 }
-            if let session = picked.session { attach(session) }
-            params = picked.params
+        if agent == nil, account == nil, host == nil, !json, !detach, isatty(0) != 0, isatty(1) != 0 {
+            // A new tab belongs to the scope of the tab it is asked from.
+            let given = args.count == 2 ? args[1] : tab && insideHalcyon ? tmux(["display-message", "-p", "#{@scope}"]) : nil
+            switch try pick(machine, given, tab: tab, home: home, key: key) {
+            case nil: return tab ? 0 : 130
+            case .tabs(let group):
+                try show(group, nil)
+                return 0
+            case .new(let picked): params = picked
+            }
         } else {
             guard args.count == 2 else { throw Usage() }
             params["scope"] = args[1]
+            if let agent { params["agent"] = agent }
+            if let account { params["account"] = account }
+            if let host { (params["host"], params["agent"]) = (host, "ssh") }
         }
-        if let agent { params["agent"] = agent }
-        if let account { params["account"] = account }
         let reply = try send("session.open", params)
         if json { try emit(reply); return 0 }
         let session = text(reply["session"])
@@ -420,17 +500,19 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
             print("Session \(session) · attach with `halcyon attach \(session)`")
             return 0
         }
-        attach(session)
+        try show(text(reply["tmux"]), reply["window"] as? String)
     case ("sessions", _):
         let reply = try send("sessions.list", ["all": flag("--all", &args)])
         if json { try emit(reply); return 0 }
-        table([["SESSION", "STATE", "AGENT", "ACCOUNT", "SCOPE", "STARTED", "ATTACHED", "WAITING"]] + (reply["sessions"] as? [[String: Any]] ?? []).map {
-            [text($0["id"]), text($0["state"]), text($0["agent"]), text($0["account"]), URL(filePath: text($0["scope"])).lastPathComponent, ago($0["started_at"]),
+        table([["SESSION", "STATE", "AGENT", "ACCOUNT", "SCOPE", "STARTED", "SHOWN", "WAITING"]] + (reply["sessions"] as? [[String: Any]] ?? []).map {
+            [text($0["id"]), text($0["state"]), text($0["agent"]), text($0["account"] as? String ?? $0["host"]), URL(filePath: text($0["scope"])).lastPathComponent, ago($0["started_at"]),
              $0["attached"] as? Bool == true ? "yes" : "no", $0["waiting"] as? Bool == true ? "yes" : "no"]
         })
     case ("attach", _):
         guard args.count == 2 else { throw Usage() }
-        attach(args[1])
+        let live = try send("sessions.list")["sessions"] as? [[String: Any]] ?? []
+        guard let session = live.first(where: { $0["id"] as? String == args[1] }) else { throw ScopeError("no live session \(args[1])") }
+        try show(text(session["tmux"]), session["window"] as? String)
     case ("close", _):
         guard args.count == 2 else { throw Usage() }
         return try receipt(try send("session.close", ["session": args[1]]), "Closed \(args[1])")

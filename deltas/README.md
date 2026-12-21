@@ -45,5 +45,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Manage a third display](2026-12-21T00-39-23Z-third-display.md) | `7b5f16ba72b416e657556e136bfd29f044f58365` | A third bank follows a third display. The owner's external bank splits into 11–15 and 16–20, so the keys stay the same (SPEC 0.2.2) |
 | [Keep and save the last moments of a display](2026-12-21T02-03-13Z-clipping.md) | `0631b66619c2fc3be5e22b22747008a80902516a` | Capture can keep up to two minutes of one display in memory and save it on request, with a bar item, two shortcuts and a length setting. The rail loses its skyline |
 | [Pick a scope and an account](2026-12-21T02-28-38Z-session-picker.md) | `f4e9aaf26a020eb62ad7f059198b2597b9637cc4` | `halcyon open` with no scope picks a live session, or a scope and an account, and shows who is signed in |
+| [Tabs in a scope, and `hal`](2026-12-21T02-48-49Z-scope-tabs.md) | `8d46bbf4df8341c80466d62fe7b825137bb1c7e6` | `hal` opens a scope with agents, shells and SSH connections as tabs that detach and return together |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

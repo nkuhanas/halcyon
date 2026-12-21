@@ -175,22 +175,29 @@ func fakeCodex() -> Never {
 func pickerChecks() throws {
     let scopes = ["site", "ops", "lab"].map { Picker.Scope(path: "/s/\($0)", name: $0, context: $0 == "lab" ? "beta" : "alpha", branch: "main") }
     let sessions: [[String: Any]] = [
-        ["id": "ses-1", "state": "live", "scope": "/s/site", "account": "claude-a", "agent": "claude", "started_at": 400.0, "waiting": true, "attached": false],
+        ["id": "ses-1", "state": "live", "scope": "/s/site", "account": "claude-a", "agent": "claude", "started_at": 400.0, "waiting": true],
+        ["id": "ses-4", "state": "live", "scope": "/s/site", "host": "me@box", "agent": "ssh", "started_at": 450.0],
         ["id": "ses-2", "state": "ended", "scope": "/s/ops", "account": "codex-a", "agent": "codex", "started_at": 300.0],
         ["id": "ses-3", "state": "ended", "scope": "/s/ops", "account": NSNull(), "agent": "shell", "started_at": 200.0]]
-    func keys(_ directory: String) -> [String] { Picker.openings(scopes: scopes, sessions: sessions, directory: directory, now: 1000).map(\.key) }
-    try require(keys("/") == ["ses-1", "/s/site", "/s/ops", "/s/lab"], "live sessions, then recent scopes")
-    try require(keys("/s/lab/deep") == ["/s/lab", "ses-1", "/s/site", "/s/ops"] && keys("/s/labs").first == "ses-1", "the scope you are in comes first")
-    try require(Picker.openings(scopes: [], sessions: sessions, directory: "/", now: 1000).first?.columns == ["●", "site", "claude-a", "waiting for you, started 10m ago"], "live session row")
+    func keys(_ directory: String) -> [String] { Picker.scopes(scopes, sessions: sessions, directory: directory).map(\.key) }
+    try require(keys("/") == ["/s/site", "/s/ops", "/s/lab"], "open scopes, then recent ones")
+    try require(keys("/s/lab/deep") == ["/s/lab", "/s/site", "/s/ops"] && keys("/s/labs").first == "/s/site", "the scope you are in comes first")
+    try require(Picker.scopes(scopes, sessions: sessions, directory: "/").first?.columns == ["●", "site", "alpha", "main", "claude-a, me@box · waiting for you"], "open scope row")
     let accounts: [[String: Any]] = [["id": "claude-a", "vendor": "claude"], ["id": "codex-a", "vendor": "codex"]]
     let limits: [[String: Any]] = [["account": "claude-a", "window": "five-hour", "used": 23.4, "state": "available", "stale": false],
                                    ["account": "codex-a", "window": "weekly", "used": 90.0, "state": "available", "stale": true]]
-    let rows = Picker.accounts(accounts, identities: ["claude-a": "a@example.invalid · max"], limits: limits, sessions: sessions, scope: "/s/ops")
-    try require(rows.map(\.key) == ["codex-a", "claude-a", "shell"], "the account used last comes first")
-    try require(rows[1].columns == ["claude-a", "claude", "a@example.invalid · max", "five-hour 23% used"] && rows[0].columns[2...] == ["sign-in unknown", ""],
+    func tabs(_ scope: String) -> [Picker.Choice] {
+        Picker.tabs(accounts: accounts, identities: ["claude-a": "a@example.invalid · max"], limits: limits, hosts: ["vps", "me@box"], sessions: sessions, scope: scope)
+    }
+    try require(tabs("/s/ops").map(\.key) == ["account:codex-a", "account:claude-a", "shell", "ssh:me@box", "ssh:vps", "ssh:"], "the last one used comes first")
+    try require(tabs("/s/site").first?.key == "ssh:me@box" && tabs("/s/lab").first?.key == "account:claude-a", "per scope")
+    try require(tabs("/s/ops")[1].columns == ["claude", "claude-a", "a@example.invalid · max", "five-hour 23% used"] && tabs("/s/ops")[0].columns[2...] == ["sign-in unknown", ""],
                 "account row, without stale limits")
     let odd = [("/s/k", "a\tb", "main"), ("/s/l", "d", "x")].map { Picker.Scope(path: $0.0, name: $0.1, context: "c", branch: $0.2) }
-    try require(Picker.menu(Picker.openings(scopes: odd, sessions: [], directory: "/", now: 0)) == "/s/k\t   a b  c  main\n/s/l\t   d    c  x   \n", "menu text")
+    try require(Picker.menu(Picker.scopes(odd, sessions: [], directory: "/")) == "/s/k\t   a b  c  main  \n/s/l\t   d    c  x     \n", "menu text")
+    try require(["box", "me@box", "10.0.0.2", "fe80::1%en0"].allSatisfy(Picker.host) && !["", "-oProxyCommand=x", "a b", "$(x)", "box;x", "box\n-x"].contains(where: Picker.host), "SSH destinations")
+    let config = Picker.ssh(config: "Include conf.d/*\nHost box alias\n  HostName 10.0.0.2\nhost=\"vps\"\nHost *.lan !bad -x\nMatch all\n")
+    try require(config.hosts == ["box", "alias", "vps"] && config.includes == ["conf.d/*"], "SSH config hosts")
 }
 
 func engineChecks(_ root: URL) throws {
@@ -242,6 +249,9 @@ func engineChecks(_ root: URL) throws {
     // The engine.
     var clock = now
     let ledger = try Ledger(path: root.appending(path: "engine.sqlite"))
+    // A ledger from before SSH tabs gains the host column when it's opened.
+    try ledger.exec("ALTER TABLE sessions DROP COLUMN host")
+    try require(try Ledger(path: ledger.path).rows("SELECT host FROM sessions").isEmpty, "older ledger")
     let engine = try Engine(ledger: ledger, context: "alpha", machine: "m1", clock: { clock })
     let claude = Account(id: "claude-a", vendor: "claude", kind: "subscription", home: nil, background: true)
     let codex = Account(id: "codex-a", vendor: "codex", kind: "subscription", home: nil, background: true)
@@ -370,6 +380,10 @@ final class Fixture {
             try "#!/bin/sh\nexec '\(me)' \(mode) \"$@\"\n".write(to: file, atomically: true, encoding: .utf8)
             chmod(file.path, 0o755)
         }
+        // Never the real ssh: it reads the owner's own config whatever HOME says. Fails to connect once, then ends as a remote shell would.
+        let ssh = home.appending(path: ".local/bin/ssh")
+        try "#!/bin/sh\n[ -e \"$HOME/linked\" ] && exit 1\ntouch \"$HOME/linked\"\necho 'ssh: no route' >&2\nexit 255\n".write(to: ssh, atomically: true, encoding: .utf8)
+        chmod(ssh.path, 0o755)
         try "[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[init]\n\tdefaultBranch = main\n".write(to: home.appending(path: ".gitconfig"), atomically: true, encoding: .utf8)
         setenv("HOME", home.path, 1)
         setenv("HALCYON_TMUX", tmux, 1)
@@ -646,10 +660,12 @@ func daemonChecks(_ f: Fixture) throws {
     let named = try f.call("session.open", ["scope": "site", "account": "claude-a"])["session"] as? String ?? ""
     let entry = (try f.call("sessions.list")["sessions"] as? [[String: Any]])?.first { $0["id"] as? String == named }
     try require(entry?["agent"] as? String == "claude" && entry?["account"] as? String == "claude-a", "the account decides the agent")
-    let label = try output(["tmux", "-u", "-L", f.tmux, "display-message", "-p", "-t", "=\(named):", "#{T:status-left}"])
-    try require(label.contains("site · alpha · claude-a · a#b@example.invalid"), "session label: \(label)")
+    func windows(_ format: String) throws -> [String] {
+        try output(["tmux", "-u", "-L", f.tmux, "list-windows", "-a", "-F", format]).split(separator: "\n").map(String.init)
+    }
+    try require(try windows("#{E:status-left}|#{E:status-right}").contains { $0.contains("site · alpha") && $0.contains("a#b@example.invalid · Studio · max") }, "the tab shows its account")
     try require(try output(["tmux", "-L", f.tmux, "show-options", "-gv", "mouse"]) == "on\n", "agent terminal defaults")
-    _ = try f.call("session.close", ["session": named])
+
     // A second account from one vendor never shares the first one's sign-in.
     let cli = URL(filePath: f.halcyond).deletingLastPathComponent().appending(path: "halcyon").path
     _ = try output([cli, "account", "add", "beta", "claude-c", "--vendor", "claude", "--kind", "subscription"])
@@ -657,6 +673,30 @@ func daemonChecks(_ f: Fixture) throws {
     let own = machine.settings.appending(path: "accounts/beta/claude-c").path
     try require(added?["id"] as? String == "claude-c" && (added?["home"] as? String).map { URL(filePath: $0).path } == own
                 && FileManager.default.fileExists(atPath: own), "own folder for a second account")
+
+    // Tabs: one terminal session per scope. A tab never carries another tab's account, and closing one leaves the rest.
+    let tabA = try f.call("session.open", ["scope": "lab", "account": "claude-c"]), tabB = try f.call("session.open", ["scope": "lab", "account": "claude-b"])
+    let tabC = try f.call("session.open", ["scope": "lab", "account": "claude-b"])
+    try require(Set([tabA, tabB, tabC].map { $0["tmux"] as? String }) == ["lab"] && Set([tabA, tabB, tabC].map { $0["window"] as? String }).count == 3, "one scope, three tabs")
+    func environment(_ reply: [String: Any]) throws -> String {
+        let pid = try output(["tmux", "-L", f.tmux, "display-message", "-p", "-t", reply["window"] as? String ?? "", "#{pane_pid}"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return try output(["ps", "-E", "-ww", "-o", "command=", "-p", pid])
+    }
+    try require(try environment(tabA).contains(" CLAUDE_CONFIG_DIR=") && !environment(tabB).contains(" CLAUDE_CONFIG_DIR="), "each tab has its own account's folder")
+    try require(try environment(tabB).contains(" PATH=\(f.home.path)/.local/bin:"), "a tab finds the owner's tools")
+    try require((try? f.call("session.open", ["scope": "lab", "agent": "ssh", "host": "-oProxyCommand=touch /tmp/x"])) == nil, "an option is not a host")
+    try require((try? f.call("session.open", ["scope": "lab", "agent": "ssh"])) == nil, "SSH needs a host")
+    let link = try f.call("session.open", ["scope": "lab", "agent": "ssh", "host": "nowhere.invalid"])
+    let pane = link["window"] as? String ?? ""
+    func shown() throws -> String { try output(["tmux", "-L", f.tmux, "capture-pane", "-p", "-t", pane]) }
+    try wait("a failed connection to stay open and say why") { let text = try shown(); return text.contains("ssh: no route") && text.contains("Enter reconnects") }
+    _ = try f.call("session.close", ["session": tabB["session"] as? String ?? ""])
+    let open = (try f.call("sessions.list")["sessions"] as? [[String: Any]] ?? []).filter { $0["tmux"] as? String == "lab" }
+    try require(Set(open.compactMap { $0["id"] as? String }) == Set([tabA, tabC, link].compactMap { $0["session"] as? String }), "closing one tab leaves the rest")
+    try require(open.contains { $0["host"] as? String == "nowhere.invalid" && $0["agent"] as? String == "ssh" }, "SSH tab listed")
+    _ = try output(["tmux", "-L", f.tmux, "send-keys", "-t", pane, "Enter"])
+    try wait("a reconnected tab to close when the remote shell ends") { try !windows("#{window_id}").contains(pane) }
+    for tab in [tabA, tabC] { _ = try f.call("session.close", ["session": tab["session"] as? String ?? ""]) }
 
     // Snapshot and restore: the generation goes up; another machine's snapshot is history only.
     let snapshot = try f.call("snapshot")["path"] as? String ?? ""

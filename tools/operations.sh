@@ -47,6 +47,9 @@ install)
         [ -e "$bin/$tool" ] && [ ! -L "$bin/$tool" ] && { echo "$bin/$tool exists and is not Halcyon's link; leaving it" >&2; exit 1; }
         ln -sfn "$lib/current/$tool" "$bin/$tool"
     done
+    # The short name for `halcyon open`.
+    if [ -e "$bin/hal" ] && [ ! -L "$bin/hal" ]; then echo "$bin/hal exists and is not Halcyon's link; leaving it" >&2
+    else ln -sfn "$lib/current/halcyon" "$bin/hal"; fi
     conf="$("$bin/halcyond" tmux-conf)"
     plist "$daemon_label" halcyond.log "$bin/halcyond" serve > "$agents/$daemon_label.plist"
     plist "$tmux_label" tmux.log "$(command -v tmux)" -L halcyon -f "$conf" -D > "$agents/$tmux_label.plist"

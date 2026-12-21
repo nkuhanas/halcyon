@@ -17,5 +17,5 @@
   - **Privacy:** the signed-in address is shown in the picker and the session's status line, and kept in halcyond's memory. It is not written to the ledger or the logs.
   - **Limit:** the status line shows the sign-in as last checked. Signing in to another account inside a session doesn't change it until the next check.
 - **Evidence:** `halcyon-operations-check` covers both lists, both sign-in reports, refused accounts, the status line and the second account's folder. The picker was also driven through a real terminal with `fzf` and tmux in a temporary home, with fixture agents: open, detach, return and back out
-- **Open:** the command's short name. Choosing a machine waits for a second machine running Halcyon
+- **Open:** the short name and one session per agent were settled by [tabs in a scope](2026-12-21T02-48-49Z-scope-tabs.md). Choosing a machine waits for a second machine running Halcyon
 - **Rollback:** revert this commit and run `tools/operations.sh install`

@@ -92,7 +92,7 @@ package struct OperationsSnapshot: Equatable, Sendable {
         return OperationsSnapshot(
             daemon: daemon, accounts: accounts, escalations: open,
             sessions: (sessions["sessions"] as? [[String: Any]] ?? []).map {
-                Session(id: text($0["id"]), scope: name($0["scope"]), agent: text($0["agent"]),
+                Session(id: text($0["id"]), scope: name($0["scope"]), agent: $0["host"] as? String ?? $0["account"] as? String ?? text($0["agent"]),
                         attached: $0["attached"] as? Bool ?? false, waiting: $0["waiting"] as? Bool ?? false)
             },
             delegations: (delegations["delegations"] as? [[String: Any]] ?? []).map {
