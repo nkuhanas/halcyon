@@ -78,10 +78,12 @@ enum FilesMain {
         }
         defer { close(lease) }
         if args == ["handlers"] || args == ["handlers", "--apply"] { handlers(apply: args.count == 2) }
-        guard let profile = ProfileSnapshot.installed?.profile else {
+        guard let snapshot = ProfileSnapshot.installed else {
             print("Halcyon Files needs an installed desktop profile.")
             exit(78)
         }
+        if args == ["profile-check"] { print(snapshot.revision); return }
+        let profile = snapshot.profile
         let theme = ThemeSelection(profile: profile.id, base: profile.theme).current
         if args.first == "terminal" {
             do { try FilesHost.interactive(Array(args.dropFirst()), profile: profile, theme: theme) }

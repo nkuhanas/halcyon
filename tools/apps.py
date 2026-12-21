@@ -61,6 +61,15 @@ class Apps:
             self.select_profile(operation, tool, candidate)
         mode = "active" if operation == "apply" else "selected for next launch"
         print(f"Profile {mode} · " + candidate.summary())
+        stale = self.unreadable(candidate.revision)
+        require(not stale, "These apps cannot read this profile. Run " +
+                " and ".join(f"tools/apps.sh update {name}" for name in stale))
+
+    def unreadable(self, revision):
+        """On-demand apps read the profile when they open, long after it was selected."""
+        items = [("capture", self.capture), ("settings", self.settings), ("files", self.files)]
+        return [name for name, item in items if item.enrolled() and run(
+            str(item.app / item.binary), "profile-check", codes=range(256)).stdout.strip() != revision.encode()]
 
     def select_profile(self, operation, tool, candidate):
         if self.input.registered():
@@ -171,6 +180,10 @@ class Apps:
                     failures.append(name)
             except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
                 print(f"{name} · verification failed · {error}")
+                failures.append(name)
+        for name in self.unreadable(revision) if revision else []:
+            print(f"{name} · cannot read the selected profile · run tools/apps.sh update {name}")
+            if name not in failures:
                 failures.append(name)
         require(not failures, "Check " + " and ".join(failures) + " before updating")
 

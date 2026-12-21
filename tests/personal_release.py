@@ -166,6 +166,18 @@ class Suite(unittest.TestCase):
         self.apps.wm.host.unload.assert_not_called()
         self.apps.bar.mac.stop.assert_not_called()
 
+    def test_on_demand_apps_must_read_the_profile(self):
+        revision = "b" * 64
+        for name in ("capture", "settings", "files"):
+            item = MagicMock(app=Path("/fixture"), binary=Path(name))
+            item.enrolled.return_value = name != "capture"
+            setattr(self.apps, name, item)
+        answers = {"settings": revision.encode() + b"\n", "files": b"Halcyon Files needs an installed desktop profile.\n"}
+        with patch.object(apps, "run", side_effect=lambda binary, *_, **__: MagicMock(stdout=answers[Path(binary).name])):
+            self.assertEqual(self.apps.unreadable(revision), ["files"])
+            answers["files"] = answers["settings"]
+            self.assertEqual(self.apps.unreadable(revision), [])
+
     def test_specific_targets_only(self):
         for argv in [[], ["repair"], ["update", "/tmp/bad"], ["sign", "bar"],
                      ["enroll", "bar"], ["update", "wm", "extra"], ["profile", "install", "elsewhere"]]:

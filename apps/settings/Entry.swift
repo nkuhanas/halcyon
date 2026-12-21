@@ -16,6 +16,11 @@ enum SettingsMain {
             print("Halcyon Settings\nOpen the installed app to manage your local profile.")
             return
         }
+        if args == ["profile-check"] {
+            guard let snapshot = ProfileSnapshot.installed else { exit(EX_CONFIG) }
+            print(snapshot.revision)
+            return
+        }
         guard args.isEmpty || args == ["--check"] || args == ["--check-services"] else { exit(EX_USAGE) }
         do {
             let fd = try lease()
