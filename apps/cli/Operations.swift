@@ -25,8 +25,8 @@ let operationsUsage = """
            halcyon account add <context> <id> --vendor claude|codex --kind subscription|api-key [--home <path>] [--no-background]
            halcyon account list · halcyon account status <context> <id> · halcyon account login <context> <id>
            halcyon open [<machine>] [<scope>] [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>] [--detach]
-                       (`hal` is short for this. It picks a scope, returns to its open tabs, or picks what to open.
-                       With a machine named in machine.json, that machine's own `hal` does)
+                       (`hal` is short for this. It picks a machine if machine.json names others, then a scope. It returns to
+                       the scope's open tabs, or picks what to open. On another machine, that machine's own `hal` does)
            halcyon sessions [--all] · halcyon attach <session> · halcyon close <session>
            halcyon evidence <job|attempt|session> | --since <1d> · halcyon snapshot [--to <folder>]
     Agents enrolled with a delegation pass --key-file <path> or set HALCYON_KEY_FILE.
@@ -178,7 +178,6 @@ func sshHosts(_ file: String, home: String, depth: Int = 0) -> [String] {
 
 /// Where `open` goes: a scope's open tabs, or a new one. nil when the owner backs out.
 enum Destination {
-    case machine(String)
     case tabs(String)
     case new([String: Any])
 }
@@ -209,9 +208,7 @@ func pick(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, ke
         guard matches.count == 1 else { throw ScopeError(matches.isEmpty ? "no scope \(given) in a Context" : "\(given) names more than one scope; give its path") }
         path = matches[0].path
     } else {
-        guard let chosen = try choose(Picker.scopes(scopes, sessions: sessions, directory: ScopeRegistry.canonical(folder(".")),
-                                                         machines: tab ? [] : machine.machines), machine.hostname) else { return nil }
-        if chosen.hasPrefix(Picker.machine) { return .machine(String(chosen.dropFirst(Picker.machine.count))) }
+        guard let chosen = try choose(Picker.scopes(scopes, sessions: sessions, directory: ScopeRegistry.canonical(folder("."))), machine.hostname) else { return nil }
         path = chosen
     }
     guard let scope = scopes.first(where: { $0.path == path }) else { throw ScopeError("no scope at \(path)") }
@@ -487,9 +484,13 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         if agent == nil, account == nil, host == nil, !json, !detach, isatty(0) != 0, isatty(1) != 0 {
             // A new tab belongs to the scope of the tab it is asked from.
             let given = args.count == 2 ? args[1] : tab && insideHalcyon ? tmux(["display-message", "-p", "#{@scope}"]) : nil
+            // Before anything asks this machine's halcyond, so another machine is reachable while it is down.
+            if given == nil, !tab, !machine.machines.isEmpty {
+                guard let chosen = try choose(Picker.machines(machine.hostname, machine.machines), "machine") else { return 130 }
+                if chosen != Picker.here { try open(on: chosen, [], machine) }
+            }
             switch try pick(machine, given, tab: tab, home: home, key: key) {
             case nil: return tab ? 0 : 130
-            case .machine(let host): try open(on: host, [], machine)
             case .tabs(let group):
                 try show(group, nil)
                 return 0

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The two lists behind `halcyon open`: which scope, then what to open in it.
+/// The lists behind `halcyon open`: which machine, when there are others, which scope, then what to open in it.
 package enum Picker {
     package struct Choice: Equatable, Sendable {
         package let key: String
@@ -16,8 +16,8 @@ package enum Picker {
 
     /// Keys of the second list: `account:<id>`, `shell`, `ssh:<host>`, and `ssh:` to type a host.
     package static let shell = "shell", account = "account:", ssh = "ssh:"
-    /// Keys of the first list are scope paths, and `machine:<ssh host>` for another machine.
-    package static let machine = "machine:"
+    /// This machine's key in the first list. The others' keys are their SSH hosts, which never start with a dot.
+    package static let here = "."
 
     private static func text(_ value: Any?) -> String { value as? String ?? "" }
     private static func time(_ session: [String: Any]) -> Double { (session["started_at"] as? NSNumber)?.doubleValue ?? 0 }
@@ -27,9 +27,13 @@ package enum Picker {
         sessions.filter { text($0["state"]) == "live" && text($0["scope"]) == scope }.sorted { time($0) < time($1) }
     }
 
+    /// This machine first, so Enter alone goes on to its scopes.
+    package static func machines(_ name: String, _ others: [String]) -> [Choice] {
+        [Choice(key: here, columns: [name, "this machine"])] + others.map { Choice(key: $0, columns: [$0, "ssh"]) }
+    }
+
     /// Scopes with their open tabs. The one holding `directory` comes first, then open ones, then the most recently used.
-    /// Other machines come last.
-    package static func scopes(_ scopes: [Scope], sessions: [[String: Any]], directory: String, machines: [String] = []) -> [Choice] {
+    package static func scopes(_ scopes: [Scope], sessions: [[String: Any]], directory: String) -> [Choice] {
         let rows = scopes.map { scope in
             let open = live(sessions, in: scope.path), waiting = open.contains { $0["waiting"] as? Bool == true }
             let tabs = open.isEmpty ? "" : open.map(name).joined(separator: ", ") + (waiting ? " · waiting for you" : "")
@@ -41,7 +45,7 @@ package enum Picker {
             if $0.here != $1.here { return $0.here }
             if $0.live != $1.live { return $0.live }
             return $0.used != $1.used ? $0.used > $1.used : $0.choice.columns[1] < $1.choice.columns[1]
-        }.map(\.choice) + machines.map { Choice(key: machine + $0, columns: ["→", $0, "machine", "", ""]) }
+        }.map(\.choice)
     }
 
     /// The Context's accounts, a shell and SSH hosts, with the one this scope opened last on top.

@@ -203,8 +203,7 @@ func pickerChecks() throws {
         ["id": "ses-3", "state": "ended", "scope": "/s/ops", "account": NSNull(), "agent": "shell", "started_at": 200.0]]
     func keys(_ directory: String) -> [String] { Picker.scopes(scopes, sessions: sessions, directory: directory).map(\.key) }
     try require(keys("/") == ["/s/site", "/s/ops", "/s/lab"], "open scopes, then recent ones")
-    try require(Picker.scopes(scopes, sessions: sessions, directory: "/", machines: ["box"]).last.map { [$0.key] + $0.columns } == ["machine:box", "→", "box", "machine", "", ""],
-                "other machines come last")
+    try require(Picker.menu(Picker.machines("mac", ["box"])) == ".\tmac  this machine\nbox\tbox  ssh         \n", "this machine, then the others")
     try require(keys("/s/lab/deep") == ["/s/lab", "/s/site", "/s/ops"] && keys("/s/labs").first == "/s/site", "the scope you are in comes first")
     try require(Picker.scopes(scopes, sessions: sessions, directory: "/").first?.columns == ["●", "site", "alpha", "main", "claude-a, me@box · waiting for you"], "open scope row")
     let accounts: [[String: Any]] = [["id": "claude-a", "vendor": "claude"], ["id": "codex-a", "vendor": "codex"]]

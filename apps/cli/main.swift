@@ -11,7 +11,7 @@ let usage = """
            halcyon context list [--json]
            halcyon scope new <slug> --context <id> [--remote <url>] [--json]
            halcyon scope new --machine --context <id> [--remote <url>] [--json]
-           halcyon scope migrate <path> --context <id> [--name <slug>] [--keep-names] [--decision <owner's words>]
+           halcyon scope migrate <path> --context <id> [--name <slug>] [--in-place] [--keep-names] [--decision <owner's words>]
            halcyon scope list [--json]
            halcyon scope check [path] [--json]
            halcyon scope assign <path> --context <id>
@@ -155,18 +155,18 @@ func run(_ arguments: [String]) throws -> Int32 {
     case ("scope", "migrate"):
         let context = try option("--context", &args), name = try option("--name", &args)
         let decision = try option("--decision", &args)
-        let keep = args.contains("--keep-names")
-        args.removeAll { $0 == "--keep-names" }
+        let keep = args.contains("--keep-names"), inPlace = args.contains("--in-place")
+        args.removeAll { ["--keep-names", "--in-place"].contains($0) }
         guard args.count == 3, let context else { throw Usage() }
         let source = URL(filePath: ScopeRegistry.canonical(folder(args[2])), directoryHint: .isDirectory)
         let result = try ScopeMigration.migrate(source, slug: name ?? source.lastPathComponent.lowercased(), context: context,
-                                                keepNames: keep, decision: decision, machine: machine, now: Date(), git: git, home: home)
-        let history = moveAgentHistory(from: source, to: result.path, home: home)
+                                                keepNames: keep, inPlace: inPlace, decision: decision, machine: machine, now: Date(), git: git, home: home)
+        let history = inPlace ? [] : moveAgentHistory(from: source, to: result.path, home: home)
         if json {
             try emit(["path": result.path.path, "renamed": result.renamed, "added": result.added, "skipped": result.skipped,
                       "agentHistory": history])
         } else {
-            print("Moved \(source.path) to \(result.path.path)")
+            print(inPlace ? "Adopted \(source.path)" : "Moved \(source.path) to \(result.path.path)")
             print("  \(result.renamed.count) deltas moved or renamed · added \(result.added.joined(separator: ", "))")
             for note in result.skipped + history { print("  \(note)") }
         }

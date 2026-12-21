@@ -264,6 +264,22 @@ func migration(_ machine: ScopeMachine) throws {
     try require(kept.renamed == ["docs/deltas/HAL-DELTA-0001.md": "deltas/HAL-DELTA-0001.md"], "numbered names kept")
     try require(!FileManager.default.fileExists(atPath: kept.path.appending(path: "docs/deltas").path), "empty docs/deltas removed")
     try require(codes(ScopeCheck.run(kept.path, context: "personal", git: git)) == ["no-remote"], "numbered history exempt")
+
+    // In place: the folder, its worktrees and the owner's edits stay as they are.
+    let live = machine.extraRoots[0].appending(path: "live", directoryHint: .isDirectory)
+    try write("# Live\n", live.appending(path: "SPEC.md"))
+    try write("# 1\n", live.appending(path: "deltas/2026-12-08T020436Z_first.md"))
+    _ = try git(["init", "-q"], live)
+    _ = try git(["add", "-A"], live)
+    _ = try git(["commit", "-q", "-m", "start"], live)
+    try write("# Live, edited\n", live.appending(path: "SPEC.md"))
+    let stayed = try ScopeMigration.migrate(live, slug: "live", context: "personal", keepNames: true, inPlace: true, decision: nil,
+                                            machine: machine, now: now, git: git)
+    let note = try String(contentsOf: live.appending(path: "deltas/\(ScopeTemplates.stamp(now))-adopt-scope.md"), encoding: .utf8)
+    try require(stayed.path == live && note.contains("the repository stays at `\(live.path)`") && !note.contains("no longer exists"), "adopted in place: \(note)")
+    try require(try git(["status", "--porcelain"], live) == " M SPEC.md\n", "in place, the owner's edits remain")
+    try require(ScopeRegistry.context(of: live, in: try ScopeRegistry.contexts(machine)) == "personal", "scope in place registered")
+    try require(codes(ScopeCheck.run(live, context: "personal", git: git)) == ["no-remote"], "in place, history is exempt")
 }
 
 func require1<T>(_ value: T?) throws -> T {

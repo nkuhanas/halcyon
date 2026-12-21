@@ -1,6 +1,7 @@
 import Foundation
 
-/// Moves an existing repository into `<root>/scopes/<slug>` and adopts the scope layout (D57).
+/// Adopts the scope layout in an existing repository, and moves it into `<root>/scopes/<slug>` (D57).
+/// `inPlace` leaves the folder where it is, for a repository that services or many worktrees reach by path.
 /// Old deltas keep their contents; only their names, folder and the links that point at them change.
 /// Nothing the owner has staged or left uncommitted is committed.
 package enum ScopeMigration {
@@ -11,7 +12,7 @@ package enum ScopeMigration {
         package let skipped: [String]
     }
 
-    package static func migrate(_ source: URL, slug: String, context: String, keepNames: Bool, decision: String?,
+    package static func migrate(_ source: URL, slug: String, context: String, keepNames: Bool, inPlace: Bool = false, decision: String?,
                                 machine: ScopeMachine, now: Date, git: GitRunner, home: String? = nil) throws -> Result {
         let manager = FileManager.default
         guard ScopeName.valid(slug, limit: 64) else {
@@ -24,8 +25,8 @@ package enum ScopeMigration {
             throw ScopeError("No Context \(context). Create it with `halcyon context new \(context)`")
         }
         let parent = machine.root.appending(path: "scopes", directoryHint: .isDirectory)
-        let target = parent.appending(path: slug, directoryHint: .isDirectory)
-        guard !manager.fileExists(atPath: target.path) else { throw ScopeError("\(target.path) already exists") }
+        let target = inPlace ? source : parent.appending(path: slug, directoryHint: .isDirectory)
+        guard inPlace || !manager.fileExists(atPath: target.path) else { throw ScopeError("\(target.path) already exists") }
         guard (try? git(["diff", "--cached", "--quiet"], source)) != nil else {
             throw ScopeError("\(source.path) has staged changes. Commit or unstage them first")
         }
@@ -113,6 +114,12 @@ package enum ScopeMigration {
         _ = try git(["add", "--"] + Array(Set(staged + added + [record])).sorted(), source)
         _ = try git(["commit", "-q", "-m", "docs: adopt the Halcyon scope layout"], source)
 
+        let result = Result(path: target, renamed: moves, added: added + [record], skipped: skipped)
+        if inPlace {
+            try ScopeRegistry.assign(target, to: context, machine)
+            return result
+        }
+
         // 4. Move the folder, reconnect its worktrees and record its Context.
         // Git records real paths (/private/var); compare canonical forms.
         let home = ScopeRegistry.canonical(source)
@@ -124,7 +131,7 @@ package enum ScopeMigration {
         }.filter { manager.fileExists(atPath: $0) }
         _ = try? git(["worktree", "repair"] + paths, target)
         try ScopeRegistry.assign(target, to: context, machine)
-        return Result(path: target, renamed: moves, added: added + [record], skipped: skipped)
+        return result
     }
 
     /// Lowercase words from an old delta name, without the dates and time zones some names carried.
@@ -209,6 +216,11 @@ package enum ScopeMigration {
                                  moves: [String: String], added: [String]) -> String {
         let renamed = moves.isEmpty ? "no delta moved or renamed" : "\(moves.count) delta files moved or renamed into `deltas/`"
         let files = added.isEmpty ? "" : ", added \(added.map { "`\($0)`" }.joined(separator: ", "))"
+        let stays = from == to
+        let place = stays ? "the repository stays at `\(to)`" : "moved the repository from `\(from)` to `\(to)`"
+        let effects = stays ? "none outside this repository" : "the old folder no longer exists, and nothing links to it. Tools that stored the old path need the new one"
+        let rollback = stays ? "run `halcyon scope unassign` on this folder and revert this commit"
+            : "move the folder back, run `git worktree repair`, and revert this commit"
         return """
             # Adopt the Halcyon scope layout
 
@@ -216,11 +228,11 @@ package enum ScopeMigration {
             - **Owner decision:** \(decision ?? "pending")
             - **Authority:** the owner, through `halcyon scope migrate`
             - **Base revision:** \(base)
-            - **What:** moved the repository from `\(from)` to `\(to)`; \(renamed)\(files). Old deltas keep their contents; only links to moved files changed
+            - **What:** \(place); \(renamed)\(files). Old deltas keep their contents; only links to moved files changed
             - **Why:** make this repository a Halcyon scope named `\(slug)`
-            - **Effects:** the old folder no longer exists, and nothing links to it. Tools that stored the old path need the new one. Deltas older than this one are history: `halcyon scope check` holds only later deltas to the template
+            - **Effects:** \(effects). Deltas older than this one are history: `halcyon scope check` holds only later deltas to the template
             - **Evidence:** none
-            - **Rollback:** move the folder back, run `git worktree repair`, and revert this commit
+            - **Rollback:** \(rollback)
 
             """
     }

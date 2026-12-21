@@ -48,5 +48,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Tabs in a scope, and `hal`](2026-12-21T02-48-49Z-scope-tabs.md) | `8d46bbf4df8341c80466d62fe7b825137bb1c7e6` | `hal` opens a scope with agents, shells and SSH connections as tabs that detach and return together |
 | [Run Halcyon on a Linux machine](2026-12-21T08-12-15Z-linux-machines.md) | `2bc9cce267e15a3adf97bb74d640a67c4d0ca748` | `halcyond` and `hal` build for Linux, and `hal` on the Mac opens another machine's own tabs |
 | [Floats stay above tiles, with two private calls](2026-12-21T08-10-00Z-floats-above-tiles.md) | `f7168ce91a73932a56f59fe78527643845d2dba8` | Approve two private calls so a tile can take the keyboard beneath a float, and a covered float goes back on top |
+| [Choose a machine first, and adopt in place](2026-12-21T09-50-00Z-machine-first.md) | `43ef1a2847ceaa09f409c039ed2aafeaee8f038c` | `hal` starts with the machine once there are several, and a repository can become a scope without moving |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.
