@@ -46,7 +46,7 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
         guard ["poimandres-storm", "ivory", "catppuccin-mocha"].contains(profile.theme) else { throw Issue.theme }
         let numbers = profile.banks.flatMap { $0 }
         let slots = Set(numbers)
-        guard profile.banks.count == 2, profile.banks.allSatisfy({ (1...10).contains($0.count) }),
+        guard (2...3).contains(profile.banks.count), profile.banks.allSatisfy({ (1...10).contains($0.count) }),
               slots.count == numbers.count, slots.allSatisfy({ (1...20).contains($0) }) else { throw Issue.banks }
         let bundles = Array(profile.applicationHomes.keys) + profile.floating + profile.preserveOnClose
         guard bundles.count <= 128, bundles.allSatisfy({

@@ -11,7 +11,6 @@ import Foundation
     private let launcher: (LauncherRequest) -> Void
     private let screens: [UInt32]
     private let banks: [[Int]]
-    private let firstBank: UInt32
     private var stream: RailStream<RailRequest>?
     private var last: NativeRail?
     private var session = UUID()
@@ -24,7 +23,6 @@ import Foundation
         self.launcher = launcher
         screens = topology.screens.map { UInt32($0.panel.number) }
         banks = topology.banks
-        firstBank = screens[topology.destination(topology.banks[0][0]) - 1]
         path = try RailEndpoint.path()
         let fd = try RailEndpoint.openSocket()
         var bound = false
@@ -82,10 +80,7 @@ import Foundation
     }
 
     func update(_ state: RailState) {
-        let visible = screens.compactMap { id in
-            state.visible.first { screens.count == 1 || banks[0].contains($0) == (id == firstBank) }
-        }
-        let page = NativeRail.Page(displays: screens, firstBank: firstBank, visible: visible,
+        let page = NativeRail.Page(displays: screens, visible: screens.compactMap { state.shown[$0] },
                                    selected: state.selected, occupied: state.occupied, banks: banks)
         guard page.valid, !closed, page != last?.page else { return }
         publish(page, now: Clock.now)

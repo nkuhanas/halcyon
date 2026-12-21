@@ -437,7 +437,9 @@ final class Controller {
                 guard let source, case .workspace(n) = source.command,
                       source.focus.activation == fences.generation.load(ordering: .acquiring) else { return }
             }
-            landing.show(n, on: topology)
+            guard let shown = reply.rail.shown.first(where: { $0.value == n })?.key,
+                  let screen = topology.screens.first(where: { UInt32($0.panel.number) == shown }) else { return }
+            landing.show(n, on: screen, primaryHeight: topology.screens[0].bounds.height)
         } else if reply.rail.occupied.contains(reply.rail.selected) {
             landing.hide()
         }

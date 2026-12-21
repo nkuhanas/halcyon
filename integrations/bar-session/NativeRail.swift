@@ -8,40 +8,37 @@ import Security
 package struct NativeRail: Codable, Sendable, Equatable {
     package struct Page: Codable, Sendable, Equatable {
         package let displays: [UInt32]
-        package let firstBank: UInt32
+        // One workspace per display, in display order.
         package let visible: [Int]
         package let selected: Int
         package let occupied: [Int]
-        private let bankSlots: [[Int]]?
-        // A signed pre-profile writer has only the original two pages.
-        private var banks: [[Int]] { bankSlots ?? [Array(1...10), Array(11...20)] }
+        // The wire name predates three banks. A bar reads pages from either side of an update.
+        private let bankSlots: [[Int]]
+        var banks: [[Int]] { bankSlots }
 
-        package init(displays: [UInt32], firstBank: UInt32, visible: [Int], selected: Int, occupied: Set<Int>,
-                     banks: [[Int]]? = nil) {
-            bankSlots = banks
+        package init(displays: [UInt32], visible: [Int], selected: Int, occupied: Set<Int>, banks: [[Int]]) {
             self.displays = displays
-            self.firstBank = firstBank
             self.visible = visible
             self.selected = selected
             self.occupied = occupied.sorted()
+            bankSlots = banks
         }
 
+        // Each display draws the bank of the workspace it shows. A folded
+        // display keeps every bank addressable by key, but draws only one.
         package func slots(_ display: UInt32) -> [Int] {
-            let banks = self.banks
-            guard displays.contains(display), banks.count == 2 else { return [] }
-            // Both banks remain addressable by key on a folded display.
-            // Only the selected page is drawn and eligible for clicks.
-            let first = displays.count == 1 ? banks[0].contains(selected) : display == firstBank
-            return banks[first ? 0 : 1]
+            guard let i = displays.firstIndex(of: display), i < visible.count else { return [] }
+            return banks.first { $0.contains(visible[i]) } ?? []
         }
 
         package var valid: Bool {
-            let banks = self.banks, slotsInUse = Set(banks.joined())
-            return banks.count == 2 && banks.allSatisfy { (1...10).contains($0.count) }
+            let slotsInUse = Set(banks.joined())
+            let drawn = visible.compactMap { n in banks.firstIndex { $0.contains(n) } }
+            return (2...3).contains(banks.count) && banks.allSatisfy { (1...10).contains($0.count) }
                 && slotsInUse.count == banks.joined().count && slotsInUse.isSubset(of: 1...20)
-                && (1...2).contains(displays.count) && Set(displays).count == displays.count
-                && !displays.contains(0) && displays.contains(firstBank) && visible.count == displays.count
-                && zip(displays, visible).allSatisfy { slots($0).contains($1) }
+                && (1...banks.count).contains(displays.count) && Set(displays).count == displays.count
+                && !displays.contains(0) && visible.count == displays.count
+                && drawn.count == visible.count && Set(drawn).count == drawn.count
                 && visible.contains(selected) && occupied.count <= 20 && Set(occupied).count == occupied.count
                 && occupied.allSatisfy(slotsInUse.contains)
         }

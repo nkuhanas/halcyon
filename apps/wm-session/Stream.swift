@@ -87,7 +87,8 @@ extension Executor {
               let pid = foreground, !frames.windows.values.contains(where: { $0.life.pid == pid }),
               let life = try? Lifetime(pid), let server = try? ServerCut(),
               let handles = try? NativeWindow.windows(life) else { return nil }
-        let panel = topology.screens[topology.destination(slot) - 1]
+        guard let bound = tx.desk.layout.panel(for: Slot.id(slot)),
+              let panel = topology.screens.first(where: { $0.panel.id == bound.id }) else { return nil }
         // A background discovery hint is not ownership. Uniqueness must
         // hold across displays and the same activation must still be live.
         let rows = server.order.filter {

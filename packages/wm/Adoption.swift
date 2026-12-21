@@ -23,9 +23,9 @@ extension OwnerDesk {
                  banks: [[Int]] = LayoutPolicy.ownerBanks.map { $0.slots.compactMap(Slot.number) },
                  rememberedSlots: [Int]? = nil) throws {
         let slots = Set(banks.joined())
-        guard banks.count == 2, banks.allSatisfy({ (1...10).contains($0.count) }),
+        guard (2...3).contains(banks.count), banks.allSatisfy({ (1...10).contains($0.count) }),
               slots.count == banks.joined().count, slots.isSubset(of: 1...20) else { throw WMFailure.display }
-        guard (1...2).contains(screens.count), visible.count == screens.count, visible.contains(selected),
+        guard (1...banks.count).contains(screens.count), visible.count == screens.count, visible.contains(selected),
               Set(visible).count == visible.count, visible.allSatisfy(slots.contains) else {
             throw WMFailure.display
         }
@@ -33,13 +33,13 @@ extension OwnerDesk {
               Set(residents.map(\.window.id)).count == residents.count else { throw WMFailure.incomplete }
         var remembered: [Bank.Role: SpaceID] = [:]
         if let choices = rememberedSlots {
-            guard choices.count == 2, zip(banks, choices).allSatisfy({ $0.contains($1) }),
+            guard choices.count == banks.count, zip(banks, choices).allSatisfy({ $0.contains($1) }),
                   Set(visible).isSubset(of: choices) else { throw WMFailure.display }
         }
+        let roles = Bank.Role.allCases
         for n in rememberedSlots ?? visible {
-            guard remembered.updateValue(Slot.id(n), forKey: banks[0].contains(n) ? .laptop : .external) == nil else {
-                throw WMFailure.display
-            }
+            guard let bank = banks.firstIndex(where: { $0.contains(n) }),
+                  remembered.updateValue(Slot.id(n), forKey: roles[bank]) == nil else { throw WMFailure.display }
         }
         let groups = Dictionary(grouping: residents, by: \.slot)
         var seeds: [WorkspaceTree] = []
@@ -48,8 +48,8 @@ extension OwnerDesk {
                 seeds.append(Self.seed(slot, group, focused: focused))
             }
         }
-        let policy = LayoutPolicy(banks: [Bank(.laptop, slots: banks[0].map(Slot.id)),
-                                          Bank(.external, slots: banks[1].map(Slot.id))], pointerTTL: 300_000_000)
+        let policy = LayoutPolicy(banks: zip(roles, banks).map { Bank($0, slots: $1.map(Slot.id)) },
+                                  pointerTTL: 300_000_000)
         let layout = try LayoutState(session: session, epoch: 1, policy: policy,
                                      panels: screens.map(\.panel), seeds: seeds, remembered: remembered,
                                      selected: Slot.id(selected))

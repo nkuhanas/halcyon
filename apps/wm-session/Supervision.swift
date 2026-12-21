@@ -95,7 +95,7 @@ package final class Guardian {
         let result: Result<Void, Error> = Result {
             try worker.send(Wire.encode(Direction.prepare(grant)))
             let ready = try receive(Clock.now + 5 * Clock.second)
-            guard case .ready(let screens) = ready, (1...2).contains(screens),
+            guard case .ready(let screens) = ready, (1...3).contains(screens),
                   worker.quiet, !stop() else { throw TrialError.cancelled }
             report(ready)
             try interlock.arm()

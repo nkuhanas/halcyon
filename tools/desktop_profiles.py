@@ -104,8 +104,9 @@ def install(validator, root, candidate, *, managed):
     private_dir(base)
     prior = revision(root)
     if managed:
-        # Old releases had exactly these two banks. A changed bank map
-        # needs a deliberate migration of the current login's parked homes.
+        # Old releases had exactly these two banks. The WM regroups parked
+        # homes when every slot keeps its order. Any other change to the bank
+        # map needs a deliberate migration of the current login's homes.
         # Read only the banks, so a format change can still replace the prior snapshot.
         if prior:
             data = read_file(base / prior / "profile.json", 32768, mode=0o600)
@@ -113,7 +114,7 @@ def install(validator, root, candidate, *, managed):
             banks = document(data)["banks"]
         else:
             banks = [list(range(1, 11)), list(range(11, 21))]
-        require(banks == candidate.banks, "Cannot change banks while WM homes are enrolled")
+        require(sum(banks, []) == sum(candidate.banks, []), "Cannot change banks while WM homes are enrolled")
     folder = base / candidate.revision
     if not os.path.lexists(folder):
         with tempfile.TemporaryDirectory(dir=base, prefix=".stage-") as name:

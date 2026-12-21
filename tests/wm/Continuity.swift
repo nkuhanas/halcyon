@@ -59,6 +59,7 @@ func checkContinuity() throws {
     print("PASS · no close reply, separate holds, 680 ms expiry, navigation, 1.56 s late removal, no duplicate")
     try checkCheckpoint()
     try checkDisplayMemory()
+    try checkRegroupedBanks()
 }
 
 private func checkCheckpoint() throws {
@@ -185,4 +186,50 @@ private func checkDisplayMemory() throws {
                           adopting: [], focused: nil, banks: banks, rememberedSlots: [1, 14])
     }
     print("PASS · preserve surviving bank, closed lid, folded switches, reconnect with reused display numbers and all homes")
+}
+
+// A profile that splits the external bank keeps every slot in order, so
+// parked homes stay valid. A third display then takes the second half.
+private func checkRegroupedBanks() throws {
+    var rig = try Rig()
+    try rig.finish(.acquire)
+    try rig.key(.workspace(2))
+    try rig.key(.workspace(17))
+    let saved = try NativeLedger(rig.desk, frames: rig.frames, login: 7)
+    let split = [Array(1...10), Array(11...15), Array(16...20)]
+    refuses { _ = try saved.page(screens: rig.screens, banks: [Array(1...10), Array(11...14) + [16, 15] + Array(17...20)]) }
+    refuses { _ = try saved.page(screens: rig.screens, banks: [Array(1...10), Array(11...19)]) }
+    let two = try saved.page(screens: rig.screens, banks: split)
+    check(two.visible == [2, 17] && two.selected == 17 && two.remembered == [2, 11, 17])
+    let homes = rig.frames.compactMap { id, frame in saved.resident(id, frame: frame, screens: rig.screens) }
+    let desk = try OwnerDesk(session: rig.session, screens: rig.screens, visible: two.visible, selected: two.selected,
+                             adopting: homes, focused: nil, banks: split, rememberedSlots: two.remembered)
+    check(desk.members == rig.desk.members && desk.visible == [2, 17]
+          && desk.layout.panel(for: Slot.id(11))?.id == rig.screens[1].panel.id)
+    for id in desk.members { check(desk.home(id) == rig.desk.home(id)) }
+
+    let regrouped = try NativeLedger(desk, frames: rig.frames, login: 7)
+    let laptop = try regrouped.page(screens: [rig.screens[0]], banks: split)
+    check(laptop.visible == [2] && laptop.selected == 2 && laptop.remembered == [2, 11, 17])
+    let lidClosed = try regrouped.page(screens: [rig.screens[1]], banks: split)
+    check(lidClosed.visible == [17] && lidClosed.selected == 17)
+    // The new display sits right of the laptop. The existing external stays left.
+    let third = try Screen(id: DisplayID(session: rig.session, epoch: 1, generation: 3), number: 6,
+                           builtIn: false, main: false, scale: 1,
+                           bounds: Rect(1501, 0, 1920, 1080), work: Rect(1501, 34, 1920, 1046))
+    let screens = rig.screens + [third]
+    let three = try regrouped.page(screens: screens, banks: split)
+    check(three.visible == [2, 11, 17] && three.selected == 17)
+    let wide = try OwnerDesk(session: rig.session, screens: screens, visible: three.visible, selected: three.selected,
+                             adopting: rig.frames.compactMap { regrouped.resident($0, frame: $1, screens: screens) },
+                             focused: nil, banks: split, rememberedSlots: three.remembered)
+    check(wide.members.count == rig.desk.members.count && wide.visible == [2, 11, 17]
+          && wide.layout.panel(for: Slot.id(11))?.id == rig.screens[1].panel.id
+          && wide.layout.panel(for: Slot.id(17))?.id == third.panel.id)
+    refuses { _ = try regrouped.page(screens: screens + [third], banks: split) }
+    refuses {
+        _ = try OwnerDesk(session: rig.session, screens: screens, visible: [2, 11], selected: 2,
+                          adopting: [], focused: nil, banks: [Array(1...10), Array(11...20)])
+    }
+    print("PASS · regrouped banks keep every home, fold onto two displays and spread over three")
 }

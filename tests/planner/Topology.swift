@@ -102,3 +102,47 @@ func checkTopology(storage: Storage, report: inout Report) throws {
         panels: storage.order([left, peer, screen(6, builtIn: false, main: false, model: "Other")]))
     try require(matched.panel(for: fourteen) == peer, "configured preference")
 }
+
+// Three banks follow the arrangement left to right. A missing display
+// folds its bank onto the previous one, which keeps what it showed.
+func checkThreeBanks() throws {
+    func slot(_ n: Int) -> SpaceID { SpaceID("owner.\(n)") }
+    let policy = LayoutPolicy(banks: [
+        Bank(.laptop, slots: (1...10).map(slot)), Bank(.external, slots: (11...15).map(slot)),
+        Bank(.secondExternal, slots: (16...20).map(slot)),
+    ])
+    for roles in [[Bank.Role.laptop, .secondExternal], [.external, .laptop], [.laptop, .secondExternal, .external]] {
+        let banks = roles.enumerated().map { Bank($1, slots: [slot($0 + 1)]) }
+        try rejects(.refused(.policy)) { _ = try LayoutState(session: session, epoch: 1,
+                                                              policy: LayoutPolicy(banks: banks), panels: [screen()]) }
+    }
+    let laptop = screen()
+    // Pixel origins compare only in points: 900 at 2x lies left of 1000 at 1x.
+    let left = screen(2, builtIn: false, main: false, model: "A", scale: 2, rect: .init(1800, 0, 3840, 2160))
+    let right = screen(3, builtIn: false, main: false, model: "B", scale: 1, rect: .init(1000, -1440, 2560, 1440))
+    var state = try LayoutState(session: session, epoch: 1, policy: policy, panels: [right, laptop, left],
+                                remembered: [.external: slot(12), .secondExternal: slot(18)], selected: slot(3))
+    try require(state.visible == [laptop.id: slot(3), left.id: slot(12), right.id: slot(18)], "three displays")
+    try advance(&state, .navigate(slot(19)))
+    try require(state.visible[right.id] == slot(19) && state.selected == slot(19), "third bank navigation")
+    try advance(&state, .screens([laptop, left]))
+    try require(state.panel(for: slot(19))?.id == left.id && state.visible == [laptop.id: slot(3), left.id: slot(12)]
+                && state.selected == slot(3), "right display folds onto the left")
+    try advance(&state, .navigate(slot(17)))
+    try require(state.visible[left.id] == slot(17) && state.selected == slot(17), "folded bank stays addressable")
+    try advance(&state, .screens([laptop]))
+    try require(state.visible == [laptop.id: slot(3)] && state.panel(for: slot(17))?.id == laptop.id, "laptop only")
+    // Reconnected displays restore each bank's last workspace. Moving the
+    // left display to the far right swaps the external banks.
+    let back = screen(4, builtIn: false, main: false, model: "A", scale: 2, rect: .init(1800, 0, 3840, 2160))
+    let other = screen(5, builtIn: false, main: false, model: "B", scale: 1, rect: .init(1000, -1440, 2560, 1440))
+    try advance(&state, .screens([laptop, back, other]))
+    try require(state.visible == [laptop.id: slot(3), back.id: slot(12), other.id: slot(17)], "reconnect")
+    let moved = screen(4, builtIn: false, main: false, model: "A", scale: 2, rect: .init(8000, 0, 3840, 2160))
+    try advance(&state, .screens([laptop, moved, other]))
+    try require(state.panel(for: slot(12))?.id == other.id && state.panel(for: slot(17))?.id == moved.id
+                && state.visible == [laptop.id: slot(3), other.id: slot(12), moved.id: slot(17)], "rearranged")
+    // One external display shows the selection when it belongs to either external bank.
+    let single = try LayoutState(session: session, epoch: 1, policy: policy, panels: [laptop, left], selected: slot(16))
+    try require(single.visible == [laptop.id: slot(1), left.id: slot(16)], "one external display")
+}

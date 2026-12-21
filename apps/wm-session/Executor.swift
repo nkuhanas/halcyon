@@ -15,6 +15,8 @@ struct RailWindow: Equatable, Sendable {
 
 struct RailState: Equatable, Sendable {
     let visible: [Int]
+    // The workspace each display draws, by display number.
+    let shown: [UInt32: Int]
     let selected: Int
     let selection: ManagedWindow?
     let hoverMap: HoverMap
@@ -31,6 +33,9 @@ struct RailState: Equatable, Sendable {
         hoverMap = HoverMap(desk)
         hasFloatLayer = FloatingPage(desk) != nil
         visible = desk.visible
+        shown = Dictionary(uniqueKeysWithValues: desk.screens.compactMap { screen in
+            desk.layout.visible[screen.panel.id].flatMap(Slot.number).map { (UInt32(screen.panel.number), $0) }
+        })
         occupied = Set(desk.layout.trees.compactMap { id, tree in
             tree.members.isEmpty ? nil : Slot.number(id)
         })

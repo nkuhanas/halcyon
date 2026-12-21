@@ -37,7 +37,8 @@ package struct LayoutPolicy: Equatable, Sendable {
     func role(_ id: SpaceID) -> Bank.Role? { banks.first { $0.slots.contains(id) }?.role }
     func validate() throws(PlanError) {
         let ids = banks.flatMap(\.slots)
-        guard banks.map(\.role) == [.laptop, .external], banks.allSatisfy({ !$0.slots.isEmpty }),
+        guard (2...3).contains(banks.count), banks.map(\.role) == Array(Bank.Role.allCases.prefix(banks.count)),
+            banks.allSatisfy({ !$0.slots.isEmpty }),
             ids.count <= 4096, Set(ids).count == ids.count, !ids.contains(where: { $0.rawValue.isEmpty }),
             share.valid, revision > 0, externalPrefix?.isEmpty != true,
             (0...PixelRect.limit).contains(gap), (0...PixelRect.limit).contains(inset)

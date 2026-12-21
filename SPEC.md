@@ -1,6 +1,6 @@
 # HAL-SPEC-0001 · Halcyon
 
-**Revision 0.2.1 · Product direction accepted · Technology selection pending · R1 on hold**
+**Revision 0.2.2 · Product direction accepted · Technology selection pending · R1 on hold**
 
 [Owner dispositions](docs/phases/G0.T/disposition.md) · [Proposed stack](docs/decisions/HAL-ADR-0001.md) · [Qualification](docs/phases/G0.T/05-verification-evidence.md) · [Roadmap](docs/phases/G0.T/roadmap.md) · [Original 0.1.0](SPEC-0.1.0.md)
 
@@ -42,7 +42,7 @@ The [behavioral inventory](docs/discovery/P0-01-behavior.md) supplies the refere
 | --- | --- |
 | HAL-01 | Observation paths cannot acquire a production writer. Exactly one active authority may dispatch each class of mutation. |
 | HAL-02 | Failure cannot prove absence. Reject old, conflicting and generation-mismatched state. Bound queues, reconcile gaps and mark stale or unavailable data. |
-| HAL-03 | Keep two owner banks of ten, display assignment and fallback, occupancy, visibility and actual focus distinct. Dynamic workspaces and agent rails extend beyond those twenty slots. |
+| HAL-03 | Keep two or three owner banks of up to ten, display assignment and fallback, occupancy, visibility and actual focus distinct. Dynamic workspaces and agent rails extend beyond those twenty slots. |
 | HAL-04 | Preserve physical positions, device normalization, modifier precedence, native editing and app exceptions including Ghostty, CLion and Moonlight. Explicit navigation, even a repeated choice, supersedes deferred attention. |
 | HAL-05 | Preserve pointer-directed local insertion, stable unrelated branches, directional movement, focus history, local fullscreen, floats, pointer policies and identity-safe solo restoration. Enforce minimum-size and topology fallback. |
 | HAL-06 | Launch, placement, activation, close, quit, park and restore each require a fresh target and appropriate authority. Placement grants no attention. Leave unrelated apps, windows and documents alone. |

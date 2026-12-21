@@ -99,10 +99,9 @@ extension LandingState {
         return state.check(receiving: receiving, at: now, matchedLaunch: matched)
     }
 
-    func show(_ number: Int, on screens: DisplayCut) {
+    func show(_ number: Int, on screen: Screen, primaryHeight: Int) {
         guard state.select(number) || receiver?.isKeyWindow != true else { return }
-        let bounds = screens.screens[screens.destination(number) - 1].bounds
-        let rect = LandingState.receiverFrame(bounds, primaryHeight: screens.screens[0].bounds.height)
+        let rect = LandingState.receiverFrame(screen.bounds, primaryHeight: primaryHeight)
         let window: EmptyReceiver
         if let receiver {
             window = receiver

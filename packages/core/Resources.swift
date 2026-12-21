@@ -56,7 +56,9 @@ package struct Space: Hashable, Sendable, Codable {
     }
 }
 package struct Bank: Sendable, Equatable {
-    package enum Role: String, Sendable, Codable { case laptop, external }
+    // External roles follow the arrangement left to right. A missing display
+    // folds its bank onto the previous one.
+    package enum Role: String, Sendable, Codable, CaseIterable { case laptop, external, secondExternal }
     package let role: Role
     package let slots: [SpaceID]
     package init(_ role: Role, slots: [SpaceID]) {

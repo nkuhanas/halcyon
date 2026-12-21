@@ -97,7 +97,7 @@ struct DesktopPage: View {
                 }
             }
             .padding(16).engraved(ink)
-            Text("Both banks remain available when one display is connected.")
+            Text("Every bank remains available when fewer displays are connected.")
                 .foregroundStyle(ink.subtle).font(.system(size: 13))
             VStack(spacing: 17) {
                 value("Focus follows pointer", model.focusFollowsPointer ? "On" : "Off")

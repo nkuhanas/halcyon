@@ -35,10 +35,10 @@ extension Checks {
         let session = UUID(), now: UInt64 = 5_000_000_000
         let display: [UInt32] = [7, 55]
         let banks = [[1, 16], [2, 13]]
-        let small = NativeRail.Page(displays: display, firstBank: 55, visible: [2, 1],
+        let small = NativeRail.Page(displays: display, visible: [2, 1],
                                     selected: 2, occupied: [13], banks: banks)
         try expect(small.valid && small.slots(7) == [2, 13] && small.slots(55) == [1, 16], "profile roles")
-        let folded = NativeRail.Page(displays: [55], firstBank: 55, visible: [13],
+        let folded = NativeRail.Page(displays: [55], visible: [13],
                                      selected: 13, occupied: [1], banks: banks)
         let decoded = try JSONDecoder().decode(NativeRail.Page.self, from: JSONEncoder().encode(folded))
         try expect(decoded.valid && decoded.slots(55) == [2, 13], "folded profile wire")
@@ -48,14 +48,15 @@ extension Checks {
             let click = NativeRail.Selection(rail, slot: n, sequence: 1, now: now)
             try expect(click.applies(to: rail, after: 0, now: now) == [2, 13].contains(n), "off-profile click")
         }
-        for invalid in [[], [[1]], [[2], [2]], [[2], [0]], [[], [2]], [[2], [3], [4]]] {
-            try expect(!NativeRail.Page(displays: [55], firstBank: 55, visible: [2], selected: 2,
+        for invalid in [[], [[1]], [[2], [2]], [[2], [0]], [[], [2]], [[2], [3], [4], [5]]] {
+            try expect(!NativeRail.Page(displays: [55], visible: [2], selected: 2,
                                         occupied: [], banks: invalid).valid, "invalid profile")
         }
-        try expect(!NativeRail.Page(displays: [55], firstBank: 55, visible: [2], selected: 2,
+        try expect(!NativeRail.Page(displays: [55], visible: [2], selected: 2,
                                     occupied: [4], banks: banks).valid, "unassigned occupancy")
-        let page = NativeRail.Page(displays: display, firstBank: 55, visible: [12, 5],
-                                   selected: 5, occupied: [1, 5, 11, 12])
+        let owner = [Array(1...10), Array(11...20)]
+        let page = NativeRail.Page(displays: display, visible: [12, 5],
+                                   selected: 5, occupied: [1, 5, 11, 12], banks: owner)
         let start = NativeRail(session: session, revision: 1, sent: now, page: page)
         try expect(start.accepts(after: nil, displays: display, now: now), "dual bank")
         func project(_ id: UInt32, fresh: Bool) -> Bank {
@@ -97,13 +98,29 @@ extension Checks {
         try expect(!start.accepts(after: nil, displays: [55, 7], now: now), "renumbered")
         try expect(!start.accepts(after: nil, displays: display, now: now - 1), "future")
         try expect(!start.accepts(after: nil, displays: display, now: now + 4_000_000_000), "expired")
-        for bad in [[5, 12], [5, 5], [12], [12, 0]] {
-            try expect(!NativeRail.Page(displays: display, firstBank: 55, visible: bad,
-                                       selected: 5, occupied: []).valid, "conflicting banks")
+        for bad in [[5, 6], [5, 5], [12], [12, 0]] {
+            try expect(!NativeRail.Page(displays: display, visible: bad,
+                                       selected: 5, occupied: [], banks: owner).valid, "conflicting banks")
+        }
+        // Three banks: each display draws the bank of the workspace it shows.
+        let split = [Array(1...10), Array(11...15), Array(16...20)]
+        let three = NativeRail.Page(displays: [7, 55, 9], visible: [3, 12, 18], selected: 18, occupied: [], banks: split)
+        try expect(three.valid && three.slots(7) == split[0] && three.slots(55) == split[1] && three.slots(9) == split[2],
+                   "three banks")
+        let shared = NativeRail.Page(displays: display, visible: [3, 18], selected: 3, occupied: [12], banks: split)
+        try expect(shared.valid && shared.slots(55) == split[2], "two external banks on one display")
+        let sharedView = NativeRail(session: session, revision: 1, sent: now, page: shared)
+        for slot in 1...20 {
+            let event = NativeRail.Selection(sharedView, slot: slot, sequence: 1, now: now)
+            try expect(event.applies(to: sharedView, after: 0, now: now) == !split[1].contains(slot), "undrawn bank click")
+        }
+        for (screens, shown) in [([7, 55, 9, 4], [3, 12, 18, 1]), ([7, 55, 9], [3, 12, 14]), ([7, 55], [3, 21])] as [([UInt32], [Int])] {
+            try expect(!NativeRail.Page(displays: screens, visible: shown, selected: 3, occupied: [], banks: split).valid,
+                       "invalid three-bank page")
         }
         for n in 1...20 {
-            let fold = NativeRail.Page(displays: [55], firstBank: 55, visible: [n],
-                                       selected: n, occupied: [1, 10, 11, 20])
+            let fold = NativeRail.Page(displays: [55], visible: [n],
+                                       selected: n, occupied: [1, 10, 11, 20], banks: owner)
             let expected = n <= 10 ? Array(1...10) : Array(11...20)
             try expect(fold.valid && fold.slots(55) == expected && fold.slots(7).isEmpty, "folded bank")
             let rendered = Bank.page(fold.slots(55), selected: n, visible: fold.visible, occupied: fold.occupied, fresh: true)
@@ -146,6 +163,6 @@ extension Checks {
             try expect(next.accepts(after: prior, displays: display, now: stamp), "heartbeat")
             prior = next
         }
-        print("PASS · native workspace stream, 120 heartbeats, both banks, expiry, stale release and peer denial")
+        print("PASS · native workspace stream, 120 heartbeats, two and three banks, expiry, stale release and peer denial")
     }
 }

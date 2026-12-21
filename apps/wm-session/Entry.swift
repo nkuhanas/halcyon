@@ -69,7 +69,7 @@ package enum WindowSession {
             case TrialError.unconfirmedClose: reason = "The app did not confirm a close. The request was not repeated."
             case TrialError.unsettledWindow: reason = "WindowServer and Accessibility did not agree on a closing window."
             case TrialError.inventory: reason = "Window evidence changed or is incomplete."
-            case TrialError.topology: reason = "Need a stable, unlocked desktop with one or two independent displays."
+            case TrialError.topology: reason = "Need a stable, unlocked desktop with no more independent displays than workspace banks."
             case TrialError.incompatible: reason = "The installed profile does not match this build."
             case TrialError.timeout: reason = "Timed out waiting for a response. Check tools/wm.sh status."
             case TrialError.cancelled: reason = "Cancelled before the session started."

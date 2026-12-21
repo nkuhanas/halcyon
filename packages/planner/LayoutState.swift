@@ -225,19 +225,35 @@ package struct LayoutState: Equatable, Sendable {
         let mains = available.filter(\.main)
         let laptop = try choose(!builtIn.isEmpty ? builtIn : (!mains.isEmpty ? mains : available), .laptop)
         let others = available.filter { $0.id != laptop }
-        let preferred = others.filter { p in policy.externalPrefix.map { p.model.hasPrefix($0) } == true }
-        let secondary = others.filter { !$0.main }
-        let external = others.isEmpty ? laptop : try choose(
-            !preferred.isEmpty ? preferred : (!secondary.isEmpty ? secondary : others), .external)
-        bindings = [.laptop: laptop, .external: external]
+        var next: [Bank.Role: DisplayID] = [.laptop: laptop]
+        if policy.banks.count == 2 {
+            let preferred = others.filter { p in policy.externalPrefix.map { p.model.hasPrefix($0) } == true }
+            let secondary = others.filter { !$0.main }
+            next[.external] = others.isEmpty ? laptop : try choose(
+                !preferred.isEmpty ? preferred : (!secondary.isEmpty ? secondary : others), .external)
+        } else {
+            // Left to right, then top to bottom. Pixel origins divide back to points exactly.
+            let ordered = others.sorted { a, b in
+                (a.usable.x / a.scale, a.usable.y / a.scale, a.number) < (b.usable.x / b.scale, b.usable.y / b.scale, b.number)
+            }
+            for (i, bank) in policy.banks.dropFirst().enumerated() {
+                next[bank.role] = ordered.isEmpty ? laptop : ordered[min(i, ordered.count - 1)].id
+            }
+        }
+        bindings = next
         let previous = visible
         visible = [:]
-        if laptop == external {
-            let survivor = previous[laptop].flatMap { policy.role($0) == nil ? nil : $0 }
-            visible[laptop] = survivor ?? selected
-        } else {
-            visible[laptop] = remembered[.laptop]
-            visible[external] = remembered[.external]
+        for display in Set(next.values) {
+            let roles = policy.banks.map(\.role).filter { next[$0] == display }
+            if roles.count == 1 {
+                visible[display] = remembered[roles[0]]
+                continue
+            }
+            // A folded display keeps what it showed, else the selection if it belongs here.
+            let policy = policy
+            let hosted = { (slot: SpaceID) in policy.role(slot).map(roles.contains) == true }
+            visible[display] = previous[display].flatMap { hosted($0) ? $0 : nil }
+                ?? (hosted(selected) ? selected : remembered[roles[0]])
         }
         if !visible.values.contains(selected) {
             selected = visible[laptop] ?? policy.banks[0].slots[0]

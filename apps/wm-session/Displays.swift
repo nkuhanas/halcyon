@@ -24,7 +24,8 @@ struct DisplayCut: Equatable, Sendable {
         guard let profile = ProfileSnapshot.installed?.profile else { throw TrialError.incompatible }
         banks = profile.banks
         let monitors = NSScreen.screens
-        guard (1...2).contains(monitors.count), let main = monitors.first else { throw TrialError.topology }
+        // At most one display per bank. An extra display would hold no workspace.
+        guard (1...banks.count).contains(monitors.count), let main = monitors.first else { throw TrialError.topology }
         let top = main.frame.maxY
         screens = try monitors.enumerated().map { i, ns in
             guard let number = ns.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
@@ -49,9 +50,9 @@ struct DisplayCut: Equatable, Sendable {
     }
 
     func validate() throws {
-        var active = [CGDirectDisplayID](repeating: 0, count: 3)
+        var active = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0
-        guard CGGetActiveDisplayList(3, &active, &count) == .success, count == screens.count else {
+        guard CGGetActiveDisplayList(16, &active, &count) == .success, count == screens.count else {
             throw TrialError.topology
         }
         for screen in screens {
@@ -60,12 +61,6 @@ struct DisplayCut: Equatable, Sendable {
                   (CGDisplayIsMain(id) != 0) == screen.panel.main, Rect(CGDisplayBounds(id)) == screen.bounds
             else { throw TrialError.topology }
         }
-    }
-
-    var builtIn: Int? { screens.firstIndex(where: { $0.panel.builtIn }).map { $0 + 1 } }
-    func destination(_ n: Int) -> Int {
-        let first = builtIn ?? 1
-        return banks[0].contains(n) || screens.count == 1 ? first : (first == 1 ? 2 : 1)
     }
 
     @MainActor func pointer() -> PointerSample? {

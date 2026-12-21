@@ -89,10 +89,15 @@ class Profiles(unittest.TestCase):
         self.publish(managed=True)
         current = profiles.revision(self.install)
         self.assertNotEqual(before, current)
-        self.update(banks=[[1, 2, 3, 4], [5, 6, 7, 8, 9]])
-        with self.assertRaises(release.Failure):
-            self.publish(managed=True)
+        for banks in ([[1, 2, 3, 4], [5, 6, 7, 8, 9]], [[1, 2, 3, 4], [5, 6, 8, 7]], [[1, 2, 3, 4], [5, 6, 7]]):
+            self.update(banks=banks)
+            with self.subTest(banks=banks), self.assertRaises(release.Failure):
+                self.publish(managed=True)
         self.assertEqual(current, profiles.revision(self.install))
+        # A regrouping keeps every slot in order. The WM regroups parked homes.
+        self.update(banks=[[1, 2, 3, 4], [5, 6], [7, 8]])
+        self.publish(managed=True)
+        self.assertNotEqual(current, profiles.revision(self.install))
         # A selected snapshot in the retired format can be replaced when its banks match.
         old = json.dumps(dict(self.example, version=1, bindings={"ctrl-alt-f13": "workspace.1"})).encode()
         token = release.digest(old)
@@ -124,7 +129,8 @@ class Profiles(unittest.TestCase):
                      dict(cursorFollowsWorkspace=1), dict(cursorFollowsWorkspace=None),
                      dict(cursorFollowsWorkspace="yes"),
                      dict(banks=[[1], [1]]), dict(banks=[[], [1]]), dict(banks=[[0], [1]]),
-                     dict(banks=[[1], [21]]), dict(banks=[[1.0], [2]]),
+                     dict(banks=[[1], [21]]), dict(banks=[[1.0], [2]]), dict(banks=[[1]]),
+                     dict(banks=[[1], [2], [3], [4]]),
                      dict(ghosttyConfig="../../"), dict(floating=["x"], preserveOnClose=[]),
                      dict(applicationHomes={"a.b": 12}), dict(bindings={"ctrl-alt-f13": "workspace.1"}),
                      dict(firefoxProfile="../"),
