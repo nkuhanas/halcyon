@@ -24,13 +24,12 @@ package struct NativeRail: Codable, Sendable, Equatable {
             bankSlots = banks
         }
 
-        // Each display draws the bank of the workspace it shows. The display with
-        // the last of those banks also draws the banks folded onto it.
+        // Each display draws the bank of the workspace it shows. Later banks
+        // without a display draw as one, never with the first bank.
         package func slots(_ display: UInt32) -> [Int] {
             let drawn = visible.map { n in banks.firstIndex { $0.contains(n) } }
             guard let i = displays.firstIndex(of: display), i < drawn.count, let own = drawn[i] else { return [] }
-            let last = drawn.allSatisfy { ($0 ?? 0) <= own }
-            return banks.indices.filter { $0 == own || last && !drawn.contains($0) }.flatMap { banks[$0] }
+            return banks.indices.filter { $0 == own || own > 0 && $0 > 0 && !drawn.contains($0) }.flatMap { banks[$0] }
         }
 
         package var valid: Bool {

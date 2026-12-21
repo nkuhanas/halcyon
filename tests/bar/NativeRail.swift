@@ -41,12 +41,12 @@ extension Checks {
         let folded = NativeRail.Page(displays: [55], visible: [13],
                                      selected: 13, occupied: [1], banks: banks)
         let decoded = try JSONDecoder().decode(NativeRail.Page.self, from: JSONEncoder().encode(folded))
-        try expect(decoded.valid && decoded.slots(55) == [1, 16, 2, 13], "folded profile wire")
+        try expect(decoded.valid && decoded.slots(55) == [2, 13], "folded profile wire")
         let rail = NativeRail(session: session, revision: 2, sent: now, page: decoded)
         try launcherWire(rail)
         for n in 1...20 {
             let click = NativeRail.Selection(rail, slot: n, sequence: 1, now: now)
-            try expect(click.applies(to: rail, after: 0, now: now) == [1, 2, 13, 16].contains(n), "off-profile click")
+            try expect(click.applies(to: rail, after: 0, now: now) == [2, 13].contains(n), "off-profile click")
         }
         for invalid in [[], [[1]], [[2], [2]], [[2], [0]], [[], [2]], [[2], [3], [4], [5]]] {
             try expect(!NativeRail.Page(displays: [55], visible: [2], selected: 2,
@@ -119,10 +119,11 @@ extension Checks {
             try expect(!NativeRail.Page(displays: screens, visible: shown, selected: 3, occupied: [], banks: split).valid,
                        "invalid three-bank page")
         }
-        for n in 1...20 {
+        // One display: 1-10 or 11-20, whether the profile has two banks or three.
+        for (banks, n) in [owner, split].flatMap({ banks in (1...20).map { (banks, $0) } }) {
             let fold = NativeRail.Page(displays: [55], visible: [n],
-                                       selected: n, occupied: [1, 10, 11, 20], banks: owner)
-            let expected = Array(1...20)
+                                       selected: n, occupied: [1, 10, 11, 20], banks: banks)
+            let expected = n <= 10 ? Array(1...10) : Array(11...20)
             try expect(fold.valid && fold.slots(55) == expected && fold.slots(7).isEmpty, "folded bank")
             let rendered = Bank.page(fold.slots(55), selected: n, visible: fold.visible, occupied: fold.occupied, fresh: true)
             try expect(rendered.slots.map(\.number) == expected && rendered.canNavigate &&

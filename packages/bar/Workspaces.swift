@@ -32,7 +32,7 @@ package struct Bank: Sendable, Equatable {
         return Self(slots: slots, canNavigate: fresh, occupancyFresh: fresh)
     }
 
-    // The ten around the shown workspace, for a display too narrow for every folded bank.
+    // The ten around the shown workspace, for a display too narrow for the later banks together.
     var ten: Self? {
         guard slots.count > 10 else { return nil }
         let shown = slots.firstIndex { $0.style == .focused || $0.style == .visible } ?? 0
