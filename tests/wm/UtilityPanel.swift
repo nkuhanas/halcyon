@@ -108,6 +108,7 @@ func checkUtilityPanel() throws {
     print("PASS · one-column interrupted park never becomes a visible float or moves before a new selection")
     try checkSizeLimit()
     try checkAdmissionHolds()
+    try checkSecondTry()
 }
 
 // A stable maximum size can be smaller than the requested work area.
@@ -178,7 +179,10 @@ private func checkAdmissionHolds() throws {
                                   holds: &holds)
         }
         check(tx.uncertain && tx.desk.members.isEmpty && sink.submitted == 1 && holds.count == 1)
-        check(holds.processes == [pid_t(window.process)])
+        check(holds.traces.map(\.pid) == [pid_t(window.process)])
+        // A failed tile says what it asked for and where the window went instead.
+        let moved = Rect(-500, -1200, 640, 400), dispute = holds.traces[0].dispute
+        check(floating ? dispute == nil : dispute?.before == u.free && dispute?.asked == u.screens[1].work && dispute?.seen == [moved, moved])
         refuses { try NativeLedger.preserve(holds, at: file, login: 43) }
         try NativeLedger.preserve(holds, at: file, login: 42)
         guard let ledger = NativeLedger.read(file, login: 42) else { throw TrialError.inventory }
@@ -207,7 +211,7 @@ private func checkAdmissionHolds() throws {
         var restored = ledger.admissions(guardian: 44, birth: 171)
         let same = ManagedWindow(id: Rig.make(30).id, alias: window.alias, process: window.process, birth: window.birth)
         for _ in 0..<100 {
-            restored.reconcile { _ in 1024 }
+            restored.reconcile(now: 1) { _ in (1024, u.free) }
             refuses {
                 _ = try replacement.discovered(same, slot: 1, hint: Placement(), floating: !floating,
                                                holds: &restored)
@@ -222,12 +226,12 @@ private func checkAdmissionHolds() throws {
         var restarted = restored
         let new = ManagedWindow(id: same.id, alias: same.alias, process: same.process, birth: same.birth + 1)
         check(restarted.admits(new) && restarted.count == 0)
-        restored.reconcile { _ in nil }
+        restored.reconcile(now: 1) { _ in nil }
         check(restored.count == 1 && !restored.admits(same))
-        restored.reconcile { _ in 1024 }
-        restored.reconcile { _ in nil }
+        restored.reconcile(now: 1) { _ in (1024, u.free) }
+        restored.reconcile(now: 1) { _ in nil }
         check(restored.count == 1)
-        restored.reconcile { _ in nil }
+        restored.reconcile(now: 1) { _ in nil }
         check(restored.count == 0 && restored.admits(same))
     }
 
@@ -243,9 +247,54 @@ private func checkAdmissionHolds() throws {
         check(u.sink.submitted == (n <= OwnerDesk.limit ? 1 : 0))
     }
     check(full.count == OwnerDesk.limit && !full.admits(Rig.make(201)))
-    full.reconcile { $0 == 201 ? 2048 : 1024 }
+    full.reconcile(now: 1) { ($0 == 201 ? 2048 : 1024, Rect(0, 0, 640, 400)) }
     check(full.count == OwnerDesk.limit - 1 && full.admits(Rig.make(400)))
     print("PASS · automatic placement held over worker return, 200 blocked repeats, unrelated edits and reuse")
+}
+
+// An app can restore its own window just after it opens, over the first
+// placement, then accept the same tile. Only one more try, only once still.
+private func checkSecondTry() throws {
+    for refused in [false, true] {
+        let u = try UtilityDesk()
+        let window = u.window, sink = u.sink, tile = u.screens[1].work, restored = Rect(400, 60, 800, 900)
+        var holds = AdmissionHolds(guardian: 44, birth: 171)
+        sink.onRead = { [unowned sink] checking in
+            if checking {
+                sink.frames[window] = restored
+                throw TrialError.frameMismatch
+            }
+        }
+        refuses { _ = try u.tx.discovered(window, slot: 12, hint: Placement(), floating: false, holds: &holds) }
+        let second: UInt64 = 1_000_000_000, start = second, alias = UInt32(window.alias)
+        func see(_ frame: Rect, at seconds: Double) {
+            holds.reconcile(now: start + UInt64(seconds * Double(second))) { _ in (pid_t(window.process), frame) }
+        }
+        see(u.free, at: 0)
+        see(u.free, at: 1.9)
+        see(restored, at: 2)
+        check(holds.resting(alias) && !holds.admits(window) && holds.next == start + 4 * second)
+        see(restored, at: 3.9)
+        check(holds.resting(alias) && holds.traces[0].retry)
+        see(restored, at: 4)
+        check(!holds.resting(alias) && holds.next == nil && holds.admits(window))
+        // The worker that failed is gone. Its replacement makes the second try.
+        let tx = Transactions(try OwnerDesk(session: window.id.session, screens: u.screens, visible: [1, 12],
+                                            selected: 12, adopting: [], focused: nil), sink)
+        try tx.rejoin()
+        if !refused { sink.onRead = nil }
+        let before = sink.submitted
+        if refused {
+            refuses { _ = try tx.discovered(window, slot: 12, hint: Placement(), floating: false, holds: &holds) }
+            for n in 5...60 { see(restored, at: Double(n)) }
+            check(holds.count == 1 && !holds.admits(window) && !holds.traces[0].retry && holds.next == nil)
+        } else {
+            _ = try tx.discovered(window, slot: 12, hint: Placement(), floating: false, holds: &holds)
+            check(holds.count == 0 && sink.frames[window] == tile && tx.desk.home(window) == Slot.id(12))
+        }
+        check(sink.submitted == before + 1)
+    }
+    print("PASS · an app that moved its own window while opening gets one more try once still, then none")
 }
 
 // A fresh process gets only a negative marker from a private test file.

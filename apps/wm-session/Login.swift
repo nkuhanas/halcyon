@@ -330,10 +330,14 @@ extension WindowSession {
                 print("At reconnect · \(reasons) · \(report.rejoined ?? 0) rejoined later")
             }
             if let n = record?.latest?.heldArrivals, n > 0 {
-                let apps = (record?.latest?.heldProcesses ?? []).map { pid in
-                    (NSRunningApplication(processIdentifier: pid)?.localizedName).map { "\($0) (pid \(pid))" } ?? "pid \(pid)"
+                func text(_ r: Rect) -> String { "\(r.width)×\(r.height) at \(r.x),\(r.y)" }
+                let apps = (record?.latest?.held ?? []).map { item in
+                    let pid = item.pid, name = NSRunningApplication(processIdentifier: pid)?.localizedName
+                    return (name.map { "\($0) (pid \(pid))" } ?? "pid \(pid)") + (item.dispute.map {
+                        " · \($0.issue.rawValue): was \(text($0.before)), asked for \(text($0.asked)), then " + ($0.seen.isEmpty ? "unread" : $0.seen.map(text).joined(separator: ", then "))
+                    } ?? "") + (item.retry ? " · one more try once it settles" : " · left alone until closed or replaced")
                 }
-                print("Automatic placement held · \(n) unconfirmed windows left alone until closed or replaced"
+                print("Automatic placement held · \(n) unconfirmed \(n == 1 ? "window" : "windows")"
                       + (apps.isEmpty ? "" : " · " + apps.joined(separator: ", ")))
             }
             if record?.latest?.checkpointFailed == true { print("Workspace checkpoint unavailable") }

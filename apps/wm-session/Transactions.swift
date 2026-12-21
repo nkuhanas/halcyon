@@ -28,6 +28,7 @@ package final class Transactions {
     package private(set) var commits = 0
     package private(set) var visibleSplits = 0
     package private(set) var uncertain = false
+    package private(set) var dispute: Dispute?
     private var visibilitySettled = false
     private let port: any FramePort
 
@@ -277,12 +278,15 @@ package final class Transactions {
             return try perform(join, observeOnly: false, history: &history, current: { true }, beforeDispatch: {})
         } catch let issue as TrialError where uncertain && Self.canSettle(issue) {
             recovery.lastIssue = issue
+            if let before = history.start?.frames[id], let sent = history.sent[id] {
+                dispute = Dispute(issue: issue, before: before, asked: sent.desired)
+            }
             guard let base = history.start,
                   let panel = desk.screens.first(where: { desk.layout.visible[$0.panel.id] == Slot.id(slot) }),
                   desk.layout.trees[Slot.id(slot)]?.mask == nil else { throw issue }
             let initial = try desk.prepare(join, given: base)
             guard let requested = initial.placements.first(where: { $0.window == id }), requested.visible else { throw issue }
-            let observed = try stableCut(base, current: { true })
+            let observed = try stableCut(base, current: { true }, noting: id)
             let tile = try desk.prepare(join, given: observed, beforeRedirection: history.original)
             if tile.writes.isEmpty {
                 let result = try perform(join, observeOnly: true, history: &history, current: { true },
@@ -416,7 +420,7 @@ package final class Transactions {
 
     // No speculative retry. Establish two matching cuts on exactly the
     // same window lifetimes. A new selection can interrupt either read.
-    private func stableCut(_ base: FrameSample, current: () -> Bool) throws -> FrameSample {
+    private func stableCut(_ base: FrameSample, current: () -> Bool, noting arrival: ManagedWindow? = nil) throws -> FrameSample {
         func check() throws {
             guard current() else { throw NewDestination() }
         }
@@ -425,6 +429,7 @@ package final class Transactions {
             try port.authorized()
             try check()
             let sample = try port.read(ids, confirming: [:], checking: check)
+            if let arrival, let frame = sample.frames[arrival] { dispute?.seen.append(frame) }
             guard Set(sample.frames.keys) == ids else { throw TrialError.inventory }
             return sample
         }

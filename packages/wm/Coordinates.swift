@@ -3,7 +3,7 @@ import WindowPlanner
 
 // AX and WindowServer use global top-left points. BSP cuts are in per-panel
 // backing pixels. Round both shared edges, never origin and length separately.
-package struct Rect: Hashable, Sendable {
+package struct Rect: Hashable, Codable, Sendable {
     package let x, y, width, height: Int
     package init(_ x: Int, _ y: Int, _ width: Int, _ height: Int) {
         self.x = x

@@ -211,7 +211,10 @@ extension Executor {
         // A long-lived session prunes retired CG numbers. A live alias
         // is never rematched by geometry or transferred to a new owner.
         known = known.intersection(server.rows.keys)
-        if admissions.count > 0 { admissions.reconcile { server.rows[$0]?.pid } }
+        if admissions.count > 0 {
+            admissions.reconcile(now: Clock.now) { server.rows[$0].map { ($0.pid, $0.frame) } }
+            requestCut(admissions.next)
+        }
         guard known.count < 65_536 else { throw WMFailure.capacity }
         let active = foreground, epoch = activation
         // The focus can still belong to the first window when its sibling
@@ -223,7 +226,7 @@ extension Executor {
         }
         let appeared = server.order.filter { row in
             row.pid != getpid() && row.manageable && !known.contains(row.alias)
-                && tx.mayDiscover(row.alias) && deferredCandidates[row.alias] == nil
+                && tx.mayDiscover(row.alias) && deferredCandidates[row.alias] == nil && !admissions.resting(row.alias)
                 && row.frame.width >= 120 && row.frame.height >= 80
                 && !Screen.parked(row.frame, on: topology.screens)
         }
