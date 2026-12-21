@@ -50,6 +50,11 @@ package struct LaunchSpec: Sendable {
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         guard let settings = ProfileSnapshot.installed?.profile else { throw TrialError.unsupported }
         switch app {
+        case .halcyon:
+            guard let tool = DesktopTerminal.halcyon(home: home) else { throw TrialError.unsupported }
+            bundle = "com.mitchellh.ghostty"
+            path = "/Applications/Ghostty.app"
+            arguments = try Self.terminalArguments(settings.ghosttyConfig, home: home) + tool
         case .ghostty, .yazi:
             let base = try Self.terminalArguments(settings.ghosttyConfig, home: home)
             let yazi = DesktopTerminal.yazi

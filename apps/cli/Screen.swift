@@ -1,0 +1,174 @@
+import Foundation
+import Operations
+import Scopes
+import Synchronization
+
+/// Shows `Home` on this terminal, does what it asks for, and comes back when that ends.
+@MainActor
+final class Screen {
+    private enum Next { case quit, machine(String), show(group: String, window: String?) }
+
+    private let machine: ScopeMachine, key: String?, userHome: String
+    private var home: Home, next: Next?, last = "", reading = false
+    private static var saved: termios?
+    private nonisolated static let identities = Mutex<(known: [String: String], asked: Set<String>)>(([:], []))
+
+    init(_ machine: ScopeMachine, scope: String?, only: Bool, key: String?, home userHome: String) {
+        (self.machine, self.key, self.userHome) = (machine, key, userHome)
+        home = Home(machine: machine.hostname, others: machine.machines, directory: ScopeRegistry.canonical(folder(".")), scope: scope, only: only)
+    }
+
+    func run() throws -> Int32 {
+        Terminal.begin()
+        defer { Terminal.end() }
+        while true {
+            let status: Int32, name: String
+            switch visit() {
+            case .quit: return 0
+            case .machine(let host): (status, name) = (try Terminal.run(remote(host, [], machine)), host)
+            case .show(let group, let window):
+                (status, name) = (try show(group, window), group)
+                if insideHalcyon { return status }
+            }
+            // 130: an older hal on another machine, left with Esc or Ctrl-C.
+            guard status != 0, status != 130 else { continue }
+            Terminal.write("\r\n\(name) ended with status \(status). Press Enter to go back. ")
+            _ = readLine()
+        }
+    }
+
+    // MARK: One visit
+
+    private func visit() -> Next {
+        (next, last) = (nil, "")
+        Self.enter()
+        defer { Self.leave() }
+        let input = DispatchSource.makeReadSource(fileDescriptor: 0, queue: .main)
+        input.setEventHandler { [unowned self] in MainActor.assumeIsolated { read() } }
+        let resize = DispatchSource.makeSignalSource(signal: SIGWINCH, queue: .main)
+        resize.setEventHandler { [unowned self] in MainActor.assumeIsolated { last = ""; draw() } }
+        // Tabs open, wait and end elsewhere, so what is shown is asked for again while it is shown.
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: 2, leeway: .milliseconds(200))
+        timer.setEventHandler { [unowned self] in MainActor.assumeIsolated { refresh() } }
+        defer { input.cancel(); resize.cancel(); timer.cancel() }
+        input.resume(); resize.resume(); timer.resume()
+        draw()
+        Terminal.wait { next != nil }
+        return next ?? .quit
+    }
+
+    private static func enter() {
+        var mode = termios()
+        if tcgetattr(0, &mode) == 0 {
+            saved = mode
+            cfmakeraw(&mode)
+            tcsetattr(0, TCSADRAIN, &mode)
+        }
+        Terminal.write("\u{1b}[?1049h\u{1b}[?25l\u{1b}[2J\u{1b}]2;Halcyon\u{1b}\\")
+    }
+
+    static func leave() {
+        guard var mode = saved else { return }
+        saved = nil
+        Terminal.write("\u{1b}[?25h\u{1b}[?1049l")
+        tcsetattr(0, TCSADRAIN, &mode)
+    }
+
+    private func draw() {
+        let size = Terminal.size
+        let frame = home.draw(width: size.width, height: size.height).joined(separator: "\r\n")
+        guard frame != last else { return }
+        // One update for the terminal, so a frame never shows half drawn.
+        Terminal.write("\u{1b}[?2026h" + (last.isEmpty ? "\u{1b}[2J" : "") + "\u{1b}[H" + frame + "\u{1b}[?2026l")
+        last = frame
+    }
+
+    private func read() {
+        var bytes = [UInt8](repeating: 0, count: 4096)
+        var count = Foundation.read(0, &bytes, bytes.count)
+        guard count > 0 else { if count == 0 || errno != EINTR { next = .quit }; return }
+        // Over a slow connection an arrow key's Esc can arrive before the rest of it.
+        var more = pollfd(fd: 0, events: Int16(POLLIN), revents: 0)
+        if bytes[count - 1] == 0x1B, poll(&more, 1, 50) == 1 {
+            count += max(0, bytes.withUnsafeMutableBytes { Foundation.read(0, $0.baseAddress! + count, $0.count - count) })
+        }
+        for key in Home.keys(String(decoding: bytes[..<count], as: UTF8.self)) {
+            guard next == nil else { return }
+            if let action = home.press(key) { perform(action) }
+        }
+        draw()
+    }
+
+    private func perform(_ action: Home.Action) {
+        do {
+            switch action {
+            case .quit: next = .quit
+            case .machine(let host): next = .machine(host)
+            case .show(let group, let window): next = .show(group: group, window: window)
+            case .open(let scope, let choice):
+                var params: [String: Any] = ["scope": scope]
+                if choice == Picker.shell { params["agent"] = "shell" }
+                if choice.hasPrefix(Picker.account) { params["account"] = String(choice.dropFirst(Picker.account.count)) }
+                if choice.hasPrefix(Picker.ssh) { (params["agent"], params["host"]) = ("ssh", String(choice.dropFirst(Picker.ssh.count))) }
+                let reply = try call(machine, "session.open", params, key: key)
+                next = .show(group: text(reply["tmux"]), window: reply["window"] as? String)
+            case .close(let session):
+                _ = try call(machine, "session.close", ["session": session], key: key)
+                refresh()
+            }
+        } catch {
+            home.notice = "\(error)"
+        }
+    }
+
+    // MARK: What is shown
+
+    private func refresh() {
+        guard !reading else { return }
+        reading = true
+        DispatchQueue.global().async { [machine, key, userHome] in
+            // Made here and handed over once.
+            nonisolated(unsafe) let state = Self.state(machine, key: key, home: userHome)
+            DispatchQueue.main.async { MainActor.assumeIsolated { [self] in
+                reading = false
+                home.update(state)
+                if Self.saved != nil { draw() }
+            } }
+        }
+    }
+
+    private nonisolated static func state(_ machine: ScopeMachine, key: String?, home: String) -> Home.State {
+        var state = Home.State()
+        do {
+            let status = try call(machine, "status", [:], key: key)
+            state.sessions = try call(machine, "sessions.list", ["all": true], key: key)["sessions"] as? [[String: Any]] ?? []
+            state.accounts = (status["contexts"] as? [String: [String: Any]] ?? [:]).mapValues { $0["accounts"] as? [[String: Any]] ?? [] }
+            state.limits = status["limits"] as? [[String: Any]] ?? []
+            state.scopes = try scopes(machine)
+            state.hosts = sshHosts(home + "/.ssh/config", home: home)
+        } catch {
+            state.problem = "\(error)"
+        }
+        // Asking a vendor who is signed in takes a moment, so each account is asked once and shows when it answers.
+        for (context, accounts) in state.accounts {
+            for id in accounts.compactMap({ $0["id"] as? String }) where identities.withLock({ $0.asked.insert("\(context)/\(id)").inserted }) {
+                DispatchQueue.global().async {
+                    let reply = try? call(machine, "account.status", ["context": context, "account": id], key: key)
+                    let text = reply.map { $0["signedIn"] as? Bool == true ? $0["identity"] as? String ?? "signed in" : "not signed in" }
+                    identities.withLock { $0.known["\(context)/\(id)"] = text }
+                }
+            }
+        }
+        state.identities = identities.withLock { $0.known }
+        return state
+    }
+}
+
+/// This machine's scopes that belong to a Context.
+func scopes(_ machine: ScopeMachine) throws -> [Picker.Scope] {
+    ScopeDiscovery.scan(machine, contexts: try ScopeRegistry.contexts(machine)).compactMap { scope in
+        guard scope.exists, let context = scope.context else { return nil }
+        return Picker.Scope(path: ScopeRegistry.canonical(scope.path), name: scope.name, context: context, branch: scope.branch ?? "—")
+    }
+}

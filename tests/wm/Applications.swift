@@ -1,4 +1,5 @@
 import DesktopCore
+import DesktopProfile
 import Foundation
 import OwnerDesktop
 import SQLite3
@@ -18,11 +19,12 @@ func checkLaunch() throws {
     }
     check(Command.named("app.ghostty", slots: []) == .launch(.ghostty))
     check(Command.named("app.yazi", slots: []) == .launch(.yazi))
-    for app in [Destination.ghostty, .yazi, .obsidian, .firefox] {
+    check(Command.named("app.halcyon", slots: []) == .launch(.halcyon))
+    for app in Destination.allCases {
         // Construct the actual AppKit configuration, never open a URL.
         let config = LaunchSpec.configuration(for: .route(app), arguments: ["--fixture"])
         check(config.arguments == ["--fixture"] && !config.promptsUserIfNeeded)
-        if app == .ghostty || app == .yazi { check(config.activates && config.createsNewApplicationInstance) }
+        if [.ghostty, .yazi, .halcyon].contains(app) { check(config.activates && config.createsNewApplicationInstance) }
         if app == .obsidian { check(config.activates && !config.createsNewApplicationInstance) }
         if app == .firefox { check(!config.activates && config.createsNewApplicationInstance) }
     }
@@ -94,6 +96,11 @@ private func checkProfiles() throws {
     try Data("fixture".utf8).write(to: terminal)
     check(try LaunchSpec.terminalArguments(.xdg, home: root) ==
         ["--config-default-files=false", "--config-file=" + terminal.path])
+    check(DesktopTerminal.halcyon(home: root) == nil)
+    let hal = root.appendingPathComponent(".local/bin/hal")
+    try fm.createDirectory(at: hal.deletingLastPathComponent(), withIntermediateDirectories: true)
+    check(fm.createFile(atPath: hal.path, contents: nil, attributes: [.posixPermissions: 0o755]))
+    check(DesktopTerminal.halcyon(home: root)?.suffix(2) == ["-e", hal.path])
     var db: OpaquePointer?
     let path = groups.appendingPathComponent("demo.sqlite").path
     check(sqlite3_open(path, &db) == SQLITE_OK)

@@ -2,7 +2,6 @@ import Foundation
 import Operations
 import ProcessLaunch
 import Scopes
-import Synchronization
 
 // Operations commands: jobs, sessions, escalations, responsibilities, policy, delegations, capacity,
 // accounts, evidence and snapshots, all through this machine's halcyond.
@@ -25,8 +24,8 @@ let operationsUsage = """
            halcyon account add <context> <id> --vendor claude|codex --kind subscription|api-key [--home <path>] [--no-background]
            halcyon account list · halcyon account status <context> <id> · halcyon account login <context> <id>
            halcyon open [<machine>] [<scope>] [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>] [--detach]
-                       (`hal` is short for this. It picks a machine if machine.json names others, then a scope. It returns to
-                       the scope's open tabs, or picks what to open. On another machine, that machine's own `hal` does)
+                       (`hal` is short for this. Alone it shows machines, scopes and tabs on one screen, and detaching from
+                       a tab comes back to it. With a scope it returns to that scope's open tabs)
            halcyon sessions [--all] · halcyon attach <session> · halcyon close <session>
            halcyon evidence <job|attempt|session> | --since <1d> · halcyon snapshot [--to <folder>]
     Agents enrolled with a delegation pass --key-file <path> or set HALCYON_KEY_FILE.
@@ -95,8 +94,9 @@ var insideHalcyon: Bool {
     return URL(filePath: String(path)).lastPathComponent == socketName
 }
 
-/// Goes to a scope's tabs, and to one of them when `window` names it. Returns only from inside Halcyon's tmux.
-func show(_ group: String, _ window: String?) throws {
+/// Goes to a scope's tabs, and to one of them when `window` names it. Returns when this terminal leaves them.
+@MainActor
+func show(_ group: String, _ window: String?) throws -> Int32 {
     if insideHalcyon {
         // Keep this terminal's own view when the tab is already part of it.
         if let window, tmux(["list-windows", "-F", "#{window_id}"])?.split(separator: "\n").contains(Substring(window)) == true {
@@ -104,27 +104,23 @@ func show(_ group: String, _ window: String?) throws {
         } else {
             _ = tmux(["switch-client", "-t", "=\(group):\(window ?? "")"])
         }
-        return
+        return 0
     }
-    unsetenv("TMUX")
     // -u: without a UTF-8 locale tmux draws every symbol and box line as "_".
     let base = ["tmux", "-u", "-L", socketName]
     // A second terminal gets its own view of the same tabs, so each can show a different one. The view ends when it detaches.
     if tmux(["list-clients", "-t", "=\(group)", "-F", "x"])?.isEmpty == false {
-        exec(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on"] + (window.map { [";", "select-window", "-t", $0] } ?? []))
-    } else {
-        exec(base + ["attach-session", "-t", "=\(group):\(window ?? "")"])
+        return try Terminal.run(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on"] + (window.map { [";", "select-window", "-t", $0] } ?? []))
     }
-    throw ScopeError("cannot run tmux")
+    return try Terminal.run(base + ["attach-session", "-t", "=\(group):\(window ?? "")"])
 }
 
-/// Continues in another machine's own `halcyon open`, over the owner's ssh. Its tabs live there, so they outlast the connection.
-func open(on host: String, _ arguments: [String], _ machine: ScopeMachine) throws -> Never {
+/// Another machine's own `halcyon open`, over the owner's ssh. Its tabs live there, so they outlast the connection.
+func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine) -> [String] {
     let quoted = arguments.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
     // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
     let command = (["PATH=\"$HOME/.local/bin:$PATH\" halcyon open"] + quoted).joined(separator: " ")
-    exec([machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [host, command])
-    throw ScopeError("cannot run \(machine.ssh ?? "ssh")")
+    return [machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [host, command]
 }
 
 /// Replaces this process; returns only on failure.
@@ -135,31 +131,6 @@ func exec(_ arguments: [String]) {
     #endif
     let argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
     execvp(arguments[0], argv)
-}
-
-private let identities = Mutex<[String: String]>([:])
-
-/// Shows choices in fzf and returns the chosen key, or nil when the owner backs out.
-func choose(_ choices: [Picker.Choice], _ prompt: String) throws -> String? {
-    // Foundation's Process gives a child its own process group, and the terminal stops a background group that reads from it.
-    let input = Pipe(), output = Pipe()
-    var actions = Platform.spawnActions(), attributes = Platform.spawnAttributes(0), pid: pid_t = 0
-    defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
-    posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0)
-    posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1)
-    Platform.closeOthers(&actions, &attributes)
-    let words = ["fzf", "--delimiter=\t", "--with-nth=2..", "--no-multi", "--tiebreak=index", "--layout=reverse", "--height=~50%", "--prompt=\(prompt) › "]
-    var arguments: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
-    defer { arguments.forEach { free($0) } }
-    guard posix_spawnp(&pid, "fzf", &actions, &attributes, &arguments, environ) == 0 else {
-        throw ScopeError("picking needs fzf. Install it, or name a scope: halcyon open <scope>")
-    }
-    try input.fileHandleForReading.close()
-    try output.fileHandleForWriting.close()
-    input.fileHandleForWriting.write(Data(Picker.menu(choices).utf8))
-    try input.fileHandleForWriting.close()
-    let line = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    return Platform.wait(pid) == 0 ? line.split(separator: "\t").first.map(String.init) : nil
 }
 
 /// Hosts named in the owner's SSH config and the files it includes. Nothing else in it is used.
@@ -176,61 +147,27 @@ func sshHosts(_ file: String, home: String, depth: Int = 0) -> [String] {
     }
 }
 
-/// Where `open` goes: a scope's open tabs, or a new one. nil when the owner backs out.
-enum Destination {
-    case tabs(String)
-    case new([String: Any])
-}
-
-/// Picks a scope unless one is given. An open scope is returned to as it is, unless a new tab is wanted.
-func pick(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, key: String?) throws -> Destination? {
-    let status = try call(machine, "status", [:], key: key)
-    let sessions = try call(machine, "sessions.list", ["all": true], key: key)["sessions"] as? [[String: Any]] ?? []
-    let contexts = (status["contexts"] as? [String: [String: Any]] ?? [:]).mapValues { $0["accounts"] as? [[String: Any]] ?? [] }
-    let scopes = ScopeDiscovery.scan(machine, contexts: try ScopeRegistry.contexts(machine)).compactMap { scope -> Picker.Scope? in
-        guard scope.exists, let context = scope.context else { return nil }
-        return Picker.Scope(path: ScopeRegistry.canonical(scope.path), name: scope.name, context: context, branch: scope.branch ?? "—")
-    }
-    // Asking each vendor who is signed in takes a moment, so it runs while the owner picks the scope.
-    let lookup = DispatchGroup()
-    for (context, accounts) in contexts {
-        for id in accounts.compactMap({ $0["id"] as? String }) {
-            DispatchQueue.global().async(group: lookup) {
-                let reply = try? call(machine, "account.status", ["context": context, "account": id], key: key)
-                let text = reply.map { $0["signedIn"] as? Bool == true ? $0["identity"] as? String ?? "signed in" : "not signed in" }
-                identities.withLock { $0["\(context)/\(id)"] = text }
-            }
-        }
-    }
-    let path: String
+/// Shows a scope's open tabs as they were left, or the screen to choose from. A new tab is always chosen.
+@MainActor
+func browse(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, key: String?) throws -> Int32 {
+    defer { Terminal.end() }
+    var path: String?
     if let given {
-        let matches = scopes.filter { $0.name == given || $0.path == ScopeRegistry.canonical(folder(given)) }
+        let matches = try scopes(machine).filter { $0.name == given || $0.path == ScopeRegistry.canonical(folder(given)) }
         guard matches.count == 1 else { throw ScopeError(matches.isEmpty ? "no scope \(given) in a Context" : "\(given) names more than one scope; give its path") }
         path = matches[0].path
-    } else {
-        guard let chosen = try choose(Picker.scopes(scopes, sessions: sessions, directory: ScopeRegistry.canonical(folder("."))), machine.hostname) else { return nil }
-        path = chosen
+        let sessions = try call(machine, "sessions.list", [:], key: key)["sessions"] as? [[String: Any]] ?? []
+        if !tab, let group = Picker.live(sessions, in: matches[0].path).last?["tmux"] as? String { return try show(group, nil) }
     }
-    guard let scope = scopes.first(where: { $0.path == path }) else { throw ScopeError("no scope at \(path)") }
-    if !tab, let group = Picker.live(sessions, in: path).last?["tmux"] as? String { return .tabs(group) }
-    lookup.wait()
-    let known = identities.withLock { $0 }.reduce(into: [String: String]()) { out, entry in
-        if entry.key.hasPrefix(scope.context + "/") { out[String(entry.key.dropFirst(scope.context.count + 1))] = entry.value }
+    return try Screen(machine, scope: path, only: tab, key: key, home: home).run()
+}
+
+/// Shows one tab, and gives the terminal its own colours back after it.
+func attach(_ group: String, _ window: String?) throws -> Int32 {
+    try MainActor.assumeIsolated {
+        defer { Terminal.end() }
+        return try show(group, window)
     }
-    let limits = (status["limits"] as? [[String: Any]] ?? []).filter { $0["context"] as? String == scope.context }
-    let rows = Picker.tabs(accounts: contexts[scope.context] ?? [], identities: known, limits: limits,
-                           hosts: sshHosts(home + "/.ssh/config", home: home), sessions: sessions, scope: path)
-    guard let choice = try choose(rows, "\(scope.name) · \(scope.context)") else { return nil }
-    if choice == Picker.shell { return .new(["scope": path, "agent": "shell"]) }
-    if choice.hasPrefix(Picker.account) { return .new(["scope": path, "account": String(choice.dropFirst(Picker.account.count))]) }
-    var host = String(choice.dropFirst(Picker.ssh.count))
-    if host.isEmpty {
-        print("ssh ", terminator: "")
-        fflush(nil)
-        host = readLine()?.trimmingCharacters(in: .whitespaces) ?? ""
-        if host.isEmpty { return nil }
-    }
-    return .new(["scope": path, "agent": "ssh", "host": host])
 }
 
 func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home: String) throws -> Int32? {
@@ -475,34 +412,25 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         exec([shell, "-l"])
         throw ScopeError("cannot start \(shell)")
     case ("open", let host?) where machine.machines.contains(host):
-        try open(on: host, Array(args.dropFirst(2)) + (json ? ["--json"] : []), machine)
+        let command = remote(host, Array(args.dropFirst(2)) + (json ? ["--json"] : []), machine)
+        return try MainActor.assumeIsolated {
+            defer { Terminal.end() }
+            return try Terminal.run(command)
+        }
     case ("open", _):
         let agent = try option("--agent", &args), account = try option("--account", &args), host = try option("--host", &args)
         let detach = flag("--detach", &args), tab = flag("--tab", &args)
         guard args.count <= 2 else { throw Usage() }
-        var params: [String: Any] = [:]
         if agent == nil, account == nil, host == nil, !json, !detach, isatty(0) != 0, isatty(1) != 0 {
             // A new tab belongs to the scope of the tab it is asked from.
             let given = args.count == 2 ? args[1] : tab && insideHalcyon ? tmux(["display-message", "-p", "#{@scope}"]) : nil
-            // Before anything asks this machine's halcyond, so another machine is reachable while it is down.
-            if given == nil, !tab, !machine.machines.isEmpty {
-                guard let chosen = try choose(Picker.machines(machine.hostname, machine.machines), "machine") else { return 130 }
-                if chosen != Picker.here { try open(on: chosen, [], machine) }
-            }
-            switch try pick(machine, given, tab: tab, home: home, key: key) {
-            case nil: return tab ? 0 : 130
-            case .tabs(let group):
-                try show(group, nil)
-                return 0
-            case .new(let picked): params = picked
-            }
-        } else {
-            guard args.count == 2 else { throw Usage() }
-            params["scope"] = args[1]
-            if let agent { params["agent"] = agent }
-            if let account { params["account"] = account }
-            if let host { (params["host"], params["agent"]) = (host, "ssh") }
+            return try MainActor.assumeIsolated { try browse(machine, given, tab: tab, home: home, key: key) }
         }
+        guard args.count == 2 else { throw Usage() }
+        var params: [String: Any] = ["scope": args[1]]
+        if let agent { params["agent"] = agent }
+        if let account { params["account"] = account }
+        if let host { (params["host"], params["agent"]) = (host, "ssh") }
         let reply = try send("session.open", params)
         if json { try emit(reply); return 0 }
         let session = text(reply["session"])
@@ -510,7 +438,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
             print("Session \(session) · attach with `halcyon attach \(session)`")
             return 0
         }
-        try show(text(reply["tmux"]), reply["window"] as? String)
+        return try attach(text(reply["tmux"]), reply["window"] as? String)
     case ("sessions", _):
         let reply = try send("sessions.list", ["all": flag("--all", &args)])
         if json { try emit(reply); return 0 }
@@ -522,7 +450,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         guard args.count == 2 else { throw Usage() }
         let live = try send("sessions.list")["sessions"] as? [[String: Any]] ?? []
         guard let session = live.first(where: { $0["id"] as? String == args[1] }) else { throw ScopeError("no live session \(args[1])") }
-        try show(text(session["tmux"]), session["window"] as? String)
+        return try attach(text(session["tmux"]), session["window"] as? String)
     case ("close", _):
         guard args.count == 2 else { throw Usage() }
         return try receipt(try send("session.close", ["session": args[1]]), "Closed \(args[1])")

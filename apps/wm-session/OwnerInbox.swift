@@ -13,7 +13,7 @@ package struct Sample: Sendable {
 
     var localLaunch: Bool {
         switch command {
-        case .launch(.ghostty), .launch(.yazi): home != nil
+        case .launch(.ghostty), .launch(.yazi), .launch(.halcyon): home != nil
         default: false
         }
     }

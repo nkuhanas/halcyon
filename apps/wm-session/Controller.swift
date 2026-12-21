@@ -298,7 +298,7 @@ final class Controller {
         // its page reaches the bar. Only the matching committed home can
         // receive that launch. No other command inherits this hint.
         let home: Int? = switch command {
-        case .launch(.ghostty), .launch(.yazi): navigatingTo ?? railState?.selected
+        case .launch(.ghostty), .launch(.yazi), .launch(.halcyon): navigatingTo ?? railState?.selected
         default: railState?.selected
         }
         let pointer = topology.pointer()

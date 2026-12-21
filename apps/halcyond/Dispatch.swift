@@ -135,6 +135,7 @@ extension Daemon {
                 try authorize(principal, .answer, engine, scope: scope)
                 let (receipt, answered) = try engine.answer(id, answer, text: p["text"] as? String, by: principal)
                 if receipt == .verified, let answered { deliver(engine, answered) }
+                markWaiting()
                 return ["receipt": receipt.rawValue]
             }
             throw Failure("no escalation \(id)")
@@ -256,7 +257,6 @@ extension Daemon {
             let email = found["email"] as? String, group = found[claude ? "orgName" : "workspaceName"] as? String
             let identity = [email ?? found[claude ? "authMethod" : "type"] as? String, group.flatMap { $0.contains(email ?? $0) ? nil : $0 },
                             found[claude ? "subscriptionType" : "planType"] as? String].compactMap { $0 }.joined(separator: " · ")
-            identities["\(context)/\(id)"] = signedIn ? identity : nil
             return ["account": id, "signedIn": signedIn, "identity": identity, "checkedWith": command.joined(separator: " ")]
 
         case "session.open":

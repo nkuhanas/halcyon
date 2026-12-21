@@ -3,7 +3,7 @@ import WindowPlanner
 
 // The WM receives semantic actions only, from the enrolled Input app, a
 // rail click or the launcher. All share the same selection and lifetime checks.
-package enum Destination: String, CaseIterable, Sendable { case ghostty, yazi, firefox, obsidian }
+package enum Destination: String, CaseIterable, Sendable { case ghostty, yazi, halcyon, firefox, obsidian }
 
 package enum Command: Equatable, Sendable {
     case workspace(Int), send(Int), move(Side), focus(Side), nudge(Side)

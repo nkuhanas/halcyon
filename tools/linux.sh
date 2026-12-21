@@ -26,7 +26,7 @@ prepare() {
         || colima start "$profile" --activate=false --arch aarch64 --vm-type vz --vz-rosetta --cpu 8 --memory 8 --disk 40
     "${docker[@]}" image inspect "$image" >/dev/null 2>&1 || "${docker[@]}" build --platform linux/amd64 -t "$image" - <<'DOCKER'
 FROM swift:6.3.3-bookworm
-RUN apt-get update -qq && apt-get install -y -qq libsqlite3-dev tmux fzf git procps openssh-client \
+RUN apt-get update -qq && apt-get install -y -qq libsqlite3-dev tmux git procps openssh-client \
     && useradd -m builder && install -d -o builder /build /work
 USER builder
 WORKDIR /work
@@ -58,7 +58,7 @@ install)
     prepare
     programs="$(mktemp -t halcyon-linux)"
     trap 'rm -f "$programs"' EXIT
-    # Swift's libraries go into the programs. The machine needs only glibc, SQLite, git, tmux and fzf.
+    # Swift's libraries go into the programs. The machine needs only glibc, SQLite, git and tmux.
     contained '
         for product in halcyond halcyon; do
             swift build -c release --static-swift-stdlib --scratch-path /build/release --product $product 1>&2

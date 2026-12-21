@@ -51,6 +51,8 @@ func checkLauncher() throws {
         check(LauncherPolicy.launch(refused, routes: routes) == nil)
     }
     check(LauncherPolicy.action("window.solo", routes: routes, slots: [3]) == .solo)
+    check(LauncherPolicy.action("app.halcyon", routes: routes.union(["app.halcyon"]), slots: []) == .launch(.halcyon))
+    check(LauncherPolicy.action("app.halcyon", routes: routes, slots: []) == nil)
     check(LauncherPolicy.action("workspace.3", routes: routes, slots: [3]) == .workspace(3))
     for refused in ["window.float", "launcher.search", "app.ghostty", "workspace.4", "send.3"] {
         check(LauncherPolicy.action(refused, routes: routes, slots: [3]) == nil)

@@ -383,6 +383,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             .map { row("theme." + $0.rawValue, "Theme: " + $0.name, "paintpalette", .theme($0)) }
         rows.append(row("settings", "Open Settings", "gearshape", .settings))
         if routes.contains("app.yazi") { rows.append(row("files.home", "Files home", "folder", .files)) }
+        if routes.contains("app.halcyon") { rows.append(row("app.halcyon", "Agents and machines", "terminal", .route("app.halcyon"))) }
         rows += [("still", "Capture selection"), ("full", "Capture display"),
                  ("gif", "Record GIF"), ("video", "Toggle recording")]
             .map { row("capture." + $0.0, $0.1, "camera.viewfinder", .capture($0.0)) }

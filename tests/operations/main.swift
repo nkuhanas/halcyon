@@ -201,11 +201,9 @@ func pickerChecks() throws {
         ["id": "ses-4", "state": "live", "scope": "/s/site", "host": "me@box", "agent": "ssh", "started_at": 450.0],
         ["id": "ses-2", "state": "ended", "scope": "/s/ops", "account": "codex-a", "agent": "codex", "started_at": 300.0],
         ["id": "ses-3", "state": "ended", "scope": "/s/ops", "account": NSNull(), "agent": "shell", "started_at": 200.0]]
-    func keys(_ directory: String) -> [String] { Picker.scopes(scopes, sessions: sessions, directory: directory).map(\.key) }
+    func keys(_ directory: String) -> [String] { Picker.scopes(scopes, sessions: sessions, directory: directory).map(\.path) }
     try require(keys("/") == ["/s/site", "/s/ops", "/s/lab"], "open scopes, then recent ones")
-    try require(Picker.menu(Picker.machines("mac", ["box"])) == ".\tmac  this machine\nbox\tbox  ssh         \n", "this machine, then the others")
     try require(keys("/s/lab/deep") == ["/s/lab", "/s/site", "/s/ops"] && keys("/s/labs").first == "/s/site", "the scope you are in comes first")
-    try require(Picker.scopes(scopes, sessions: sessions, directory: "/").first?.columns == ["●", "site", "alpha", "main", "claude-a, me@box · waiting for you"], "open scope row")
     let accounts: [[String: Any]] = [["id": "claude-a", "vendor": "claude"], ["id": "codex-a", "vendor": "codex"]]
     let limits: [[String: Any]] = [["account": "claude-a", "window": "five-hour", "used": 23.4, "state": "available", "stale": false],
                                    ["account": "codex-a", "window": "weekly", "used": 90.0, "state": "available", "stale": true]]
@@ -214,13 +212,78 @@ func pickerChecks() throws {
     }
     try require(tabs("/s/ops").map(\.key) == ["account:codex-a", "account:claude-a", "shell", "ssh:me@box", "ssh:vps", "ssh:"], "the last one used comes first")
     try require(tabs("/s/site").first?.key == "ssh:me@box" && tabs("/s/lab").first?.key == "account:claude-a", "per scope")
-    try require(tabs("/s/ops")[1].columns == ["claude", "claude-a", "a@example.invalid · max", "five-hour 23% used"] && tabs("/s/ops")[0].columns[2...] == ["sign-in unknown", ""],
+    try require(tabs("/s/ops").prefix(2).map { [$0.name, $0.detail, $0.usage] } == [["codex-a", "sign-in unknown", ""], ["claude-a", "a@example.invalid · max", "five-hour 23% used"]],
                 "account row, without stale limits")
-    let odd = [("/s/k", "a\tb", "main"), ("/s/l", "d", "x")].map { Picker.Scope(path: $0.0, name: $0.1, context: "c", branch: $0.2) }
-    try require(Picker.menu(Picker.scopes(odd, sessions: [], directory: "/")) == "/s/k\t   a b  c  main  \n/s/l\t   d    c  x     \n", "menu text")
+    try require(Picker.tabs(accounts: [["id": "main", "vendor": "codex"]], identities: [:], limits: [], hosts: [], sessions: [], scope: "/").first?.name == "main (codex)", "an account always says its vendor")
     try require(["box", "me@box", "10.0.0.2", "fe80::1%en0"].allSatisfy(Picker.host) && !["", "-oProxyCommand=x", "a b", "$(x)", "box;x", "box\n-x"].contains(where: Picker.host), "SSH destinations")
     let config = Picker.ssh(config: "Include conf.d/*\nHost box alias\n  HostName 10.0.0.2\nhost=\"vps\"\nHost *.lan !bad -x\nMatch all\n")
     try require(config.hosts == ["box", "alias", "vps"] && config.includes == ["conf.d/*"], "SSH config hosts")
+}
+
+func homeChecks() throws {
+    func plain(_ lines: [String]) -> [String] { lines.map { $0.replacingOccurrences(of: "\u{1b}\\[[0-9;]*m", with: "", options: .regularExpression) } }
+    func scope(_ name: String) -> Picker.Scope { Picker.Scope(path: "/s/\(name)", name: name, context: "alpha", branch: "main") }
+    let now = Date().timeIntervalSince1970
+    var state = Home.State()
+    state.scopes = ["lab", "ops", "site"].map(scope)
+    state.accounts = ["alpha": [["id": "claude-a", "vendor": "claude"], ["id": "codex-a", "vendor": "codex"]]]
+    state.sessions = [["id": "ses-1", "state": "live", "scope": "/s/site", "account": "claude-a", "started_at": now - 7300, "waiting": true, "tmux": "site", "window": "@1"],
+                      ["id": "ses-2", "state": "live", "scope": "/s/site", "account": "codex-a", "started_at": now - 300, "tmux": "site", "window": "@2"]]
+    var home = Home(machine: "mac", others: ["box"], directory: "/")
+    /// Presses keys and returns what the last one asked for.
+    func type(_ keys: String) -> Home.Action? { Home.keys(keys).map { home.press($0) }.last ?? nil }
+    func screen(_ width: Int = 110, _ height: Int = 20) -> String { plain(home.draw(width: width, height: height)).joined(separator: "\n") }
+    func chosen() -> [String] { home.draw(width: 110, height: 20).flatMap { $0.components(separatedBy: "\u{1b}[1;7;32m").dropFirst() }.map { plain([$0.components(separatedBy: "\u{1b}[0m")[0]])[0].trimmingCharacters(in: .whitespaces) } }
+
+    try require(screen().contains("Reading…") && chosen() == ["mac"], "this machine first, before halcyond answers")
+    home.update(state)
+    try require(screen().contains("● 2") && screen().contains("waiting for you") && screen().contains("+  claude-a"), "scopes and tabs show together: \n\(screen())")
+    for (width, height) in [(110, 20), (84, 12), (60, 10), (24, 6), (10, 3), (300, 80)] {
+        let lines = plain(home.draw(width: width, height: height))
+        try require(lines.count == height && lines.allSatisfy { $0.count == width }, "every line fills \(width) by \(height)")
+    }
+    // Another machine: only Enter connects. Nothing of this machine shows beside it.
+    try require(type("\u{1b}[B\u{1b}[C") == nil && chosen() == ["box"] && screen().contains("Enter opens box") && !screen().contains("site"), "another machine")
+    try require(type("\r") == .machine("box"), "Enter opens another machine")
+    // Machine, scope, tab.
+    try require(type("k\r") == nil && chosen().first?.hasPrefix("site ") == true, "the open scope first: \(chosen())")
+    try require(type("\r") == nil && chosen().first?.contains("waiting for you") == true, "the waiting tab first")
+    try require(type("\r") == .show(group: "site", window: "@1") && type("2") == .show(group: "site", window: "@2") && type("9") == nil, "tabs by Enter and by number")
+    try require(type("n\r") == .open(scope: "/s/site", choice: "account:codex-a"), "n goes to what this scope used last")
+    // Closing asks first, and any other key keeps the tab.
+    try require(type("x") == nil && screen().contains("Close claude-a?") && type("q") == nil && !screen().contains("Close claude-a?"), "closing asks")
+    try require(type("xy") == .close(session: "ses-1"), "y closes")
+    // Find narrows one column; what it found stays chosen.
+    try require(type("\u{1b}/OP") == nil && !screen().contains(" lab ") && type("\r") == nil && screen().contains("╭ ops ") && screen().contains("lab"), "find a scope")
+    try require(type("/zzz") == nil && screen().contains("Nothing matches") && type("\u{1b}") == nil && screen().contains("shell"), "Esc clears find")
+    // An SSH host is checked before anything uses it.
+    try require(type("/another\r") == nil && type("-oProxyCommand=x\r") == nil && screen().contains("is not an SSH host"), "an option is not a host")
+    try require(type("/another\r") == nil && type("me@bok\u{7f}x\r") == .open(scope: "/s/ops", choice: "ssh:me@box"), "a typed host")
+    // Rows keep their place while the owner is choosing.
+    state.sessions.append(["id": "ses-3", "state": "live", "scope": "/s/lab", "account": "codex-a", "started_at": now, "tmux": "lab", "window": "@3"])
+    home.update(state)
+    let names = plain(home.draw(width: 110, height: 20)).compactMap { line in ["site", "lab", "ops"].first { line.contains("│ \($0) ") } }
+    try require(names == ["site", "lab", "ops"] && chosen().count == 1, "scopes keep their order: \(names)")
+    // While halcyond is away the list stays, and says so. Without a list, the other machines are still there.
+    var down = Home.State()
+    down.problem = "halcyond is not running"
+    home.update(down)
+    try require(screen().hasSuffix(" halcyond is not running".padding(toLength: 110, withPad: " ", startingAt: 0)) && screen().contains("● 2"), "a gap keeps the list")
+    var absent = Home(machine: "mac", others: ["box"], directory: "/")
+    absent.update(down)
+    let missing = plain(absent.draw(width: 110, height: 20)).joined(separator: "\n")
+    try require(missing.contains("│ halcyond is not ") && missing.contains("│ box "), "another machine is still there")
+    // Names from folders and branches cannot command the terminal.
+    state.scopes = [Picker.Scope(path: "/s/x", name: "a\u{1b}[2Jb\u{202e}", context: "alpha", branch: "c\u{7}")]
+    home.update(state)
+    try require(!home.draw(width: 110, height: 20).joined().contains("\u{1b}[2J") && !screen().contains("\u{7}") && !screen().contains("\u{202e}"), "names are only text")
+    try require(type("q") == .quit && type("\u{3}") == .quit, "leaving")
+    // The popup over a tab offers only new tabs in its scope.
+    state.scopes = [scope("site")]
+    home = Home(machine: "mac", others: ["box"], directory: "/", scope: "/s/site", only: true)
+    home.update(state)
+    try require(!screen().contains("waiting") && !screen().contains("machines") && type("\r") == .open(scope: "/s/site", choice: "account:codex-a") && type("\u{1b}") == .quit, "new tab popup")
+    try require(Home.keys("\u{1b}[13;2u\u{1b}OA\u{1b}é\r") == [.up, .escape, .text("é"), .enter], "terminal keys")
 }
 
 func engineChecks(_ root: URL) throws {
@@ -700,8 +763,12 @@ func daemonChecks(_ f: Fixture) throws {
     try require(((try f.call("sessions.list")["sessions"] as? [[String: Any]]) ?? []).contains { $0["id"] as? String == session }, "session listed")
     _ = try f.call("session.hook", ["session": session, "event": ["hook_event_name": "Notification", "message": "waiting"]])
     try require(((try f.call("escalations.list")["escalations"] as? [[String: Any]]) ?? []).contains { $0["session"] as? String == session }, "waiting while detached")
+    func bar() throws -> String { try output(["tmux", "-u", "-L", f.tmux, "list-windows", "-a", "-F", "#{E:window-status-format}|#{E:status-right}"]) }
+    let marked = try bar()
+    try require(marked.contains("1 shell #[fg=yellow]●") && marked.contains("● site"), "the bar marks the tab that waits and names its scope: \(marked)")
     _ = try f.call("session.hook", ["session": session, "event": ["hook_event_name": "UserPromptSubmit"]])
     try require(!((try f.call("escalations.list")["escalations"] as? [[String: Any]]) ?? []).contains { $0["session"] as? String == session }, "input clears it")
+    try require(try !bar().contains("●"), "the bar's mark clears too")
     _ = try f.call("session.close", ["session": session])
     try require(((try f.call("sessions.list", ["all": true])["sessions"] as? [[String: Any]]) ?? []).first { $0["id"] as? String == session }?["state"] as? String == "ended", "session ended")
 
@@ -717,7 +784,7 @@ func daemonChecks(_ f: Fixture) throws {
     func windows(_ format: String) throws -> [String] {
         try output(["tmux", "-u", "-L", f.tmux, "list-windows", "-a", "-F", format]).split(separator: "\n").map(String.init)
     }
-    try require(try windows("#{E:status-left}|#{E:status-right}").contains { $0.contains("site · alpha") && $0.contains("a#b@example.invalid · Studio · max") }, "the tab shows its account")
+    try require(try windows("#{E:status-left}|#{E:window-status-format}").contains { $0.contains("site · alpha") && $0.contains("1 claude-a") }, "the tab shows its scope and account")
     try require(try output(["tmux", "-L", f.tmux, "show-options", "-gv", "mouse"]) == "on\n", "agent terminal defaults")
 
     // A second account from one vendor never shares the first one's sign-in.
@@ -819,6 +886,7 @@ let fixture = try Fixture()
 do {
     try digestChecks()
     try pickerChecks()
+    try homeChecks()
     try engineChecks(fixture.root)
     try daemonChecks(fixture)
     fixture.cleanup()

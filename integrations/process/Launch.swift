@@ -83,6 +83,19 @@ extension Platform {
         return pid
     }
 
+    /// Starts a command on this terminal. It stays in this process's group, so the terminal lets it read the keyboard;
+    /// Foundation's launcher gives a child its own.
+    package static func foreground(_ arguments: [String]) throws -> pid_t {
+        var actions = spawnActions(), attributes = spawnAttributes(0)
+        defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
+        #if !os(Linux)
+        for fd: Int32 in [0, 1] { posix_spawn_file_actions_addinherit_np(&actions, fd) }
+        #endif
+        var env = ProcessInfo.processInfo.environment
+        env["TMUX"] = nil
+        return try spawn("/usr/bin/env", arguments, env: env, actions: &actions, attributes: &attributes)
+    }
+
     package static func spawnActions() -> SpawnActions {
         #if os(Linux)
         var actions = SpawnActions()

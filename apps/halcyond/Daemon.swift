@@ -17,8 +17,6 @@ final class Daemon {
     var listener: (any DispatchSourceProtocol)?
     var timer: (any DispatchSourceTimer)?
     var lastHousekeeping = 0.0
-    /// Who each account was signed in as when last asked, for session status lines. Kept in memory only.
-    var identities: [String: String] = [:]
 
     final class Client {
         let fd: Int32

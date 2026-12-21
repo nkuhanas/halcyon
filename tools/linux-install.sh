@@ -57,6 +57,5 @@ systemctl --user start halcyon-tmux.service
 for _ in 1 2 3 4 5 6 7 8 9 10; do "$bin/halcyon" status >/dev/null 2>&1 && break; sleep 0.5; done
 "$bin/halcyon" status | head -3
 echo "installed $version"
-command -v fzf >/dev/null || [ -x "$bin/fzf" ] || echo "fzf is missing: hal cannot show its lists without it"
 [ "$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null)" = yes ] \
     || echo "sessions stop when you log out: run 'sudo loginctl enable-linger $(id -un)' once"

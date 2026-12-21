@@ -33,7 +33,34 @@ extension Checks {
                 try start.write(to: save.appendingPathComponent("mark-\(theme.rawValue).png"))
             }
         }
+        try terminalPalettes()
         print("PASS · embedded title, etching and rail, noninteractive selectors, deterministic still and roll")
+    }
+
+    /// Every theme sets a terminal's text, background, cursor and 16 colours, and each colour `hal` writes with is legible.
+    private static func terminalPalettes() throws {
+        func light(_ hex: String) -> Double {
+            let value = UInt32(hex.dropFirst(), radix: 16)!
+            let weights: [(shift: UInt32, weight: Double)] = [(16, 0.2126), (8, 0.7152), (0, 0.0722)]
+            return weights.reduce(0) { sum, part in
+                let level = Double(value >> part.shift & 0xff) / 255
+                return sum + part.weight * (level <= 0.04045 ? level / 12.92 : pow((level + 0.055) / 1.055, 2.4))
+            }
+        }
+        for theme in DesktopTheme.allCases {
+            let set = theme.terminalPalette.components(separatedBy: "\u{1b}\\").dropLast().map { String($0.dropFirst(2)) }
+            var colour: [String: String] = [:]
+            for entry in set {
+                let parts = entry.components(separatedBy: ";#")
+                colour[parts[0]] = "#" + parts[1]
+            }
+            try expect(colour.count == 19 && colour.values.allSatisfy { $0.count == 7 && $0.hasPrefix("#") }, "terminal palette")
+            let ground = light(colour["11"]!)
+            for name in ["10"] + (1...15).map({ "4;\($0)" }) {
+                let ink = light(colour[name]!)
+                try expect((max(ink, ground) + 0.05) / (min(ink, ground) + 0.05) >= 3, "\(theme) \(name) on the background")
+            }
+        }
     }
 }
 

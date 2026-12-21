@@ -34,18 +34,32 @@ extension Daemon {
             set -g allow-passthrough on
             set -s extended-keys on
             set -s terminal-features[100] "xterm*:extkeys"
-            set -g status-style "bg=default,fg=default"
-            set -g status-left " #{@label}  "
-            set -g status-left-length 60
-            set -g status-right " #{@who}   Ctrl-b  c new tab  n next  d detach "
-            set -g status-right-length 140
             set -g base-index 1
             set -g renumber-windows on
-            setw -g window-status-current-style reverse
             setw -g automatic-rename off
             setw -g allow-rename off
-            bind c display-popup -EE -w 90% -h 60% -T " New tab " "'\(cli)' open --tab"
             source-file -q ~/.tmux.conf
+            # The bar matches the screen `hal` shows. Both use the terminal's 16 colours, which hal sets to the desktop theme.
+            set -g status on
+            set -g status-position top
+            set -g status-justify left
+            set -g status-style "bg=default,fg=white"
+            set -g status-left "#[fg=green]#[bold] #{@label} #[nobold]#[fg=brightblack]│ "
+            set -g status-left-length 60
+            setw -g window-status-separator ""
+            setw -g window-status-style "default"
+            setw -g window-status-current-style "default"
+            setw -g window-status-format " #{window_index} #{window_name} #{?@waiting,#[fg=yellow]● ,}"
+            setw -g window-status-current-format "#[fg=green]#[reverse]#[bold] #{window_index} #{window_name} "
+            set -g status-right "#{?@waits,#[fg=yellow]● #{@waits}   ,}#[fg=brightblack]#{prefix}  c new  d home "
+            set -g status-right-length 80
+            set -g pane-border-style "fg=brightblack"
+            set -g pane-active-border-style "fg=blue"
+            set -g message-style "bg=black,fg=brightwhite"
+            set -g mode-style "bg=blue,fg=black"
+            set -g set-titles on
+            set -g set-titles-string "#{@label}"
+            bind c display-popup -EE -w 90% -h 60% -b rounded -S "fg=blue" -T " new tab " "'\(cli)' open --tab"
             set -g update-environment ""
             set -g set-clipboard on
             set-hook -g session-closed 'run-shell -b "\(halcyond) tmux-closed"'
@@ -137,8 +151,8 @@ extension Daemon {
         #else
         let label = "\(title) · \(context)"
         #endif
-        // The tab always says where it is and whose account it uses. tmux doesn't expand formats inside these values.
-        for (key, value) in ["@halcyon": id, "@scope": scope, "@label": label, "@who": account.flatMap { identities["\(context)/\($0.id)"] } ?? ""] {
+        // The tab says where it is, and its name whose account it uses. tmux doesn't expand formats inside these values.
+        for (key, value) in ["@halcyon": id, "@scope": scope, "@label": label] {
             _ = try? tmux(["set-option", "-w", "-t", window, key, value])
         }
         try engine.ledger.run("""
@@ -184,6 +198,17 @@ extension Daemon {
         return out
     }
 
+    /// Marks the tabs that wait for the owner, and names their scopes in every tab's bar.
+    func markWaiting() {
+        let waiting = Set(allEngines().flatMap { (try? $0.ledger.rows("SELECT session FROM escalations WHERE session IS NOT NULL AND state='open'")) ?? [] }
+            .compactMap { $0["session"]?.text })
+        guard let text = try? tmux(["list-windows", "-a", "-F", "#{window_id} #{@halcyon} #{@scope}"]) else { return }
+        let tabs = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }.filter { $0.count == 3 }
+        let names = Set(tabs.filter { waiting.contains($0[1]) }.map { ScopeName.of(URL(filePath: $0[2])) }).sorted()
+        let marks = tabs.flatMap { ["set-option", "-w", "-t", $0[0], "@waiting", waiting.contains($0[1]) ? "1" : "", ";"] }
+        _ = try? tmux(marks + ["set-option", "-g", "@waits", names.joined(separator: ", ")])
+    }
+
     /// Sessions whose tab is gone have ended.
     func sweepSessions() {
         let live = tabs()
@@ -199,6 +224,7 @@ extension Daemon {
         _ = try? engine.ledger.run("UPDATE sessions SET state='ended', ended_at=? WHERE id=? AND state='live'", [.real(engine.now), .text(id)])
         _ = try? engine.ledger.run("UPDATE escalations SET state='closed' WHERE session=? AND state='open'", [.text(id)])
         _ = try? engine.journal("session.ended", .internal, id)
+        markWaiting()
     }
 
     func archiveSession(_ engine: Engine, _ id: String) {
@@ -223,6 +249,7 @@ extension Daemon {
                                   [event["session_id"].map { .text("\($0)") } ?? .null, event["transcript_path"].map { .text("\($0)") } ?? .null, .text(id)])
         case "UserPromptSubmit":
             try engine.ledger.run("UPDATE escalations SET state='answered', answer='input given', answered_by='session' WHERE session=? AND state='open'", [.text(id)])
+            markWaiting()
         case "Notification":
             let attached = tabs()[id]?.seen ?? false
             let open = try engine.ledger.row("SELECT id FROM escalations WHERE session=? AND state='open'", [.text(id)])
@@ -231,6 +258,7 @@ extension Daemon {
                 _ = try engine.escalate(job: nil, attempt: nil, session: id, kind: "session-waiting",
                                         detail: ["message": event["message"] ?? "waiting for input"], scope: scope, expires: nil)
                 journalActivity(.escalationRaised, level: .warning)
+                markWaiting()
             }
         case "Stop":
             archiveSession(engine, id)

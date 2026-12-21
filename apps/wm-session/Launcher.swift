@@ -52,7 +52,7 @@ package enum LauncherPolicy {
     package static func action(_ route: String, routes: Set<String>, slots: Set<Int>) -> Command? {
         guard routes.contains(route), let command = Command.named(route, slots: slots) else { return nil }
         switch command {
-        case .solo, .fullscreen, .float, .close, .workspace: return command
+        case .solo, .fullscreen, .float, .close, .workspace, .launch(.halcyon): return command
         default: return nil
         }
     }

@@ -193,6 +193,10 @@ func run(_ arguments: [String]) throws -> Int32 {
 do {
     // `hal` is this program under its short name: `halcyon open`.
     let short = URL(filePath: CommandLine.arguments[0]).lastPathComponent == "hal"
+    // A window the window manager opens has a short path, without tmux.
+    let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+    let more = [NSHomeDirectory() + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"].filter { !path.split(separator: ":").contains(Substring($0)) }
+    setenv("PATH", ([path] + more).joined(separator: ":"), 1)
     exit(try run((short ? ["open"] : []) + CommandLine.arguments.dropFirst()))
 } catch is Usage {
     FileHandle.standardError.write(Data(usage.utf8))

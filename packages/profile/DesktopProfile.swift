@@ -74,7 +74,7 @@ package struct DesktopProfile: Codable, Equatable, Sendable {
     /// to them. The WM checks it knows each one.
     package var routes: Set<String> {
         var result: Set<String> = ["window.solo", "window.fullscreen", "window.float", "window.close",
-                                   "app.ghostty", "app.yazi", "app.obsidian", "launcher.search", "launcher.windows"]
+                                   "app.ghostty", "app.yazi", "app.halcyon", "app.obsidian", "launcher.search", "launcher.windows"]
         for side in ["left", "down", "up", "right"] {
             result.formUnion(["focus.\(side)", "move.\(side)", "nudge.\(side)"])
         }
