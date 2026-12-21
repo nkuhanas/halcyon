@@ -361,6 +361,7 @@ extension WindowSession {
                 print("Recovery · \(counters.resumed) continued · \(counters.restored) kept previous workspace · "
                       + "\(counters.constrainedArrivals) constrained arrivals floated")
                 if let fitted = counters.fittedSplits { print("Adjusted splits · \(fitted)") }
+                if let kept = counters.keptTiles { print("Tiles left at the app's own size · \(kept)") }
                 if let issue = counters.lastIssue { print("Last frame issue · \(issue.rawValue)") }
             }
         }

@@ -193,6 +193,7 @@ package final class Transactions {
         package fileprivate(set) var heldSends: Int?
         package fileprivate(set) var constrainedArrivals = 0
         package fileprivate(set) var fittedSplits: Int?
+        package fileprivate(set) var keptTiles: Int?
         package fileprivate(set) var observedSplit: Bool?
         package fileprivate(set) var deferred: Int?
         package fileprivate(set) var gaps: [NativeLedger.Gap]?
@@ -547,7 +548,7 @@ package final class Transactions {
         if history.start == nil { history.start = before }
         try check()
         let start = Clock.now
-        let proposal = try desk.prepare(change, given: before, beforeRedirection: history.original)
+        var proposal = try desk.prepare(change, given: before, beforeRedirection: history.original)
         // A fresh AX + WindowServer cut is the only source of current
         // positions. Do not send an already issued, identical effect twice.
         let work = proposal.writes.filter { remaining[$0.window] != nil || !history.repeating($0) }
@@ -599,7 +600,19 @@ package final class Transactions {
         try check()
         var confirm: [ManagedWindow: PlacementRequest] = [:]
         for p in proposal.placements where history.sent[p.window] != nil { confirm[p.window] = p }
-        let after = try port.read(required, confirming: confirm, checking: check)
+        let after: FrameSample
+        do {
+            after = try port.read(required, confirming: confirm, checking: check)
+        } catch let issue as TrialError where issue == .sizeMismatch || issue == .frameMismatch {
+            // Accept a tile that holds its own shape only when nothing is left to move.
+            guard stream == nil, let seen = try? stableCut(before, current: current), desk.keep(proposal, seen)
+            else { throw issue }
+            proposal = try desk.prepare(change, given: seen, beforeRedirection: history.original)
+            guard proposal.writes.isEmpty else { throw issue }
+            after = try port.read(required, confirming: [:], checking: check)
+            recovery.lastIssue = issue
+            recovery.keptTiles = (recovery.keptTiles ?? 0) + 1
+        }
         try port.authorized()
         try check()
         try desk.commit(proposal, observed: after)

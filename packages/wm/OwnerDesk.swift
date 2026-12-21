@@ -49,6 +49,7 @@ package struct PendingLayout: Sendable {
     fileprivate let priorSequence: UInt64
     fileprivate let input: FrameSample
     fileprivate let proposed: OwnerDesk
+    fileprivate let tiles: [ManagedWindow: Rect]
     package let placements: [PlacementRequest]
     package let attention: ManagedWindow?
     package var writes: [PlacementRequest] {
@@ -63,6 +64,7 @@ package struct OwnerDesk: Sendable {
     package internal(set) var layout: LayoutState
     package let screens: [Screen]
     package internal(set) var floatFrames: [ManagedWindow: Rect] = [:]
+    private var kept: [ManagedWindow: (tile: Rect, frame: Rect)] = [:]
     package private(set) var lastSequence: UInt64 = 0
     private var lastTick: UInt64 = 0
 
@@ -202,6 +204,7 @@ package struct OwnerDesk: Sendable {
                 guard let id = home(w) else { throw WMFailure.identityChanged }
                 try next.advance(.remove(w, id), tick: input.tick)
                 next.floatFrames[w] = nil
+                next.kept[w] = nil
             }
         case .arrived(let w, let n, let hint, let floating, let share):
             let slot = Slot.id(n)
@@ -225,6 +228,7 @@ package struct OwnerDesk: Sendable {
             attention = try next.perform(intent, input)
         }
         var placements: [PlacementRequest] = []
+        var tiles: [ManagedWindow: Rect] = [:]
         try next.layout.forEachPlacement { p, _ in
             guard let from = input.frames[p.window], let panel = screens.first(where: { $0.panel.id == p.display }),
                   let pixels = p.frame else { throw WMFailure.incomplete }
@@ -252,7 +256,14 @@ package struct OwnerDesk: Sendable {
                 desired = try next.floatingFrame(free, for: p.window, on: panel.panel)
                 next.floatFrames[p.window] = desired
             } else {
-                desired = panel.points(pixels)
+                let tile = panel.points(pixels)
+                tiles[p.window] = tile
+                if let own = next.kept[p.window], own.tile == tile,
+                   abs(own.frame.width - from.width) <= 1, abs(own.frame.height - from.height) <= 1 {
+                    desired = from.offset(x: own.frame.x, y: own.frame.y)
+                } else {
+                    desired = tile
+                }
             }
             guard desired.valid else { throw WMFailure.refused }
             placements.append(PlacementRequest(window: p.window, expected: from, desired: desired, visible: p.visible))
@@ -260,7 +271,7 @@ package struct OwnerDesk: Sendable {
         // Hide outgoing windows first. Stable ordering also makes compensation
         // and fault injection independent of dictionary iteration.
         placements.sort { ($0.visible ? 1 : 0, $0.window.alias) < ($1.visible ? 1 : 0, $1.window.alias) }
-        return PendingLayout(base: layout, priorSequence: lastSequence, input: input, proposed: next,
+        return PendingLayout(base: layout, priorSequence: lastSequence, input: input, proposed: next, tiles: tiles,
                              placements: placements, attention: attention)
     }
 
@@ -331,6 +342,24 @@ package struct OwnerDesk: Sendable {
         case .workspace, .window, .close, .launch, .open, .terminal, .launcher: throw WMFailure.unsupported
         }
         return selection
+    }
+
+    // An app can hold its window to a shape, such as 16:9 for a video. A member that stayed inside
+    // the tile it was asked to fill keeps that size there until its tile or its own size changes.
+    // A new window is not a member yet. Its own admission decides between a tile and a float.
+    package mutating func keep(_ plan: PendingLayout, _ observed: FrameSample) -> Bool {
+        var refused: [ManagedWindow: (tile: Rect, frame: Rect)] = [:]
+        for p in plan.placements where p.visible {
+            guard let frame = observed.frames[p.window] else { return false }
+            if p.verified(frame, screens: screens) { continue }
+            guard let tile = plan.tiles[p.window], home(p.window) != nil,
+                  frame.width >= 120, frame.height >= 80,
+                  frame.x >= tile.x - 1, frame.y >= tile.y - 1,
+                  frame.right <= tile.right + 1, frame.bottom <= tile.bottom + 1 else { return false }
+            refused[p.window] = (tile, frame)
+        }
+        kept.merge(refused) { $1 }
+        return !refused.isEmpty
     }
 
     package mutating func commit(_ plan: PendingLayout, observed: FrameSample) throws {

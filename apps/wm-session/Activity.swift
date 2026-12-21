@@ -45,6 +45,7 @@ enum WMDiagnostics {
         if restored > 0 { Activity.record(.warning, .restored, reason, count: restored) }
         let adjusted = current.constrainedArrivals - (prior?.recovery?.constrainedArrivals ?? 0)
             + (current.fittedSplits ?? 0) - (prior?.recovery?.fittedSplits ?? 0)
+            + (current.keptTiles ?? 0) - (prior?.recovery?.keptTiles ?? 0)
         if adjusted > 0 { Activity.record(.info, .adjusted, reason, count: adjusted) }
         let resumed = current.resumed - (prior?.recovery?.resumed ?? 0)
         if resumed > 0 { Activity.record(.info, .recovered, reason, count: resumed) }

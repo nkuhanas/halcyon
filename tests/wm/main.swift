@@ -47,6 +47,7 @@ do {
     try checkTimeoutRecovery()
     try checkConstrainedArrival()
     try checkSiblingFit()
+    try checkKeptShape()
     try checkWindowJoin()
     try checkFreshWindows()
     try checkFloatingOrder()

@@ -91,11 +91,11 @@ func checkSiblingFit() throws {
         }
     }
     try unsafeFit()
-    print("PASS · 24 constrained sibling splits, 16 constrained newcomer splits, placement on 10 and 18, round-trip navigation and 8 unsafe cuts")
+    print("PASS · 24 constrained sibling splits, 16 constrained newcomer splits, placement on 10 and 18, round-trip navigation and 7 unsafe cuts")
 }
 
 private func unsafeFit() throws {
-    enum Fault: CaseIterable { case torn, lost, moved, small, crossAxis, changedArrival, timeout, correction }
+    enum Fault: CaseIterable { case torn, lost, moved, crossAxis, changedArrival, timeout, correction }
     for fault in Fault.allCases {
         let (tx, sink, old, new) = try exercise()
         try tx.apply(.acquire)
@@ -104,7 +104,10 @@ private func unsafeFit() throws {
         sink.onRead = { [unowned sink] confirming in
             count += 1
             if !confirming {
-                if fault == .torn && count == 4 { sink.frames[old] = stored }
+                // Still moving: no two reads in a row agree.
+                if fault == .torn && count > 2 {
+                    sink.frames[old] = count % 2 == 0 ? stored : Rect(stored.x, stored.y, 940, stored.height)
+                }
                 if fault == .lost && count > 2 { sink.frames[old] = nil }
                 return
             }
@@ -114,9 +117,8 @@ private func unsafeFit() throws {
                 if fault == .correction { throw TrialError.sizeMismatch }
                 return
             }
-            let width = fault == .small ? 400 : 940
             sink.frames[old] = Rect(target.x + (fault == .moved ? 30 : 0), target.y,
-                                    width, target.height - (fault == .crossAxis ? 50 : 0))
+                                    940, target.height - (fault == .crossAxis ? 50 : 0))
             if fault == .changedArrival { sink.frames[new] = Rect(800, 70, 400, 300) }
             throw fault == .timeout ? TrialError.writeTimeout : TrialError.sizeMismatch
         }
