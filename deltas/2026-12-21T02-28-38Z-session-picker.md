@@ -1,0 +1,21 @@
+# Pick a scope and an account, then start
+
+- **Status:** applied
+- **Owner decision:** 2026-12-20. The owner described the need: "its annoying to swap accounts and contexts. Likely the remediation is the halcyon cli tool, i just call it, it lets me select a machine (optional, default to current/this macbook), a scope, and the account I want to use, so then that terminal-first flow replaces me essentially just sshing, cd'ing, then running `claude`/`codex` and having to see wtf account im on". The owner then said `halcyon` itself is the full suite's command, and is open to suggestions for this one's name
+- **Authority:** the owner
+- **Base revision:** f4e9aaf26a020eb62ad7f059198b2597b9637cc4
+- **What:** extends [D57](HAL-DELTA-0036.md) stage 3, sessions.
+  - `halcyon open` with no scope lists live sessions and scopes, then the accounts of that scope's Context. The scope you are in and the account it used last come first. Naming a scope works as before.
+  - Each account shows who is signed in, asked from the vendor's own tool: `claude auth status` and Codex's `account/read`. Halcyon still reads no credential.
+  - Every session's status line shows its scope, Context, account and that sign-in.
+  - An account name that doesn't exist, or belongs to another agent, is refused. Before, the first account was used without a word. An account named alone decides the agent.
+  - `halcyon account add` gives a second account from one vendor its own folder. Before, it shared the first account's sign-in unless `--home` was given.
+  - The Halcyon tmux server turns on the mouse, extended keys, focus events, passthrough and a longer history. The owner's `~/.tmux.conf` still overrides these.
+- **Why:** choosing the Context and account by hand is slow, and nothing said which account was in use
+- **Effects:**
+  - **Dependency:** picking needs `fzf`. Naming a scope doesn't.
+  - **Privacy:** the signed-in address is shown in the picker and the session's status line, and kept in halcyond's memory. It is not written to the ledger or the logs.
+  - **Limit:** the status line shows the sign-in as last checked. Signing in to another account inside a session doesn't change it until the next check.
+- **Evidence:** `halcyon-operations-check` covers both lists, both sign-in reports, refused accounts, the status line and the second account's folder. The picker was also driven through a real terminal with `fzf` and tmux in a temporary home, with fixture agents: open, detach, return and back out
+- **Open:** the command's short name. Choosing a machine waits for a second machine running Halcyon
+- **Rollback:** revert this commit and run `tools/operations.sh install`

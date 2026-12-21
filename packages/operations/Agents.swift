@@ -98,6 +98,10 @@ package enum CodexWire {
         jsonText(["id": id, "method": method, "params": params]) + "\n"
     }
 
+    package static func initialize(_ id: Int) -> String {
+        request(id, "initialize", ["clientInfo": ["name": "halcyon", "title": "Halcyon", "version": "1"]])
+    }
+
     package static func notification(_ method: String, _ params: [String: Any] = [:]) -> String {
         jsonText(["method": method, "params": params]) + "\n"
     }

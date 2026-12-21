@@ -221,6 +221,7 @@ Every adapter maps to one internal interface: start or resume a session, prompt,
 The desktop environment would reuse the allocation leases and attention tickets in [packages/delegation](../../../packages/delegation/Authority.swift). Its identity fields `project`, `task` and `attempt` map to scope, job and attempt.
 
 **Sessions** replace `rwork`. `halcyon open <machine> <scope> [--agent claude|codex|gemini|opencode|shell]` creates or reuses a session and creates no job:
+- **Choosing:** with no scope, it lists live sessions and scopes, then the accounts of that scope's Context with who is signed in to each. Built on this Mac; the machine choice waits for a second one. An unknown account is refused, never replaced by another.
 - **Where it runs:** a tmux window on the machine's own server, `tmux -L halcyon`, at the scope root, with the account home set. The session records its scope, account and the agent's own session ID.
 - **Attaching:** the Mac opens Ghostty attached through `ssh -t`. A session on the Mac itself needs no SSH. Detaching leaves the agent running, and `halcyon sessions` lists sessions to reattach.
 - **State:** comes from pane liveness and from hooks set for each launch. For Claude, these are `--settings` hooks that call `halcyond hook`. Halcyon never edits the owner's global agent settings. A session waiting for input while detached raises an escalation.

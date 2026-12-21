@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Operations
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
@@ -62,6 +63,42 @@ enum System {
         task.waitUntilExit()
         return Output(status: task.terminationStatus, out: String(decoding: data, as: UTF8.self),
                       err: (try? String(contentsOf: errors, encoding: .utf8)) ?? "")
+    }
+
+    /// Asks a Codex app-server which account it uses. It answers only while its input stays open, so this holds it open,
+    /// for at most 10 seconds.
+    static func codexAccount(_ command: [String], env: [String: String]) throws -> [String: Any] {
+        let task = Process(), input = Pipe(), output = Pipe()
+        task.executableURL = URL(filePath: "/usr/bin/env")
+        task.arguments = command
+        task.environment = env
+        task.standardInput = input
+        task.standardOutput = output
+        task.standardError = FileHandle.nullDevice
+        // A codex that exits at once must not take halcyond with it.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        try task.run()
+        let pid = task.processIdentifier
+        let limit = DispatchWorkItem { kill(pid, SIGKILL) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: limit)
+        defer {
+            limit.cancel()
+            try? input.fileHandleForWriting.close()
+            task.terminate()
+            task.waitUntilExit()
+        }
+        let messages = CodexWire.initialize(1) + CodexWire.notification("initialized") + CodexWire.request(2, "account/read", [:])
+        try input.fileHandleForWriting.write(contentsOf: Data(messages.utf8))
+        var buffer = Data()
+        while case let data = output.fileHandleForReading.availableData, !data.isEmpty {
+            buffer.append(data)
+            while let end = buffer.firstIndex(of: 0x0A) {
+                let reply = jsonObject(String(decoding: buffer[..<end], as: UTF8.self))
+                buffer.removeSubrange(...end)
+                if (reply["id"] as? NSNumber)?.intValue == 2 { return (reply["result"] as? [String: Any])?["account"] as? [String: Any] ?? [:] }
+            }
+        }
+        throw Failure("codex did not report its account")
     }
 
     /// Runs a command and returns its output, or throws its error output.

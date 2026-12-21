@@ -11,30 +11,48 @@ extension Daemon {
         return try System.check(["tmux", "-L", System.tmuxSocket, "-f", tmuxConf.path] + arguments)
     }
 
-    /// The owner's own tmux settings, then Halcyon's: no environment flows in from attaching clients.
+    /// Defaults an agent's terminal needs, the owner's own tmux settings, then Halcyon's: no environment flows in from
+    /// attaching clients. A running server rereads the file when it changes.
     func writeTmuxConf() throws {
         let text = """
-            # Written by halcyond. The owner's settings first, then Halcyon's invariants.
+            # Written by halcyond. Defaults for agent sessions, the owner's settings, then Halcyon's invariants.
+            set -g mouse on
+            set -g history-limit 50000
+            set -g focus-events on
+            set -g allow-passthrough on
+            set -s extended-keys on
+            set -s terminal-features[100] "xterm*:extkeys"
+            set -g status-style "bg=default,fg=default"
+            set -g status-left-length 100
+            set -g status-right " Ctrl-b d to leave it running "
             source-file -q ~/.tmux.conf
             set -g update-environment ""
             set -g set-clipboard on
             set-hook -g session-closed 'run-shell -b "\(halcyond) tmux-closed #{hook_session_name}"'
 
             """
-        if (try? String(contentsOf: tmuxConf, encoding: .utf8)) != text { try text.write(to: tmuxConf, atomically: true, encoding: .utf8) }
+        guard (try? String(contentsOf: tmuxConf, encoding: .utf8)) != text else { return }
+        try text.write(to: tmuxConf, atomically: true, encoding: .utf8)
+        _ = try? System.run(["tmux", "-L", System.tmuxSocket, "source-file", tmuxConf.path])
     }
 
     func openSession(_ params: [String: Any], _ principal: Principal) throws -> [String: Any] {
         let (scope, context) = try resolve(params["scope"] as? String)
         let engine = try engine(context)
         try authorize(principal, .open, engine, scope: scope)
-        let agent = params["agent"] as? String ?? "claude"
+        let named = params["account"] as? String
+        let agent = try params["agent"] as? String ?? named.map { id in
+            guard let match = accounts(context).first(where: { $0.id == id }) else { throw Failure("Context \(context) has no account \(id)") }
+            return match.vendor
+        } ?? "claude"
         guard ["claude", "codex", "shell"].contains(agent) else { throw Failure("agent is claude, codex or shell") }
         var account: Account?
         if agent != "shell" {
             let candidates = accounts(context).filter { $0.vendor == agent }
-            account = (params["account"] as? String).flatMap { id in candidates.first { $0.id == id } } ?? candidates.first
-            guard account != nil else { throw Failure("Context \(context) has no \(agent) account. Add one with `halcyon account add`") }
+            account = candidates.first { named == nil || $0.id == named }
+            guard account != nil else {
+                throw Failure("Context \(context) has no \(agent) account\(named.map { " \($0)" } ?? ""). See `halcyon account list`")
+            }
         }
         let id = newID("ses")
         let dir = try FileManager.default.folder(folder(context, session: id))
@@ -64,6 +82,10 @@ extension Daemon {
         }
         let flags = env.sorted { $0.key < $1.key }.flatMap { ["-e", "\($0.key)=\($0.value)"] }
         _ = try tmux(["new-session", "-d", "-s", id, "-c", scope] + flags + ["--"] + command)
+        // The session always says where it is and whose account it uses. tmux expands # and % in this text.
+        let label = [URL(filePath: scope).lastPathComponent, context, account?.id ?? agent, account.flatMap { identities["\(context)/\($0.id)"] }]
+            .compactMap { $0 }.joined(separator: " · ").replacingOccurrences(of: "#", with: "##").replacingOccurrences(of: "%", with: "%%")
+        _ = try? tmux(["set-option", "-t", "=\(id):", "status-left", " \(label)  "])
         try engine.ledger.run("""
             INSERT INTO sessions(id,scope,account,agent,tmux,state,started_at,principal) VALUES(?,?,?,?,?,?,?,?)
             """, [.text(id), .text(scope), account.map { .text($0.id) } ?? .null, .text(agent), .text(id), .text("live"),

@@ -59,6 +59,12 @@ func shell(_ arguments: [String], cwd: String) {
 }
 
 func fakeClaude() -> Never {
+    if CommandLine.arguments.dropFirst(2).first == "auth" {
+        say(["loggedIn": true, "authMethod": "claude.ai", "email": "a#b@example.invalid", "orgName": "Studio", "subscriptionType": "max"])
+        exit(0)
+    }
+    // A session's terminal: stay open, as the real one does.
+    if CommandLine.arguments.contains("--settings"), !CommandLine.arguments.contains("stream-json") { while true { sleep(60) } }
     var prompt = ""
     while let line = readLine() {
         let message = jsonObject(line)
@@ -165,6 +171,27 @@ func fakeCodex() -> Never {
 }
 
 // MARK: Engine checks
+
+func pickerChecks() throws {
+    let scopes = ["site", "ops", "lab"].map { Picker.Scope(path: "/s/\($0)", name: $0, context: $0 == "lab" ? "beta" : "alpha", branch: "main") }
+    let sessions: [[String: Any]] = [
+        ["id": "ses-1", "state": "live", "scope": "/s/site", "account": "claude-a", "agent": "claude", "started_at": 400.0, "waiting": true, "attached": false],
+        ["id": "ses-2", "state": "ended", "scope": "/s/ops", "account": "codex-a", "agent": "codex", "started_at": 300.0],
+        ["id": "ses-3", "state": "ended", "scope": "/s/ops", "account": NSNull(), "agent": "shell", "started_at": 200.0]]
+    func keys(_ directory: String) -> [String] { Picker.openings(scopes: scopes, sessions: sessions, directory: directory, now: 1000).map(\.key) }
+    try require(keys("/") == ["ses-1", "/s/site", "/s/ops", "/s/lab"], "live sessions, then recent scopes")
+    try require(keys("/s/lab/deep") == ["/s/lab", "ses-1", "/s/site", "/s/ops"] && keys("/s/labs").first == "ses-1", "the scope you are in comes first")
+    try require(Picker.openings(scopes: [], sessions: sessions, directory: "/", now: 1000).first?.columns == ["●", "site", "claude-a", "waiting for you, started 10m ago"], "live session row")
+    let accounts: [[String: Any]] = [["id": "claude-a", "vendor": "claude"], ["id": "codex-a", "vendor": "codex"]]
+    let limits: [[String: Any]] = [["account": "claude-a", "window": "five-hour", "used": 23.4, "state": "available", "stale": false],
+                                   ["account": "codex-a", "window": "weekly", "used": 90.0, "state": "available", "stale": true]]
+    let rows = Picker.accounts(accounts, identities: ["claude-a": "a@example.invalid · max"], limits: limits, sessions: sessions, scope: "/s/ops")
+    try require(rows.map(\.key) == ["codex-a", "claude-a", "shell"], "the account used last comes first")
+    try require(rows[1].columns == ["claude-a", "claude", "a@example.invalid · max", "five-hour 23% used"] && rows[0].columns[2...] == ["sign-in unknown", ""],
+                "account row, without stale limits")
+    let odd = [("/s/k", "a\tb", "main"), ("/s/l", "d", "x")].map { Picker.Scope(path: $0.0, name: $0.1, context: "c", branch: $0.2) }
+    try require(Picker.menu(Picker.openings(scopes: odd, sessions: [], directory: "/", now: 0)) == "/s/k\t   a b  c  main\n/s/l\t   d    c  x   \n", "menu text")
+}
 
 func engineChecks(_ root: URL) throws {
     // Cron and its zone.
@@ -420,6 +447,18 @@ let git: GitRunner = { arguments, directory in
     return String(decoding: data, as: UTF8.self)
 }
 
+func output(_ arguments: [String]) throws -> String {
+    let task = Process(), pipe = Pipe()
+    task.executableURL = URL(filePath: "/usr/bin/env")
+    task.arguments = arguments
+    task.standardOutput = pipe
+    try task.run()
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    task.waitUntilExit()
+    guard task.terminationStatus == 0 else { throw Failure(description: "\(arguments.first ?? "") failed") }
+    return String(decoding: data, as: UTF8.self)
+}
+
 func daemonChecks(_ f: Fixture) throws {
     let machine = f.machine
     try ScopeRegistry.create("alpha", machine)
@@ -598,6 +637,27 @@ func daemonChecks(_ f: Fixture) throws {
     _ = try f.call("session.close", ["session": session])
     try require(((try f.call("sessions.list", ["all": true])["sessions"] as? [[String: Any]]) ?? []).first { $0["id"] as? String == session }?["state"] as? String == "ended", "session ended")
 
+    // Accounts: who is signed in, a named account or none, and a label in the terminal.
+    let claude = try f.call("account.status", ["context": "alpha", "account": "claude-a"])
+    try require(claude["signedIn"] as? Bool == true && claude["identity"] as? String == "a#b@example.invalid · Studio · max", "Claude identity")
+    try require(try f.call("account.status", ["context": "alpha", "account": "codex-a"])["identity"] as? String == "fixture · plus", "Codex identity")
+    try require((try? f.call("session.open", ["scope": "site", "account": "claude-typo"])) == nil, "an unknown account opens nothing")
+    try require((try? f.call("session.open", ["scope": "site", "agent": "codex", "account": "claude-a"])) == nil, "an account of another vendor opens nothing")
+    let named = try f.call("session.open", ["scope": "site", "account": "claude-a"])["session"] as? String ?? ""
+    let entry = (try f.call("sessions.list")["sessions"] as? [[String: Any]])?.first { $0["id"] as? String == named }
+    try require(entry?["agent"] as? String == "claude" && entry?["account"] as? String == "claude-a", "the account decides the agent")
+    let label = try output(["tmux", "-u", "-L", f.tmux, "display-message", "-p", "-t", "=\(named):", "#{T:status-left}"])
+    try require(label.contains("site · alpha · claude-a · a#b@example.invalid"), "session label: \(label)")
+    try require(try output(["tmux", "-L", f.tmux, "show-options", "-gv", "mouse"]) == "on\n", "agent terminal defaults")
+    _ = try f.call("session.close", ["session": named])
+    // A second account from one vendor never shares the first one's sign-in.
+    let cli = URL(filePath: f.halcyond).deletingLastPathComponent().appending(path: "halcyon").path
+    _ = try output([cli, "account", "add", "beta", "claude-c", "--vendor", "claude", "--kind", "subscription"])
+    let added = (try ScopeRegistry.settings("beta", machine)["accounts"] as? [[String: Any]])?.last
+    let own = machine.settings.appending(path: "accounts/beta/claude-c").path
+    try require(added?["id"] as? String == "claude-c" && (added?["home"] as? String).map { URL(filePath: $0).path } == own
+                && FileManager.default.fileExists(atPath: own), "own folder for a second account")
+
     // Snapshot and restore: the generation goes up; another machine's snapshot is history only.
     let snapshot = try f.call("snapshot")["path"] as? String ?? ""
     let generation = ((try f.call("status")["contexts"] as? [String: Any])?["alpha"] as? [String: Any])?["generation"] as? Int ?? 0
@@ -635,6 +695,7 @@ default: break
 
 let fixture = try Fixture()
 do {
+    try pickerChecks()
     try engineChecks(fixture.root)
     try daemonChecks(fixture)
     fixture.cleanup()

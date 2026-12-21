@@ -89,7 +89,7 @@ final class Runner {
             try? stdin?.close()
             stdin = nil
         } else {
-            write(CodexWire.request(1, "initialize", ["clientInfo": ["name": "halcyon", "title": "Halcyon", "version": "1"]]))
+            write(CodexWire.initialize(1))
         }
     }
 

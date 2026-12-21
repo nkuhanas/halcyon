@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import Operations
 import Scopes
+import Synchronization
 
 // Operations commands: jobs, sessions, escalations, responsibilities, policy, delegations, capacity,
 // accounts, evidence and snapshots, all through this machine's halcyond.
@@ -23,7 +24,8 @@ let operationsUsage = """
            halcyon capacity · halcyon capacity set <context> [--five-hour <70>] [--weekly <80>] [--switching on|off]
            halcyon account add <context> <id> --vendor claude|codex --kind subscription|api-key [--home <path>] [--no-background]
            halcyon account list · halcyon account status <context> <id> · halcyon account login <context> <id>
-           halcyon open <scope> [--agent claude|codex|shell] [--account <id>] [--detach]
+           halcyon open [<scope>] [--agent claude|codex|shell] [--account <id>] [--detach]
+                       (with no scope: pick a live session, or a scope and an account)
            halcyon sessions [--all] · halcyon attach <session> · halcyon close <session>
            halcyon evidence <job|attempt|session> | --since <1d> · halcyon snapshot [--to <folder>]
     Agents enrolled with a delegation pass --key-file <path> or set HALCYON_KEY_FILE.
@@ -90,6 +92,70 @@ func attach(_ session: String) -> Never {
 func exec(_ arguments: [String]) {
     let argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
     execvp(arguments[0], argv)
+}
+
+private let identities = Mutex<[String: String]>([:])
+
+/// Shows choices in fzf and returns the chosen key, or nil when the owner backs out.
+func choose(_ choices: [Picker.Choice], _ prompt: String) throws -> String? {
+    // Foundation's Process gives a child its own process group, and the terminal stops a background group that reads from it.
+    let input = Pipe(), output = Pipe()
+    var actions: posix_spawn_file_actions_t?, attributes: posix_spawnattr_t?, pid: pid_t = 0
+    posix_spawn_file_actions_init(&actions)
+    posix_spawnattr_init(&attributes)
+    defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
+    posix_spawn_file_actions_adddup2(&actions, input.fileHandleForReading.fileDescriptor, 0)
+    posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, 1)
+    posix_spawn_file_actions_addinherit_np(&actions, 2)
+    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
+    let words = ["fzf", "--delimiter=\t", "--with-nth=2..", "--no-multi", "--tiebreak=index", "--layout=reverse", "--height=~50%", "--prompt=\(prompt) › "]
+    var arguments: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
+    defer { arguments.forEach { free($0) } }
+    guard posix_spawnp(&pid, "fzf", &actions, &attributes, &arguments, environ) == 0 else {
+        throw ScopeError("picking needs fzf. Install it, or name a scope: halcyon open <scope>")
+    }
+    try input.fileHandleForReading.close()
+    try output.fileHandleForWriting.close()
+    input.fileHandleForWriting.write(Data(Picker.menu(choices).utf8))
+    try input.fileHandleForWriting.close()
+    let line = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    var status: Int32 = 0
+    while waitpid(pid, &status, 0) < 0, errno == EINTR {}
+    return status == 0 ? line.split(separator: "\t").first.map(String.init) : nil
+}
+
+/// Picks a live session to return to, or a scope and an account. nil when the owner backs out.
+func pick(_ machine: ScopeMachine, key: String?) throws -> (session: String?, params: [String: Any])? {
+    let status = try call(machine, "status", [:], key: key)
+    let sessions = try call(machine, "sessions.list", ["all": true], key: key)["sessions"] as? [[String: Any]] ?? []
+    let contexts = (status["contexts"] as? [String: [String: Any]] ?? [:]).mapValues { $0["accounts"] as? [[String: Any]] ?? [] }
+    let scopes = ScopeDiscovery.scan(machine, contexts: try ScopeRegistry.contexts(machine)).compactMap { scope -> Picker.Scope? in
+        guard scope.exists, let context = scope.context else { return nil }
+        return Picker.Scope(path: ScopeRegistry.canonical(scope.path), name: scope.name, context: context, branch: scope.branch ?? "—")
+    }
+    // Asking each vendor who is signed in takes a moment, so it runs while the owner picks the scope.
+    let lookup = DispatchGroup()
+    for (context, accounts) in contexts {
+        for id in accounts.compactMap({ $0["id"] as? String }) {
+            DispatchQueue.global().async(group: lookup) {
+                let reply = try? call(machine, "account.status", ["context": context, "account": id], key: key)
+                let text = reply.map { $0["signedIn"] as? Bool == true ? $0["identity"] as? String ?? "signed in" : "not signed in" }
+                identities.withLock { $0["\(context)/\(id)"] = text }
+            }
+        }
+    }
+    let directory = ScopeRegistry.canonical(folder("."))
+    guard let chosen = try choose(Picker.openings(scopes: scopes, sessions: sessions, directory: directory, now: Date().timeIntervalSince1970),
+                                  machine.hostname) else { return nil }
+    guard let scope = scopes.first(where: { $0.path == chosen }) else { return (chosen, [:]) }
+    lookup.wait()
+    let known = identities.withLock { $0 }.reduce(into: [String: String]()) { out, entry in
+        if entry.key.hasPrefix(scope.context + "/") { out[String(entry.key.dropFirst(scope.context.count + 1))] = entry.value }
+    }
+    let limits = (status["limits"] as? [[String: Any]] ?? []).filter { $0["context"] as? String == scope.context }
+    guard let account = try choose(Picker.accounts(contexts[scope.context] ?? [], identities: known, limits: limits, sessions: sessions, scope: scope.path),
+                                   "\(scope.name) · \(scope.context)") else { return nil }
+    return (nil, ["scope": scope.path].merging(account == Picker.shell ? ["agent": account] : ["account": account]) { $1 })
 }
 
 func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home: String) throws -> Int32? {
@@ -292,15 +358,24 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         guard args.count == 4, let vendor, let kind else { throw Usage() }
         guard Account.vendors.contains(vendor), Account.kinds.contains(kind) else { throw ScopeError("vendor is claude or codex; kind is subscription or api-key") }
         guard ScopeName.valid(args[3], limit: 32) else { throw ScopeError("an account ID is up to 32 lowercase letters, digits and hyphens") }
+        // One sign-in lives in each folder. When another account has the vendor's default one, this account gets its own.
+        let taken = try ScopeRegistry.contexts(machine).keys.contains { id in
+            (try ScopeRegistry.settings(id, machine)["accounts"] as? [[String: Any]] ?? []).contains { $0["vendor"] as? String == vendor && $0["home"] == nil }
+        }
+        let own = machine.settings.appending(path: "accounts/\(args[2])/\(args[3])", directoryHint: .isDirectory)
+        let place = path ?? (taken ? own.path : nil)
         try ScopeRegistry.update(args[2], "accounts", machine) { old in
             var accounts = old as? [[String: Any]] ?? []
             guard !accounts.contains(where: { $0["id"] as? String == args[3] }) else { throw ScopeError("account \(args[3]) exists") }
             var entry: [String: Any] = ["id": args[3], "vendor": vendor, "kind": kind, "background": background]
-            if let path { entry["home"] = path }
+            if let place { entry["home"] = place }
             accounts.append(entry)
             return accounts
         }
-        print("Added \(args[3]) to \(args[2])\(path == nil ? ", using the vendor's default home" : "")")
+        if path == nil, taken {
+            try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        print("Added \(args[3]) to \(args[2]), in \(place ?? "the vendor's default folder"). Sign in with `halcyon account login \(args[2]) \(args[3])`")
     case ("account", "list"):
         var rows = [["CONTEXT", "ACCOUNT", "VENDOR", "KIND", "BACKGROUND", "HOME"]]
         for id in try ScopeRegistry.contexts(machine).keys.sorted() {
@@ -313,7 +388,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         guard args.count == 4 else { throw Usage() }
         let reply = try send("account.status", ["context": args[2], "account": args[3]])
         if json { try emit(reply); return 0 }
-        print("\(args[3]): \(reply["signedIn"] as? Bool == true ? "signed in" : "not signed in") (\(text(reply["checkedWith"])))")
+        print("\(args[3]): \(reply["signedIn"] as? Bool == true ? "signed in as \(text(reply["identity"]))" : "not signed in") (\(text(reply["checkedWith"])))")
     case ("account", "login"):
         guard args.count == 4 else { throw Usage() }
         guard let account = (try ScopeRegistry.settings(args[2], machine)["accounts"] as? [[String: Any]] ?? []).compactMap(Account.init)
@@ -325,10 +400,18 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         exec([shell, "-l"])
         throw ScopeError("cannot start \(shell)")
     case ("open", _):
-        let agent = try option("--agent", &args) ?? "claude", account = try option("--account", &args)
+        let agent = try option("--agent", &args), account = try option("--account", &args)
         let detach = flag("--detach", &args)
-        guard args.count == 2 else { throw Usage() }
-        var params: [String: Any] = ["scope": args[1], "agent": agent]
+        var params: [String: Any] = [:]
+        if args.count == 1, agent == nil, account == nil, !json, isatty(0) != 0, isatty(1) != 0 {
+            guard let picked = try pick(machine, key: key) else { return 130 }
+            if let session = picked.session { attach(session) }
+            params = picked.params
+        } else {
+            guard args.count == 2 else { throw Usage() }
+            params["scope"] = args[1]
+        }
+        if let agent { params["agent"] = agent }
         if let account { params["account"] = account }
         let reply = try send("session.open", params)
         if json { try emit(reply); return 0 }

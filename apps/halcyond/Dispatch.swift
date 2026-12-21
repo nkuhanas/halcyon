@@ -249,11 +249,16 @@ extension Daemon {
                   let account = accounts(context).first(where: { $0.id == id }) else { throw Failure("no such account") }
             var env = System.base
             for (key, value) in account.variables(expanding: home.path) { env[key] = value }
-            let command = account.vendor == "claude" ? ["claude", "auth", "status", "--json"] : ["codex", "login", "status"]
-            let result = try System.run(command, env: env)
-            var signedIn = result.status == 0
-            if account.vendor == "claude" { signedIn = signedIn && jsonObject(result.out)["loggedIn"] as? Bool == true }
-            return ["account": id, "signedIn": signedIn, "checkedWith": command.joined(separator: " ")]
+            let claude = account.vendor == "claude"
+            let command = claude ? ["claude", "auth", "status", "--json"] : ["codex", "app-server"]
+            let found = claude ? jsonObject(try System.run(command, env: env).out) : try System.codexAccount(command, env: env)
+            let signedIn = claude ? found["loggedIn"] as? Bool == true : found["type"] != nil
+            // A person can belong to several organizations with one address, so the organization is part of who this is.
+            let email = found["email"] as? String, group = found[claude ? "orgName" : "workspaceName"] as? String
+            let identity = [email ?? found[claude ? "authMethod" : "type"] as? String, group.flatMap { $0.contains(email ?? $0) ? nil : $0 },
+                            found[claude ? "subscriptionType" : "planType"] as? String].compactMap { $0 }.joined(separator: " · ")
+            identities["\(context)/\(id)"] = signedIn ? identity : nil
+            return ["account": id, "signedIn": signedIn, "identity": identity, "checkedWith": command.joined(separator: " ")]
 
         case "session.open":
             return try openSession(p, principal)
