@@ -682,6 +682,18 @@ func daemonChecks(_ f: Fixture) throws {
     sleeper.waitUntilExit()
     for id in [never, ghost] { _ = try f.call("job.cancel", ["job": id]) }
 
+    // Clients that are gone before halcyond answers do not take it with them.
+    let serving = try f.call("status")["pid"] as? Int
+    for _ in 0..<20 {
+        let fd = Platform.streamSocket()
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(Wire.socket(machine.settings).path.utf8)) }
+        _ = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        close(fd)
+    }
+    try require(try f.call("status")["pid"] as? Int == serving, "a client that leaves early")
+
     // Sessions on the fixture's own tmux server: waiting while detached escalates; input clears it.
     let opened = try f.call("session.open", ["scope": "site", "agent": "shell"])
     let session = opened["session"] as? String ?? ""

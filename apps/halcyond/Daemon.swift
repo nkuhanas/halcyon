@@ -107,7 +107,11 @@ final class Daemon {
             try? fm.moveItem(atPath: log.path, toPath: log.path + ".1")
         }
         for engine in allEngines() { try adopt(engine) }
+        // A client can be gone before its connection is accepted, and macOS then refuses the socket's own setting for this.
+        // Children start with default signals.
+        signal(SIGPIPE, SIG_IGN)
         try listen()
+        FileHandle.standardError.write(Data("\(ISO8601DateFormatter().string(from: Date())) started, pid \(getpid())\n".utf8))
         tick()
         dispatchMain()
     }
