@@ -43,8 +43,11 @@ package final class Painter {
     }
 
     package func layout(_ screen: DisplayFrame, values: [Module: Value], bank: Bank) -> Layout? {
-        Layout.fit(screen, values: values, bank: bank, theme: theme, left: left, right: right,
-                   measure: { size($0, $1).width })
+        func fit(_ bank: Bank) -> Layout? {
+            Layout.fit(screen, values: values, bank: bank, theme: theme, left: left, right: right,
+                       measure: { size($0, $1).width })
+        }
+        return fit(bank) ?? bank.ten.flatMap(fit)
     }
 
     package func draw(_ layout: Layout, dirty: CGRect, hover: Key? = nil, pressed: Key? = nil, open: Key? = nil) {

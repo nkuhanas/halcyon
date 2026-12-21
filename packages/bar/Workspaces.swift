@@ -21,7 +21,7 @@ package struct Bank: Sendable, Equatable {
     // Only a complete page for this display can expose navigation. Keep the
     // last page of labels on disconnect, with neither occupancy nor click rights.
     package static func page(_ numbers: [Int], selected: Int, visible: [Int], occupied: [Int], fresh: Bool) -> Self {
-        guard (1...10).contains(numbers.count), Set(numbers).count == numbers.count,
+        guard (1...20).contains(numbers.count), Set(numbers).count == numbers.count,
               numbers.allSatisfy({ (1...20).contains($0) }),
               visible.contains(selected), visible.filter(numbers.contains).count == 1 else { return .unavailable }
         let slots = numbers.map { n -> Slot in
@@ -30,6 +30,14 @@ package struct Bank: Sendable, Equatable {
             return Slot(n, fresh ? style : .stale)
         }
         return Self(slots: slots, canNavigate: fresh, occupancyFresh: fresh)
+    }
+
+    // The ten around the shown workspace, for a display too narrow for every folded bank.
+    var ten: Self? {
+        guard slots.count > 10 else { return nil }
+        let shown = slots.firstIndex { $0.style == .focused || $0.style == .visible } ?? 0
+        return Self(slots: Array(slots.dropFirst(shown / 10 * 10).prefix(10)),
+                    canNavigate: canNavigate, occupancyFresh: occupancyFresh)
     }
 
     // This describes the current source of workspace data. A disconnected

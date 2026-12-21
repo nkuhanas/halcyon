@@ -7,6 +7,13 @@ extension Checks {
     static func layout() throws {
         let painter = Painter()
         let first = page(1), second = page(11)
+        let folded = Bank.page(Array(1...20), selected: 4, visible: [4], occupied: [1, 2, 9, 11, 20], fresh: true)
+        // The laptop's other display scales. The camera housing scales with them.
+        let scaled = [1024, 1147, 1352, 1800].map { width -> DisplayFrame in
+            let ratio = CGFloat(width) / 1512
+            return DisplayFrame(id: 55, bounds: CGRect(x: 0, y: 0, width: CGFloat(width), height: 982 * ratio), scale: 2,
+                                notch: Cutout(left: (656 * ratio).rounded(.down), right: (858 * ratio).rounded(.up)))
+        }
         try expect(DesktopTheme.standard == .storm && DesktopTheme.decode(nil) == .storm &&
                    DesktopTheme.decode("unsupported") == .storm, "default theme")
         for choice in DesktopTheme.allCases {
@@ -30,11 +37,11 @@ extension Checks {
         let alternate = Painter(theme: .mocha)
         let paper = Painter(theme: .ivory)
         var total = 0
-        for screen in [laptop, external] + stride(from: 800, through: 3840, by: 20).map({ width in
+        for screen in [laptop, external] + scaled + stride(from: 800, through: 3840, by: 20).map({ width in
             DisplayFrame(id: 2, bounds: CGRect(x: -width, y: -640, width: width, height: 640),
                          scale: width % 3 == 0 ? 2 : 1, notch: nil)
         }) {
-            for bank in [first, second, .unavailable] {
+            for bank in [first, second, folded, .unavailable] {
                 for values in [sample(), sample(maximum: true), [:]] {
                     guard let fitted = painter.layout(screen, values: values, bank: bank) else {
                         throw Failure("cannot fit \(screen.bounds.width) pt")
@@ -55,7 +62,11 @@ extension Checks {
                                light.dividers == fitted.dividers,
                                "palette changed geometry")
                     let pills = fitted.pills
-                    try expect(pills.count == (bank.slots.isEmpty ? 12 : 21), "missing item")
+                    // Only the narrowest laptop scale is too tight for twenty.
+                    let slots = pills.filter { $0.style != nil }.count
+                    try expect(slots == bank.slots.count || (screen.bounds.width == 1024 && slots == 10 &&
+                               pills.contains { $0.key == .slot(4) }), "missing workspace")
+                    try expect(pills.count == 11 + max(slots, 1), "missing item")
                     var right: CGFloat = 0
                     for pill in pills {
                         try expect(pill.frame.minX >= right && pill.frame.maxX <= screen.bounds.width, "overlap or clipping")
@@ -179,6 +190,7 @@ extension Checks {
             ("built-in", laptop, first, sample()),
             ("external", external, second, sample()),
             ("second-bank", laptop, second, sample(maximum: true)),
+            ("folded", laptop, Bank.page(Array(1...20), selected: 4, visible: [4], occupied: [1, 2, 9, 11, 20], fresh: true), sample()),
             ("stale", laptop, first.stale, [:]),
             ("compact", DisplayFrame(id: 5, bounds: CGRect(x: 0, y: 0, width: 920, height: 720), scale: 1, notch: nil),
              second, sample(maximum: true))] {

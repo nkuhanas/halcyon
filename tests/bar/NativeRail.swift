@@ -41,12 +41,12 @@ extension Checks {
         let folded = NativeRail.Page(displays: [55], visible: [13],
                                      selected: 13, occupied: [1], banks: banks)
         let decoded = try JSONDecoder().decode(NativeRail.Page.self, from: JSONEncoder().encode(folded))
-        try expect(decoded.valid && decoded.slots(55) == [2, 13], "folded profile wire")
+        try expect(decoded.valid && decoded.slots(55) == [1, 16, 2, 13], "folded profile wire")
         let rail = NativeRail(session: session, revision: 2, sent: now, page: decoded)
         try launcherWire(rail)
         for n in 1...20 {
             let click = NativeRail.Selection(rail, slot: n, sequence: 1, now: now)
-            try expect(click.applies(to: rail, after: 0, now: now) == [2, 13].contains(n), "off-profile click")
+            try expect(click.applies(to: rail, after: 0, now: now) == [1, 2, 13, 16].contains(n), "off-profile click")
         }
         for invalid in [[], [[1]], [[2], [2]], [[2], [0]], [[], [2]], [[2], [3], [4], [5]]] {
             try expect(!NativeRail.Page(displays: [55], visible: [2], selected: 2,
@@ -92,8 +92,8 @@ extension Checks {
         try expect(left.slots[0].style == .occupied && right.slots[4].style == .empty, "native occupancy")
         try expect(left.canNavigate && right.canNavigate && project(88, fresh: true) == .unavailable, "unknown display")
         try expect(project(55, fresh: false) == left.stale && !left.stale.canNavigate, "disconnected")
-        try expect(Bank.page(Array(1...20), selected: 1, visible: [1], occupied: [], fresh: true) == .unavailable,
-                   "never render both banks together")
+        try expect(Bank.page(Array(1...20), selected: 1, visible: [1, 12], occupied: [], fresh: true) == .unavailable,
+                   "two shown workspaces on one display")
         try expect(page.slots(7) == Array(11...20) && page.slots(55) == Array(1...10), "external main")
         try expect(!start.accepts(after: nil, displays: [55, 7], now: now), "renumbered")
         try expect(!start.accepts(after: nil, displays: display, now: now - 1), "future")
@@ -108,11 +108,12 @@ extension Checks {
         try expect(three.valid && three.slots(7) == split[0] && three.slots(55) == split[1] && three.slots(9) == split[2],
                    "three banks")
         let shared = NativeRail.Page(displays: display, visible: [3, 18], selected: 3, occupied: [12], banks: split)
-        try expect(shared.valid && shared.slots(55) == split[2], "two external banks on one display")
+        try expect(shared.valid && shared.slots(7) == split[0] && shared.slots(55) == split[1] + split[2],
+                   "two external banks on one display")
         let sharedView = NativeRail(session: session, revision: 1, sent: now, page: shared)
         for slot in 1...20 {
             let event = NativeRail.Selection(sharedView, slot: slot, sequence: 1, now: now)
-            try expect(event.applies(to: sharedView, after: 0, now: now) == !split[1].contains(slot), "undrawn bank click")
+            try expect(event.applies(to: sharedView, after: 0, now: now), "folded bank click")
         }
         for (screens, shown) in [([7, 55, 9, 4], [3, 12, 18, 1]), ([7, 55, 9], [3, 12, 14]), ([7, 55], [3, 21])] as [([UInt32], [Int])] {
             try expect(!NativeRail.Page(displays: screens, visible: shown, selected: 3, occupied: [], banks: split).valid,
@@ -121,7 +122,7 @@ extension Checks {
         for n in 1...20 {
             let fold = NativeRail.Page(displays: [55], visible: [n],
                                        selected: n, occupied: [1, 10, 11, 20], banks: owner)
-            let expected = n <= 10 ? Array(1...10) : Array(11...20)
+            let expected = Array(1...20)
             try expect(fold.valid && fold.slots(55) == expected && fold.slots(7).isEmpty, "folded bank")
             let rendered = Bank.page(fold.slots(55), selected: n, visible: fold.visible, occupied: fold.occupied, fresh: true)
             try expect(rendered.slots.map(\.number) == expected && rendered.canNavigate &&
