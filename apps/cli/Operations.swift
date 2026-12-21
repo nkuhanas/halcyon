@@ -86,7 +86,7 @@ private let socketName = ProcessInfo.processInfo.environment["HALCYON_TMUX"] ?? 
 func tmux(_ arguments: [String]) -> String? {
     let task = Process(), output = Pipe()
     task.executableURL = URL(filePath: "/usr/bin/env")
-    task.arguments = ["tmux"] + (insideHalcyon ? [] : ["-L", socketName]) + arguments
+    task.arguments = ["tmux", "-u"] + (insideHalcyon ? [] : ["-L", socketName]) + arguments
     task.standardOutput = output
     task.standardError = FileHandle.nullDevice
     guard (try? task.run()) != nil else { return nil }
@@ -113,7 +113,8 @@ func show(_ group: String, _ window: String?) throws {
         return
     }
     unsetenv("TMUX")
-    let base = ["tmux", "-L", socketName]
+    // -u: without a UTF-8 locale tmux draws every symbol and box line as "_".
+    let base = ["tmux", "-u", "-L", socketName]
     // A second terminal gets its own view of the same tabs, so each can show a different one. The view ends when it detaches.
     if tmux(["list-clients", "-t", "=\(group)", "-F", "x"])?.isEmpty == false {
         exec(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on"] + (window.map { [";", "select-window", "-t", $0] } ?? []))

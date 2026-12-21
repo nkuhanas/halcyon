@@ -17,7 +17,7 @@ extension Daemon {
 
     func tmux(_ arguments: [String]) throws -> String {
         try writeTmuxConf()
-        return try System.check(["tmux", "-L", System.tmuxSocket, "-f", tmuxConf.path] + arguments)
+        return try System.check(["tmux", "-u", "-L", System.tmuxSocket, "-f", tmuxConf.path] + arguments)
     }
 
     /// Defaults an agent's terminal needs, the owner's own tmux settings, then Halcyon's: no environment flows in from

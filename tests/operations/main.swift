@@ -682,6 +682,16 @@ func daemonChecks(_ f: Fixture) throws {
         let pid = try output(["tmux", "-L", f.tmux, "display-message", "-p", "-t", reply["window"] as? String ?? "", "#{pane_pid}"]).trimmingCharacters(in: .whitespacesAndNewlines)
         return try output(["ps", "-E", "-ww", "-o", "command=", "-p", pid])
     }
+    // A terminal without a locale still shows symbols, not "_".
+    let terminal = Process(), typed = Pipe()
+    terminal.executableURL = URL(filePath: "/usr/bin/script")
+    terminal.arguments = ["-q", "/dev/null", URL(filePath: f.halcyond).deletingLastPathComponent().appending(path: "halcyon").path, "attach", tabA["session"] as? String ?? ""]
+    terminal.environment = ProcessInfo.processInfo.environment.filter { $0.key != "LANG" && !$0.key.hasPrefix("LC_") }.merging(["TERM": "xterm-256color"]) { $1 }
+    (terminal.standardInput, terminal.standardOutput) = (typed, FileHandle.nullDevice)
+    try terminal.run()
+    try wait("a Unicode terminal") { try output(["tmux", "-L", f.tmux, "list-clients", "-F", "#{client_utf8}"]) == "1\n" }
+    _ = try output(["tmux", "-L", f.tmux, "detach-client", "-s", "=lab"])
+    terminal.waitUntilExit()
     try require(try environment(tabA).contains(" CLAUDE_CONFIG_DIR=") && !environment(tabB).contains(" CLAUDE_CONFIG_DIR="), "each tab has its own account's folder")
     try require(try environment(tabB).contains(" PATH=\(f.home.path)/.local/bin:"), "a tab finds the owner's tools")
     try require((try? f.call("session.open", ["scope": "lab", "agent": "ssh", "host": "-oProxyCommand=touch /tmp/x"])) == nil, "an option is not a host")
