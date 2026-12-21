@@ -343,6 +343,12 @@ func engineChecks(_ root: URL) throws {
     try require(try engine.authorize(bot, .submit, scope: "site") == nil, "delegated submit")
     try require(try engine.authorize(bot, .cancel, scope: "site") != nil, "operation outside the delegation")
     try require(try engine.authorize(bot, .submit, scope: "ops") != nil, "scope outside the delegation")
+    // A worktree inside its repository's folder is covered by the repository's name, as `scope list` shows it.
+    let site = FileManager.default.temporaryDirectory.appending(path: "halcyon-operations-\(UUID().uuidString)/site", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: site.deletingLastPathComponent()) }
+    for path in [".git", "main"] { try FileManager.default.createDirectory(at: site.appending(path: path), withIntermediateDirectories: true) }
+    try Data("gitdir: ../.git/worktrees/main\n".utf8).write(to: site.appending(path: "main/.git"))
+    try require(try engine.authorize(bot, .submit, scope: site.appending(path: "main").path) == nil, "a nested worktree goes by its repository's name")
     try require(try engine.authorize(bot, .delegate, scope: nil) != nil, "never delegated")
     try fails("an agent issues a delegation") { _ = try engine.issue(holder: "agent:x", ops: ["observe"], scopes: ["*"], expires: nil, keyHash: nil, by: bot) }
     // A responsibility acts on its creator's delegation, checked again at each trigger.

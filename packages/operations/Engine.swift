@@ -1,4 +1,5 @@
 import Foundation
+import Scopes
 
 /// What halcyond must start after admission.
 package struct Launch: Sendable {
@@ -64,7 +65,7 @@ package final class Engine {
         guard ops.contains(operation.rawValue) else { return "delegation \(id) does not allow \(operation.rawValue)" }
         let scopes = (row["scopes"]?.text ?? "").split(separator: ",").map(String.init)
         // Delegations name scopes by name; records carry paths.
-        if let scope = scope.map({ URL(filePath: $0).lastPathComponent }), !scopes.contains("*"), !scopes.contains(scope) {
+        if let scope = scope.map({ ScopeName.of(URL(filePath: $0)) }), !scopes.contains("*"), !scopes.contains(scope) {
             return "delegation \(id) does not cover \(scope)"
         }
         if let attempt = principal.attempt {

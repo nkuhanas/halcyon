@@ -60,7 +60,7 @@ let package = Package(
         .target(name: "Scopes", path: "packages/scopes"),
         // SQLite and two glibc calls that Swift on Linux lacks.
         .systemLibrary(name: "CLinux", path: "packages/linux"),
-        .target(name: "Operations", dependencies: [.target(name: "CLinux", condition: .when(platforms: [.linux]))],
+        .target(name: "Operations", dependencies: ["Scopes", .target(name: "CLinux", condition: .when(platforms: [.linux]))],
                 path: "packages/operations"),
         .target(name: "ProcessLaunch", dependencies: ["Operations", .target(name: "CLinux", condition: .when(platforms: [.linux]))],
                 path: "integrations/process"),

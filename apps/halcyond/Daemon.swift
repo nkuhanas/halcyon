@@ -234,7 +234,7 @@ final class Daemon {
     }
 
     func authorize(_ principal: Principal, _ operation: OperationKind, _ engine: Engine, scope: String?) throws {
-        if let reason = try engine.authorize(principal, operation, scope: scope.map { ScopeName.of(URL(filePath: $0)) }) {
+        if let reason = try engine.authorize(principal, operation, scope: scope) {
             try engine.journal("denied", principal, scope ?? engine.context, ["operation": operation.rawValue, "reason": reason])
             throw Failure("denied: \(reason)")
         }
