@@ -214,7 +214,7 @@ final class Daemon {
             for engine in allEngines() {
                 for row in try engine.ledger.rows("SELECT a.id, a.pid, a.pid_start, j.scope FROM attempts a JOIN jobs j ON j.id=a.job WHERE a.state IN ('starting','running') AND a.pid IS NOT NULL") {
                     guard let runner = row["pid"]?.int, chain.contains(pid_t(runner)), System.alive(pid_t(runner), start: row["pid_start"]?.real) else { continue }
-                    let holder = "identity:" + URL(filePath: row["scope"]?.text ?? "").lastPathComponent
+                    let holder = "identity:" + ScopeName.of(URL(filePath: row["scope"]?.text ?? ""))
                     let delegation = try engine.delegation(holder: holder)
                     return Principal(id: holder, method: .runner, delegation: delegation?["id"]?.text, revision: delegation?["revision"]?.int,
                                      attempt: row["id"]?.text)
@@ -234,7 +234,7 @@ final class Daemon {
     }
 
     func authorize(_ principal: Principal, _ operation: OperationKind, _ engine: Engine, scope: String?) throws {
-        if let reason = try engine.authorize(principal, operation, scope: scope.map { URL(filePath: $0).lastPathComponent }) {
+        if let reason = try engine.authorize(principal, operation, scope: scope.map { ScopeName.of(URL(filePath: $0)) }) {
             try engine.journal("denied", principal, scope ?? engine.context, ["operation": operation.rawValue, "reason": reason])
             throw Failure("denied: \(reason)")
         }

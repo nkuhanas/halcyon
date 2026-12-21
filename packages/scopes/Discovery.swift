@@ -18,7 +18,7 @@ package struct ScopeSummary: Equatable, Sendable {
     package let layout: DeltaLayout
     package let latestDelta: String?
 
-    package var name: String { path.lastPathComponent }
+    package var name: String { ScopeName.of(path) }
 }
 
 package enum ScopeDiscovery {

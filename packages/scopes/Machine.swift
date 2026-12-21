@@ -77,6 +77,13 @@ package struct ScopeMachine: Sendable {
 }
 
 package enum ScopeName {
+    /// The folder's name. A worktree directly inside its repository's folder has the repository's: `site/main` is `site`.
+    package static func of(_ scope: URL) -> String {
+        let parent = scope.deletingLastPathComponent(), dot = scope.appending(path: ".git")
+        let worktree = FileManager.default.fileExists(atPath: dot.path) && !ScopeDiscovery.directory(dot)
+        return (worktree && ScopeDiscovery.directory(parent.appending(path: ".git")) ? parent : scope).lastPathComponent
+    }
+
     /// Lowercase words of letters and digits joined by single hyphens.
     package static func valid(_ text: String, limit: Int) -> Bool {
         guard (1...limit).contains(text.utf8.count) else { return false }

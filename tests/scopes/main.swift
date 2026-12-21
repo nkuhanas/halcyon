@@ -280,6 +280,10 @@ func migration(_ machine: ScopeMachine) throws {
     try require(try git(["status", "--porcelain"], live) == " M SPEC.md\n", "in place, the owner's edits remain")
     try require(ScopeRegistry.context(of: live, in: try ScopeRegistry.contexts(machine)) == "personal", "scope in place registered")
     try require(codes(ScopeCheck.run(live, context: "personal", git: git)) == ["no-remote"], "in place, history is exempt")
+
+    // A worktree inside its repository's folder goes by the repository's name. One deeper keeps its own.
+    for path in ["main", "feat/side"] { _ = try git(["worktree", "add", "-q", "--detach", live.appending(path: path).path], live) }
+    try require(["", "main", "feat/side"].map { ScopeName.of(live.appending(path: $0, directoryHint: .isDirectory)) } == ["live", "live", "side"], "worktree names")
 }
 
 func require1<T>(_ value: T?) throws -> T {

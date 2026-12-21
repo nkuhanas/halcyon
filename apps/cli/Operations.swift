@@ -291,7 +291,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         let reply = try send("jobs.list", ["all": flag("--all", &args)])
         if json { try emit(reply); return 0 }
         table([["JOB", "STATE", "AGENTS", "ENV", "SCOPE", "CREATED", "OUTCOME"]] + (reply["jobs"] as? [[String: Any]] ?? []).map {
-            [text($0["id"]), text($0["state"]), text($0["agents"]), text($0["environment"]), URL(filePath: text($0["scope"])).lastPathComponent,
+            [text($0["id"]), text($0["state"]), text($0["agents"]), text($0["environment"]), ScopeName.of(URL(filePath: text($0["scope"]))),
              ago($0["created_at"]), String(text($0["outcome"]).prefix(70))]
         })
     case ("job", "show"):
@@ -353,7 +353,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         if json { try emit(reply); return 0 }
         table([["RESPONSIBILITY", "SCOPE", "TRIGGER", "ZONE", "OVERLAP", "PAUSED", "NEXT", "LAST FIRE"]] + (reply["responsibilities"] as? [[String: Any]] ?? []).map {
             let fire = ($0["fires"] as? [[String: Any]])?.first
-            return [text($0["id"]), URL(filePath: text($0["scope"])).lastPathComponent, text($0["trigger"]), text($0["zone"]), text($0["overlap"]),
+            return [text($0["id"]), ScopeName.of(URL(filePath: text($0["scope"]))), text($0["trigger"]), text($0["zone"]), text($0["overlap"]),
                     ($0["paused"] as? NSNumber)?.intValue == 1 ? "yes" : "no",
                     ($0["next"] as? NSNumber).map { ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: $0.doubleValue)) } ?? "manual",
                     fire.map { "\(text($0["outcome"]))" } ?? "—"]
@@ -515,7 +515,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         let reply = try send("sessions.list", ["all": flag("--all", &args)])
         if json { try emit(reply); return 0 }
         table([["SESSION", "STATE", "AGENT", "ACCOUNT", "SCOPE", "STARTED", "SHOWN", "WAITING"]] + (reply["sessions"] as? [[String: Any]] ?? []).map {
-            [text($0["id"]), text($0["state"]), text($0["agent"]), text($0["account"] as? String ?? $0["host"]), URL(filePath: text($0["scope"])).lastPathComponent, ago($0["started_at"]),
+            [text($0["id"]), text($0["state"]), text($0["agent"]), text($0["account"] as? String ?? $0["host"]), ScopeName.of(URL(filePath: text($0["scope"]))), ago($0["started_at"]),
              $0["attached"] as? Bool == true ? "yes" : "no", $0["waiting"] as? Bool == true ? "yes" : "no"]
         })
     case ("attach", _):

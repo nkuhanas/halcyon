@@ -3,6 +3,7 @@ import Foundation
 import HalcyonActivity
 #endif
 import Operations
+import Scopes
 
 /// Sessions are execution resources: a terminal on the machine's own tmux server, with or without a job.
 /// Each one is a tmux window, shown as a tab. The tabs of a scope share one tmux session, so they detach and return together.
@@ -117,7 +118,7 @@ extension Daemon {
         default:
             command = [System.base["SHELL"] ?? "/bin/sh", "-l"]
         }
-        let name = account?.id ?? host ?? agent, title = URL(filePath: scope).lastPathComponent
+        let name = account?.id ?? host ?? agent, title = ScopeName.of(URL(filePath: scope))
         let run = ["-n", name, "-c", scope, "--", "/usr/bin/env"] + env.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" } + command
         let create = ["-d", "-P", "-F", "#{window_id}"]
         var group = "", window = ""
