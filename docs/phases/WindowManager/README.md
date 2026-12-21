@@ -59,7 +59,14 @@ Press **Caps+V** or **Option+V** on a window. Move and resize it normally. Click
 
 **Halcyon Settings** reads the installed float rule before showing its first window. Click the clock to open it over a tile. Hover and click between the two. The float should stay visible and both should accept focus. When you explicitly retile Settings, it returns to normal stacking. The same rule applies to future suite apps that opt into [WorkspaceWindow](../../../packages/ui/WorkspaceWindow.swift). See [D48 and the real order checks](../../../deltas/HAL-DELTA-0027.md).
 
-**Other applications** retain native control of their own levels. [D34](../../../deltas/HAL-DELTA-0013.md) defines the intended order relative to managed tiles. Halcyon checks the current focus, exact window lifetimes, front-to-back order and workspace membership. It waits through drags and ignores streams, dialogs, masked surfaces and unrelated workspaces. The [order adapter](../../../apps/wm-session/FloatingOrder.swift) uses the existing shared observation lane. A repair can raise one float at a time without requesting activation. An unchanged order at the deadline blocks repetition until the state changes. A new owner action cancels remaining steps. An app can refuse a raise or change its own key window. See `tools/wm.sh status` for verified and unconfirmed raises. A transient overlap is possible while macOS processes a click.
+**Other applications** retain native control of their own levels. [D34](../../../deltas/HAL-DELTA-0013.md) defines the intended order relative to managed tiles. Halcyon checks the current focus, exact window lifetimes, front-to-back order and workspace membership. It ignores streams, dialogs, masked surfaces and unrelated workspaces.
+
+macOS doesn't raise one app's window above another app's, and it raises any window it activates. With a float on the workspace, the WM therefore uses [two private calls](../../../apps/wm-session/QuietFocus.swift) under the [owner's approval](../../../deltas/2026-12-21T08-10-00Z-floats-above-tiles.md):
+
+- **Hover and keyboard focus** give a tile the keyboard and leave it below the float. If the focus doesn't read back, the tile is raised as usual. Three misses in a row end the quiet path for that window.
+- **A click, or an app that raises itself,** still covers the float. The [repair](../../../apps/wm-session/FloatingOrder.swift) waits until 0.3 seconds after the last click or key. It makes the float's app active, raises the float and hands the keyboard back, then reads back the order and the focus. A failed repair isn't repeated until you press a WM key or the focus changes. An app that raises itself again without new input gets three repairs.
+
+Without the calls, tiles are raised as before. `tools/wm.sh status` counts repairs, and tiles kept in place or raised.
 
 ### Utility windows on two displays
 

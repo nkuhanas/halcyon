@@ -159,10 +159,13 @@ extension Executor {
                 try item.validateRaise(expected: afterClose?.expected(item.id))
                 try await authorize()
                 dispatched = true
-                try item.raise()
-                if !item.active {
+                if try !focusBeneathFloat(item, in: frames, tx, sequence: sequence) {
                     try await authorize()
-                    try item.activate()
+                    try item.raise()
+                    if !item.active {
+                        try await authorize()
+                        try item.activate()
+                    }
                 }
                 guard try verifyFocus(item, in: frames, sequence: sequence) else { throw WMFailure.noReadback }
                 let now = Clock.now

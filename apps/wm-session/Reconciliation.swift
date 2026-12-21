@@ -34,7 +34,6 @@ extension Executor {
         }
         requestCut(closes.next(after: Clock.now))
         guard ForegroundGuard.current == .local else {
-            floatOrder.interrupt()
             // A stream may defer a pending removal. Never release the
             // same blocked navigation on an unexamined cut.
             let ready = departures.pending.isEmpty

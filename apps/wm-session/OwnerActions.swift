@@ -233,6 +233,8 @@ extension Executor {
             }
             try item.validateRaise()
             try authorize()
+            if let transactions, try focusBeneathFloat(item, in: frames, transactions, sequence: sequence) { return true }
+            try authorize()
             try item.raise()
             if !item.active {
                 try authorize()

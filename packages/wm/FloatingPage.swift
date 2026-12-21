@@ -7,11 +7,12 @@ package struct FloatingPage: Sendable, Equatable {
     package let focus: ManagedWindow
     package let members, floats: Set<ManagedWindow>
 
-    package init?(_ desk: OwnerDesk) {
-        let home = desk.layout.selected
-        guard let tree = desk.layout.trees[home], tree.mask == nil, !tree.leaves.isEmpty,
-              !tree.floating.isEmpty, let focused = desk.selection, desk.exposed(focused) else { return nil }
-        slot = desk.selected
+    /// The page of the current selection, or of a window about to be focused on either display.
+    package init?(_ desk: OwnerDesk, focusing window: ManagedWindow? = nil) {
+        guard let focused = window ?? desk.selection, desk.exposed(focused), let home = desk.home(focused),
+              let number = Slot.number(home), let tree = desk.layout.trees[home], tree.mask == nil,
+              !tree.leaves.isEmpty, !tree.floating.isEmpty else { return nil }
+        slot = number
         focus = focused
         members = tree.members
         floats = Set(tree.floating)

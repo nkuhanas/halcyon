@@ -20,63 +20,72 @@ func checkFloatingOrder() throws {
         check(notice.writes.isEmpty && notice.attention == nil)
         guard let page = FloatingPage(r.desk) else { fatalError("missing native layer") }
         check(page.floats == [first, second] && page.members == [first, second, tile])
-        func cut(_ rows: [ManagedWindow], activation: UInt64 = 1, intent: UInt64 = 2) -> FloatingOrder.Cut {
-            FloatingOrder.Cut(page, frontToBack: rows, focused: tile, activation: activation, intent: intent)!
+        func cut(_ rows: [ManagedWindow], intent: UInt64 = 2, pinned: Set<ManagedWindow> = []) -> FloatingOrder.Cut? {
+            FloatingOrder.Cut(page, frontToBack: rows, focused: tile, intent: intent, elevated: pinned)
         }
-        for bad in [[tile, first], [tile, second, second], [tile, first, r.d]] {
-            check(FloatingOrder.Cut(page, frontToBack: bad, focused: tile, activation: 1, intent: 2) == nil)
-        }
-        // Stack a normal app between a pinned float and a tile, without
-        // trying to pull the normal app over a higher window level.
-        func mixed(_ rows: [ManagedWindow], pinned: Set<ManagedWindow>) -> FloatingOrder.Cut? {
-            FloatingOrder.Cut(page, frontToBack: rows, focused: tile, activation: 1, intent: 2, elevated: pinned)
-        }
-        check(mixed([tile, first, second], pinned: [tile]) == nil)
-        check(mixed([tile, first, second], pinned: [first]) == nil)
-        var mixedOrder = FloatingOrder()
-        let underneath = mixed([first, tile, second], pinned: [first])!
-        check(mixedOrder.next(underneath, now: 0) == .raise(second))
-        mixedOrder.submitted(second, from: underneath, now: 0)
-        let stacked = mixed([first, second, tile], pinned: [first])!
-        check(mixedOrder.next(stacked, now: ms) == .idle && mixedOrder.summary?.verified == 1)
-        check(mixedOrder.next(mixed([first, second, tile], pinned: [first, second])!, now: 2 * ms) == .idle)
+        for bad in [[tile, first], [tile, second, second], [tile, first, r.d]] { check(cut(bad) == nil) }
         let reused = ManagedWindow(id: r.window(99).id, alias: second.alias,
                                    process: second.process, birth: second.birth + 1)
-        check(FloatingOrder.Cut(page, frontToBack: [tile, first, reused], focused: tile, activation: 1, intent: 2) == nil)
-        check(FloatingOrder.Cut(page, frontToBack: [tile, first, second], focused: first, activation: 1, intent: 2) == nil)
+        check(cut([tile, first, reused]) == nil)
+        check(FloatingOrder.Cut(page, frontToBack: [tile, first, second], focused: first, intent: 2) == nil)
+        // A pinned float is already above. Only the ordinary one goes over the tile.
+        check(cut([tile, first, second], pinned: [tile]) == nil && cut([tile, first, second], pinned: [first]) == nil)
+        var mixed = FloatingOrder()
+        check(mixed.next(cut([first, tile, second], pinned: [first])!, now: 400 * ms, input: 0) == .raise([second]))
+        check(mixed.next(cut([first, second, tile], pinned: [first])!, now: 401 * ms, input: 0) == .idle)
+
+        // Every covered order goes back with the owner's order of the floats, and never before
+        // the last click or key has settled.
         for floats in [[first, second], [second, first]] {
             for index in 0...2 {
                 var stack = FloatingOrder()
                 var rows = floats
                 rows.insert(tile, at: index)
-                let before = r.frames
-                let expected = index == 2 ? 0 : 2
-                for i in 0..<expected {
-                    let start = UInt64(i) * 30 * ms
-                    let input = cut(rows)
-                    let target = floats[1 - i]
-                    check(stack.next(input, now: start) == .raise(target))
-                    stack.submitted(target, from: input, now: start)
-                    check(stack.next(input, now: start + 12 * ms) == .observe)
-                    rows.removeAll { $0 == target }
-                    rows.insert(target, at: 0)
+                let before = cut(rows)!
+                check(stack.next(before, now: 700 * ms, input: 600 * ms) == (index == 2 ? .idle : .wait(900 * ms)))
+                check(stack.next(before, now: 900 * ms, input: 600 * ms) == (index == 2 ? .idle : .raise(floats.reversed())))
+                for id in floats.reversed() {
+                    rows.removeAll { $0 == id }
+                    rows.insert(id, at: 0)
                 }
-                check(stack.next(cut(rows), now: 70 * ms) == .idle)
-                check(rows == floats + [tile] && stack.summary?.verified ?? 0 == expected)
-                check(r.frames == before && r.desk.selection == tile)
+                check(rows == floats + [tile] && cut(rows)!.settled)
             }
         }
+
+        // A failed repair is not repeated until the owner acts or the focus changes.
+        let covered = cut([tile, first, second])!
         var stack = FloatingOrder()
-        let original = cut([tile, first, second])
-        check(stack.next(original, now: 0) == .raise(second))
-        stack.submitted(second, from: original, now: 0)
-        check(stack.next(original, now: 100 * ms) == .idle)
-        check(stack.next(original, now: 900 * ms) == .idle && stack.summary?.unconfirmed == 1)
-        let pressed = cut([tile, first, second], intent: 3)
-        check(stack.next(pressed, now: 901 * ms) == .raise(second))
-        stack.submitted(second, from: pressed, now: 901 * ms)
-        let changed = cut([second, tile, first], activation: 2, intent: 3)
-        check(stack.next(changed, now: 925 * ms) == .observe && stack.summary?.unconfirmed == 2)
+        check(stack.next(covered, now: 400 * ms, input: 0) == .raise([second, first]))
+        stack.finished(covered, verified: false)
+        check(stack.next(covered, now: 900 * ms, input: 0) == .idle && stack.summary?.unconfirmed == 1)
+        check(stack.next(covered, now: 9_000 * ms, input: 8_000 * ms) == .idle)
+        let acted = cut([tile, first, second], intent: 3)!
+        check(stack.next(acted, now: 9_001 * ms, input: 8_000 * ms) == .raise([second, first]))
+        stack.finished(acted, verified: true)
+        check(stack.summary?.verified == 1 && stack.summary?.submitted == 2)
+
+        // Clicking the tile again is always answered. An app that keeps raising itself is not.
+        var clicks = FloatingOrder(), restless = FloatingOrder()
+        for i in 1...20 {
+            let at = UInt64(i) * 1_000 * ms
+            check(clicks.next(covered, now: at, input: at - 400 * ms) == .raise([second, first]))
+            clicks.finished(covered, verified: true)
+            check(restless.next(covered, now: at, input: 100 * ms) == (i <= 3 ? .raise([second, first]) : .idle))
+            if i <= 3 { restless.finished(covered, verified: true) }
+        }
+
+        // Only a tile beneath a float moves the keyboard quietly. Three misses in a row end it.
+        check(stack.quiet(tile, in: page) && !stack.quiet(first, in: page))
+        check(!stack.quiet(tile, in: nil) && !stack.quiet(r.d, in: page))
+        for quietly in [false, false, true, false, false, false] {
+            check(stack.quiet(tile, in: page))
+            stack.took(tile, quietly: quietly)
+        }
+        check(!stack.quiet(tile, in: page) && stack.summary?.quiet == 1 && stack.summary?.raised == 5)
+        if !folded {
+            // The pointer can enter a page on the other display before it is selected.
+            check(FloatingPage(r.desk, focusing: r.d) == nil && FloatingPage(r.desk, focusing: tile) == page)
+        }
         let receipt = Progress.sample(WriterReceipt(writes: 0, frames: 1, floating: stack.summary))
         check(try JSONDecoder().decode(Progress.self, from: Wire.encode(receipt)) == receipt)
 
@@ -112,7 +121,7 @@ func checkFloatingOrder() throws {
         check(FloatingPage(r.desk) == nil)
     }
     try checkFloatTransfer()
-    print("PASS · workspace-local stacking, manual frames, 12 native orders, revocation, bounded refusal and masks")
+    print("PASS · workspace-local stacking, manual frames, repair after input settles, bounded refusal, quiet focus and masks")
 }
 private func checkWorkspaceLayers() throws {
     for folded in [true, false] {

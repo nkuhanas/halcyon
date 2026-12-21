@@ -78,12 +78,13 @@ def checked_session(name, cause, outcomes, recovery):
     return row
 
 
-def floating(rows, label):
+def floating(rows, label, archived=False):
+    # The archived run counted each raise. A repair is now one step.
     require(len(rows) == 3, "missing stacking workload")
     for n, row in zip((1, 3, 8), rows):
         require(row["floats"] == n and row["tiles"] == 2 and row["pairs"] == 2_000 and row["warmup"] == 20,
                 "wrong floating order workload")
-        require(row["submitted"] == row["verified"] == n * row["pairs"] and row["unconfirmed"] == 0,
+        require(row["submitted"] == row["verified"] == (n if archived else 1) * row["pairs"] and row["unconfirmed"] == 0,
                 "unsettled order repairs")
         require(all(positive(row[name]) for name in ("cpuNS", "residentBytes", "footprintBytes")), "task data")
         ordered, repair = [series(row[key], ("p50", "p95", "p99", "max")) for key in ("orderedNS", "repairNS")]
@@ -155,7 +156,7 @@ def main():
     for key in ("signed", "fit"):
         misses.extend(switches(replay[key], key))
     misses.extend(switches(json.loads((ROOT / "order-switches.json").read_text()), "float transfer"))
-    floating(json.loads((ROOT / "order-float.json").read_text()), "archived")
+    floating(json.loads((ROOT / "order-float.json").read_text()), "archived", archived=True)
     if args.measure:
         command = [sys.executable, "-B", Path(__file__).parent / "bench/wm.py", "--floating"]
         floating(json.loads(subprocess.check_output(command, stdin=subprocess.DEVNULL, timeout=30)), "repeat")

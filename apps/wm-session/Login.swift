@@ -342,7 +342,10 @@ extension WindowSession {
             }
             if record?.latest?.checkpointFailed == true { print("Workspace checkpoint unavailable") }
             if let z = record?.latest?.floating {
-                print("Floating order · \(z.verified)/\(z.submitted) raises verified · \(z.unconfirmed) unconfirmed")
+                print("Floating order · \(z.verified)/\(z.submitted) repairs verified · \(z.unconfirmed) unconfirmed")
+                if z.quiet + z.raised > 0 {
+                    print("Focus beneath a float · \(z.quiet) kept in place · \(z.raised) raised instead")
+                }
             }
             if let launches = record?.latest?.launches, let input = launches.input {
                 print("App launches · \(input.received) received · \(launches.requested) sent · \(launches.placed) placed")

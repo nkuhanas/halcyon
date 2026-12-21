@@ -103,24 +103,25 @@ func benchmarkFloats() throws {
             let target = front + [rig.a, rig.b]
             var rows = covered ? [rig.a] + front + [rig.b] : target
             let start = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)
-            for index in 0...count {
-                let cut = FloatingOrder.Cut(FloatingPage(rig.desk)!, frontToBack: rows, focused: rig.a,
-                                            activation: 1, intent: UInt64(sequence))!
-                let now = UInt64(sequence * (count + 1) + index) * 12_000_000
-                switch order.next(cut, now: now) {
-                case .idle:
-                    let elapsed = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - start
-                    check(index == (covered ? count : 0) && rows == target)
-                    return elapsed
-                case .raise(let id):
-                    check(covered && index < count && id == front[count - 1 - index])
-                    order.submitted(id, from: cut, now: now)
+            let now = UInt64(sequence + 1) * 2 * FloatingOrder.pause
+            func cut() -> FloatingOrder.Cut {
+                FloatingOrder.Cut(FloatingPage(rig.desk)!, frontToBack: rows, focused: rig.a, intent: UInt64(sequence))!
+            }
+            let before = cut()
+            switch order.next(before, now: now, input: now - FloatingOrder.pause) {
+            case .idle: check(!covered)
+            case .wait: fatalError("Unexpected wait after settled input")
+            case .raise(let targets):
+                check(covered && targets == front.reversed())
+                for id in targets {
                     rows.removeAll { $0 == id }
                     rows.insert(id, at: 0)
-                case .observe: fatalError("Unexpected wait after an exact reply")
                 }
+                order.finished(before, verified: cut().settled)
             }
-            fatalError("Unbounded order repair")
+            let elapsed = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - start
+            check(rows == target)
+            return elapsed
         }
         for i in 0..<warmup {
             _ = measure(false, sequence: i)
@@ -137,7 +138,7 @@ func benchmarkFloats() throws {
         }
         let end = TaskSample.read()
         guard let summary = order.summary else { fatalError("Missing stack receipts") }
-        check(summary.submitted == pairs * count && summary.verified == summary.submitted && summary.unconfirmed == 0)
+        check(summary.submitted == pairs && summary.verified == summary.submitted && summary.unconfirmed == 0)
         check(rig.desk.selection == rig.a && rig.frames == initial)
         cohorts.append(FloatCohort(tiles: 2, floats: count, warmup: warmup, pairs: pairs,
                                    submitted: summary.submitted, verified: summary.verified, unconfirmed: summary.unconfirmed,

@@ -201,7 +201,6 @@ actor Executor {
     }
 
     func close(_ failure: TrialError?, observedStream: Bool, endedBy: EndReason) {
-        floatOrder.interrupt()
         closes.finish()
         let unmatched = transactions?.pendingHomes.count
         let recovery = transactions?.recovery

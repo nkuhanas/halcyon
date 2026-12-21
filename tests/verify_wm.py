@@ -157,6 +157,12 @@ for path in session.glob("*.swift"):
         assert source.count('dlsym(process, "_AXUIElementGetWindow")') == 1
         assert source.count("dlopen(nil, RTLD_LAZY | RTLD_LOCAL)") == 1
         assert not re.search(r"AXUIElement(?:Set|Perform)|CGWarp|@_silgen_name", source)
+    elif path.name == "QuietFocus.swift":
+        # The owner approved exactly these calls, for a workspace with a float.
+        assert re.findall(r'dlsym\(process, "(\w+)"\)', source) == [
+            "GetProcessForPID", "_SLPSSetFrontProcessWithOptions", "SLPSPostEventRecordTo"]
+        assert source.count("dlsym(") == 3 and source.count("dlopen(nil, RTLD_LAZY | RTLD_LOCAL)") == 1
+        assert not re.search(r"AXUIElement|@_silgen_name", source)
     else:
         assert not re.search(r"_AXUIElementGetWindow|dlsym\(|dlopen\(|RestartWindowNumber|ElementNumber\b", source), path
     if path.name == "NativeLedger.swift":
@@ -164,6 +170,15 @@ for path in session.glob("*.swift"):
         assert "home.observed.frame == row.frame" in source and "home.birth == life.birth" in source
     else:
         assert "NativeWindow.reattach(" not in source, path
+    if path.name == "FloatingOrder.swift":
+        assert "QuietFocus.available, floatOrder.quiet(" in source
+        # How long ago the owner clicked or typed. A time, never a key.
+        for allowed in ("CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)",
+                        "[CGEventType] = [.keyDown, .leftMouseDown, .leftMouseUp, .rightMouseUp]"):
+            assert source.count(allowed) == 1
+            source = source.replace(allowed, "")
+    elif path.name != "QuietFocus.swift":
+        assert not re.search(r"\bQuietFocus\b", source), path
     if path.name == "WorkspaceCursor.swift":
         allowed = "CGWarpMouseCursorPosition(CGPoint(x: x, y: y)) == .success"
         assert source.count(allowed) == 1
