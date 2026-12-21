@@ -31,7 +31,8 @@ class Mac(MacHost):
         view = row.get("view") or {}
         count = view.get("panels", 0)
         connected = view.get("nativeWM") is True
-        expected = min(count, 2) if connected else 0
+        # The WM runs only with a bank for every display, so each panel draws one.
+        expected = count if connected else 0
         return (row.get("mode") == "login" and row.get("state") == "active" and
                 row["checkedSecondsAgo"] <= 15 and count > 0 and count == view["confirmed"] and
                 (connected or not writer) and view["banks"] == view["freshCounts"] == expected and

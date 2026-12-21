@@ -159,6 +159,10 @@ class Login(unittest.TestCase):
         self.assertTrue(Mac.ready(row, writer=True))
         view.update(freshCounts=1)
         self.assertFalse(Mac.ready(row, writer=True))
+        view.update(panels=3, confirmed=3, freshCounts=2)
+        self.assertFalse(Mac.ready(row, writer=True))
+        view.update(banks=3, freshCounts=3)
+        self.assertTrue(Mac.ready(row, writer=True))
 
     def test_failed_native_upgrade(self):
         self.cut.enable(self.binary)
