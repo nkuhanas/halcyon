@@ -105,9 +105,9 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
     package let refusals: Refusals?
     package let floating: FloatingOrder.Counts?
     package let outline: OutlineHealth?
-    package let trail: [CommandTrace]?
-    package let desk: DeskTrace?
-    package let departed: [DepartureTrace]?
+    package private(set) var trail: [CommandTrace]?
+    package private(set) var desk: DeskTrace?
+    package private(set) var departed: [DepartureTrace]?
     /// Retired while still on screen: the window is left unmanaged until it closes.
     package let releasedLive: Int?
 
@@ -147,6 +147,15 @@ package struct WriterReceipt: Codable, Sendable, Equatable {
         self.heldProcesses = heldProcesses
     }
 
+    /// Drops the least useful trace: the oldest command, then the oldest departure, then the whole desk.
+    mutating func trim() -> Bool {
+        if trail?.isEmpty == false { trail?.removeFirst() }
+        else if departed?.isEmpty == false { departed?.removeFirst() }
+        else if desk != nil { desk = nil }
+        else { return false }
+        return true
+    }
+
     package var issue: TrialError? {
         if let failure { return failure }
         if interrupted { return .interruptedLayout }
@@ -172,6 +181,15 @@ package enum Wire {
         guard data.count <= 4095 else { throw TrialError.channel }
         data.append(10)
         return data
+    }
+
+    /// Traces yield to the packet limit. A dropped sample would leave an old status looking current.
+    package static func encode(sample receipt: WriterReceipt) throws -> Data {
+        var receipt = receipt
+        while true {
+            do { return try encode(Progress.sample(receipt)) }
+            catch { guard receipt.trim() else { throw error } }
+        }
     }
 
     package static func report(_ value: Progress) throws {

@@ -103,6 +103,31 @@ private func checkTilingTimings() throws {
     let wire = try Wire.encode(terminal)
     let decoded = try JSONDecoder().decode(Progress.self, from: wire)
     check(wire.count < 2048 && decoded == terminal)
+
+    // A full command history and a crowded desk must never drop the sample.
+    func traces<T: Decodable>(_ count: Int, _ row: (Int) -> String) throws -> [T] {
+        try JSONDecoder().decode([T].self, from: Data("[\((0..<count).map(row).joined(separator: ","))]".utf8))
+    }
+    let trail: [CommandTrace] = try traces(24) {
+        #"{"at":\#(1_797_814_117_294 + $0),"route":"workspace.11","chosen":false,"outcome":"Workspace 11","stamped":9999,"dispatched":9999,"focusedBefore":48654,"focusedAfter":48654,"frontmost":84190}"#
+    }
+    let departed: [DepartureTrace] = try traces(16) {
+        #"{"at":1797814117294,"window":\#(48_000 + $0),"pid":84190,"hidden":false,"onScreen":true}"#
+    }
+    for windows in [9, 96] {
+        let desk = DeskTrace(selected: 11, focus: 48_654, windows: (0..<windows).map {
+            .init(window: UInt64(48_000 + $0), pid: 84_190, slot: 11, floating: false, visible: false) })
+        let full = WriterReceipt(writes: 67, frames: 81, trail: trail, desk: desk, departed: departed)
+        refuses { _ = try Wire.encode(Progress.sample(full)) }
+        let packet = try Wire.encode(sample: full)
+        guard case .sample(let read) = try JSONDecoder().decode(Progress.self, from: packet) else { fatalError("not a sample") }
+        check(packet.count <= 4096 && read.writes == 67)
+        if windows == 9 { check(read.desk == desk && read.departed == departed && read.trail?.last == trail.last) }
+        else { check(read.desk == nil) }
+    }
+    let small = Progress.sample(WriterReceipt(writes: 1, frames: 1, trail: Array(trail.prefix(3))))
+    guard case .sample(let receipt) = small else { fatalError("not a sample") }
+    check(try JSONDecoder().decode(Progress.self, from: Wire.encode(sample: receipt)) == small)
 }
 
 private func checkWindowReadiness() {

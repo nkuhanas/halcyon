@@ -507,7 +507,7 @@ final class Controller {
                 sampled = now
                 Task {
                     if let receipt = await executor.sample(outline: decoration?.health, observedStream: observedStream), !closing {
-                        try? Wire.report(.sample(receipt))
+                        try? Channel.send(Wire.encode(sample: receipt), to: STDOUT_FILENO)
                     }
                 }
             }
