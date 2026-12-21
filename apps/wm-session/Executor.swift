@@ -231,7 +231,7 @@ actor Executor {
                                     unmatched: unmatched, checkpointFailed: checkpoints?.failed,
                                     heldArrivals: admissions.count > 0 ? admissions.count : nil,
                              heldProcesses: admissions.count > 0 ? admissions.processes : nil,
-                                    departed: departed.isEmpty ? nil : departed, releasedLive: releasedLive)
-        try? Wire.report(.finished(receipt))
+                                    trail: trail.suffix(6), departed: departed.isEmpty ? nil : departed, releasedLive: releasedLive)
+        try? Channel.send(Wire.encode(sample: receipt, as: Progress.finished), to: STDOUT_FILENO)
     }
 }

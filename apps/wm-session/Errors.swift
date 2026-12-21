@@ -2,7 +2,7 @@ import OwnerDesktop
 
 package enum TrialError: String, Error, Sendable, Codable {
     case process, channel, timeout, incompatible, busy, writerCrash, lease, cancelled
-    case unsafeSession, remoteInput, lost, inventory, access, topology
+    case unsafeSession, heldInput, secureEntry, remoteInput, lost, inventory, access, topology
     case unverified, interruptedLayout, controller, unsupported
     case writeTimeout, writeRefused, frameMismatch, streamMismatch, sizeMismatch, originMismatch, parkMismatch
     case reusedWindow, unsettledWindow, unconfirmedClose

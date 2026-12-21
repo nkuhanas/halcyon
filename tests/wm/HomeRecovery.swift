@@ -5,6 +5,7 @@ import WindowPlanner
 import WindowSession
 
 func checkHomeRecovery() throws {
+    try checkHalfwayMove()
     try checkInterruptedSplit()
     try checkPartialReopen()
     try checkHiddenReopen()
@@ -16,6 +17,24 @@ func checkHomeRecovery() throws {
 private func nextLife(_ old: ManagedWindow, _ delta: UInt64, birth: UInt64? = nil) -> ManagedWindow {
     ManagedWindow(id: WindowID(session: old.id.session, epoch: old.id.epoch, generation: old.id.generation + delta),
                   alias: old.alias, process: old.process, birth: birth ?? old.birth)
+}
+
+// A worker stopped after hiding one workspace and before showing the next. Passive reads refuse that desk
+// until its own workspace is selected again, which is what the next worker does.
+private func checkHalfwayMove() throws {
+    let r = try Rig()
+    let screen = r.screens[0], hidden = try screen.park(screen.work, avoiding: r.screens)
+    let desk = try OwnerDesk(session: r.session, screens: r.screens, visible: [2, 11], selected: 2,
+                             adopting: [Resident(r.a, slot: 1, frame: hidden), Resident(r.b, slot: 2, frame: hidden)], focused: nil)
+    let port = Simulation()
+    port.frames = [r.a: hidden, r.b: hidden]
+    let tx = Transactions(desk, port)
+    try tx.rejoin()
+    for _ in 0..<3 { refuses { _ = try tx.notice(r.b, current: { true }) } }
+    check(port.submitted == 0 && !tx.uncertain)
+    try tx.apply(.owner(OwnerIntent(.workspace(2))))
+    check(port.frames[r.a] == hidden && port.frames[r.b].map { !Screen.parked($0, on: r.screens) } == true)
+    check(try tx.notice(r.b, current: { true }))
 }
 
 // Opening a constrained second app resized the first to half-width at

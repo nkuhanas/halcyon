@@ -103,9 +103,17 @@ For a signed refresh, return to a local app and release modifiers and mouse butt
 
 A topology change fences the writer, closes its Input listener and invalidates the rail. The guardian waits for that process to exit. The replacement controller takes a fresh AppKit and Quartz snapshot and validates it before accepting Input actions and before publishing the rail. The guardian has no AppKit event loop, so its earlier screen list cannot veto a reconnect. An unsettled topology backs off from 250 ms to 8 s. No pending command passes into a different lease.
 
-The built-in display gets the first bank. The other display gets the second. Folding the pair keeps the surviving display's visible slot. The ledger remembers both choices while folded. On reconnect, the new display identities use those bank choices, even when the system recycles numbers. Earlier checkpoints can supply only the recorded visible choices. A fresh layout request uses current frames. Rejoining alone never sends stored frames or requests focus.
+The built-in display gets the first bank. The other display gets the second. Folding the pair keeps the surviving display's visible slot. The ledger remembers both choices while folded. On reconnect, the new display identities use those bank choices, even when the system recycles numbers. Earlier checkpoints can supply only the recorded visible choices. A fresh layout request uses current frames. Rejoining alone never sends stored frames or requests focus, with one exception: [a move that was cut off](README.md#when-a-move-is-cut-off).
 
-If the bars do not settle, check `tools/apps.sh status` and `tools/wm.sh status`. A locked desktop, secure entry, held modifiers, remote ownership or a mirrored or unsupported topology can defer re-entry. During a physical check, dock and undock in a local app, confirm one fresh bank per display, then navigate each bank. Check that the visible slots survive, activation stays local and only the new session accepts input. These checks are separate from [the headless worker tests](../../../tests/wm/Recovery.swift).
+If the bars do not settle, check `tools/apps.sh status` and `tools/wm.sh status`. A locked desktop, secure entry, a held mouse button, remote ownership or a mirrored or unsupported topology can defer re-entry. During a physical check, dock and undock in a local app, confirm one fresh bank per display, then navigate each bank. Check that the visible slots survive, activation stays local and only the new session accepts input. These checks are separate from [the headless worker tests](../../../tests/wm/Recovery.swift).
+
+### When a move is cut off
+
+A window can open, close or refuse its size in the middle of a workspace switch. If the WM can't prove where its windows ended up, it stops that worker and starts a new one. Until 2026-12-20, two things made this look like a crash:
+- **Slow restart.** A held modifier, mouse button or password entry refused the restart, and each refusal doubled the wait, up to 8 seconds. A held modifier no longer matters on a restart. The other two are retried as they end, and don't lengthen the wait. A cold start still waits for released modifiers.
+- **A half-placed desktop.** The new worker joined the windows as they were, and passive checks refused that desk until the owner pressed a workspace key. Now the new worker selects the current workspace again, once, from fresh reads. It does this only if the last worker stopped halfway through its own move, in a local app, and at most once in 30 seconds. It doesn't move the pointer.
+
+`status` shows the interruption and the last command before it. Activity records `heldInput` and `secureEntry` apart from `unsafeSession`.
 
 ### When a window is slow to return
 

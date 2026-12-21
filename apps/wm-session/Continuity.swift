@@ -112,13 +112,24 @@ extension Executor {
 // An actual crash is terminal. Only the owner starts a new app then.
 package struct ResidentLifecycle {
     package private(set) var rebinds = 0
+    /// The last active worker stopped halfway through its own move, and the next one finishes it.
+    package private(set) var unfinished = false
+    private var finishedAt: UInt64?
     private var delayMS: UInt64 = 250
     package init() {}
+
+    // At most once in 30 seconds, so a move that is always interrupted cannot repeat by itself.
+    package mutating func left(halfway: Bool, at now: UInt64) {
+        unfinished = halfway && (finishedAt.map { now >= $0 + 30 * Clock.second } ?? true)
+        if unfinished { finishedAt = now }
+    }
 
     package mutating func next(_ issue: TrialError, wasActive: Bool) -> UInt64? {
         guard issue != .writerCrash else { return nil }
         if wasActive { delayMS = 250 }
         rebinds += 1
+        // The guardian starts again as the button or password entry ends. Do not lengthen the wait as well.
+        if issue == .heldInput || issue == .secureEntry { return 50 * Clock.ms }
         defer { delayMS = min(8_000, delayMS * 2) }
         return delayMS * Clock.ms
     }

@@ -7,10 +7,13 @@ import Foundation
 package struct Commission: Codable, Sendable {
     package let session: String
     package let profileRevision: String?
+    /// The previous worker stopped halfway through its own move.
+    package let finish: Bool?
 
-    package init(_ session: String, profileRevision: String? = nil) {
+    package init(_ session: String, profileRevision: String? = nil, finish: Bool = false) {
         self.session = session
         self.profileRevision = profileRevision
+        self.finish = finish
     }
 }
 
@@ -184,10 +187,10 @@ package enum Wire {
     }
 
     /// Traces yield to the packet limit. A dropped sample would leave an old status looking current.
-    package static func encode(sample receipt: WriterReceipt) throws -> Data {
+    package static func encode(sample receipt: WriterReceipt, as kind: (WriterReceipt) -> Progress = Progress.sample) throws -> Data {
         var receipt = receipt
         while true {
-            do { return try encode(Progress.sample(receipt)) }
+            do { return try encode(kind(receipt)) }
             catch { guard receipt.trim() else { throw error } }
         }
     }

@@ -89,9 +89,9 @@ package final class Guardian {
         throw TrialError.timeout
     }
 
-    package func run(profileRevision: String? = nil, stop: () -> Bool = { false },
+    package func run(profileRevision: String? = nil, finish: Bool = false, stop: () -> Bool = { false },
                      report: (Progress) -> Void = { _ in }) throws {
-        let grant = Commission(try interlock.prepare(), profileRevision: profileRevision)
+        let grant = Commission(try interlock.prepare(), profileRevision: profileRevision, finish: finish)
         let result: Result<Void, Error> = Result {
             try worker.send(Wire.encode(Direction.prepare(grant)))
             let ready = try receive(Clock.now + 5 * Clock.second)

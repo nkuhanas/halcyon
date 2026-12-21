@@ -29,6 +29,8 @@ struct SessionHealth: Codable {
     var lastInterruption: TrialError?
     var lastActiveInterruption: TrialError?
     var lastWorkerFrameIssue: TrialError?
+    /// The last commands before the last active worker stopped.
+    var lastActiveTrail: [CommandTrace]?
 
     // One health sample, no identities, titles, coordinates or keystrokes. An
     // interrupted write leaves the previous record, whose age stays visible.
@@ -113,7 +115,7 @@ enum LoginWM {
         var lifecycle = ResidentLifecycle()
         while !stop() {
             do {
-                try session(&record, stop: stop)
+                try session(&record, finish: lifecycle.unfinished, stop: stop)
                 if !stop() { throw TrialError.controller }
             } catch {
                 if stop() { break }
@@ -128,6 +130,8 @@ enum LoginWM {
                     // Only a matching terminal receipt belongs here. The
                     // last frame issue can predate the interruption.
                     record.lastWorkerFrameIssue = record.latest?.failure == issue ? record.latest?.recovery?.lastIssue : nil
+                    record.lastActiveTrail = record.latest?.trail
+                    lifecycle.left(halfway: record.latest?.interrupted == true, at: Clock.now)
                 }
                 guard let wait = lifecycle.next(issue, wasActive: record.phase == .active) else {
                     Activity.record(issue == .writerCrash ? .crash : .error, .failed, cause)
@@ -145,7 +149,9 @@ enum LoginWM {
                 // Never queue a user command here. Every attempt uses new
                 // locks, peer, epoch, observations and permission checks.
                 let until = Clock.now + wait
-                while !stop(), Clock.now < until { usleep(50_000) }
+                // A button or password entry ends by itself, so start as it does. A fresh worker looks again after two seconds.
+                let limit = issue == .heldInput || issue == .secureEntry ? until + 2 * Clock.second : until
+                while !stop(), Clock.now < until || (Clock.now < limit && WindowSession.inputHeld != nil) { usleep(50_000) }
             }
         }
         record.phase = .stopped
@@ -153,7 +159,7 @@ enum LoginWM {
         record.save()
     }
 
-    @MainActor private static func session(_ record: inout SessionHealth, stop: () -> Bool) throws {
+    @MainActor private static func session(_ record: inout SessionHealth, finish: Bool, stop: () -> Bool) throws {
         try checkInstallation()
         guard let snapshot = ProfileSnapshot.installed else { throw TrialError.incompatible }
         record.profileRevision = snapshot.revision
@@ -173,7 +179,7 @@ enum LoginWM {
         func meters() -> [Sampler] {
             [Sampler("guard-and-writer", [getpid(), writer.pid])].compactMap { $0 }
         }
-        try guardian.run(profileRevision: snapshot.revision, stop: stop, report: { event in
+        try guardian.run(profileRevision: snapshot.revision, finish: finish, stop: stop, report: { event in
             let now = Clock.now
             switch event {
             case .ready(let screens):
@@ -302,6 +308,7 @@ extension WindowSession {
                 if let cause = record?.lastActiveInterruption, cause != issue {
                     print("Last active worker interruption · \(cause.rawValue)")
                 }
+                if let last = record?.lastActiveTrail?.last { print("Command before it · \(last.route) · \(last.outcome)") }
                 if let frame = record?.lastWorkerFrameIssue {
                     print("Previous worker’s last frame issue · \(frame.rawValue)")
                 }

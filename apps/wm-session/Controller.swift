@@ -135,6 +135,12 @@ final class Controller {
                 MainActor.assumeIsolated { self?.tick() }
             }
             if let timer { RunLoop.main.add(timer, forMode: .common) }
+            // The previous worker stopped halfway through its own move, and no passive census can plan from that.
+            // Select the same workspace again, as the owner's key would. Leave the pointer alone.
+            if order.finish == true, let state, ForegroundGuard.current == .local {
+                _ = input(.workspace(state.selected))
+                cursorIntent = nil
+            }
         } catch { await fail(error) }
     }
 

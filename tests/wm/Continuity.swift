@@ -14,6 +14,19 @@ func checkContinuity() throws {
     }
     check(policy.next(.lost, wasActive: true) == 250 * ms)
     check(policy.next(.writerCrash, wasActive: true) == nil)
+    // A held button never lengthens the wait, and an interrupted move is finished once, not in a loop.
+    check(policy.next(.topology, wasActive: true) == 250 * ms)
+    for issue: TrialError in [.heldInput, .secureEntry, .heldInput] { check(policy.next(issue, wasActive: false) == 50 * ms) }
+    check(policy.next(.topology, wasActive: false) == 500 * ms)
+    check(!policy.unfinished)
+    policy.left(halfway: false, at: 1_000 * ms)
+    check(!policy.unfinished)
+    policy.left(halfway: true, at: 2_000 * ms)
+    check(policy.unfinished)
+    policy.left(halfway: true, at: 31_000 * ms)
+    check(!policy.unfinished)
+    policy.left(halfway: true, at: 32_000 * ms)
+    check(policy.unfinished)
     var held = Refusals()
     for issue: TrialError in [.readback, .focusChanged, .changedFrame, .unsettledWindow, .noTarget, .sizeMismatch] {
         check(held.contain(issue, uncertain: false))

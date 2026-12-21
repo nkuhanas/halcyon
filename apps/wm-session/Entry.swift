@@ -38,7 +38,7 @@ package enum WindowSession {
                 // transient foreground or held-input race. The resident
                 // guardian still rechecks the real session before arming.
                 do { try LoginWM.preflight() }
-                catch TrialError.remoteInput, TrialError.unsafeSession { return EX_TEMPFAIL }
+                catch TrialError.remoteInput, TrialError.unsafeSession, TrialError.heldInput, TrialError.secureEntry { return EX_TEMPFAIL }
                 print("Ready · login identity authorized")
                 return 0
             }
@@ -60,7 +60,9 @@ package enum WindowSession {
             }
             let reason: String
             switch error {
-            case TrialError.unsafeSession: reason = "Use an unlocked local desktop with secure entry off and keys released."
+            case TrialError.unsafeSession: reason = "Use an unlocked local desktop."
+            case TrialError.heldInput: reason = "Release the held keys and mouse buttons."
+            case TrialError.secureEntry: reason = "Finish the password entry first."
             case TrialError.access: reason = "Accessibility unavailable in this launch context. No permission was requested."
             case TrialError.remoteInput: reason = "Start Halcyon WM from a local app. You can return to Moonlight once it is active."
             case TrialError.busy: reason = "A window manager session already owns this desktop."
@@ -105,15 +107,23 @@ package enum WindowSession {
         try TrialChild(Lifetime(getpid()).executable(), ["--controller"])
     }
 
+    /// Secure entry or a pressed mouse button. Both end by themselves, and both are read live, not from delivered events.
+    static var inputHeld: TrialError? {
+        if IsSecureEventInputEnabled() { return .secureEntry }
+        return NSEvent.pressedMouseButtons == 0 ? nil : .heldInput
+    }
+
     @MainActor static func eligible(resuming: Bool = false) throws {
-        guard !IsSecureEventInputEnabled(),
-              NSEvent.pressedMouseButtons == 0,
-              NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-              let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
               session[kCGSessionOnConsoleKey as String] as? Bool == true,
               session["CGSSessionScreenIsLocked"] as? Bool != true,
               let front = NSWorkspace.shared.frontmostApplication, !front.isTerminated else {
             throw TrialError.unsafeSession
+        }
+        if let held = inputHeld { throw held }
+        // Input delivers whole actions, so a modifier held for the next one never delays a restart.
+        guard resuming || NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            throw TrialError.heldInput
         }
         let role = ForegroundGuard(front.bundleIdentifier)
         if resuming, role.canRejoin(checkpoint: LoginWM.hasCheckpoint()) { return }

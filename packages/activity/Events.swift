@@ -27,7 +27,7 @@ package enum ActivityEvent: String, Codable, Sendable {
 package enum Cause: String, Codable, Sendable {
     case none, unknown, overflow, storage, integrity, runtime, unavailable, transport, unresponsive
     case process, channel, timeout, incompatible, busy, writerCrash, lease, cancelled, disabled, pauseFailed
-    case unsafeSession, remoteInput, sharedStream, lost, inventory, access, shortcut, topology, fixture
+    case unsafeSession, heldInput, secureEntry, remoteInput, sharedStream, lost, inventory, access, shortcut, topology, fixture
     case unverified, interruptedLayout, missingVisibility, controller, unsupported
     case writeTimeout, writeRefused, frameMismatch, streamMismatch, sizeMismatch, originMismatch, parkMismatch
     case reusedWindow, unsettledWindow, unconfirmedClose
