@@ -50,8 +50,20 @@ final class WindowSignals {
         _ = AXObserverAddNotification(observer, item.element, kAXUIElementDestroyedNotification as CFString, nil)
     }
 
+    // The placement lane releases this, but the main run loop delivers the
+    // notifications. Removed from here, an observer could be freed between
+    // the main thread taking a message and calling back. Remove and release
+    // it on the main thread instead.
     deinit {
         Self.routes.withLock { $0[ObjectIdentifier(observer)] = nil }
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        Self.release(observer)
+    }
+
+    private static func release(_ observer: AXObserver) {
+        let main = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) {
+            CFRunLoopRemoveSource(main, AXObserverGetRunLoopSource(observer), .commonModes)
+        }
+        CFRunLoopWakeUp(main)
     }
 }
