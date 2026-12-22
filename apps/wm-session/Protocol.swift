@@ -78,11 +78,13 @@ package struct DeskTrace: Codable, Sendable, Equatable {
         }
     }
     package let selected: Int
+    /// The workspace each display shows.
+    package let shown: [Int]
     package let focus: UInt64?
     package let windows: [Window]
 
-    package init(selected: Int, focus: UInt64?, windows: [Window]) {
-        (self.selected, self.focus, self.windows) = (selected, focus, windows)
+    package init(selected: Int, shown: [Int], focus: UInt64?, windows: [Window]) {
+        (self.selected, self.shown, self.focus, self.windows) = (selected, shown, focus, windows)
     }
 }
 

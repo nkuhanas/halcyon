@@ -51,7 +51,7 @@ struct RailState: Equatable, Sendable {
 
 extension DeskTrace {
     package init(_ desk: OwnerDesk) {
-        self.init(selected: desk.selected, focus: desk.selection?.alias, windows: desk.members.sorted { $0.alias < $1.alias }.map { w in
+        self.init(selected: desk.selected, shown: desk.visible, focus: desk.selection?.alias, windows: desk.members.sorted { $0.alias < $1.alias }.map { w in
             let home = desk.home(w)
             return Window(window: w.alias, pid: w.process, slot: home.flatMap(Slot.number),
                           floating: home.flatMap { desk.layout.trees[$0]?.isFloating(w.id) } ?? false,

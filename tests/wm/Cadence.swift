@@ -115,7 +115,7 @@ private func checkTilingTimings() throws {
         #"{"at":1797814117294,"window":\#(48_000 + $0),"pid":84190,"hidden":false,"onScreen":true}"#
     }
     for windows in [9, 96] {
-        let desk = DeskTrace(selected: 11, focus: 48_654, windows: (0..<windows).map {
+        let desk = DeskTrace(selected: 11, shown: [1, 11], focus: 48_654, windows: (0..<windows).map {
             .init(window: UInt64(48_000 + $0), pid: 84_190, slot: 11, floating: false, visible: false) })
         let full = WriterReceipt(writes: 67, frames: 81, trail: trail, desk: desk, departed: departed)
         refuses { _ = try Wire.encode(Progress.sample(full)) }
