@@ -37,6 +37,15 @@ package struct StreamFit {
 }
 
 extension Executor {
+    /// The focused stream gets the same passive outline read as a tile.
+    func streamOutline(_ frames: NativeFrames, _ tx: Transactions, panels: [UInt32]?) -> OutlineObservation? {
+        guard FocusRead(shielded: Clock.now < focusShieldUntil, pressed: NSEvent.pressedMouseButtons != 0,
+                        panels: panels) != .skip,
+              let panels, let item = front(frames), item.isStream, tx.desk.exposed(item.id),
+              let cut = try? ServerCut() else { return nil }
+        return OutlineObservation(item, tx, cut, panels: panels)
+    }
+
     func observeStream(_ frames: NativeFrames, _ tx: Transactions, _ sequence: UInt64) throws -> Feedback? {
         let placed = frames.windows.values.contains { $0.life.pid == foreground }
         guard sequence == intent, departures.pending.isEmpty, launching == nil, arrival == nil,

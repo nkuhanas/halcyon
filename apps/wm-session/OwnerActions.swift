@@ -114,7 +114,11 @@ extension Executor {
         guard sample.focus.permits(sample.command, focused: selected?.id, activation: activation) else {
             return withheld(sample, .focus, tx, "Focus changed")
         }
-        if selected?.isStream == true { return withheld(sample, .stream, tx, "Moonlight") }
+        // A stream keeps a workspace to itself.
+        if selected?.isStream == true, case .send(let n) = sample.command,
+           tx.desk.layout.trees[Slot.id(n)]?.members.isEmpty == false {
+            return Feedback(tx, "Workspace occupied")
+        }
         switch sample.command {
         case .close:
             guard let target = selected, tx.desk.exposed(target.id) else { return Feedback(tx, "No focused window") }

@@ -98,7 +98,7 @@ struct OutlineObservation: Sendable {
     let verified: Bool
 
     init?(_ item: NativeWindow, _ tx: Transactions, _ cut: ServerCut, panels: [UInt32]) {
-        guard !tx.uncertain, !item.isStream, let row = cut.rows[item.number], row.manageable, row.onScreen,
+        guard !tx.uncertain, let row = cut.rows[item.number], row.manageable, row.onScreen,
               let subject = FocusTarget(desk: tx.desk, focused: item.id, alias: row.alias,
                                         process: row.pid, bounds: row.frame),
               var stack = OutlineStack(subject, owner: getpid(), panels: panels, elevated: row.workspaceFloat) else { return nil }

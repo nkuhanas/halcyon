@@ -66,6 +66,7 @@ extension Executor {
             _ = retireEndedLaunch()
             if !replacedStream(frames, tx) {
                 departures.pause()
+                outline = streamOutline(frames, tx, panels: panels)
                 return try observeStream(frames, tx, sequence)
             }
         }

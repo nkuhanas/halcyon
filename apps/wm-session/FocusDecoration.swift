@@ -75,7 +75,7 @@ final class FocusDecoration {
         let now = Clock.now
         guard current, let observation, let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated,
               OutlineState.admits(observation.target, selected: selected, foreground: app.processIdentifier,
-                                  local: ForegroundGuard(app.bundleIdentifier) == .local, current: current,
+                                  local: ForegroundGuard(app.bundleIdentifier) != .locked, current: current,
                                   started: start, now: now) else {
             clear()
             return false

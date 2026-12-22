@@ -154,15 +154,9 @@ private func checkMoonlight() throws {
     check(!local.allowsFocus(onStream: true, workspace: false))
     check(!locked.allowsFocus(onStream: true, workspace: true))
     check(local.allowsFocus(onStream: false, workspace: false))
-    var allowed = 0
     for command in Command.available {
-        check(local.allows(command) && !locked.allows(command))
-        if case .workspace = command {
-            check(stream.allows(command))
-            allowed += 1
-        } else { check(!stream.allows(command)) }
+        check(local.allows(command) && stream.allows(command) && !locked.allows(command))
     }
-    check(allowed == 20)
     let receiver = OwnerInbox()
     let baseline = try Rig()
     let sink = Simulation()
@@ -171,7 +165,7 @@ private func checkMoonlight() throws {
     try session.apply(.acquire)
     let focus = FocusStamp(session.desk.selection, activation: 7)
     let revision = session.desk.layout.version.revision
-    check(!receiver.offer(.close, at: 5, pointer: nil, focus: focus, foreground: stream))
+    check(!receiver.offer(.close, at: 5, pointer: nil, focus: focus, foreground: locked))
     check(!receiver.offer(.workspace(4), at: 5, pointer: nil, focus: focus, foreground: locked))
     check(receiver.offer(.workspace(1), at: 6, pointer: nil, focus: focus, home: 1,
                          revision: revision, foreground: stream))
@@ -201,10 +195,7 @@ private func checkMoonlight() throws {
             check(frames.frames[r.d] == r.screens[fold ? 0 : 1].work)
             let committed = tx.commits, writes = frames.submitted
             // The previous check terminated on the first active tick.
-            for _ in 0..<60 {
-                check(stream.refusal(running: true) == nil)
-                check(!stream.allows(.close) && !stream.allows(.launch(.yazi)))
-            }
+            for _ in 0..<60 { check(stream.refusal(running: true) == nil) }
             check(tx.commits == committed && frames.submitted == writes)
             check(stream.allows(.workspace(1)) && stream.allowsFocus(onStream: false, workspace: true))
             let leave = try tx.apply(.owner(OwnerIntent(.workspace(1))))
@@ -213,7 +204,7 @@ private func checkMoonlight() throws {
             check(tx.desk.home(r.d) == Slot.id(11) && tx.desk.exposed(r.d) == !fold)
         }
     }
-    print("PASS · simulated Moonlight across both banks, no hover or app authority, locked session refused")
+    print("PASS · simulated Moonlight across both banks, no hover authority, locked session refused")
 }
 
 private func checkDwindle() throws {

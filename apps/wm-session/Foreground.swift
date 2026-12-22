@@ -34,10 +34,9 @@ package enum ForegroundGuard: Sendable {
         self == .stream && checkpoint
     }
 
-    package func allows(_ command: Command) -> Bool {
-        if command.navigation != nil { return self != .locked }
-        return self == .local
-    }
+    // In remote control Input forwards every key to Moonlight, so a command
+    // that arrives with the stream in front was chosen under local control.
+    package func allows(_ command: Command) -> Bool { self != .locked }
 
     // Only a deliberate workspace selection can cross the stream boundary.
     // A pointer sample or late arrival has no such authority.
