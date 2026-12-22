@@ -77,7 +77,7 @@ tools/apps.sh keyboard apply     # publish an edited base and wait for an enable
 tools/apps.sh keyboard bypass    # leave ordinary keys, keep the pointer service running
 ```
 
-Use the command you need. These are separate operations. On first setup, enroll the [Input service](#installation-on-an-enrolled-desktop), install the current WM and select a compatible desktop profile first. A profile that needs no pointer rules can explicitly set `"pointers": []`. Keyboard handling needs the signed Input app's Accessibility grant and available sender identification. Input does not detect other remappers. Quit any other remapper first. This creates no additional login item and installs no system extension. Release held keys before applying an edit. The tap waits for tracked presses to clear before replacing its compiled rules.
+Use the command you need. These are separate operations. On first setup, enroll the [Input service](#installation-on-an-enrolled-desktop), install the current WM and select a compatible desktop profile first. A profile that needs no pointer rules can explicitly set `"pointers": []`. Keyboard handling needs the signed Input app's Accessibility grant and available sender identification. Input does not identify other remappers, but `keyboard status` counts keyboards whose map another app changed. BetterDisplay's media key remapping is one. Turn that off, then restart the Mac to clear the old map. This creates no additional login item and installs no system extension. Release held keys before applying an edit. The tap waits for tracked presses to clear before replacing its compiled rules.
 
 ### Map and storage
 

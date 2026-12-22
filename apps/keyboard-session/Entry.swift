@@ -70,8 +70,10 @@ import PointerPolicy
             let ids = try store.keyboard(profile.id, routes: routes)?.defaults.devices.map(\.id) ?? []
             let board = try HIDKeyboards(allowed: Set(ids))
             let occupied = board.list.filter { (try? board.mapping($0).isEmpty) != true }
+            // Any map other than Halcyon's exact pair belongs to another app and blocks arming.
+            let foreign = occupied.filter { (try? board.mapping($0)) != $0.mapping }
             try output(["eligible":board.list.count, "external":board.list.filter { !$0.integrated }.count,
-                        "occupied":occupied.count,
+                        "occupied":occupied.count, "foreign":foreign.count,
                         "enabled":snapshot.keyboardEnrolled ? 1 : 0])
         default: exit(64)
         }

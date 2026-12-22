@@ -26,6 +26,9 @@ def command(app, mode, directory):
                   + ("connected" if report.get("connected") else "disconnected"))
             print(f"Hardware · {view['eligible']} eligible · {view['external']} external · "
                   f"{view['occupied']} with mappings")
+            if view.get("foreign"):
+                print(f"Another app changed the key map on {view['foreign']} keyboard(s). Halcyon leaves it alone "
+                      "and stays off. Turn off that app's key remapping, then restart the Mac.")
             if report:
                 print(f"Requests · {report['admitted']} admitted · {report['refused']} refused · "
                       f"{report['uncertain']} uncertain · {report.get('pending', 0)} pending · "
