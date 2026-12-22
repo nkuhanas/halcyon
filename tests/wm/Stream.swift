@@ -109,6 +109,27 @@ func checkStreamFit() throws {
         check(sink.frames[r.a] == other && holds.count == 0)
     }
 
+    // A stream that opens on the other display, while the selected workspace
+    // is occupied, takes that display's empty workspace. Its focus then selects it.
+    do {
+        let sink = Simulation()
+        sink.frames[r.a] = r.screens[0].work
+        let desk = try OwnerDesk(session: r.session, screens: r.screens, visible: [4, 12], selected: 4,
+                                 adopting: [Resident(r.a, slot: 4, frame: r.screens[0].work)], focused: r.a)
+        let tx = Transactions(desk, sink)
+        try tx.apply(.acquire)
+        let away = Rect(r.screens[1].work.x + 90, r.screens[1].work.y + 45, 980, 650)
+        sink.frames[stream] = away
+        refuses { try tx.bindVideo(stream, slot: 4, matched: away, current: { true }) }
+        try tx.bindVideo(stream, slot: 12, matched: away, current: { true })
+        check(tx.desk.home(stream) == Slot.id(12) && tx.desk.selected == 4 && tx.desk.exposed(stream))
+        check(try tx.notice(stream, current: { true }))
+        check(tx.desk.selected == 12 && tx.desk.selection == stream && sink.submitted == 0)
+        var holds = AdmissionHolds(guardian: 10, birth: 20)
+        check(try tx.tileStream(stream, observed: away, holds: &holds, authorize: {}))
+        check(sink.frames[stream] == r.screens[1].work && sink.frames[r.a] == r.screens[0].work)
+    }
+
     // Upgrade a parked stream from the previous writer's floating checkpoint.
     // The rebind itself must be passive, including when the stream is hidden.
     do {
@@ -170,5 +191,5 @@ func checkStreamFit() throws {
         check(try tx.tileStream(id, observed: frame, holds: &holds, authorize: {}))
         check(sink.submitted == 1 && !tx.uncertain && holds.count == 0)
     }
-    print("PASS · Moonlight launch before focus, park and fit on both banks, 34pt rail, single authorized target, drift and seven faults, no replay")
+    print("PASS · Moonlight launch before focus, park and fit on both banks, other display's empty workspace, 34pt rail, single authorized target, drift and seven faults, no replay")
 }

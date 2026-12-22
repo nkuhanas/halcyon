@@ -111,8 +111,7 @@ package final class Transactions {
     // action or the separate focus-gated fit path can later move it.
     package func bindVideo(_ id: ManagedWindow, slot: Int, matched: Rect, current: () -> Bool) throws {
         guard !uncertain, redirect == nil, let alias = UInt32(exactly: id.alias),
-              mayDiscover(alias), slot == desk.selected,
-              desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
+              mayDiscover(alias), desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
               !pendingHomes.values.contains(where: {
                   let sameProcess = UInt64($0.pid) == id.process && $0.birth == id.birth
                   return ($0.slot == slot) != sameProcess

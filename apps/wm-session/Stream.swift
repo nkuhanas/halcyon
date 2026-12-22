@@ -55,13 +55,22 @@ extension Executor {
             return nil
         }
         let slot = tx.desk.layout.selected
-        guard let tree = tx.desk.layout.trees[slot], !tree.members.isEmpty else {
+        let tree = tx.desk.layout.trees[slot]
+        if !placed {
             streamFit.reset()
             let bound = bindStream(frames, tx, sequence)
-            launches.stream = placed || bound != nil ? nil : .unmatched
+            launches.stream = bound != nil ? nil : tree?.members.isEmpty == false ? .occupied : .unmatched
             return bound
         }
-        launches.stream = placed ? nil : .occupied
+        launches.stream = nil
+        // Focus on a stream shown on another display selects its workspace, as for any window.
+        if Clock.now >= focusShieldUntil, let item = front(frames), item.isStream,
+           tx.desk.selection != item.id, tx.desk.exposed(item.id) {
+            streamFit.reset()
+            guard try tx.notice(item.id, current: { sequence == self.intent }) else { return nil }
+            return Feedback(tx, "Workspace \(tx.desk.selected)")
+        }
+        guard let tree else { return nil }
 
         // A previous release or a rejoin can also leave an observed stream
         // floating. A hidden stream is never moved by an observation.
@@ -115,18 +124,20 @@ extension Executor {
     // Binding itself is always read-only. Preserve a usable home and a
     // checkpoint even if the video surface cannot accept the work area.
     private func bindStream(_ frames: NativeFrames, _ tx: Transactions, _ sequence: UInt64) -> Feedback? {
-        let slot = tx.desk.selected, epoch = activation
-        guard tx.desk.layout.trees[Slot.id(slot)]?.members.isEmpty == true,
-              let pid = foreground, !frames.windows.values.contains(where: { $0.life.pid == pid }),
+        let epoch = activation
+        guard let pid = foreground, !frames.windows.values.contains(where: { $0.life.pid == pid }),
               let life = try? Lifetime(pid), let server = try? ServerCut(),
               let handles = try? NativeWindow.windows(life) else { return nil }
-        guard let bound = tx.desk.layout.panel(for: Slot.id(slot)),
-              let panel = topology.screens.first(where: { $0.panel.id == bound.id }) else { return nil }
         // A background discovery hint is not ownership. Uniqueness must
         // hold across displays and the same activation must still be live.
         let rows = surfaces(of: pid, in: server)
         generation += 1
-        guard rows.count == 1, let row = rows.first, row.frame.intersection(panel.work) > 0,
+        guard rows.count == 1, let row = rows.first else { return nil }
+        // The empty workspace shown where the stream opened, the selected one first.
+        let empty = topology.screens.filter { row.frame.intersection($0.work) > 0 }
+            .compactMap { tx.desk.layout.visible[$0.panel.id].flatMap(Slot.number) }
+            .filter { tx.desk.layout.trees[Slot.id($0)]?.members.isEmpty == true }
+        guard let slot = empty.contains(tx.desk.selected) ? tx.desk.selected : empty.first,
               tx.mayDiscover(row.alias),
               let stream = try? NativeWindow(row, server, topology.session, generation: generation, life: life,
                                              handles: handles),
