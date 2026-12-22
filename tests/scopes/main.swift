@@ -79,6 +79,12 @@ func machine() throws -> ScopeMachine {
     try fails("rejects an unknown settings version") { _ = try ScopeMachine.load(home: home, hostname: "box") }
     try write(#"{"version": 1, "extraRoots": ["relative"]}"#, file)
     try fails("rejects a relative root") { _ = try ScopeMachine.load(home: home, hostname: "box") }
+    try write(#"{"version": 1, "machines": ["vm"], "hosts": {"other": "vm-key"}}"#, file)
+    try fails("rejects a host for an unknown machine") { _ = try ScopeMachine.load(home: home, hostname: "box") }
+    try write(#"{"version": 1, "machines": ["vm"], "hosts": {"vm": "-oProxyCommand=x"}}"#, file)
+    try fails("rejects a host that is an option") { _ = try ScopeMachine.load(home: home, hostname: "box") }
+    try write(#"{"version": 1, "machines": ["vm"], "hosts": {"vm": "vm-key"}}"#, file)
+    try require(try ScopeMachine.load(home: home, hostname: "box").hosts == ["vm": "vm-key"], "machine host")
     // Named, so the tests never touch the real root on Linux. There the owner creates it; Halcyon does not.
     try write(#"{"version": 1, "root": "~/halcyon", "extraRoots": ["~/projects"]}"#, file)
     try FileManager.default.createDirectory(at: home.appending(path: "halcyon/scopes"), withIntermediateDirectories: true)

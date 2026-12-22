@@ -20,6 +20,8 @@ package struct ScopeMachine: Sendable {
     package let ssh: String?
     /// SSH hosts that run Halcyon too. `hal <machine>` opens theirs.
     package let machines: [String]
+    /// The SSH host for a machine whose name differs from it, such as a key-only alias.
+    package let hosts: [String: String]
 
     private struct Document: Decodable {
         let version: Int
@@ -27,6 +29,7 @@ package struct ScopeMachine: Sendable {
         let extraRoots: [String]?
         let ssh: String?
         let machines: [String]?
+        let hosts: [String: String]?
     }
 
     /// `machine.json` is optional. Without it the root is `~/halcyon` on macOS and `/srv/halcyon` on Linux.
@@ -39,7 +42,7 @@ package struct ScopeMachine: Sendable {
         let fallback = URL(filePath: "/srv/halcyon", directoryHint: .isDirectory)
         #endif
         let file = settings.appending(path: "machine.json")
-        var root = fallback, extra: [URL] = [], ssh: String?, machines: [String] = []
+        var root = fallback, extra: [URL] = [], ssh: String?, machines: [String] = [], hosts: [String: String] = [:]
         if FileManager.default.fileExists(atPath: file.path) {
             guard let data = try? Data(contentsOf: file),
                   let document = try? JSONDecoder().decode(Document.self, from: data), document.version == 1
@@ -53,13 +56,15 @@ package struct ScopeMachine: Sendable {
             extra = try (document.extraRoots ?? []).map(path)
             ssh = try document.ssh.map { try path($0).path }
             machines = document.machines ?? []
+            hosts = document.hosts ?? [:]
             // An SSH destination, never an option.
-            guard machines.allSatisfy({ $0.range(of: "^[A-Za-z0-9_][A-Za-z0-9_.:@%-]*$", options: .regularExpression) != nil }) else {
+            guard (machines + hosts.values).allSatisfy({ $0.range(of: "^[A-Za-z0-9_][A-Za-z0-9_.:@%-]*$", options: .regularExpression) != nil }) else {
                 throw ScopeError("\(file.path): a machine is an SSH host, such as box or me@box")
             }
+            guard Set(hosts.keys).isSubset(of: machines) else { throw ScopeError("\(file.path): hosts names a machine not in machines") }
         }
         let name = hostname.split(separator: ".").first.map { $0.lowercased() } ?? ""
-        return Self(settings: settings, root: root, extraRoots: extra, hostname: name, ssh: ssh, machines: machines)
+        return Self(settings: settings, root: root, extraRoots: extra, hostname: name, ssh: ssh, machines: machines, hosts: hosts)
     }
 
     /// The short host name, read without a network lookup.

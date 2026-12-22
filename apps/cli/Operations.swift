@@ -120,7 +120,7 @@ func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine) -> [
     let quoted = arguments.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
     // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
     let command = (["PATH=\"$HOME/.local/bin:$PATH\" halcyon open"] + quoted).joined(separator: " ")
-    return [machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [host, command]
+    return [machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [machine.hosts[host] ?? host, command]
 }
 
 /// Adds an account to a Context and returns the folder its sign-in lives in, nil for the vendor's default one.
