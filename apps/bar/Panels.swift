@@ -218,7 +218,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         old.forEach { $0.retire() }
         lastValues = nil
         lastBanks = []
-        lastVerified = 0
+        (lastVerified, activeSince) = (0, nil)
         let ids = displays.map { $0.1.id }
         if initial { feed.reset(ids) }
         else { feed.resume(ids) }
@@ -231,6 +231,8 @@ final class Panels: NSObject, NSApplicationDelegate {
         epoch &+= 1
         lastBanks.removeAll()
         paint()
+        // The new epoch ended a check of just-shown panels. Without one the heartbeat never starts.
+        if lastVerified == 0 { confirm(epoch) }
     }
 
     func updated() {
