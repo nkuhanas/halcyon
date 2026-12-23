@@ -54,7 +54,7 @@ package class EditorView: NSView {
         let info = try await MediaInfo.inspect(file)
         switch info.format {
         case "png": return MarkupEditor(file, info, image: try MarkupEditor.read(file), theme: theme)
-        case "mp4": 
+        case "mp4":
             let editor = TrimEditor(file, info, theme: theme)
             await editor.readFrames()
             return editor
