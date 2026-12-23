@@ -22,12 +22,15 @@ struct BarItem {
 @MainActor
 package class EditorView: NSView {
     package let file: URL
-    package let info: MediaInfo
+    /// The files the arrow keys move through. Nil means the rest of its folder.
+    package var list: [URL]?
+    package var place = "" { didSet { needsDisplay = true } }
     package var theme: DesktopTheme { didSet { repaint() } }
     package private(set) var saving = false
     /// The host hands the copy on and returns what to tell the owner.
     package var onSave: ((SavedCapture) -> String)?
     package var onFailure: (() -> Void)?
+    package var onStep: ((_ forward: Bool) -> Void)?
     private var message: String?
     private var controls: [(BarItem, PanelButton)] = []
 
@@ -40,26 +43,24 @@ package class EditorView: NSView {
     package var dirty: Bool { false }
     package func undo() {}
     package func redo() {}
+    /// The window is ready to be seen.
+    package func begin() {}
+    /// The window has moved on to another file, or closed.
+    package func close() {}
     func write() async throws -> SavedCapture { throw CaptureIssue.unsupported }
 
-    init(_ file: URL, _ info: MediaInfo, theme: DesktopTheme) {
+    init(_ file: URL, theme: DesktopTheme) {
         self.file = file
-        self.info = info
         self.theme = theme
         super.init(frame: CGRect(origin: .zero, size: Self.minimum))
     }
     required init?(coder: NSCoder) { nil }
 
     package static func open(_ file: URL, theme: DesktopTheme) async throws -> EditorView {
-        let info = try await MediaInfo.inspect(file)
-        switch info.format {
-        case "png": return MarkupEditor(file, info, image: try MarkupEditor.read(file), theme: theme)
-        case "mp4":
-            let editor = TrimEditor(file, info, theme: theme)
-            await editor.readFrames()
-            return editor
-        default: throw CaptureIssue.unsupported
-        }
+        let kind = file.pathExtension.lowercased()
+        if MediaFiles.pictures.contains(kind) { return try await MarkupEditor(file, MarkupEditor.read(file), theme: theme) }
+        guard MediaFiles.playable.contains(kind) else { throw CaptureIssue.unsupported }
+        return try await TrimEditor(file, Footage.read(file), theme: theme)
     }
 
     func install(_ items: [BarItem]) {
@@ -155,14 +156,18 @@ package class EditorView: NSView {
         NSColor.ink(theme.rooftops.line).setFill()
         CGRect(x: 0, y: Self.header + Self.bar - 1, width: bounds.width, height: 1).fill()
         let foot = CGRect(x: 14, y: bounds.height - Self.footer, width: bounds.width - 28, height: Self.footer)
-        let side: CGFloat = 200
+        let side: CGFloat = 250
         Paint.text(message ?? hint, foot.divided(atDistance: side + 12, from: .maxXEdge).remainder, 12,
                    message == nil ? palette.muted : palette.text)
-        Paint.text(note, foot.divided(atDistance: side, from: .maxXEdge).slice, 12, palette.muted, align: .right, digits: true)
+        Paint.text(place.isEmpty ? note : place + "  ·  " + note, foot.divided(atDistance: side, from: .maxXEdge).slice, 12, palette.muted, align: .right, digits: true)
     }
 
     override package func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        if plain, !event.modifierFlags.contains(.shift), [123, 124].contains(event.keyCode) {
+            onStep?(event.keyCode == 124)
+            return
+        }
         let key = event.keyCode == 49 ? "Space" : event.charactersIgnoringModifiers?.uppercased()
         guard plain, let (item, _) = controls.first(where: { $0.0.key == key && !$0.0.key.isEmpty }),
               item.enabled(), !saving else { super.keyDown(with: event); return }

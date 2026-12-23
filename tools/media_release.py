@@ -1,4 +1,4 @@
-"""On-demand editor. It declares no document types, so installing it never changes what opens a file."""
+"""On-demand viewer and editor. Installation alone never claims a default."""
 from pathlib import Path
 import plistlib
 
@@ -23,4 +23,11 @@ class Install(bundle.Install):
             "CFBundleExecutable": self.binary.name, "CFBundleIdentifier": MEDIA,
             "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.0", "CFBundleVersion": "1",
             "LSMinimumSystemVersion": "26.0", "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",
+            "CFBundleDocumentTypes": [{
+                "CFBundleTypeName": name, "CFBundleTypeRole": "Editor",
+                "LSHandlerRank": "Alternate", "LSItemContentTypes": types,
+            } for name, types in (("Picture", ["public.image"]), ("Movie or sound", ["public.audiovisual-content"]))],
+            # The arrow keys list the open file's folder, and a copy is saved there.
+            **{f"NS{place}UsageDescription": "Go through the files next to the one you opened, and save copies there."
+               for place in ("DesktopFolder", "DocumentsFolder", "DownloadsFolder", "NetworkVolumes", "RemovableVolumes")},
         })

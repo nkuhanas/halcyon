@@ -2,7 +2,9 @@ import AppKit
 import AVFoundation
 import CaptureMedia
 import HalcyonAppearance
+import ImageIO
 import MediaEditor
+import UniformTypeIdentifiers
 
 struct Failure: Error { let label: String }
 func expect(_ result: Bool, _ message: String) throws { if !result { throw Failure(label: message) } }
@@ -22,6 +24,7 @@ enum Checks {
             defer { try? FileManager.default.removeItem(at: folder) }
             try marks()
             try await copies(folder)
+            try await pictures(folder)
             try ranges()
             try await trims(folder)
             try await render(folder, args.isEmpty ? nil : URL(fileURLWithPath: args[1]))
@@ -124,6 +127,68 @@ enum Checks {
         print("PASS · copies beside an unchanged original, repeated saves and no leftovers")
     }
 
+    static func write(_ images: [CGImage], _ type: UTType, _ file: URL, _ options: [CFString: Any] = [:]) throws {
+        guard let output = CGImageDestinationCreateWithURL(file as CFURL, type.identifier as CFString, images.count, nil)
+        else { throw Failure(label: "fixture \(type)") }
+        for image in images { CGImageDestinationAddImage(output, image, options as CFDictionary) }
+        try expect(CGImageDestinationFinalize(output), "fixture \(type)")
+    }
+
+    static func pictures(_ root: URL) async throws {
+        let folder = root.appendingPathComponent("viewer")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let image = try picture(60, 40)
+        for name in ["shot 10.png", "shot 2.png"] { try write([image], .png, folder.appendingPathComponent(name)) }
+        try write([image], .jpeg, folder.appendingPathComponent("Photo.JPG"), [kCGImagePropertyOrientation: 6])
+        for name in ["notes.txt", ".hidden.png", "source.ts", "shot 3.png"] { try Data("x".utf8).write(to: folder.appendingPathComponent(name)) }
+        let list = await MediaFiles.folder(of: folder.appendingPathComponent("shot 2.png"))
+        try expect(list.map(\.lastPathComponent) == ["Photo.JPG", "shot 2.png", "shot 3.png", "shot 10.png"], "name order, only media")
+        func names(_ from: Int, _ forward: Bool) -> [String] {
+            MediaFiles.beyond(list[from], in: list, forward: forward).map(\.lastPathComponent)
+        }
+        try expect(names(1, true) == ["shot 3.png", "shot 10.png"] && names(3, false) == ["shot 3.png", "shot 2.png", "Photo.JPG"]
+                   && names(3, true).isEmpty && names(0, false).isEmpty, "nearest first and both ends")
+        let gone = await MediaFiles.folder(of: folder.appendingPathComponent("shot 5.png"))
+        try expect(gone.map(\.lastPathComponent).firstIndex(of: "shot 5.png") == 3, "a deleted file keeps its place")
+        do { _ = try await EditorView.open(list[2], theme: .storm); throw Failure(label: "a damaged picture opened") } catch is CaptureIssue {}
+
+        guard let plain = try await EditorView.open(list[1], theme: .storm) as? MarkupEditor,
+              let turned = try await EditorView.open(list[0], theme: .storm) as? MarkupEditor else { throw Failure(label: "viewer") }
+        try expect(try pixels(plain.markup.image) == pixels(image), "a picture loads pixel for pixel")
+        try expect(turned.markup.size == CGSize(width: 40, height: 60), "a photo is turned upright")
+        var steps: [Bool] = []
+        plain.onStep = { steps.append($0) }
+        for (code, flags) in [(UInt16(123), NSEvent.ModifierFlags([.function, .numericPad])), (124, [.function, .numericPad])] {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                                               context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)
+            else { throw Failure(label: "event") }
+            plain.keyDown(with: event)
+        }
+        try expect(steps == [false, true], "arrow keys")
+
+        let moving = folder.appendingPathComponent("moving.gif")
+        guard let context = CGContext(data: nil, width: 60, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { throw Failure(label: "context") }
+        var frames: [CGImage] = []
+        for level in [0.1, 0.5, 0.9] {
+            context.setFillColor(red: level, green: level, blue: level, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 60, height: 40))
+            frames.append(context.makeImage()!)
+        }
+        try write(frames, .gif, moving, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]])
+        guard let animation = try await EditorView.open(moving, theme: .storm) as? MarkupEditor else { throw Failure(label: "GIF") }
+        animation.begin()
+        var seen: Set<UInt32> = []
+        for _ in 0..<300 where seen.count < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+            if let frame = animation.playing { seen.insert(try pixels(frame)[0]) }
+        }
+        try expect(seen.count == 3, "the GIF moves")
+        animation.close()
+        print("PASS · folder order, both ends, damaged and deleted files, exact pixels, upright photos, arrow keys and moving GIFs")
+    }
+
     static func wait(_ done: @MainActor () -> Bool) async throws {
         for _ in 0..<1500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
         try expect(done(), "timed out")
@@ -146,12 +211,13 @@ enum Checks {
     }
 
     /// Each frame's brightness is its index, so a kept frame can be identified.
-    nonisolated static func movie(_ url: URL, codec: AVVideoCodecType, frames: Int) async throws {
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    nonisolated static func movie(_ url: URL, codec: AVVideoCodecType, frames: Int, turned: Bool = false) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: turned ? .mov : .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: codec, AVVideoWidthKey: 320, AVVideoHeightKey: 180,
             AVVideoCompressionPropertiesKey: [AVVideoMaxKeyFrameIntervalKey: 300],
         ])
+        if turned { input.transform = CGAffineTransform(rotationAngle: .pi / 2) }
         // The receiver can wait forever on a writer that holds back input.
         input.expectsMediaDataInRealTime = true
         let attributes = CVPixelBufferCreationAttributes(pixelFormatType: .init(rawValue: kCVPixelFormatType_32BGRA),
@@ -247,7 +313,24 @@ enum Checks {
         range.moveEnd(to: 1.5)
         let saved = try await CaptureFiles(beside: loud, .trimmed).trim(loud, to: range)
         try expect(saved.info.audio && abs(saved.info.seconds - 1) < 0.1, "the sound is kept")
-        print("PASS · H.264 and HEVC cut between key frames, exact first and last frames, no hidden footage, sound kept, unchanged originals")
+        let phone = folder.appendingPathComponent("phone.mov")
+        try await movie(phone, codec: .hevc, frames: 90, turned: true)
+        guard let upright = try await EditorView.open(phone, theme: .storm) as? TrimEditor else { throw Failure(label: "MOV") }
+        try expect(upright.footage.pixels == Pixels(180, 320), "a turned movie")
+        let turned = try await CaptureFiles(beside: phone, .trimmed).trim(phone, to: { var cut = $0; cut.moveStart(to: 1); return cut }(upright.range))
+        try expect(turned.file.lastPathComponent == "phone-trimmed.mp4" && turned.info.pixels == Pixels(180, 320), "a turned MOV becomes an upright MP4")
+        let tone = folder.appendingPathComponent("tone.wav")
+        try {
+            let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000)!
+            buffer.frameLength = 48_000
+            try AVAudioFile(forWriting: tone, settings: format.settings).write(from: buffer)
+        }()
+        guard let sound = try await EditorView.open(tone, theme: .storm) as? TrimEditor else { throw Failure(label: "sound") }
+        sound.moveStart(to: 0.5)
+        try expect(sound.footage.pixels == nil && sound.range.whole && !sound.dirty, "sound plays and is not trimmed")
+        for editor in [upright, sound] { editor.close() }
+        print("PASS · H.264 and HEVC cut between key frames, exact first and last frames, no hidden footage, sound kept, turned MOV, sound files, unchanged originals")
     }
 
     static func render(_ folder: URL, _ output: URL?) async throws {
@@ -261,9 +344,12 @@ enum Checks {
             markup.add(mark(.box, CGPoint(x: 580, y: 220), CGPoint(x: 1050, y: 420), ink: .amber))
             markup.add(mark(.oval, CGPoint(x: 1150, y: 500), CGPoint(x: 1450, y: 760), ink: .white))
             markup.add(mark(.redact, CGPoint(x: 120, y: 90), CGPoint(x: 520, y: 180)))
+            await trim.loading?.value
             trim.moveStart(to: 0.7)
             trim.moveEnd(to: 2.2)
             let marks = markup.markup.marks, range = trim.range
+            markup.place = "12 of 340"
+            trim.place = "12 of 340"
             markup.theme = theme
             trim.theme = theme
             try expect(markup.markup.marks == marks && trim.range == range && markup.dirty, "a palette change keeps the edit")

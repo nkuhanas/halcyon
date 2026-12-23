@@ -20,6 +20,36 @@ package struct TrimRange: Equatable, Sendable {
     package mutating func moveEnd(to seconds: Double) { end = max(min(duration, seconds), start + shortest) }
 }
 
+/// Any sound or movie file macOS plays, not only this suite's own recordings.
+package struct Footage: Equatable, Sendable {
+    package let seconds: Double
+    /// Nil for sound alone.
+    package let pixels: Pixels?
+    package let audio: Bool
+
+    package static func asset(_ file: URL) -> AVURLAsset {
+        AVURLAsset(url: file, options: [
+            AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue,
+            AVURLAssetPreferPreciseDurationAndTimingKey: true,
+        ])
+    }
+
+    package static func read(_ file: URL) async throws -> Footage {
+        let asset = asset(file)
+        let (playable, duration) = try await asset.load(.isPlayable, .duration)
+        let audio = try await !asset.loadTracks(withMediaType: .audio).isEmpty
+        var pixels: Pixels?
+        if let track = try await asset.loadTracks(withMediaType: .video).first {
+            let (size, transform) = try await track.load(.naturalSize, .preferredTransform)
+            let shown = CGRect(origin: .zero, size: size).applying(transform)
+            pixels = Pixels(Int(shown.width.rounded()), Int(shown.height.rounded()))
+        }
+        guard playable, duration.seconds.isFinite, duration.seconds > 0, audio || pixels != nil, pixels?.valid != false
+        else { throw CaptureIssue.unsupported }
+        return Footage(seconds: duration.seconds, pixels: pixels, audio: audio)
+    }
+}
+
 extension CaptureFiles {
     /// Always encodes again. A copied stream has to start at the key frame before
     /// the cut and only hides the extra frames, so removed footage stays in the file.
@@ -27,8 +57,8 @@ extension CaptureFiles {
     package func trim(_ original: URL, to range: TrimRange) async throws -> SavedCapture {
         defer { cleanup() }
         guard spaceAvailable() else { throw CaptureIssue.storage }
-        let before = try await MediaInfo.inspectVideo(original)
-        let asset = try MediaInfo.movie(original)
+        let before = try await Footage.read(original)
+        let asset = Footage.asset(original)
         guard abs(before.seconds - range.duration) < 0.001,
               let track = try await asset.loadTracks(withMediaType: .video).first else { throw CaptureIssue.changed }
         let hevc = try await track.load(.formatDescriptions).first?.mediaSubType == .hevc

@@ -52,5 +52,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [A launch no longer holds Moonlight back](2026-12-21T10-50-00Z-stream-launch.md) | `921a9e2d68729c42f0b606de7a4d3aa469fb1b8a` | A launch that has ended stops keeping Moonlight unmanaged, and the video takes over from the connecting window. Awaiting the owner's trial |
 | [`hal` as a full-screen app](2026-12-21T10-50-00Z-hal-screen.md) | `921a9e2d68729c42f0b606de7a4d3aa469fb1b8a` | Machines, scopes and tabs on one screen in the desktop theme, a matching bar in tabs, and a window of its own |
 | [Draw on, redact and trim captures](2026-12-23T01-30-00Z-media-editor.md) | `c6bb0ee` | Halcyon Media opens from a saved capture to draw, redact or trim a copy |
+| [Media becomes the viewer and player](2026-12-23T03-00-00Z-media-viewer.md) | `e297fb6` | Halcyon Media goes through a folder with the arrow keys and replaces the image viewer and the media player |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

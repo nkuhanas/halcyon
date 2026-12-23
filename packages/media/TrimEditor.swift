@@ -9,16 +9,20 @@ package final class TrimEditor: EditorView {
     package private(set) var range: TrimRange
     private var kept: TrimRange?
     private(set) var frames: [CGImage] = []
+    package private(set) var loading: Task<Void, Never>?
+    package let footage: Footage
+    var trims: Bool { footage.pixels != nil }
     private(set) var now = 0.0
     private let player: AVPlayer
     private let screen = TrimStage()
     private var observer: Any?
     private var status: NSKeyValueObservation?
 
-    override init(_ file: URL, _ info: MediaInfo, theme: DesktopTheme) {
-        range = TrimRange(duration: info.seconds)
-        player = AVPlayer(url: file)
-        super.init(file, info, theme: theme)
+    init(_ file: URL, _ footage: Footage, theme: DesktopTheme) {
+        self.footage = footage
+        range = TrimRange(duration: footage.seconds)
+        player = AVPlayer(playerItem: AVPlayerItem(asset: Footage.asset(file)))
+        super.init(file, theme: theme)
         player.actionAtItemEnd = .pause
         screen.attach(self, player)
         install([
@@ -26,12 +30,14 @@ package final class TrimEditor: EditorView {
                     icons: { [weak self] in self?.playing == true ? "pause.fill" : "play.fill" },
                     action: { [weak self] in self?.toggle() }),
             BarItem(icon: "arrow.right.to.line", label: "Start here", key: "I", gap: true,
+                    enabled: { [weak self] in self?.trims == true },
                     action: { [weak self] in self.map { $0.moveStart(to: $0.now) } }),
             BarItem(icon: "arrow.left.to.line", label: "End here", key: "O",
+                    enabled: { [weak self] in self?.trims == true },
                     action: { [weak self] in self.map { $0.moveEnd(to: $0.now) } }),
             BarItem(icon: "arrow.counterclockwise", label: "Keep everything", key: "R", trailing: true,
                     enabled: { [weak self] in self?.range.whole == false },
-                    action: { [weak self] in self.map { $0.range = TrimRange(duration: $0.info.seconds); $0.changed() } }),
+                    action: { [weak self] in self.map { $0.range = TrimRange(duration: $0.footage.seconds); $0.changed() } }),
             BarItem(icon: "", label: "Save", key: "⌘S", trailing: true, gap: true, titled: true,
                     enabled: { [weak self] in self?.dirty == true }, action: { [weak self] in self?.save() }),
         ])
@@ -45,21 +51,29 @@ package final class TrimEditor: EditorView {
                 self.screen.needsLayout = true
             }
         }
+        if trims { loading = Task { [weak self] in await self?.readFrames() } }
     }
     required init?(coder: NSCoder) { nil }
 
-    func readFrames() async {
-        for index in 0..<12 {
-            guard let image = try? await ImageCodec.frame(file, seconds: info.seconds * Double(index) / 12, maximum: 240)
-            else { continue }
+    private func readFrames() async {
+        let generator = AVAssetImageGenerator(asset: Footage.asset(file))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 240, height: 240)
+        // Close enough to tell the frames apart, loose enough for a long movie.
+        let slack = CMTime(seconds: footage.seconds / 24, preferredTimescale: 600)
+        (generator.requestedTimeToleranceBefore, generator.requestedTimeToleranceAfter) = (slack, slack)
+        for index in 0..<12 where !Task.isCancelled {
+            let time = CMTime(seconds: footage.seconds * Double(index) / 12, preferredTimescale: 600)
+            guard let image = try? await generator.image(at: time).image else { continue }
             frames.append(image)
+            screen.needsLayout = true
         }
     }
 
     override var stage: NSView { screen }
-    override var hint: String { "Drag either end, or press I and O while it plays. Arrow keys move one frame." }
+    override var hint: String { "←  →  other files  ·  " + (trims ? "I  O  set the ends  ·  ,  .  one frame" : "Space plays and pauses") }
     override var note: String {
-        range.whole ? "\(Self.clock(range.duration))  ·  \(info.pixels.description)"
+        range.whole ? Self.clock(range.duration) + (footage.pixels.map { "  ·  " + $0.description } ?? "")
                     : "Keeps \(Self.clock(range.length)) of \(Self.clock(range.duration))"
     }
     override package var dirty: Bool { !range.whole && range != kept }
@@ -71,13 +85,13 @@ package final class TrimEditor: EditorView {
     }
 
     package func moveStart(to seconds: Double) {
-        guard !saving else { return }
+        guard trims, !saving else { return }
         range.moveStart(to: seconds)
         seek(range.start)
         changed()
     }
     package func moveEnd(to seconds: Double) {
-        guard !saving else { return }
+        guard trims, !saving else { return }
         range.moveEnd(to: seconds)
         seek(range.end)
         changed()
@@ -103,7 +117,10 @@ package final class TrimEditor: EditorView {
         player.play()
     }
 
-    package func close() {
+    override package func begin() { player.play() }
+
+    override package func close() {
+        loading?.cancel()
         player.pause()
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
@@ -111,12 +128,20 @@ package final class TrimEditor: EditorView {
     }
 
     override package func keyDown(with event: NSEvent) {
-        switch event.keyCode {
-        case 123, 124:
-            let step = event.modifierFlags.contains(.shift) ? 1.0 : 1.0 / 30
-            seek(now + (event.keyCode == 123 ? -step : step))
+        let shift = event.modifierFlags.contains(.shift)
+        switch (event.keyCode, event.charactersIgnoringModifiers) {
+        case (123, _) where shift: skip(-5)
+        case (124, _) where shift: skip(5)
+        case (_, ","): seek(now - 1 / 30)
+        case (_, "."): seek(now + 1 / 30)
         default: super.keyDown(with: event)
         }
+    }
+
+    private func skip(_ seconds: Double) {
+        let resume = playing
+        seek(now + seconds)
+        if resume, now < range.end { player.play() }
     }
 
     override func write() async throws -> SavedCapture {
@@ -186,8 +211,8 @@ private final class TrimStrip: NSView {
         let point = convert(event.locationInWindow, from: nil)
         let (start, end) = (x(editor.range.start), x(editor.range.end))
         // Handles sit outside the kept part, so they never cover each other.
-        if (start - Self.handle - 5...start + 3).contains(point.x) { grip = .start }
-        else if (end - 3...end + Self.handle + 5).contains(point.x) { grip = .end }
+        if editor.trims, (start - Self.handle - 5...start + 3).contains(point.x) { grip = .start }
+        else if editor.trims, (end - 3...end + Self.handle + 5).contains(point.x) { grip = .end }
         else { grip = .playhead }
         move(point.x)
     }
@@ -233,6 +258,7 @@ private final class TrimStrip: NSView {
         CGRect(x: start, y: track.maxY, width: end - start, height: 2).fill()
         for (edge, icon) in [(start - Self.handle, "chevron.compact.left"), (end, "chevron.compact.right")] {
             let box = CGRect(x: edge, y: track.minY - 2, width: Self.handle, height: track.height + 4)
+            guard editor.trims else { break }
             Paint.fill(box, palette.selectedFill, radius: 3)
             Paint.icon(icon, box.insetBy(dx: 2, dy: 16), .ink(theme.rooftops.selectedText))
         }

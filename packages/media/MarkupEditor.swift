@@ -8,26 +8,43 @@ import ImageIO
 package final class MarkupEditor: EditorView {
     package private(set) var markup: Markup
     private let canvas = MarkupCanvas()
-    private(set) var tool = MarkTool.arrow
-    private(set) var ink = Ink.red
-    private(set) var weight = 2
+    /// Shared, so the next picture keeps the tool that is in use.
+    private static var choice = (tool: MarkTool.arrow, ink: Ink.red, weight: 2)
+    private var tool: MarkTool { get { Self.choice.tool } set { Self.choice.tool = newValue } }
+    private var ink: Ink { get { Self.choice.ink } set { Self.choice.ink = newValue } }
+    private var weight: Int { get { Self.choice.weight } set { Self.choice.weight = newValue } }
+    private let moves: Bool
+    /// The frame of a moving picture on show now.
+    package private(set) var playing: CGImage?
+    private var ended = false
 
     private static let tools: [(MarkTool, String, String, String)] = [
         (.pen, "pencil.tip", "Draw", "P"), (.arrow, "arrow.up.right", "Arrow", "A"),
         (.box, "rectangle", "Rectangle", "R"), (.oval, "oval", "Oval", "O"), (.redact, "eye.slash", "Redact", "X"),
     ]
 
-    static func read(_ file: URL) throws -> CGImage {
-        // Decoded now, so the editor no longer depends on the file.
+    struct Picture: Sendable { let image: CGImage; let moves: Bool }
+
+    @concurrent
+    static func read(_ file: URL) async throws -> Picture {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
-        else { throw CaptureIssue.corrupt }
-        return image
+              let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = about[kCGImagePropertyPixelWidth] as? Int, let height = about[kCGImagePropertyPixelHeight] as? Int,
+              (1...30_000).contains(width), (1...30_000).contains(height), width * height <= 250_000_000
+        else { throw CaptureIssue.unsupported }
+        // Decoded now and turned the way the camera was held, so nothing later needs the file.
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: max(width, height),
+        ] as CFDictionary) else { throw CaptureIssue.corrupt }
+        let kind = CGImageSourceGetType(source) as String?
+        return Picture(image: image, moves: CGImageSourceGetCount(source) > 1 && ["com.compuserve.gif", "public.png"].contains(kind))
     }
 
-    init(_ file: URL, _ info: MediaInfo, image: CGImage, theme: DesktopTheme) {
-        markup = Markup(image)
-        super.init(file, info, theme: theme)
+    init(_ file: URL, _ picture: Picture, theme: DesktopTheme) {
+        markup = Markup(picture.image)
+        moves = picture.moves
+        super.init(file, theme: theme)
         canvas.editor = self
         var items = Self.tools.map { tool, icon, label, key in
             BarItem(icon: icon, label: label, key: key, selected: { [weak self] in self?.tool == tool },
@@ -54,10 +71,11 @@ package final class MarkupEditor: EditorView {
     required init?(coder: NSCoder) { nil }
 
     override var stage: NSView { canvas }
-    override var note: String { info.pixels.description }
+    override var note: String { Pixels(markup.image.width, markup.image.height).description }
     override var hint: String {
-        tool == .redact ? "Drag over anything private. The saved copy has solid black there."
-                        : "Drag to draw. Line width \(["thin", "medium", "thick"][weight - 1])."
+        moves && !markup.canUndo ? "←  →  other files  ·  Drawing holds this frame"
+            : tool == .redact ? "←  →  other files  ·  Drag to black out"
+                        : "←  →  other files  ·  Drag to draw, \(["thin", "medium", "thick"][weight - 1]) line"
     }
     override package var dirty: Bool { markup.dirty }
 
@@ -69,8 +87,21 @@ package final class MarkupEditor: EditorView {
         edited()
     }
 
+    override package func begin() {
+        guard moves else { return }
+        CGAnimateImageAtURLWithBlock(file as CFURL, nil) { [weak self] _, image, stop in
+            MainActor.assumeIsolated {
+                guard let self, !self.ended else { stop.pointee = true; return }
+                self.playing = image
+                if !self.markup.canUndo { self.canvas.needsDisplay = true }
+            }
+        }
+    }
+    override package func close() { ended = true }
+
     func start(at point: CGPoint) -> Mark {
-        Mark(tool, ink: ink, width: markup.stroke * CGFloat([1, 2, 4][weight - 1]), at: point)
+        if let playing, !markup.canUndo { markup = Markup(playing) }
+        return Mark(tool, ink: ink, width: markup.stroke * CGFloat([1, 2, 4][weight - 1]), at: point)
     }
 
     override func write() async throws -> SavedCapture {
@@ -133,7 +164,9 @@ private final class MarkupCanvas: NSView {
         NSColor.ink(editor.theme.colors.crust).withAlphaComponent(1).setFill()
         bounds.fill()
         let area = area, markup = editor.markup
-        NSImage(cgImage: markup.image, size: .zero).draw(in: area, from: .zero, operation: .sourceOver, fraction: 1,
+        let shown = markup.canUndo || current != nil ? markup.image : editor.playing ?? markup.image
+        context.interpolationQuality = .high
+        NSImage(cgImage: shown, size: .zero).draw(in: area, from: .zero, operation: .sourceOver, fraction: 1,
                                                          respectFlipped: true, hints: nil)
         context.saveGState()
         context.clip(to: area)

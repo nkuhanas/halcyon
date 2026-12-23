@@ -17,7 +17,8 @@ for name in ("_SCStream", "_SCShareableContent", "_CGPreflightScreenCaptureAcces
              "_AXUIElement", "_CGEvent", "_posix_spawn", "_system\n", "NSURLSession", "_listen", "_LSSetDefault"):
     assert name not in symbols, name
 info = plistlib.loads(media_release.Install(Path("/fixture"), None).info())
-assert info["CFBundleIdentifier"] == MEDIA and "CFBundleDocumentTypes" not in info and "LSUIElement" not in info
+assert info["CFBundleIdentifier"] == MEDIA and "LSUIElement" not in info
+assert {kind["LSHandlerRank"] for kind in info["CFBundleDocumentTypes"]} == {"Alternate"}
 source = "\n".join(p.read_text() for folder in ("apps/media", "packages/media") for p in Path(folder).glob("*.swift"))
 assert not re.search(r"removeItem|trashItem|unlink\(|URLSession|setDefaultApplication|CGRequest", source)
 assert "ThemeSelection(" in source and "CaptureFiles(beside: file, .edited)" in source

@@ -15,7 +15,7 @@ enum MediaMain {
         umask(0o077)
         let args = Array(CommandLine.arguments.dropFirst())
         if args == ["--help"] {
-            print("Halcyon Media\nDraw on or redact a screenshot, or trim a recording. Open it from a saved capture.")
+            print("Halcyon Media\nView and play files. Draw on or redact a picture, or trim a movie.")
             return
         }
         if args == ["profile-check"] {
@@ -43,6 +43,7 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
     private let floating: Bool
     private var windows: [NSWindow] = []
     private var opening = 0
+    private var stepping = false
 
     override init() {
         let profile = ProfileSnapshot.installed?.profile
@@ -79,7 +80,10 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
         if windows.isEmpty, opening == 0 { choose() }
     }
 
-    func application(_ application: NSApplication, open urls: [URL]) { urls.forEach(open) }
+    /// Several files at once share one window, and the arrow keys stay among them.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let first = urls.first { open(first, list: urls.count > 1 ? urls : nil) }
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool) -> Bool {
         if windows.isEmpty, opening == 0 { choose() }
@@ -89,37 +93,41 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
     @objc private func choose() {
         opening += 1
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .mpeg4Movie]
+        panel.allowedContentTypes = [.image, .audiovisualContent]
         panel.allowsMultipleSelection = true
-        panel.message = "Choose a screenshot to draw on, or a recording to trim."
+        panel.message = "Choose pictures, movies or sound."
         panel.begin { [weak self] answer in
             guard let self else { return }
             opening -= 1
-            if answer == .OK { panel.urls.forEach(open) }
+            if answer == .OK { application(NSApp, open: panel.urls) }
             quitIfIdle()
         }
         NSApp.activate()
     }
 
-    private func open(_ file: URL) {
-        if let window = windows.first(where: { editor($0)?.file == file }) {
+    private func open(_ file: URL, list: [URL]?) {
+        if list == nil, let window = windows.first(where: { editor($0)?.file == file }) {
             window.makeKeyAndOrderFront(nil)
             return
         }
         opening += 1
         Task {
             defer { opening -= 1; quitIfIdle() }
-            do { show(try await EditorView.open(file, theme: theme.current)) } catch {
+            do {
+                let view = try await EditorView.open(file, theme: theme.current)
+                view.list = list
+                show(view)
+            } catch {
                 Activity.record(.warning, .actionFailed, .unsupported)
                 let alert = NSAlert()
                 alert.messageText = "Media can’t open this file"
-                alert.informativeText = "It opens PNG images and MP4 movies on this Mac."
+                alert.informativeText = "The file is damaged, or in a format macOS can’t read."
                 alert.runModal()
             }
         }
     }
 
-    private func show(_ view: EditorView) {
+    private func show(_ view: EditorView, in shown: NSWindow? = nil) {
         view.onSave = { saved in
             Activity.record(.info, saved.png == nil ? .videoSaved : .imageSaved)
             let copied = saved.png.map { CaptureClipboard.image($0, to: .general) }
@@ -130,6 +138,20 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
                 + (redacted ? ". The original is not redacted." : "")
         }
         view.onFailure = { Activity.record(.error, .exportFailed) }
+        view.onStep = { [weak self, weak view] forward in view.map { self?.step($0, forward: forward) } }
+        Task {
+            let list = await files(around: view)
+            guard list.count > 1, let index = list.firstIndex(where: { $0.path == view.file.path }) else { return }
+            view.place = "\(index + 1) of \(list.count)"
+        }
+        if let shown {
+            editor(shown)?.close()
+            shown.title = view.file.lastPathComponent
+            shown.contentView = view
+            shown.makeFirstResponder(view)
+            view.begin()
+            return
+        }
         let room = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1200, height: 800)
         let size = CGSize(width: min(1080, room.width * 0.8), height: min(760, room.height * 0.8))
         let window = WorkspaceWindow(contentRect: CGRect(origin: .zero, size: size),
@@ -151,6 +173,31 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(view)
         NSApp.activate()
+        view.begin()
+    }
+
+    private func files(around view: EditorView) async -> [URL] {
+        if let list = view.list { return list }
+        return await MediaFiles.folder(of: view.file)
+    }
+
+    private func step(_ view: EditorView, forward: Bool) {
+        guard !stepping, let window = view.window, canLeave(view) else { return }
+        stepping = true
+        let discarding = view.dirty
+        Task {
+            defer { stepping = false }
+            // Pass over a file that cannot be read.
+            for file in MediaFiles.beyond(view.file, in: await files(around: view), forward: forward) {
+                guard let next = try? await EditorView.open(file, theme: theme.current) else { continue }
+                // Closed or drawn on while the next file was loading.
+                guard windows.contains(window), editor(window) === view, !view.saving, discarding || !view.dirty else { return next.close() }
+                next.list = view.list
+                show(next, in: window)
+                return
+            }
+            view.say(forward ? "This is the last file." : "This is the first file.")
+        }
     }
 
     @objc private func saveCopy() { editor(NSApp.keyWindow)?.save() }
@@ -163,11 +210,15 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
 
     private func canClose(_ window: NSWindow) -> Bool {
         guard let view = editor(window) else { return true }
+        return canLeave(view)
+    }
+
+    private func canLeave(_ view: EditorView) -> Bool {
         guard !view.saving else { NSSound.beep(); return false }
         guard view.dirty else { return true }
-        window.makeKeyAndOrderFront(nil)
+        view.window?.makeKeyAndOrderFront(nil)
         let alert = NSAlert()
-        alert.messageText = "Close without saving?"
+        alert.messageText = "Leave without saving?"
         alert.informativeText = "Your changes to \(view.file.lastPathComponent) are not in any file yet. The original stays."
         alert.addButton(withTitle: "Keep editing")
         alert.addButton(withTitle: "Discard changes")
@@ -178,7 +229,7 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        (window.contentView as? TrimEditor)?.close()
+        editor(window)?.close()
         windows.removeAll { $0 === window }
         quitIfIdle()
     }
