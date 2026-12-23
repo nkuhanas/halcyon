@@ -44,14 +44,14 @@ extension Daemon {
             set -g status-position top
             set -g status-justify left
             set -g status-style "bg=default,fg=white"
-            set -g status-left "#[fg=green]#[bold] #{@label} #[nobold]#[fg=brightblack]│ "
+            set -g status-left " #[bold]#{@label} #[nobold]#[fg=brightblack]│ "
             set -g status-left-length 60
             setw -g window-status-separator ""
             setw -g window-status-style "default"
             setw -g window-status-current-style "default"
             setw -g window-status-format " #{window_index} #{window_name} #{?@waiting,#[fg=yellow]● ,}"
-            setw -g window-status-current-format "#[fg=green]#[reverse]#[bold] #{window_index} #{window_name} "
-            set -g status-right "#{?@waits,#[fg=yellow]● #{@waits}   ,}#[fg=brightblack]#{prefix}  c new  d home "
+            setw -g window-status-current-format "#[fg=blue]#[reverse]#[bold] #{window_index} #{window_name} "
+            set -g status-right "#{?@waits,#[fg=yellow]● #{@waits}   ,}#[fg=brightblack]#{prefix}  n new  d home "
             set -g status-right-length 80
             set -g pane-border-style "fg=brightblack"
             set -g pane-active-border-style "fg=blue"
@@ -59,6 +59,7 @@ extension Daemon {
             set -g mode-style "bg=blue,fg=black"
             set -g set-titles on
             set -g set-titles-string "#{@label}"
+            bind n display-popup -EE -w 90% -h 60% -b rounded -S "fg=blue" -T " new tab " "'\(cli)' open --tab"
             bind c display-popup -EE -w 90% -h 60% -b rounded -S "fg=blue" -T " new tab " "'\(cli)' open --tab"
             set -g update-environment ""
             set -g set-clipboard on

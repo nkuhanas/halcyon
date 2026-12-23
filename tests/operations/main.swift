@@ -212,7 +212,7 @@ func pickerChecks() throws {
     }
     try require(tabs("/s/ops").map(\.key) == ["account:codex-a", "account:claude-a", "shell", "ssh:me@box", "ssh:vps", "ssh:"], "the last one used comes first")
     try require(tabs("/s/site").first?.key == "ssh:me@box" && tabs("/s/lab").first?.key == "account:claude-a", "per scope")
-    try require(tabs("/s/ops").prefix(2).map { [$0.name, $0.detail, $0.usage] } == [["codex-a", "sign-in unknown", ""], ["claude-a", "a@example.invalid · max", "five-hour 23% used"]],
+    try require(tabs("/s/ops").prefix(2).map { [$0.name, $0.detail, $0.limits.map { "\($0.window) \($0.used ?? -1)" }.joined()] } == [["codex-a", "sign-in unknown", ""], ["claude-a", "a@example.invalid · max", "five-hour 23"]],
                 "account row, without stale limits")
     try require(Picker.tabs(accounts: [["id": "main", "vendor": "codex"]], identities: [:], limits: [], hosts: [], sessions: [], scope: "/").first?.name == "main (codex)", "an account always says its vendor")
     try require(["box", "me@box", "10.0.0.2", "fe80::1%en0"].allSatisfy(Picker.host) && !["", "-oProxyCommand=x", "a b", "$(x)", "box;x", "box\n-x"].contains(where: Picker.host), "SSH destinations")
@@ -225,6 +225,15 @@ func bare(_ text: String) -> String {
     String(String.UnicodeScalarView(text.unicodeScalars.filter { !(0xE000...0xF8FF).contains($0.value) && $0.value < 0xF0000 })).trimmingCharacters(in: .whitespaces)
 }
 
+/// Where the keys go: the row behind the bar, or the machine in the strip.
+func chosenRows(_ home: Home) -> [String] {
+    home.draw(width: 120, height: 24).flatMap { line -> [String] in
+        let machine = line.components(separatedBy: "\u{1b}[1;7;34m").dropFirst().map { $0.components(separatedBy: "\u{1b}")[0] }
+        let text = line.replacingOccurrences(of: "\u{1b}\\[[0-9;]*m", with: "", options: .regularExpression)
+        return machine + text.components(separatedBy: "▌").dropFirst().map { $0.components(separatedBy: "│")[0] }
+    }.map(bare)
+}
+
 /// The wait for another machine, Contexts, and a new scope in a folder the owner picks.
 func homeManageChecks() throws {
     func plain(_ lines: [String]) -> [String] { lines.map { $0.replacingOccurrences(of: "\u{1b}\\[[0-9;]*m", with: "", options: .regularExpression) } }
@@ -233,12 +242,12 @@ func homeManageChecks() throws {
     state.contexts = ["alpha": ["/s/site"], "beta": ["/s/lab"], "gamma": []]
     state.accounts = ["alpha": [["id": "claude-a", "vendor": "claude"]]]
     state.identities = ["alpha/claude-a": "me@example.invalid"]
-    var home = Home(machine: "mac", others: ["box"], directory: "/")
+    var home = Home(machines: ["mac", "box"], directory: "/")
     home.folders = { ["/": ["srv", "Users"], "/srv": ["site", "work"]][$0] ?? [] }
     home.update(state)
     func type(_ keys: String) -> Home.Action? { Home.keys(keys).map { home.press($0) }.last ?? nil }
     func screen() -> String { plain(home.draw(width: 120, height: 24)).joined(separator: "\n") }
-    func chosen() -> String { bare(plain([home.draw(width: 120, height: 24).joined().components(separatedBy: "\u{1b}[1;7;32m").dropFirst().first?.components(separatedBy: "\u{1b}[0m")[0] ?? ""])[0]) }
+    func chosen() -> String { chosenRows(home).first ?? "" }
     func fills(_ what: String) throws {
         for (width, height) in [(120, 24), (60, 10), (24, 6)] {
             try require(plain(home.draw(width: width, height: height)).allSatisfy { $0.count == width }, "\(what) fills \(width) by \(height)")
@@ -246,15 +255,15 @@ func homeManageChecks() throws {
     }
 
     // While SSH connects to another machine, the screen stays and says so.
-    try require(type("j\r") == .machine("box"), "Enter opens box")
-    home.connecting = "box"
-    try require(screen().contains("Connecting to box") && screen().contains("ctrl-c cancels") && screen().contains("╭ box "), "waiting for box:\n\(screen())")
+    try require(type("kl\r") == .machine("box"), "Enter opens box")
+    home.connect("box")
+    try require(screen().contains("Connecting to box") && screen().contains("ctrl-c cancels") && !screen().contains("site"), "waiting for box:\n\(screen())")
     try require(plain(home.draw(width: 40, height: 10)).joined().contains("Connecting to box"), "waiting for box, narrow")
-    home.connecting = nil
-    _ = type("k\r")
+    home.returned()
+    try require(chosen() == "lab" && screen().contains("site"), "back from box on the scopes: \(chosen())")
 
     // Tab shows Contexts: their accounts, a way to add one, and their scopes.
-    try require(type("\t") == nil && screen().contains("contexts") && screen().contains("0 scopes") && chosen().hasPrefix("alpha"), "contexts:\n\(screen())")
+    try require(type("\t") == nil && screen().contains("New") == false && screen().contains("0 scopes") && chosen().hasPrefix("alpha"), "contexts:\n\(screen())")
     try require(type("\r") == nil && screen().contains("me@example.invalid") && screen().contains("Claude account") && screen().contains("site"), "a Context:\n\(screen())")
     try fills("the Contexts view")
     try require(type("\r") == .login(context: "alpha", account: "claude-a"), "Enter signs an account in")
@@ -268,19 +277,19 @@ func homeManageChecks() throws {
 
     // A new scope: any folder, folders made on the way, a name, then its Context.
     try require(type("\tjj") == nil && chosen() == "new scope" && screen().contains("Pick any folder on mac"), "new scope explains itself:\n\(screen())")
-    try require(type("\r") == nil && screen().contains("new scope in /") && screen().contains("Users"), "folders from the top")
-    try require(type("jjl") == nil && screen().contains("new scope in /srv") && screen().contains("work"), "into a folder")
+    try require(type("\r") == nil && screen().contains("New scope in /") && screen().contains("Users"), "folders from the top")
+    try require(type("jjl") == nil && screen().contains("New scope in /srv") && screen().contains("work"), "into a folder")
     try require(type("h") == nil && chosen() == "srv", "back up, on the folder it came from")
     try fills("the folder picker")
-    try require(type("l\u{1b}") == nil && !screen().contains("new scope in") && chosen() == "new scope", "Esc leaves the picker")
+    try require(type("l\u{1b}") == nil && !screen().contains("New scope in") && chosen() == "new scope", "Esc leaves the picker")
     try require(type("\rjjl") == nil && type("j\r.x\r") == nil && screen().contains("A folder name can't"), "a hidden folder name")
     try require(type("\u{7f}\u{7f}deep\r") == .makeFolder(path: "/srv/deep"), "a new folder")
     home.done(.makeFolder(path: "/srv/deep"))
-    try require(screen().contains("new scope in /srv/deep"), "in the new folder")
+    try require(screen().contains("New scope in /srv/deep"), "in the new folder")
     try require(type("\rSite\r") == nil && screen().contains("A scope name is up to 64"), "a bad scope name")
     try require(type("\u{7f}\u{7f}\u{7f}\u{7f}site\r") == nil && screen().contains("Context for site:") && type("l\r") == .createScope(path: "/srv/deep/site", context: "beta"), "a new scope and its Context")
     home.done(.createScope(path: "/srv/deep/site", context: "beta"))
-    try require(screen().contains("Created site in beta") && !screen().contains("new scope in"), "back to the scopes")
+    try require(screen().contains("Created site in beta") && !screen().contains("New scope in"), "back to the scopes")
 }
 
 func homeChecks() throws {
@@ -292,32 +301,33 @@ func homeChecks() throws {
     state.accounts = ["alpha": [["id": "claude-a", "vendor": "claude"], ["id": "codex-a", "vendor": "codex"]]]
     state.sessions = [["id": "ses-1", "state": "live", "scope": "/s/site", "account": "claude-a", "started_at": now - 7300, "waiting": true, "tmux": "site", "window": "@1"],
                       ["id": "ses-2", "state": "live", "scope": "/s/site", "account": "codex-a", "started_at": now - 300, "tmux": "site", "window": "@2"]]
-    var home = Home(machine: "mac", others: ["box"], directory: "/")
+    var home = Home(machines: ["mac", "box"], directory: "/")
     /// Presses keys and returns what the last one asked for.
     func type(_ keys: String) -> Home.Action? { Home.keys(keys).map { home.press($0) }.last ?? nil }
     func screen(_ width: Int = 110, _ height: Int = 20) -> String { plain(home.draw(width: width, height: height)).joined(separator: "\n") }
-    func chosen() -> [String] { home.draw(width: 110, height: 20).flatMap { $0.components(separatedBy: "\u{1b}[1;7;32m").dropFirst() }.map { bare(plain([$0.components(separatedBy: "\u{1b}[0m")[0]])[0]) } }
+    func chosen() -> [String] { chosenRows(home) }
 
-    try require(screen().contains("Reading…") && chosen() == ["mac"], "this machine first, before halcyond answers")
+    try require(screen().contains("Reading…") && screen().contains("box"), "the machines, before halcyond answers")
     home.update(state)
-    try require(screen().contains("● 2") && screen().contains("waiting for you") && screen().contains("+  \u{F06A9} claude-a"), "scopes and tabs show together: \n\(screen())")
+    try require(screen().contains("●●") && screen().contains("● 1 waiting") && screen().contains("waiting for you") && screen().contains("\u{F0415}  \u{F06A9} claude-a"), "scopes and tabs show together: \n\(screen())")
     for (width, height) in [(110, 20), (84, 12), (60, 10), (24, 6), (10, 3), (300, 80)] {
         let lines = plain(home.draw(width: width, height: height))
         try require(lines.count == height && lines.allSatisfy { $0.count == width }, "every line fills \(width) by \(height)")
     }
     // Another machine: only Enter connects. Nothing of this machine shows beside it.
-    try require(type("\u{1b}[B\u{1b}[C") == nil && chosen() == ["box"] && screen().contains("Enter opens box") && !screen().contains("site"), "another machine")
+    try require(type("\u{1b}[A\u{1b}[C") == nil && chosen() == ["box"] && screen().contains("Enter opens box") && !screen().contains("site"), "another machine")
     try require(type("\r") == .machine("box"), "Enter opens another machine")
     // Machine, scope, tab.
-    try require(type("k\r") == nil && chosen().first?.hasPrefix("site ") == true, "the open scope first: \(chosen())")
+    try require(type("h\r") == nil && chosen().first?.hasPrefix("site ") == true, "the open scope first: \(chosen())")
     try require(type("\r") == nil && chosen().first?.contains("waiting for you") == true, "the waiting tab first")
     try require(type("\r") == .show(group: "site", window: "@1") && type("2") == .show(group: "site", window: "@2") && type("9") == nil, "tabs by Enter and by number")
     try require(type("n\r") == .open(scope: "/s/site", choice: "account:codex-a"), "n goes to what this scope used last")
+    try require(type("w") == .show(group: "site", window: "@1"), "w goes to the tab that waits")
     // Closing asks first, and any other key keeps the tab.
     try require(type("x") == nil && screen().contains("Close claude-a?") && type("q") == nil && !screen().contains("Close claude-a?"), "closing asks")
     try require(type("xy") == .close(session: "ses-1"), "y closes")
     // Find narrows one column; what it found stays chosen.
-    try require(type("\u{1b}/OP") == nil && !screen().contains(" lab ") && type("\r") == nil && screen().contains("╭ ops ") && screen().contains("lab"), "find a scope")
+    try require(type("\u{1b}/OP") == nil && !screen().contains(" lab ") && type("\r") == nil && screen().contains("│  ops ") && screen().contains("lab"), "find a scope")
     try require(type("/zzz") == nil && screen().contains("Nothing matches") && type("\u{1b}") == nil && screen().contains("shell"), "Esc clears find")
     // An SSH host is checked before anything uses it.
     try require(type("/another\r") == nil && type("-oProxyCommand=x\r") == nil && screen().contains("is not an SSH host"), "an option is not a host")
@@ -325,17 +335,17 @@ func homeChecks() throws {
     // Rows keep their place while the owner is choosing.
     state.sessions.append(["id": "ses-3", "state": "live", "scope": "/s/lab", "account": "codex-a", "started_at": now, "tmux": "lab", "window": "@3"])
     home.update(state)
-    let names = plain(home.draw(width: 110, height: 20)).compactMap { line in ["site", "lab", "ops"].first { line.contains("│ \u{F024B} \($0) ") } }
+    let names = plain(home.draw(width: 110, height: 20)).compactMap { line in ["site", "lab", "ops"].first { line.contains("\u{F024B} \($0) ") } }
     try require(names == ["site", "lab", "ops"] && chosen().count == 1, "scopes keep their order: \(names)")
     // While halcyond is away the list stays, and says so. Without a list, the other machines are still there.
     var down = Home.State()
     down.problem = "halcyond is not running"
     home.update(down)
-    try require(screen().hasSuffix(" halcyond is not running".padding(toLength: 110, withPad: " ", startingAt: 0)) && screen().contains("● 2"), "a gap keeps the list")
-    var absent = Home(machine: "mac", others: ["box"], directory: "/")
+    try require(screen().hasSuffix(" halcyond is not running".padding(toLength: 110, withPad: " ", startingAt: 0)) && screen().contains("●●"), "a gap keeps the list")
+    var absent = Home(machines: ["mac", "box"], directory: "/")
     absent.update(down)
     let missing = plain(absent.draw(width: 110, height: 20)).joined(separator: "\n")
-    try require(missing.contains("│ halcyond is not ") && missing.contains("│ \u{F048B} box "), "another machine is still there")
+    try require(missing.contains("halcyond is not ") && missing.contains("\u{F048B} box "), "another machine is still there")
     // Names from folders and branches cannot command the terminal.
     state.scopes = [Picker.Scope(path: "/s/x", name: "a\u{1b}[2Jb\u{202e}", context: "alpha", branch: "c\u{7}")]
     home.update(state)
@@ -343,9 +353,19 @@ func homeChecks() throws {
     try require(type("q") == .quit && type("\u{3}") == .quit, "leaving")
     // The popup over a tab offers only new tabs in its scope.
     state.scopes = [scope("site")]
-    home = Home(machine: "mac", others: ["box"], directory: "/", scope: "/s/site", only: true)
+    home = Home(machines: ["mac", "box"], directory: "/", scope: "/s/site", only: true)
     home.update(state)
-    try require(!screen().contains("waiting") && !screen().contains("machines") && type("\r") == .open(scope: "/s/site", choice: "account:codex-a") && type("\u{1b}") == .quit, "new tab popup")
+    try require(!screen().contains("waiting") && !screen().contains("box") && type("\r") == .open(scope: "/s/site", choice: "account:codex-a") && type("\u{1b}") == .quit, "new tab popup")
+    // On another machine the same strip leads back, or straight on to a third.
+    home = Home(machines: ["mac", "box", "pi"], own: 1, directory: "/")
+    home.update(state)
+    try require(chosen().first?.hasPrefix("site") == true && type("\u{1b}") == nil && chosen() == ["box"] && screen().contains("back to mac"), "Esc goes up to the machines: \(chosen())")
+    try require(type("\u{1b}") == .machine("mac") && type("h\r") == .machine("mac") && type("ll\r") == .machine("pi"), "back to the first machine, or on to another")
+    try require(type("h") == nil && type("j") == nil && chosen().first?.hasPrefix("site") == true && type("q") == .quit, "down into this machine again")
+    // Limits show as bars.
+    state.limits = [["context": "alpha", "account": "claude-a", "stale": false, "window": "five-hour", "used": 50], ["context": "alpha", "account": "codex-a", "stale": false, "window": "weekly", "state": "exhausted"]]
+    home.update(state)
+    try require(screen().contains("5h ━━━━━━━━  50%") && screen().contains("week limit reached"), "limits:\n\(screen())")
     try require(Home.keys("\u{1b}[13;2u\u{1b}OA\u{1b}é\r") == [.up, .escape, .text("é"), .enter], "terminal keys")
 }
 

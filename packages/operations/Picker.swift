@@ -5,8 +5,14 @@ package enum Picker {
     /// Something to open in a scope.
     package struct Choice: Equatable, Sendable {
         package let key, name: String
-        /// Who is signed in, and how much of each limit is used.
-        package var detail = "", usage = ""
+        /// Who is signed in.
+        package var detail = ""
+        package var limits: [Limit] = []
+    }
+
+    /// How much of one of an account's windows is used, in percent. None when its limit is reached.
+    package struct Limit: Equatable, Sendable {
+        package let window: String, used: Int?
     }
 
     package struct Scope: Sendable {
@@ -47,14 +53,14 @@ package enum Picker {
                              sessions: [[String: Any]], scope: String) -> [Choice] {
         var rows = accounts.compactMap { account -> Choice? in
             guard let id = account["id"] as? String else { return nil }
-            let used = limits.filter { $0["account"] as? String == id && $0["stale"] as? Bool == false }.compactMap { limit -> String? in
+            let used = limits.filter { $0["account"] as? String == id && $0["stale"] as? Bool == false }.compactMap { limit -> Limit? in
                 guard let window = limit["window"] as? String else { return nil }
-                if limit["state"] as? String == "exhausted" { return "\(window) limit reached" }
-                return (limit["used"] as? NSNumber).map { "\(window) \(Int($0.doubleValue))% used" }
+                if limit["state"] as? String == "exhausted" { return Limit(window: window, used: nil) }
+                return (limit["used"] as? NSNumber).map { Limit(window: window, used: Int($0.doubleValue)) }
             }
             let vendor = text(account["vendor"])
             return Choice(key: self.account + id, name: id.contains(vendor) ? id : "\(id) (\(vendor))",
-                          detail: identities[id] ?? "sign-in unknown", usage: used.joined(separator: ", "))
+                          detail: identities[id] ?? "sign-in unknown", limits: used)
         }
         rows.append(Choice(key: shell, name: shell))
         var recent: [String] = []

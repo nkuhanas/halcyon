@@ -13,21 +13,34 @@ final class Screen {
     private static var saved: termios?
     private nonisolated static let identities = Mutex<(known: [String: String], asked: Set<String>)>(([:], []))
 
+    /// Set when another machine's `hal` opened this one. That one connects to machines, and this one asks it to.
+    private let fleet: Fleet?
+
     init(_ machine: ScopeMachine, scope: String?, only: Bool, key: String?, home userHome: String) {
-        (self.machine, self.key, self.userHome) = (machine, key, userHome)
-        home = Home(machine: machine.hostname, others: machine.machines, directory: ScopeRegistry.canonical(folder(".")), scope: scope, only: only)
+        (self.machine, self.key, self.userHome, fleet) = (machine, key, userHome, only ? nil : Fleet.given)
+        home = Home(machines: fleet?.names ?? [machine.hostname] + machine.machines, own: fleet?.own ?? 0,
+                    directory: ScopeRegistry.canonical(folder(".")), scope: scope, only: only)
     }
 
-    func run() throws -> Int32 {
+    func run(on host: String? = nil) throws -> Int32 {
         Terminal.begin()
         defer { Terminal.end() }
+        let names = [machine.hostname] + machine.machines
+        var going = host
         while true {
             let status: Int32, name: String
-            switch visit() {
-            case .quit: return 0
+            switch visit(going) {
+            case .quit: return fleet == nil ? 0 : Fleet.quit
             case .machine(let host):
-                (status, name) = (try Terminal.run(remote(host, [], machine)), host)
-                home.connecting = nil
+                if let fleet { return fleet.status(for: host) }
+                going = nil
+                (status, name) = (try Terminal.run(remote(host, [], machine, fleet: Fleet(names: names, own: names.firstIndex(of: host) ?? 0))), host)
+                home.returned()
+                if status == Fleet.quit { return 0 }
+                if let index = Fleet.index(status), names.indices.contains(index) {
+                    going = index == 0 ? nil : names[index]
+                    continue
+                }
             case .signIn(let context, let account):
                 // `halcyon account login` opens a shell for the vendor's own sign-in. How that shell ends says nothing.
                 _ = try Terminal.run([Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? "halcyon", "account", "login", context, account])
@@ -46,8 +59,9 @@ final class Screen {
 
     // MARK: One visit
 
-    private func visit() -> Next {
-        (next, last) = (nil, "")
+    private func visit(_ host: String?) -> Next {
+        (next, last) = (host.map(Next.machine), "")
+        if let host { home.connect(host) }
         Self.enter()
         // While SSH connects, this screen stays and says so. The other machine's hal then draws over it.
         defer { Self.leave(keep: home.connecting != nil) }
@@ -113,7 +127,9 @@ final class Screen {
         do {
             switch action {
             case .quit: next = .quit
-            case .machine(let host): (home.connecting, next) = (host, .machine(host))
+            case .machine(let host):
+                if fleet == nil { home.connect(host) }
+                next = .machine(host)
             case .show(let group, let window): next = .show(group: group, window: window)
             case .open(let scope, let choice):
                 var params: [String: Any] = ["scope": scope]
@@ -179,7 +195,8 @@ final class Screen {
             state.limits = status["limits"] as? [[String: Any]] ?? []
             state.scopes = try scopes(machine)
             state.contexts = try ScopeRegistry.contexts(machine)
-            state.hosts = sshHosts(home + "/.ssh/config", home: home)
+            // A key-only alias for a machine is how to reach it, not another host.
+            state.hosts = sshHosts(home + "/.ssh/config", home: home).filter { !machine.hosts.values.contains($0) }
         } catch {
             state.problem = "\(error)"
         }
@@ -196,6 +213,27 @@ final class Screen {
         state.identities = identities.withLock { $0.known }
         return state
     }
+}
+
+/// The machines `hal` moves between, handed to the one it opens. That one answers with its exit status:
+/// where to go next, or that the owner quit.
+struct Fleet {
+    static let quit: Int32 = 199
+    private static let first: Int32 = 200
+    let names: [String], own: Int
+
+    /// What the `hal` that opened this one said, once: programs started from here must not see it.
+    @MainActor static let given: Fleet? = {
+        let environment = ProcessInfo.processInfo.environment
+        unsetenv("HALCYON_MACHINES"); unsetenv("HALCYON_MACHINE")
+        let names = (environment["HALCYON_MACHINES"] ?? "").split(separator: ",").map(String.init)
+        guard names.count <= 50, let own = names.firstIndex(of: environment["HALCYON_MACHINE"] ?? ""), own > 0 else { return nil }
+        return Fleet(names: names, own: own)
+    }()
+
+    /// 255 is SSH's own failure, so the list stays well under it.
+    func status(for host: String) -> Int32 { Self.first + Int32(names.firstIndex(of: host) ?? 0) }
+    static func index(_ status: Int32) -> Int? { (first..<first + 50).contains(status) ? Int(status - first) : nil }
 }
 
 /// This machine's scopes that belong to a Context.

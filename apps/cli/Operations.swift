@@ -116,10 +116,12 @@ func show(_ group: String, _ window: String?) throws -> Int32 {
 }
 
 /// Another machine's own `halcyon open`, over the owner's ssh. Its tabs live there, so they outlast the connection.
-func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine) -> [String] {
-    let quoted = arguments.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fleet: Fleet? = nil) -> [String] {
+    func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    let quoted = arguments.map(quote)
+    let told = fleet.map { "HALCYON_MACHINES=\(quote($0.names.joined(separator: ","))) HALCYON_MACHINE=\(quote($0.names[$0.own])) " } ?? ""
     // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
-    let command = (["PATH=\"$HOME/.local/bin:$PATH\" halcyon open"] + quoted).joined(separator: " ")
+    let command = (["PATH=\"$HOME/.local/bin:$PATH\" \(told)halcyon open"] + quoted).joined(separator: " ")
     return [machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [machine.hosts[host] ?? host, command]
 }
 
@@ -418,6 +420,11 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/sh"
         exec([shell, "-l"])
         throw ScopeError("cannot start \(shell)")
+    case ("open", let host?) where machine.machines.contains(host) && args.count == 2 && !json && isatty(0) != 0 && isatty(1) != 0:
+        return try MainActor.assumeIsolated {
+            defer { Terminal.end() }
+            return try Screen(machine, scope: nil, only: false, key: key, home: home).run(on: host)
+        }
     case ("open", let host?) where machine.machines.contains(host):
         let command = remote(host, Array(args.dropFirst(2)) + (json ? ["--json"] : []), machine)
         return try MainActor.assumeIsolated {

@@ -1,8 +1,9 @@
 import Foundation
 import Scopes
 
-/// The screen behind `hal`: machines, the scopes of this one, and what is open in the chosen scope.
+/// The screen behind `hal`: machines across the top, the scopes of this one, and what is open in the chosen scope.
 /// Tab shows this machine's Contexts instead: their accounts and scopes.
+/// Every machine's `hal` gets the same list of machines, so moving between them looks like one screen.
 /// Keys go in and lines come out, so it runs without a terminal. Colours are the terminal's own 16, which `hal` sets to the
 /// desktop theme on the Mac. Another machine's `hal`, shown in the same window, therefore looks the same.
 package struct Home {
@@ -10,7 +11,7 @@ package struct Home {
 
     package enum Action: Equatable, Sendable {
         case quit
-        /// Another machine's own `hal`.
+        /// Another machine's own `hal`, by its name in the list.
         case machine(String)
         case show(group: String, window: String?)
         /// A new tab: a scope's path and one of `Picker.tabs`' keys.
@@ -47,7 +48,7 @@ package struct Home {
         /// A Context for a scope: a new one at `path`, or one that moves.
         case place(path: String, name: String, new: Bool)
     }
-    private enum Style: String { case plain = "39", strong = "1;39", quiet = "37", faint = "90", good = "32", accent = "34", warn = "33", bad = "31", picked = "1;7;32" }
+    private enum Style: String { case plain = "39", strong = "1;39", quiet = "37", faint = "90", line = "30", good = "32", accent = "34", warn = "33", bad = "31", current = "1;39;40", picked = "1;7;34" }
     /// Nerd Font icons, all from its Material Design set. Ghostty has them built in.
     private enum Icon {
         static let here = "\u{F0379}", machine = "\u{F048B}", folder = "\u{F024B}", newFolder = "\u{F0257}", plus = "\u{F0415}",
@@ -58,10 +59,14 @@ package struct Home {
     private typealias Span = (text: String, style: Style)
     private struct Row {
         let key: String, left: [Span], right: [Span]
+        /// Shown after `left` when there is room for it.
+        var detail = ""
         var heading: String?
     }
 
-    private let name: String, others: [String], directory: String
+    /// Every machine, in the order of the one `hal` started on, and which of them this is.
+    private let machines: [String], own: Int, directory: String
+    private var name: String { machines[own] }
     /// Set when the screen only offers a new tab in one scope, over the tab that asked.
     private let only: String?
     private var state: State?
@@ -84,10 +89,22 @@ package struct Home {
     /// Subfolders of a folder. Tests give their own.
     package var folders: (String) -> [String] = Home.subfolders
 
-    package init(machine: String, others: [String], directory: String, scope: String? = nil, only: Bool = false) {
-        (name, self.others, self.directory, self.only) = (machine, only ? [] : others, directory, only ? scope : nil)
-        focus = scope != nil ? .items : self.others.isEmpty ? .scopes : .machines
+    package init(machines: [String], own: Int = 0, directory: String, scope: String? = nil, only: Bool = false) {
+        (self.machines, self.own, self.directory, self.only) = (machines, own, directory, only ? scope : nil)
+        focus = scope != nil ? .items : .scopes
         chosen[.scopes] = scope
+    }
+
+    /// Shows that SSH is connecting to `host`.
+    package mutating func connect(_ host: String) {
+        (connecting, focus, filter, browse) = (host, .machines, "", nil)
+        chosen[.machines] = host
+    }
+
+    /// Back from another machine, on what was chosen here before.
+    package mutating func returned() {
+        (connecting, focus) = (nil, .scopes)
+        chosen[.machines] = nil
     }
 
     /// Scopes keep the order they first had, so nothing moves under the cursor.
@@ -121,8 +138,7 @@ package struct Home {
 
     private func rows(_ column: Column) -> [Row] {
         let all: [Row] = switch column {
-        case .machines: [Row(key: Picker.here, left: [(Icon.here + " ", .quiet), (name, .plain)], right: [])]
-            + others.map { Row(key: $0, left: [(Icon.machine + " ", .quiet), ($0, .plain)], right: []) }
+        case .machines: machines.enumerated().map { Row(key: $0 == own ? Picker.here : $1, left: [(($0 == 0 ? Icon.here : Icon.machine) + " ", .plain), ($1, .plain)], right: []) }
         case .scopes: !here ? [] : browse != nil ? folderRows : contexts ? contextRows : scopeRows
         case .items: contexts ? context.map(contextItems) ?? [] : scope.map(itemRows) ?? []
         }
@@ -134,9 +150,24 @@ package struct Home {
         guard let state else { return [] }
         return order.compactMap { path in
             guard let scope = state.scopes.first(where: { $0.path == path }) else { return nil }
-            let open = Picker.live(state.sessions, in: path), waiting = open.contains { $0["waiting"] as? Bool == true }
-            return Row(key: path, left: [(Icon.folder + " ", .faint), (scope.name, .plain)], right: open.isEmpty ? [] : [("● \(open.count)", waiting ? .warn : .good)])
+            let open = Picker.live(state.sessions, in: path)
+            return Row(key: path, left: [(Icon.folder + " ", .faint), (scope.name, .plain)], right: dots(open))
         } + [Row(key: Self.newScope, left: [(Icon.plus + " ", .faint), ("new scope", .quiet)], right: [])]
+    }
+
+    private func tone(_ session: [String: Any]) -> Style {
+        session["waiting"] as? Bool == true ? .warn : session["attached"] as? Bool == true ? .good : .quiet
+    }
+
+    /// One dot per open tab, those that wait first. Many tabs become a count.
+    private func dots(_ open: [[String: Any]]) -> [Span] {
+        let tones = open.map(tone), first = tones.contains(.warn) ? Style.warn : tones.contains(.good) ? .good : .quiet
+        guard open.count <= 5 else { return [("● \(open.count)", first)] }
+        return [.warn, .good, .quiet].flatMap { kind in tones.filter { $0 == kind }.map { ("●", $0) } }
+    }
+
+    private var waiting: [[String: Any]] {
+        order.flatMap { Picker.live(state?.sessions ?? [], in: $0) }.filter { $0["waiting"] as? Bool == true }
     }
 
     private var contextRows: [Row] {
@@ -153,14 +184,14 @@ package struct Home {
         var rows = (state.accounts[id] ?? []).compactMap { account -> Row? in
             guard let name = account["id"] as? String else { return nil }
             let known = state.identities["\(id)/\(name)"] ?? "sign-in unknown"
-            return Row(key: "signin:" + name, left: [(Icon.agent + " ", .faint), (name, .plain), ("  " + text(account["vendor"]), .faint)],
-                       right: [(known, known == "not signed in" ? .warn : known == "sign-in unknown" ? .faint : .quiet)])
+            return Row(key: "signin:" + name, left: [(Icon.agent + " ", .faint), (name, .plain)],
+                       right: [(known, known == "not signed in" ? .warn : known == "sign-in unknown" ? .faint : .quiet)], detail: text(account["vendor"]))
         }
-        rows += [("claude", "Claude"), ("codex", "Codex")].map { Row(key: "add:" + $0, left: [("+  ", .faint), (Icon.agent + " ", .faint), ("\($1) account", .quiet)], right: []) }
-        rows[0].heading = "accounts"
+        rows += [("claude", "Claude"), ("codex", "Codex")].map { Row(key: "add:" + $0, left: [(Icon.plus + " ", .faint), ("\($1) account", .quiet)], right: []) }
+        rows[0].heading = "Accounts"
         let scopes = state.scopes.filter { $0.context == id }
         rows += scopes.map { Row(key: "move:" + $0.path, left: [(Icon.folder + " ", .faint), ($0.name, .plain)], right: [($0.branch, .faint)]) }
-        if !scopes.isEmpty { rows[rows.count - scopes.count].heading = "scopes" }
+        if !scopes.isEmpty { rows[rows.count - scopes.count].heading = "Scopes" }
         return rows
     }
 
@@ -173,7 +204,7 @@ package struct Home {
             let path = Self.join(browse ?? "/", name)
             return Row(key: path, left: [(Icon.folder + " ", .faint), (name, .plain)], right: known[path].map { [("scope · \($0)", .faint)] } ?? [])
         }
-        if rows.count > 2 { rows[2].heading = "folders" }
+        if rows.count > 2 { rows[2].heading = "Folders" }
         return rows
     }
 
@@ -194,7 +225,7 @@ package struct Home {
         var rows = live.enumerated().map { index, session in
             let status: Span = session["waiting"] as? Bool == true ? ("waiting for you", .warn)
                 : session["attached"] as? Bool == true ? ("on screen", .good) : (Self.age(session["started_at"]), .faint)
-            return Row(key: "tab:" + text(session["id"]), left: [("\(index + 1)  ", .faint), (Self.icon(text(session["agent"])) + " ", .faint), (Picker.name(session), .plain)], right: [status])
+            return Row(key: "tab:" + text(session["id"]), left: [("\(index + 1)  ", .faint), (Self.icon(text(session["agent"])) + " ", tone(session)), (Picker.name(session), .plain)], right: [status])
         }
         let known = state.identities.reduce(into: [String: String]()) { out, entry in
             if entry.key.hasPrefix(scope.context + "/") { out[String(entry.key.dropFirst(scope.context.count + 1))] = entry.value }
@@ -204,17 +235,26 @@ package struct Home {
                                   hosts: state.hosts, sessions: state.sessions, scope: scope.path)
         let width = choices.map(\.name.count).max() ?? 0
         rows += choices.map { choice in
-            Row(key: choice.key, left: [("+  ", .faint), (Self.icon(choice.key) + " ", .faint), (choice.name.padding(toLength: width + 2, withPad: " ", startingAt: 0), .plain), (choice.detail, .faint)],
-                right: [(choice.usage, choice.usage.contains("reached") ? .bad : .quiet)])
+            Row(key: choice.key, left: [(Icon.plus + "  ", .faint), (Self.icon(choice.key) + " ", .faint), (choice.name.padding(toLength: width, withPad: " ", startingAt: 0), .plain)],
+                right: Array(choice.limits.map(Self.meter).joined(separator: [("   ", .plain)])), detail: choice.detail)
         }
-        if !live.isEmpty { rows[0].heading = "open" }
-        if only == nil, rows.count > live.count { rows[live.count].heading = "new" }
+        if !live.isEmpty { rows[0].heading = "Open" }
+        if only == nil, rows.count > live.count { rows[live.count].heading = "New tab" }
         return rows
     }
 
     /// A tab's icon, from its agent or from a new tab's key.
     private static func icon(_ kind: String) -> String {
         kind == Picker.shell ? Icon.shell : kind.hasPrefix("ssh") ? Icon.ssh : Icon.agent
+    }
+
+    /// A window's name, a bar and a number, warmer as the limit nears.
+    private static func meter(_ limit: Picker.Limit) -> [Span] {
+        let name = ["five-hour": "5h", "weekly": "week"][limit.window] ?? limit.window
+        guard let used = limit.used else { return [(name + " ", .faint), ("limit reached", .bad)] }
+        let full = max(0, min(8, (used * 8 + 50) / 100)), tone: Style = used >= 90 ? .bad : used >= 70 ? .warn : .good
+        return [(name + " ", .faint), (String(repeating: "━", count: full), tone), (String(repeating: "━", count: 8 - full), .line),
+                (String(repeating: " ", count: max(1, 4 - "\(used)".count)) + "\(used)%", used >= 70 ? tone : .quiet)]
     }
 
     private static func age(_ value: Any?) -> String {
@@ -265,20 +305,27 @@ package struct Home {
         if key == .interrupt { return .quit }
         if let prompt { return answer(prompt, key) }
         switch key {
-        case .up, .text("k"): move(-1)
-        case .down, .text("j"): move(1)
+        case .down, .text("j"): if focus == .machines { if here { enter(.scopes) } } else { move(1) }
+        case .up, .text("k"):
+            // Above the first scope are the machines.
+            if focus == .scopes, browse == nil, filter.isEmpty, selected(.scopes)?.key == rows(.scopes).first?.key { back() } else if focus != .machines { move(-1) }
         case .left, .text("h"):
+            if focus == .machines { move(-1); break }
             guard let browse, focus == .scopes else { back(); break }
             if browse != "/" { visit(URL(filePath: browse).deletingLastPathComponent().path); chosen[.scopes] = browse }
         case .escape:
-            if !filter.isEmpty { filter = "" } else if browse != nil { (browse, chosen[.scopes]) = (nil, Self.newScope) } else if only != nil { return .quit } else { back() }
+            if !filter.isEmpty { filter = "" } else if browse != nil { (browse, chosen[.scopes]) = (nil, Self.newScope) } else if only != nil { return .quit }
+            else if focus != .machines { back() } else if own != 0 { return .machine(machines[0]) } else { returned() }
         case .tab: toggle()
         case .right where browse != nil, .text("l") where browse != nil:
             if let row = selected(.scopes), row.key.hasPrefix("/") { visit(row.key) }
         // Only Enter connects to another machine: that can ask for a fingerprint.
-        case .right, .text("l"): if focus != .items, here { enter(Column(rawValue: focus.rawValue + 1)!) }
+        case .right, .text("l"): if focus == .machines { move(1) } else if focus == .scopes { enter(.items) }
         case .enter: return act()
-        case .text("/"): (prompt, typed) = (.find, "")
+        case .text("/"):
+            if focus == .machines { guard here else { break }; enter(.scopes) }
+            (prompt, typed) = (.find, "")
+        case .text("w"): if only == nil, let session = waiting.first { return show(session) }
         case .text("n"):
             if only == nil, let scope, let row = itemRows(scope).first(where: { !$0.key.hasPrefix("tab:") }) { enter(.items); chosen[.items] = row.key }
         case .text("x"):
@@ -335,7 +382,7 @@ package struct Home {
     }
 
     private mutating func back() {
-        guard only == nil, let column = Column(rawValue: focus.rawValue - 1), column != .machines || !others.isEmpty else { return }
+        guard only == nil, let column = Column(rawValue: focus.rawValue - 1), column != .machines || machines.count > 1 else { return }
         (focus, filter) = (column, "")
     }
 
@@ -344,8 +391,7 @@ package struct Home {
         guard !rows.isEmpty else { return }
         let at = rows.firstIndex { $0.key == selected(focus)?.key } ?? 0
         chosen[focus] = rows[max(0, min(rows.count - 1, at + step))].key
-        if focus != .items { chosen[.items] = nil }
-        if focus == .machines { chosen[.scopes] = nil }
+        if focus == .scopes { chosen[.items] = nil }
     }
 
     private mutating func act() -> Action? {
@@ -462,58 +508,76 @@ package struct Home {
     // MARK: Drawing
 
     /// `height` lines of exactly `width` columns.
-    /// shortcut: every character counts as one column, so wide scripts in a name shift its border. Measure widths if one appears.
+    /// shortcut: every character counts as one column, so wide scripts in a name shift the line. Measure widths if one appears.
     package func draw(width: Int, height: Int) -> [String] {
         guard width >= 24, height >= 6 else { return Array(repeating: fit([], width), count: max(0, height)) }
-        let body = height - 1
-        let panels: [[String]]
-        if only != nil {
-            // The popup around it has its own border and title.
-            panels = [list(rows(.items), selected(.items)?.key, focused: true, width, body)]
-        } else {
-            let longest = { (names: [String]) in names.map(\.count).max() ?? 0 }
-            let first = others.isEmpty ? 0 : min(max(longest([name] + others) + 4, 16), 24)
-            let second = min(max(longest(state?.scopes.map(\.name) ?? []) + 11, 26), 40)
-            // Too narrow for all of them: only the column in use. Folders to choose from, and another machine, take the width of two.
-            let merged = browse != nil || !here, alone = merged && connecting != nil ? Column.scopes : focus
-            let widths = merged && width >= first + 40 ? [first, width - first, 0]
-                : !merged && width >= first + second + 30 ? [first, second, width - first - second] : (0..<3).map { $0 == alone.rawValue ? width : 0 }
-            panels = [Column.machines, .scopes, .items].filter { widths[$0.rawValue] > 0 }.map { panel($0, widths[$0.rawValue], body) }
+        // The popup around a new tab has its own border and title.
+        if only != nil { return list(rows(.items), selected(.items)?.key, focused: true, width, height - 1) + [footer(width)] }
+        let body = height - 4, longest = state?.scopes.map(\.name.count).max() ?? 0
+        let first = min(max(longest + 14, 28), 40)
+        let main: [String]
+        // Folders to choose from, and another machine, take the whole width.
+        let split = here && browse == nil && width >= first + 44 ? first : nil
+        if !here { main = elsewhere(width, body) } else if let split {
+            let left = pane(.scopes, split, body), right = pane(.items, width - split - 1, body)
+            main = zip(left, right).map { $0 + fit([("│", .line)], 1) + $1 }
+        } else { main = pane(browse == nil && focus == .items ? .items : .scopes, width, body) }
+        func rule(_ joint: String) -> String {
+            fit([(split.map { String(repeating: "─", count: $0) + joint + String(repeating: "─", count: width - $0 - 1) } ?? String(repeating: "─", count: width), .line)], width)
         }
-        return (0..<body).map { row in panels.map { $0[row] }.joined() } + [footer(width)]
+        return [top(width), rule("┬")] + main + [rule("┴"), footer(width)]
     }
 
-    private func panel(_ column: Column, _ width: Int, _ height: Int) -> [String] {
-        let focused = column == focus, edge = "\u{1b}[\((focused ? Style.accent : .faint).rawValue)m"
-        let kind = contexts ? "contexts" : "scopes"
-        let title: String = switch column {
-        case .machines: "machines"
-        case .scopes: !here ? chosen[.machines] ?? "" : browse.map { "new scope in " + $0 } ?? (others.isEmpty ? "\(name) · \(kind)" : kind)
-        case .items: contexts ? context ?? "" : scope?.name ?? ""
+    /// The machines, and how many tabs wait on this one.
+    private func top(_ width: Int) -> String {
+        let rows = rows(.machines), at = rows.firstIndex { $0.key == chosen[.machines] } ?? own
+        func pill(_ index: Int) -> [Span] {
+            let label = rows[index].left.map(\.text).joined()
+            return [(" \(label) ", index != at ? .quiet : focus == .machines ? .picked : .current), (" ", .plain)]
         }
-        // A long folder path keeps its end, where the owner is.
-        let room = max(0, width - 6), clean = clip(title, .max)
-        let shown = title.isEmpty ? "" : " " + (browse != nil && clean.count > room ? "…" + clean.suffix(max(0, room - 1)) : clip(title, room)) + " "
-        let top = "\(edge)╭\u{1b}[\((focused ? Style.good : .quiet).rawValue);1m\(shown)\u{1b}[0m\(edge)" + String(repeating: "─", count: width - 2 - shown.count) + "╮"
-        var above: [String] = [], inside = width - 2
-        if column == .items, let scope {
-            above = [fit([(" \(Icon.context) \(scope.context)   \(Icon.branch) \(scope.branch)", .quiet)], inside), fit([], inside)]
+        let count = waiting.count, right: [Span] = count == 0 ? [] : [("● \(count) waiting ", .warn)]
+        func size(_ spans: [Span]) -> Int { spans.map(\.text.count).reduce(0, +) }
+        var left = [(" ", Style.plain)] + rows.indices.flatMap(pill)
+        // Too narrow for every machine: the chosen one, and where it is among them.
+        if size(left) + size(right) > width { left = [(" ", .plain)] + pill(at) + (rows.count > 1 ? [("\(at + 1)/\(rows.count)", .faint)] : []) }
+        let gap = width - size(left) - size(right)
+        return fit(gap >= 0 ? left + [(String(repeating: " ", count: gap), .plain)] + right : left, width)
+    }
+
+    /// Another machine, before its own `hal` takes over.
+    private func elsewhere(_ width: Int, _ height: Int) -> [String] {
+        let host = chosen[.machines] ?? "", key = selected(.machines)?.left.first?.text ?? ""
+        var lines: [Span] = [(key + host, .strong), ("", .plain)]
+        let words = connecting == host ? "\(Icon.key) Connecting to \(host)… If SSH asks, confirm with your key or Touch ID." : "Enter opens \(host)"
+        lines += wrap(words, min(width - 4, 60)).map { ($0, connecting == host ? .accent : .quiet) }
+        let shown = lines.prefix(height).map { line in fit([(String(repeating: " ", count: max(0, (width - line.text.count) / 2)), .plain), line], width) }
+        let above = max(0, (height - shown.count) / 2 - 1)
+        return Array(repeating: fit([], width), count: above) + shown + Array(repeating: fit([], width), count: height - above - shown.count)
+    }
+
+    private func pane(_ column: Column, _ width: Int, _ height: Int) -> [String] {
+        var above: [String]
+        if column == .items {
+            above = [fit([("  " + (contexts ? context ?? "" : scope?.name ?? ""), .strong)], width)]
+            if let scope { above.append(fit([("  \(Icon.context) \(scope.context)   \(Icon.branch) \(scope.branch)", .quiet)], width)) }
+        } else if let browse {
+            // A long path keeps its end, where the owner is.
+            let room = max(0, width - 16), clean = clip(browse, .max)
+            above = [fit([("  New scope in ", .quiet), (clean.count > room ? "…" + clean.suffix(max(0, room - 1)) : clean, .strong)], width)]
+        } else {
+            above = [fit([("  Scopes", contexts ? .faint : .strong), ("   Contexts", contexts ? .strong : .faint)], width)]
         }
-        if let message = message(column) { above.append(contentsOf: wrap(message.text, inside - 2).map { fit([(" " + $0, message.style)], inside) }) }
-        above = Array(above.prefix(height - 2))
-        inside = max(0, height - 2 - above.count)
-        let lines = above + list(rows(column), selected(column)?.key, focused: focused, width - 2, inside)
-        return [top] + lines.map { "\(edge)│\u{1b}[0m\($0)\(edge)│\u{1b}[0m" } + ["\(edge)╰" + String(repeating: "─", count: width - 2) + "╯\u{1b}[0m"]
+        // Room to breathe, when there is room.
+        if height >= 12 { above = [fit([], width)] + above + [fit([], width)] }
+        if let message = message(column) { above += wrap(message.text, min(width - 4, 72)).map { fit([("  " + $0, message.style)], width) } }
+        above = Array(above.prefix(max(0, height - 1)))
+        return above + list(rows(column), selected(column)?.key, focused: column == focus, width, height - above.count)
     }
 
     private func message(_ column: Column) -> Span? {
         switch column {
         case .machines: return nil
         case .scopes:
-            if !here, let connecting, connecting == chosen[.machines] {
-                return ("\(Icon.key) Connecting to \(connecting)… If SSH asks, confirm with your key or Touch ID.", .plain)
-            }
-            if !here { return ("Enter opens \(chosen[.machines] ?? "")", .faint) }
             guard let state else { return ("Reading…", .faint) }
             if let problem = state.problem { return (problem, .bad) }
             if browse == nil, rows(column).isEmpty { return ("Nothing matches", .faint) }
@@ -524,28 +588,31 @@ package struct Home {
             switch selected(.scopes)?.key {
             case Self.newScope?:
                 return ("Pick any folder on \(name). Halcyon gives the new scope SPEC.md, AGENTS.md, CONTRIBUTING.md and deltas/, "
-                        + "makes it a Git repository with a first commit, and puts it in the Context you choose.", .faint)
+                        + "makes it a Git repository with a first commit, and puts it in the Context you choose.", .quiet)
             case Self.newContext?:
-                return ("A Context groups scopes with the accounts their agents sign in with. Its jobs and evidence stay apart from other Contexts'.", .faint)
+                return ("A Context groups scopes with the accounts their agents sign in with. Its jobs and evidence stay apart from other Contexts'.", .quiet)
             default: return nil
             }
         }
     }
 
-    /// Rows with their headings, scrolled so the chosen one shows.
+    /// Rows with their headings, scrolled so the chosen one shows. The chosen row has its own ground, and a bar where the keys go.
     private func list(_ rows: [Row], _ selected: String?, focused: Bool, _ width: Int, _ height: Int) -> [String] {
+        func size(_ spans: [Span]) -> Int { spans.map(\.text.count).reduce(0, +) }
         var lines: [String] = [], at = 0
         for row in rows {
             if let heading = row.heading {
                 if !lines.isEmpty { lines.append(fit([], width)) }
-                lines.append(fit([(" " + heading, .faint)], width))
+                lines.append(fit([("  " + heading, .quiet)], width))
             }
-            if row.key == selected { at = lines.count }
-            // Right-hand text gives way first.
-            let left = [(" ", .plain)] + row.left, used = left.map(\.text.count).reduce(0, +), right = row.right.map(\.text.count).reduce(0, +)
-            let gap = width - 1 - used - right
-            let spans: [Span] = gap >= 1 ? left + [(String(repeating: " ", count: gap), .plain)] + row.right : left
-            lines.append(fit(spans, width, over: row.key == selected ? (focused ? "1;7;32" : "40") : nil))
+            let on = row.key == selected
+            if on { at = lines.count }
+            var left: [Span] = [(on && focused ? "▌" : " ", .accent), (" ", .plain)] + row.left
+            let room = width - 2 - size(left) - size(row.right)
+            // The detail gives way first, then what is on the right.
+            if !row.detail.isEmpty, room > row.detail.count + 2 { left.append(("  " + row.detail, .faint)) }
+            let gap = width - 2 - size(left) - size(row.right)
+            lines.append(fit(gap >= 1 ? left + [(String(repeating: " ", count: gap), .plain)] + row.right : left, width, on: on))
         }
         let from = max(0, min(at - height / 2, lines.count - height))
         lines = Array(lines.dropFirst(from).prefix(height))
@@ -575,27 +642,32 @@ package struct Home {
             hints = [("←→", "folders"), ("↵", "choose"), ("/", "find"), ("esc", "cancel")]
         } else if only != nil {
             hints = [("↵", "open"), ("/", "find"), ("esc", "back")]
+        } else if focus == .machines {
+            hints = [("←→", "machines"), here ? ("↓", "scopes") : ("↵", "open"), ("q", "quit")]
+            if own != 0 || !here { hints.insert(("esc", "back to \(machines[0])"), at: 2) }
         } else {
             let key = focus == .items ? selected(.items)?.key ?? "" : ""
             let enter = key.hasPrefix("signin:") ? "sign in" : key.hasPrefix("move:") ? "move to another Context" : key.hasPrefix("add:") ? "add"
-                : focus == .items || !here ? "open" : "choose"
-            hints = [("←→", "move"), ("↵", enter), ("/", "find")]
+                : focus == .items ? "open" : "choose"
+            hints = [("↵", enter)] + (focus == .items ? [("esc", "back")] : machines.count > 1 ? [("esc", "machines")] : []) + [("/", "find")]
             if !contexts { hints += [("n", "new")] + (tab(focus == .items ? selected(.items) : nil) != nil ? [("x", "close")] : []) }
-            if here { hints.append(("⇥", contexts ? "scopes" : "contexts")) }
+            if !waiting.isEmpty { hints.append(("w", "waiting")) }
+            hints.append(("⇥", contexts ? "scopes" : "contexts"))
             hints.append(("q", "quit"))
         }
         return fit(hints.flatMap { [(" \($0.0)", .quiet), (" \($0.1)  ", .faint)] }, width)
     }
 
-    /// Exactly `width` columns. `over` is one look for the whole line, for the chosen row.
-    private func fit(_ spans: [Span], _ width: Int, over: String? = nil) -> String {
-        var left = max(0, width), out = over.map { "\u{1b}[\($0)m" } ?? ""
+    /// Exactly `width` columns. `on` is the chosen row's ground, where faint text would be hard to read.
+    private func fit(_ spans: [Span], _ width: Int, on: Bool = false) -> String {
+        var left = max(0, width), out = ""
         for span in spans where left > 0 {
-            let shown = clip(span.text, left)
+            let shown = clip(span.text, left), style: Style = !on ? span.style : [.faint, .line].contains(span.style) ? .quiet : span.style == .plain ? .strong : span.style
             left -= shown.count
-            out += over == nil ? "\u{1b}[\(span.style.rawValue)m\(shown)\u{1b}[0m" : shown
+            out += "\u{1b}[\(style.rawValue)\(on ? ";40" : "")m\(shown)\u{1b}[0m"
         }
-        return out + String(repeating: " ", count: left) + (over == nil ? "" : "\u{1b}[0m")
+        let rest = String(repeating: " ", count: left)
+        return out + (on && left > 0 ? "\u{1b}[40m\(rest)\u{1b}[0m" : rest)
     }
 
     /// Names come from folders, branches and vendors, so nothing in them may reach the terminal as a command.
