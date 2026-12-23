@@ -6,7 +6,7 @@ import HalcyonAppearance
 @MainActor
 enum Render {
     static func screen(_ theme: DesktopTheme, zoom: Int = 1) throws -> CGImage {
-        let width = 1000, height = 837
+        let width = 1160, height = 837
         guard let ctx = CGContext(data: nil, width: width * zoom, height: height * zoom, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw CaptureIssue.encoder }
@@ -19,24 +19,24 @@ enum Render {
         let items: [Card] = [
             .recording(kind: .video, elapsed: 61, detail: "2560 × 1406  ·  Mac audio on", expanded: false),
             .recording(kind: .gif, elapsed: 12, detail: "800 × 450  ·  15 fps  ·  60s limit", expanded: true),
-            .saved(title: "Screenshot saved and copied", detail: "1512 × 982  ·  Drag to attach", preview: thumb, png: true),
-            .saved(title: "MP4 saved", detail: "2560 × 1406  ·  78.2s  ·  Drag to attach", preview: thumb, png: false),
+            .saved(title: "Screenshot saved and copied", detail: "1512 × 982  ·  Drag to attach", preview: thumb, format: "png"),
+            .saved(title: "MP4 saved", detail: "2560 × 1406  ·  78.2s  ·  Drag to attach", preview: thumb, format: "mp4"),
             .launch, .permission(requested: false),
         ]
         for (i, card) in items.enumerated() {
-            let x = i % 2 * 500, y = [0, 128, 321][i / 2]
+            let x = i % 2 * 580, y = [0, 128, 321][i / 2]
             ctx.saveGState()
             ctx.translateBy(x: CGFloat(x), y: CGFloat(y))
             NSColor(srgbRed: 0.20, green: 0.32, blue: 0.38, alpha: 1).setFill()
-            CGRect(x: 0, y: 0, width: 500, height: 544 - y).fill()
+            CGRect(x: 0, y: 0, width: 580, height: 544 - y).fill()
             NSColor(srgbRed: 0.14, green: 0.16, blue: 0.21, alpha: 1).setFill()
-            CGRect(x: 0, y: 0, width: 500, height: 34).fill()
+            CGRect(x: 0, y: 0, width: 580, height: 34).fill()
             let attached = i % 2 == 0
             if attached {
                 NSColor.black.setFill()
-                CGRect(x: 145, y: 0, width: 210, height: 34).fill()
+                CGRect(x: 185, y: 0, width: 210, height: 34).fill()
             }
-            ctx.translateBy(x: (500 - card.size.width) / 2, y: attached ? 34 : 42)
+            ctx.translateBy(x: (580 - card.size.width) / 2, y: attached ? 34 : 42)
             card.draw(theme: theme, attached: attached)
             ctx.restoreGState()
         }

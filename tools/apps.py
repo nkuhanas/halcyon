@@ -16,16 +16,17 @@ import desktop_profiles as profiles
 import files_release as files
 import input_release as pointer
 import keyboard_release as keyboard
+import media_release as media
 import wm_login as wm
 from personal_release import (BAR, WM, INPUT, SETTINGS, PRODUCTS, Failure, enroll_signer,
                               require, run, shared_pin, signing_certificate, wait_for)
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "profiles/local/profile.json"
-USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install {capture|input|settings|files} | "
+USAGE = ("tools/apps.sh status | log [--help] | signing-check | enroll | install {capture|media|input|settings|files} | "
          "files {status|theme|folder-default|handlers {check [FILE]|apply}|browse /folder|reveal /file} | "
          "keyboard {check|install|apply|status|enable|bypass} | "
-         "input {check|verify|enable} | {update|repair} {bar|wm|capture|input|settings|files|all} | "
+         "input {check|verify|enable} | {update|repair} {bar|wm|capture|media|input|settings|files|all} | "
          "system {check [FILE]|install|status} | profile {check [FILE]|install|apply}")
 
 
@@ -44,6 +45,7 @@ class Apps:
         self.capture = capture.Install(home, capture.CaptureHost())
         self.input = pointer.Input(home, pointer.Host(INPUT))
         self.files = files.Install(home, files.Host())
+        self.media = media.Install(home, media.Host())
         self.settings = pointer.Settings(home, pointer.Host(SETTINGS))
         self.root = self.bar.root.parent
 
@@ -67,7 +69,7 @@ class Apps:
 
     def unreadable(self, revision):
         """On-demand apps read the profile when they open, long after it was selected."""
-        items = [("capture", self.capture), ("settings", self.settings), ("files", self.files)]
+        items = [("capture", self.capture), ("settings", self.settings), ("files", self.files), ("media", self.media)]
         return [name for name, item in items if item.enrolled() and run(
             str(item.app / item.binary), "profile-check", codes=range(256)).stdout.strip() != revision.encode()]
 
@@ -169,7 +171,7 @@ class Apps:
             except (Failure, OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException) as error:
                 print(f"capture · verification failed · {error}")
                 failures.append("capture")
-        for name, bundle in [("input", self.input), ("settings", self.settings), ("files", self.files)]:
+        for name, bundle in [("input", self.input), ("settings", self.settings), ("files", self.files), ("media", self.media)]:
             if not bundle.enrolled():
                 continue
             try:
@@ -231,7 +233,7 @@ class Apps:
         selected = (scope,)
         if scope == "all":
             # Input goes last: it is ready only once linked to a WM on the selected profile.
-            selected = (*(name for name in ("files", "settings", "capture") if getattr(self, name).enrolled()),
+            selected = (*(name for name in ("files", "settings", "media", "capture") if getattr(self, name).enrolled()),
                         "bar", "wm", *(("input",) if self.input.enrolled() else ()))
         require(shared_pin(self.root), "First enroll the existing signed WM with tools/apps.sh enroll")
         # Build every selected target before interrupting either. Upgrade one
@@ -253,7 +255,7 @@ class Apps:
                 self.select_profile("install", tool, candidate)
                 print("Profile selected for the new format · " + candidate.summary())
         for name in selected:
-            if name in ("capture", "input", "settings", "files"):
+            if name in ("capture", "media", "input", "settings", "files"):
                 record = getattr(self, name).maintain(operation, sources.get(name))
                 mode = self.input.summary() if name == "input" else "on demand"
                 print(f"{name} · {mode} · verified {record['installed'][:12]}")
@@ -327,7 +329,7 @@ def main(args):
         profiles.current(build("profile"), apps.root)
         apps.input.enable()
         print(apps.input.summary())
-    elif len(args) == 2 and args[0] == "install" and args[1] in ("capture", "input", "settings", "files"):
+    elif len(args) == 2 and args[0] == "install" and args[1] in ("capture", "media", "input", "settings", "files"):
         apps.maintain(*args)
     elif len(args) == 2 and args[0] in ("repair", "update") and args[1] in (*PRODUCTS, "all"):
         apps.maintain(*args)

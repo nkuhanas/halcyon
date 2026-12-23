@@ -39,6 +39,7 @@ package struct ActivityLine: Equatable, Sendable {
         case .profile: "Profile"
         case .activity: "Activity"
         case .operations: "Operations"
+        case .media: "Media"
         }
     }
 
@@ -63,6 +64,7 @@ package struct ActivityLine: Equatable, Sendable {
         case .settings: return "gearshape"
         case .files: return "folder"
         case .operations: return "person.2.badge.gearshape"
+        case .media: return "pencil.and.outline"
         default: return "info.circle"
         }
     }

@@ -64,7 +64,7 @@ class Suite(unittest.TestCase):
     def test_update_all_selects_a_new_profile_format(self):
         release.enroll_signer(self.root, self.host, self.pin)
         order = []
-        for name in ("files", "settings", "capture", "input"):
+        for name in ("files", "settings", "media", "capture", "input"):
             target = MagicMock()
             target.enrolled.return_value = True
             target.maintain.side_effect = lambda *_, name=name: order.append(name) or {"installed": name}
@@ -84,7 +84,7 @@ class Suite(unittest.TestCase):
             self.apps.maintain("update", "all")
             validate.assert_called_once_with(Path("profile"), apps.PROFILE)
         # Input last: its readiness needs a WM on the selected profile.
-        self.assertEqual(order, ["profile", "files", "settings", "capture", "bar", "wm", "input"])
+        self.assertEqual(order, ["profile", "files", "settings", "media", "capture", "bar", "wm", "input"])
         # An unedited private profile, any other unreadable profile, or a single app, changes nothing.
         order.clear()
         with patch.object(apps, "build", side_effect=lambda name: Path(name)), \
@@ -168,9 +168,9 @@ class Suite(unittest.TestCase):
 
     def test_on_demand_apps_must_read_the_profile(self):
         revision = "b" * 64
-        for name in ("capture", "settings", "files"):
+        for name in ("capture", "settings", "files", "media"):
             item = MagicMock(app=Path("/fixture"), binary=Path(name))
-            item.enrolled.return_value = name != "capture"
+            item.enrolled.return_value = name not in ("capture", "media")
             setattr(self.apps, name, item)
         answers = {"settings": revision.encode() + b"\n", "files": b"Halcyon Files needs an installed desktop profile.\n"}
         with patch.object(apps, "run", side_effect=lambda binary, *_, **__: MagicMock(stdout=answers[Path(binary).name])):

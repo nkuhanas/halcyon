@@ -4,7 +4,7 @@ import CaptureMedia
 import HalcyonAppearance
 
 package enum CardAction: Hashable {
-    case start(CaptureKind), allow, settings, close, stop, details, copyPath, markdown, open, reveal, copyPNG
+    case start(CaptureKind), allow, settings, close, stop, details, copyPath, markdown, open, edit, reveal, copyPNG
 }
 
 package enum Card {
@@ -13,7 +13,7 @@ package enum Card {
     case working(String)
     case message(title: String, detail: String)
     case recording(kind: CaptureKind, elapsed: Int, detail: String, expanded: Bool)
-    case saved(title: String, detail: String, preview: CGImage?, png: Bool)
+    case saved(title: String, detail: String, preview: CGImage?, format: String)
 
     package var size: CGSize {
         switch self {
@@ -22,7 +22,7 @@ package enum Card {
         case .working: CGSize(width: 234, height: 38)
         case .message: CGSize(width: 432, height: 83)
         case let .recording(_, _, _, expanded): expanded ? CGSize(width: 304, height: 70) : CGSize(width: 210, height: 38)
-        case .saved(_, _, _, let png): CGSize(width: png ? 488 : 414, height: 131)
+        case .saved: CGSize(width: (buttonRow.last?.rect.maxX ?? 0) + 15, height: 131)
         }
     }
 
@@ -72,18 +72,26 @@ package enum Card {
                        help: "Recording details, \(time)"),
                 Button(.stop, CGRect(x: size.width - 80, y: 5, width: 71, height: 26), "Stop",
                        "stop.fill", help: "Stop and save recording")]
-        case .saved(_, _, _, let png):
-            var result = [close,
-                Button(.copyPath, CGRect(x: 103, y: 87, width: 80, height: 28), "Copy path"),
-                Button(.markdown, CGRect(x: 189, y: 87, width: 82, height: 28), "Markdown", help: "Copy local Markdown link"),
-                Button(.open, CGRect(x: 277, y: 87, width: 52, height: 28), "Open"),
-                Button(.reveal, CGRect(x: 335, y: 87, width: 64, height: 28), "Yazi", "folder",
-                       help: "Reveal the saved capture in Yazi")]
-            if png {
-                result.append(Button(.copyPNG, CGRect(x: 405, y: 87, width: 68, height: 28), "Copy", "doc.on.doc",
-                                     help: "Copy image"))
-            }
-            return result
+        case .saved: return [close] + buttonRow
+        }
+    }
+
+    /// One row along the saved card, which is as wide as its format's actions.
+    private var buttonRow: [Button] {
+        guard case .saved(_, _, _, let format) = self else { return [] }
+        var items: [(CardAction, CGFloat, String, String, String?)] = []
+        switch format {
+        case "png": items.append((.edit, 66, "Edit", "pencil", "Draw on or redact a copy"))
+        case "mp4": items.append((.edit, 66, "Trim", "scissors", "Trim the start and end of a copy"))
+        default: break
+        }
+        items += [(.copyPath, 80, "Copy path", "", nil), (.markdown, 82, "Markdown", "", "Copy local Markdown link"),
+                  (.open, 52, "Open", "", nil), (.reveal, 64, "Yazi", "folder", "Reveal the saved capture in Yazi")]
+        if format == "png" { items.append((.copyPNG, 68, "Copy", "doc.on.doc", "Copy image")) }
+        var x: CGFloat = 103
+        return items.map { action, width, title, icon, help in
+            defer { x += width + 6 }
+            return Button(action, CGRect(x: x, y: 87, width: width, height: 28), title, icon, help: help)
         }
     }
 }

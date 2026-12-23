@@ -1,0 +1,148 @@
+import AppKit
+import CaptureMedia
+import HalcyonAppearance
+import HalcyonUI
+import ImageIO
+
+@MainActor
+package final class MarkupEditor: EditorView {
+    package private(set) var markup: Markup
+    private let canvas = MarkupCanvas()
+    private(set) var tool = MarkTool.arrow
+    private(set) var ink = Ink.red
+    private(set) var weight = 2
+
+    private static let tools: [(MarkTool, String, String, String)] = [
+        (.pen, "pencil.tip", "Draw", "P"), (.arrow, "arrow.up.right", "Arrow", "A"),
+        (.box, "rectangle", "Rectangle", "R"), (.oval, "oval", "Oval", "O"), (.redact, "eye.slash", "Redact", "X"),
+    ]
+
+    static func read(_ file: URL) throws -> CGImage {
+        // Decoded now, so the editor no longer depends on the file.
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { throw CaptureIssue.corrupt }
+        return image
+    }
+
+    init(_ file: URL, _ info: MediaInfo, image: CGImage, theme: DesktopTheme) {
+        markup = Markup(image)
+        super.init(file, info, theme: theme)
+        canvas.editor = self
+        var items = Self.tools.map { tool, icon, label, key in
+            BarItem(icon: icon, label: label, key: key, selected: { [weak self] in self?.tool == tool },
+                    action: { [weak self] in self?.tool = tool })
+        }
+        for (index, ink) in Ink.allCases.enumerated() {
+            items.append(BarItem(icon: "", label: "\(ink)".capitalized, key: "\(index + 1)",
+                                 swatch: NSColor(cgColor: ink.color), gap: index == 0,
+                                 selected: { [weak self] in self?.ink == ink && self?.tool != .redact },
+                                 enabled: { [weak self] in self?.tool != .redact },
+                                 action: { [weak self] in self?.ink = ink }))
+        }
+        items.append(BarItem(icon: "lineweight", label: "Line width", key: "W", gap: true,
+                             enabled: { [weak self] in self?.tool != .redact },
+                             action: { [weak self] in self.map { $0.weight = $0.weight % 3 + 1 } }))
+        items.append(BarItem(icon: "arrow.uturn.backward", label: "Undo", key: "⌘Z", trailing: true,
+                             enabled: { [weak self] in self?.markup.canUndo == true }, action: { [weak self] in self?.undo() }))
+        items.append(BarItem(icon: "arrow.uturn.forward", label: "Redo", key: "⇧⌘Z", trailing: true,
+                             enabled: { [weak self] in self?.markup.canRedo == true }, action: { [weak self] in self?.redo() }))
+        items.append(BarItem(icon: "", label: "Save", key: "⌘S", trailing: true, gap: true, titled: true,
+                             enabled: { [weak self] in self?.dirty == true }, action: { [weak self] in self?.save() }))
+        install(items)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override var stage: NSView { canvas }
+    override var note: String { info.pixels.description }
+    override var hint: String {
+        tool == .redact ? "Drag over anything private. The saved copy has solid black there."
+                        : "Drag to draw. Line width \(["thin", "medium", "thick"][weight - 1])."
+    }
+    override package var dirty: Bool { markup.dirty }
+
+    override package func undo() { guard !saving else { return }; markup.undo(); changed() }
+    override package func redo() { guard !saving else { return }; markup.redo(); changed() }
+    package func add(_ mark: Mark) { guard !saving else { return }; markup.add(mark); changed() }
+    private func changed() {
+        canvas.needsDisplay = true
+        edited()
+    }
+
+    func start(at point: CGPoint) -> Mark {
+        Mark(tool, ink: ink, width: markup.stroke * CGFloat([1, 2, 4][weight - 1]), at: point)
+    }
+
+    override func write() async throws -> SavedCapture {
+        let marks = markup.marks
+        let files: CaptureFiles
+        do { files = try CaptureFiles(beside: file, .edited) } catch { throw CaptureIssue.storage }
+        let saved: SavedCapture
+        do { saved = try await SavedCapture.save(markup.flattened(), to: files) } catch { files.cleanup(); throw error }
+        markup.keep(marks)
+        return saved
+    }
+}
+
+@MainActor
+private final class MarkupCanvas: NSView {
+    weak var editor: MarkupEditor?
+    private var current: Mark?
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
+    override func resetCursorRects() { addCursorRect(area, cursor: .crosshair) }
+
+    /// Fit the whole picture. A tiny capture grows to at most twice its pixels.
+    private var area: CGRect {
+        guard let size = editor?.markup.size else { return .zero }
+        let room = bounds.insetBy(dx: 18, dy: 18)
+        guard room.width > 0, room.height > 0 else { return .zero }
+        let scale = min(room.width / size.width, room.height / size.height, 2)
+        let fit = CGSize(width: size.width * scale, height: size.height * scale)
+        return CGRect(x: (bounds.midX - fit.width / 2).rounded(), y: (bounds.midY - fit.height / 2).rounded(),
+                      width: fit.width, height: fit.height)
+    }
+
+    private func pixel(_ event: NSEvent) -> CGPoint {
+        let point = convert(event.locationInWindow, from: nil), area = area
+        guard let size = editor?.markup.size, area.width > 0 else { return .zero }
+        // A drag past an edge ends on it, so a redaction can reach the last pixel.
+        return CGPoint(x: min(max(0, (point.x - area.minX) * size.width / area.width), size.width),
+                       y: min(max(0, (point.y - area.minY) * size.height / area.height), size.height))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let editor, !editor.saving, area.contains(convert(event.locationInWindow, from: nil)) else { return }
+        current = editor.start(at: pixel(event))
+        needsDisplay = true
+    }
+    override func mouseDragged(with event: NSEvent) {
+        current?.drag(to: pixel(event))
+        needsDisplay = true
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard let mark = current else { return }
+        current = nil
+        editor?.add(mark)
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let editor, let context = NSGraphicsContext.current?.cgContext else { return }
+        NSColor.ink(editor.theme.colors.crust).withAlphaComponent(1).setFill()
+        bounds.fill()
+        let area = area, markup = editor.markup
+        NSImage(cgImage: markup.image, size: .zero).draw(in: area, from: .zero, operation: .sourceOver, fraction: 1,
+                                                         respectFlipped: true, hints: nil)
+        context.saveGState()
+        context.clip(to: area)
+        context.translateBy(x: area.minX, y: area.minY)
+        context.scaleBy(x: area.width / markup.size.width, y: area.height / markup.size.height)
+        for mark in markup.marks { mark.draw(in: context) }
+        if let current, current.visible { current.draw(in: context) }
+        context.restoreGState()
+        NSColor.ink(editor.theme.rooftops.line).setStroke()
+        NSBezierPath(rect: area.insetBy(dx: -0.5, dy: -0.5)).stroke()
+    }
+}

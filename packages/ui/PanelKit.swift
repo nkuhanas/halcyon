@@ -47,6 +47,8 @@ package class PanelButton: NSButton {
     override public var isFlipped: Bool { true }
     package var trackingChanged: ((Bool) -> Void)?
     package var actionBlock: (() -> Void)?
+    package var symbol: String? { didSet { if symbol != oldValue { needsDisplay = true } } }
+    package var swatch: NSColor?
     private(set) var inside = false
     private var region: NSTrackingArea?
 
@@ -91,7 +93,13 @@ package class PanelButton: NSButton {
 
     override public func draw(_ dirtyRect: NSRect) {
         let (box, ink) = palette.face(bounds, role, hover: inside, pressed: isHighlighted, enabled: isEnabled)
-        if title == "✕" {
+        if let swatch {
+            let dot = CGRect(x: box.midX - 6, y: box.midY - 6, width: 12, height: 12)
+            Paint.fill(dot.insetBy(dx: -1, dy: -1), ink, radius: 7)
+            Paint.fill(dot, swatch, radius: 6)
+        } else if let symbol {
+            Paint.icon(symbol, CGRect(x: box.midX - 8, y: box.midY - 7, width: 16, height: 14), ink)
+        } else if title == "✕" {
             Paint.icon("xmark", CGRect(x: box.midX - 5, y: box.midY - 5, width: 10, height: 10), ink)
         } else {
             Paint.text(title, box.insetBy(dx: 2, dy: 0), font?.pointSize ?? 12, ink, weight: .semibold, align: .center)

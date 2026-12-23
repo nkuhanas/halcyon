@@ -98,12 +98,14 @@ struct Checks {
             .message(title: "", detail: ""), .working(""),
             .recording(kind: .video, elapsed: 14400, detail: "", expanded: true),
             .recording(kind: .gif, elapsed: 59, detail: "", expanded: false),
-            .saved(title: "", detail: "", preview: nil, png: false),
-            .saved(title: "", detail: "", preview: nil, png: true)]
+            .saved(title: "", detail: "", preview: nil, format: "gif"),
+            .saved(title: "", detail: "", preview: nil, format: "mp4"),
+            .saved(title: "", detail: "", preview: nil, format: "png")]
         for card in cards {
-            if case .saved(_, _, _, let png) = card {
+            if case .saved(_, _, _, let format) = card {
                 let operations = card.buttons.map(\.action)
-                try expect(operations == [.close, .copyPath, .markdown, .open, .reveal] + (png ? [.copyPNG] : []),
+                try expect(operations == [.close] + (format == "gif" ? [] : [.edit]) + [.copyPath, .markdown, .open, .reveal]
+                               + (format == "png" ? [.copyPNG] : []),
                            "every saved format can be revealed without opening the media")
             }
             let builtIn = anchor.place(card.size)

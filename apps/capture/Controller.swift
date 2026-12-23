@@ -31,7 +31,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     var expanded = false
     var stopReason: String?
     var saved: SavedCapture?
-    private var revealing = false
+    private var handingOff = false
     var hidden = false
 
     init(folder: URL, initial: CaptureKind?, gate: CaptureGate?, clip: Bool = false) {
@@ -269,18 +269,11 @@ final class CaptureController: NSObject, NSApplicationDelegate {
             expanded.toggle()
             elapsedTimer?.fire()
         case .reveal where phase == .receipt:
-            guard let saved, !revealing else { return }
-            revealing = true
-            Task { [weak self] in
-                do {
-                    try await FilesLink.show(saved.file)
-                    if self?.phase == .receipt, self?.saved?.file == saved.file { self?.quit() }
-                } catch {
-                    guard let self, phase == .receipt, self.saved?.file == saved.file else { return }
-                    revealing = false
-                    Activity.record(.warning, .actionFailed, .unavailable)
-                    presentSaved(saved, "Files unavailable · capture saved", screen: nil)
-                }
+            handOff("Files unavailable · capture saved") { try await FilesLink.show($0) }
+        case .edit where phase == .receipt:
+            handOff("Media unavailable · capture saved") { file in
+                let app = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Halcyon Media.app")
+                try await NSWorkspace.shared.open([file], withApplicationAt: app, configuration: .init())
             }
         case .copyPath, .markdown, .copyPNG, .open:
             guard phase == .receipt, let saved else { return }
@@ -297,6 +290,23 @@ final class CaptureController: NSObject, NSApplicationDelegate {
                                : "Action failed · file already saved"
             presentSaved(saved, title, screen: nil)
         default: break
+        }
+    }
+
+    /// The card goes away once another Halcyon app has the file.
+    private func handOff(_ failure: String, _ send: @escaping @MainActor (URL) async throws -> Void) {
+        guard let saved, !handingOff else { return }
+        handingOff = true
+        Task { [weak self] in
+            do {
+                try await send(saved.file)
+                if self?.phase == .receipt, self?.saved?.file == saved.file { self?.quit() }
+            } catch {
+                guard let self, phase == .receipt, self.saved?.file == saved.file else { return }
+                handingOff = false
+                Activity.record(.warning, .actionFailed, .unavailable)
+                presentSaved(saved, failure, screen: nil)
+            }
         }
     }
 
@@ -323,7 +333,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
     private func presentSaved(_ item: SavedCapture, _ title: String, screen: Surface?) {
         let note = item.png == nil ? String(format: "  ·  %.1fs", item.info.seconds) : ""
         let description = item.info.pixels.description + note + "  ·  Drag to attach"
-        island.present(.saved(title: title, detail: description, preview: item.thumbnail, png: item.png != nil),
+        island.present(.saved(title: title, detail: description, preview: item.thumbnail, format: item.info.format),
                        screen: screen, saved: item)
         // Clipping hides this card once it exists.
         surfaceChanged.publish()

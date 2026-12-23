@@ -58,7 +58,8 @@ assert "SessionGetInfo" in source and "target.check()" in source
 assert set(re.findall(r'\["emit-to", String\(receiver.id\), "([^"]+)"', source)) == {"tab_create", "reveal", "app:theme"}
 assert "terminal" not in Path("apps/files-link/FilesLink.swift").read_text()
 assert not re.search(r"YaziClient|\.setDefaultApplication\(", Path("apps/capture/Controller.swift").read_text())
-assert "FilesLink.show(saved.file)" in Path("apps/capture/Controller.swift").read_text()
+controller = Path("apps/capture/Controller.swift").read_text()
+assert "{ try await FilesLink.show($0) }" in controller and "try await send(saved.file)" in controller
 for palette, accent, blue in (("poimandres-storm", "#5de4c7", "#89ddff"), ("ivory", "#195d4f", "#115777"),
                               ("catppuccin-mocha", "#a6e3a1", "#89b4fa")):
     theme = tomllib.loads(run(build / "halcyon-files-check", "palette", palette).decode())

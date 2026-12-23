@@ -20,7 +20,9 @@ CAPTURE = "io.halcyon.capture"
 INPUT = "io.halcyon.input"
 SETTINGS = "io.halcyon.settings"
 FILES = "io.halcyon.files"
-PRODUCTS = {"wm": WM, "bar": BAR, "capture": CAPTURE, "input": INPUT, "settings": SETTINGS, "files": FILES}
+MEDIA = "io.halcyon.media"
+PRODUCTS = {"wm": WM, "bar": BAR, "capture": CAPTURE, "input": INPUT, "settings": SETTINGS, "files": FILES,
+            "media": MEDIA}
 
 
 class Failure(Exception):

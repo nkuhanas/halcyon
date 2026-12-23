@@ -12,6 +12,13 @@ package enum CaptureClipboard {
         return board.data(forType: .png) == bytes && board.changeCount == revision
     }
 
+    /// A file to paste as an attachment.
+    package static func file(_ url: URL, to board: NSPasteboard) -> Bool {
+        board.clearContents()
+        let revision = board.changeCount
+        return url.isFileURL && board.writeObjects([url as NSURL]) && board.changeCount == revision
+    }
+
     package static func text(_ text: String, to board: NSPasteboard) -> Bool {
         guard !text.isEmpty else { return false }
         let revision = board.declareTypes([.string], owner: nil)

@@ -46,6 +46,8 @@ On the qualified Mac, **Show in Finder** through the system viewer and `open -R`
 
 **Right-click the clock** for recent activity or issues across Halcyon. Left-click for settings and themes. Muting the bar's alerts keeps logging on. To triage a problem, run `tools/apps.sh log --issues --since 2h`. Add `--follow` during reproduction or `--json` for structured output.
 
+**Edit** or **Trim** on a saved capture opens [Halcyon Media](docs/phases/Media/README.md) to draw, redact, or cut the start and end.
+
 Open **Halcyon Capture** for the [mode chooser](docs/design/rooftops/README.md#one-marker-for-capture). Hover or use **←** and **→** to move the diamond. Click or press **Return** to choose a mode. **Esc** dismisses the panel. In the original owner profile, **Caps+S** selects a region or Space then a window, **Caps+A** takes the pointer display, **Caps+R** selects or stops an MP4 and **Caps+Fn+S** selects a GIF. Capture runs on demand. The camera-housing card shows elapsed time and Stop. The local inspector can inspect a named file and extract a frame without starting a screen session.
 
 [Controls and previews](docs/phases/SuiteUI/README.md) · [Native UI engine](docs/decisions/HAL-ADR-0002.md) · [Performance](docs/performance/ui-capture/README.md) · [Capture decision](deltas/HAL-DELTA-0017.md) · [Activity decision](deltas/HAL-DELTA-0018.md) · [UI and events](deltas/HAL-DELTA-0019.md)

@@ -4,6 +4,8 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+package enum MediaChange: String, Sendable { case edited, trimmed }
+
 /// One directory on the destination volume per attempt. No preferences, shared
 /// temporary name, silent overwrite or scan for the most recent file.
 package struct CaptureFiles: Sendable {
@@ -17,15 +19,27 @@ package struct CaptureFiles: Sendable {
 
     package init(home: URL, kind: CaptureKind, at time: Date, clip: Bool = false) throws {
         let parent = home.appendingPathComponent(kind.records ? "Movies" : "Pictures", isDirectory: true)
-        destination = parent.appendingPathComponent(kind.records ? "Recordings" : "Screenshots", isDirectory: true)
+        let folder = parent.appendingPathComponent(kind.records ? "Recordings" : "Screenshots", isDirectory: true)
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.timeZone = .current
         format.dateFormat = "yyyyMMdd_HHmmss"
-        stem = (clip ? "clip-" : kind.records ? "recording-" : "screenshot-") + format.string(from: time)
-        let fm = FileManager.default
-        try fm.createDirectory(at: destination, withIntermediateDirectories: true,
-                               attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try self.init(in: folder, stem: (clip ? "clip-" : kind.records ? "recording-" : "screenshot-")
+                                        + format.string(from: time))
+    }
+
+    /// A changed copy goes next to its original, which is never replaced.
+    package init(beside original: URL, _ change: MediaChange) throws {
+        let name = original.deletingPathExtension().lastPathComponent
+        let suffix = "-" + change.rawValue
+        try self.init(in: original.deletingLastPathComponent(), stem: name.hasSuffix(suffix) ? name : name + suffix)
+    }
+
+    private init(in destination: URL, stem: String) throws {
+        self.destination = destination
+        self.stem = stem
         var info = stat()
         guard lstat(destination.path, &info) == 0, info.st_uid == getuid(),
               info.st_mode & S_IFMT == S_IFDIR, info.st_mode & 0o022 == 0 else { throw CaptureIssue.storage }

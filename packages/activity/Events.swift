@@ -4,7 +4,7 @@ import Foundation
 /// Never persist an Error description, title, filename, argument or arbitrary message.
 // observer is retired. It stays so older journal rows still decode.
 package enum Product: String, Codable, CaseIterable, Sendable {
-    case wm, bar, capture, preview, shadow, observer, profile, activity, input, settings, files, operations
+    case wm, bar, capture, preview, shadow, observer, profile, activity, input, settings, files, operations, media
 }
 
 package enum Severity: String, Codable, CaseIterable, Sendable {

@@ -131,7 +131,7 @@ class CaptureRelease(unittest.TestCase):
         self.assertEqual(self.capture.verify()["binary"], b"one-signed")
 
     def test_products_have_separate_identities(self):
-        self.assertEqual(len(set(release.PRODUCTS.values())), 6)
+        self.assertEqual(len(set(release.PRODUCTS.values())), 7)
         self.assertEqual(plistlib.loads(capture.info())["CFBundleIdentifier"], capture.CaptureHost.identifier)
         self.assertNotIn("NSMicrophoneUsageDescription", plistlib.loads(capture.info()))
         with patch.object(apps.Apps, "maintain") as maintain:
