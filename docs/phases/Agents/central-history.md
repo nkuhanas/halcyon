@@ -30,7 +30,7 @@ Mac        ledgers + evidence ─┘                         └─▶ central i
 | Reachable without the owner | Every 15 minutes while the Mac is awake, and on wake |
 | Needs a fingerprint for each connection | Whenever `hal` connects anyway, over that same connection |
 
-A machine that asks for a fingerprint is therefore only as fresh as the owner's last visit. `hal` shows each machine's copy age, and warns after a day. The alternative is a key on that machine that can run one command, `halcyond export`, and nothing else. It would give 15-minute copies at the cost of a standing read-only path to its agent history.
+A machine that asks for a fingerprint is therefore only as fresh as the owner's last visit. `hal` shows each machine's copy age, and warns after a day.
 
 ## Off the Mac
 
@@ -55,7 +55,7 @@ Stage 1 is useful alone. Stage 3 is what makes it feel like one database, and it
 - Two-way replication: each record has one owner, so there is nothing to reconcile.
 - Following the journal live: whole-ledger copies do the job until a ledger passes about 50 MB.
 
-## For the owner to decide
+## Decisions
 
-1. Whether a machine that needs a fingerprint gets the export-only key, or stays as fresh as the last visit. Recommended: the last visit.
-2. Where the nightly snapshot goes.
+1. **Machines that need a fingerprint** get no standing key. Their copies update when the owner connects (owner, 2026-12-22: "yes thats fine, which goes for basically all the VMs that require auth").
+2. **Open:** where the nightly snapshot goes.
