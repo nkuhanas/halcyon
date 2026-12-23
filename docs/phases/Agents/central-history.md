@@ -58,4 +58,4 @@ Stage 1 is useful alone. Stage 3 is what makes it feel like one database, and it
 ## Decisions
 
 1. **Machines that need a fingerprint** get no standing key. Their copies update when the owner connects (owner, 2026-12-22: "yes thats fine, which goes for basically all the VMs that require auth").
-2. **Open:** where the nightly snapshot goes.
+2. **Pending:** the nightly snapshot, by the owner's choice on 2026-12-22. The owner already has object storage and a mounted cloud share as candidates.
