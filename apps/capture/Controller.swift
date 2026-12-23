@@ -273,7 +273,7 @@ final class CaptureController: NSObject, NSApplicationDelegate {
         case .edit where phase == .receipt:
             handOff("Media unavailable · capture saved") { file in
                 let app = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Halcyon Media.app")
-                try await NSWorkspace.shared.open([file], withApplicationAt: app, configuration: .init())
+                _ = try await NSWorkspace.shared.open([file], withApplicationAt: app, configuration: .init())
             }
         case .copyPath, .markdown, .copyPNG, .open:
             guard phase == .receipt, let saved else { return }

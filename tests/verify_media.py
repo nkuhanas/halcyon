@@ -21,6 +21,8 @@ assert info["CFBundleIdentifier"] == MEDIA and "CFBundleDocumentTypes" not in in
 source = "\n".join(p.read_text() for folder in ("apps/media", "packages/media") for p in Path(folder).glob("*.swift"))
 assert not re.search(r"removeItem|trashItem|unlink\(|URLSession|setDefaultApplication|CGRequest", source)
 assert "ThemeSelection(" in source and "CaptureFiles(beside: file, .edited)" in source
+# Without `_ =` this resolves to the overload that neither waits nor reports a failure.
+assert "_ = try await NSWorkspace.shared.open([file], withApplicationAt: app" in Path("apps/capture/Controller.swift").read_text()
 assert sub.check_output([binary, "--help"]).startswith(b"Halcyon Media\n")
 assert sub.run([binary, "/fixture.png"], capture_output=True, timeout=5).returncode == 64
 print("PASS · no screen access, network, deletion or file handler")
