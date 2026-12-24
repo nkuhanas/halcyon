@@ -12,3 +12,4 @@
 - **Effects:** the outline also shows under remote control, since the WM does not know the mode. Hover still cannot take focus from the stream, so moving the pointer across its edge during remote control keeps the keys with the host. Keys that no rule claims stay blocked under local control by the owner's private map
 - **Evidence:** the WM checks pass with the command guard now allowing everything but a locked session, and the source guard keeps the outline read behind the focus gate
 - **Rollback:** revert this commit and reinstall the WM
+- **Correction, 2026-12-24:** closing did not work. The guard accepted the command, but the close step still refused every stream window, so the WM reported `Close withheld`. The owner reported it, and that refusal is removed. The checks do not press a real close button

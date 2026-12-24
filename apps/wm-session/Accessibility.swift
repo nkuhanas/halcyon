@@ -293,7 +293,7 @@ final class NativeWindow {
 
     func requestClose(check: () throws -> Void) throws {
         _ = try read(ServerCut(single: number))
-        guard !isStream, ProfileSnapshot.installed?.profile.protects(bundle) == false, ownsFocus(), Self.ordinary(element),
+        guard ProfileSnapshot.installed?.profile.protects(bundle) == false, ownsFocus(), Self.ordinary(element),
               let button = Self.value(element, kAXCloseButtonAttribute),
               CFGetTypeID(button) == AXUIElementGetTypeID() else { throw WMFailure.unsupported }
         let element = button as! AXUIElement
