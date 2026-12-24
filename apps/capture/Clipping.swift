@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CaptureMedia
 import CaptureUI
 import HalcyonActivity
@@ -17,6 +18,12 @@ private final class ClipOutput: NSObject, SCStreamOutput, SCStreamDelegate, Send
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        if type != .screen {
+            guard sample.isValid else { return }
+            nonisolated(unsafe) let sound = sample
+            _ = buffer.assumeIsolated { $0.append(sound, from: type == .microphone ? .mic : .mac) }
+            return
+        }
         guard type == .screen, sample.isValid, sample.imageBuffer != nil,
               let info = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let raw = info.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
@@ -39,6 +46,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
     private let gate: ClipGate
     private let store: ClipStore
     private let length: ClipSelection
+    private let mic: ClipMicSelection
     private let status = EventSignal(.clipStatus)
     private let surfaceChanged = EventSignal(.captureSurface)
     private var surfaces: EventToken?
@@ -48,7 +56,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
     private var display: Surface?
     private var waits: Set<Wait> = []
     private var attempt = 0, failures = 0, ticks = 0
-    private var saving: Task<Void, Never>?
+    private var saving, switching: Task<Void, Never>?
     private var ending = false
     // Keep the one-second tick on time. The Mac may still sleep.
     private let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
@@ -58,6 +66,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
         self.gate = gate
         store = ClipStore(folder)
         length = ClipSelection(profile: profile)
+        mic = ClipMicSelection(profile: profile)
         state = ClipState(limit: length.current.seconds)
         super.init()
     }
@@ -70,6 +79,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
             output?.buffer.keep(next.seconds)
             publish()
         }
+        mic.observe { [weak self] _ in self?.updateMic() }
         surfaces = surfaceChanged.observe { [weak self] in self?.hideOverlays() }
         observe()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
@@ -119,17 +129,9 @@ final class ClipController: NSObject, NSApplicationDelegate {
                 let next = ClipOutput(buffer) { [weak self] byOwner in
                     Task { @MainActor in self?.ended(current, byOwner: byOwner) }
                 }
-                let config = SCStreamConfiguration()
-                config.width = size.width
-                config.height = size.height
-                config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-                config.minimumFrameInterval = CMTime(value: 1, timescale: Int32(CaptureKind.video.fps))
-                config.queueDepth = 5
-                config.showsCursor = true
-                config.capturesAudio = false
-                config.captureMicrophone = false
-                let video = SCStream(filter: filter, configuration: config, delegate: next)
+                let video = SCStream(filter: filter, configuration: Self.configuration(size, mic: false), delegate: next)
                 try video.addStreamOutput(next, type: .screen, sampleHandlerQueue: buffer.queue)
+                try video.addStreamOutput(next, type: .audio, sampleHandlerQueue: buffer.queue)
                 try await video.startCapture()
                 guard current == attempt, waits.isEmpty, !ending else {
                     try? await video.stopCapture()
@@ -139,7 +141,57 @@ final class ClipController: NSObject, NSApplicationDelegate {
                 (stream, output, display) = (video, next, surface)
                 (state.width, state.height) = (size.width, size.height)
                 publish()
+                // Joins a running stream, so a missing microphone never costs the picture.
+                updateMic()
             } catch { ended(current, byOwner: false) }
+        }
+    }
+
+    private static func configuration(_ size: Pixels, mic: Bool) -> SCStreamConfiguration {
+        let config = SCStreamConfiguration()
+        config.width = size.width
+        config.height = size.height
+        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        config.minimumFrameInterval = CMTime(value: 1, timescale: Int32(CaptureKind.video.fps))
+        config.queueDepth = 5
+        config.showsCursor = true
+        config.capturesAudio = true
+        config.excludesCurrentProcessAudio = true
+        config.sampleRate = ClipBuffer.sampleRate
+        config.channelCount = 2
+        config.captureMicrophone = mic
+        return config
+    }
+
+    /// Follows the owner's switch without dropping footage. Changes run in order, and the last choice wins.
+    private func updateMic() {
+        guard stream != nil else { return }
+        let previous = switching, current = attempt
+        switching = Task {
+            await previous?.value
+            let wanted = mic.current == .on
+            // macOS asks the first time only.
+            let allowed = wanted ? await AVCaptureDevice.requestAccess(for: .audio) : false
+            guard current == attempt, let stream, let output else { return }
+            let listen = allowed && mic.current == .on
+            var next: ClipState.Mic = listen ? .on : wanted && !allowed ? .unavailable : .off
+            if listen != (state.mic == .on) {
+                do {
+                    if listen { try stream.addStreamOutput(output, type: .microphone, sampleHandlerQueue: output.buffer.queue) }
+                    else { try stream.removeStreamOutput(output, type: .microphone) }
+                    try await stream.updateConfiguration(Self.configuration(output.buffer.size, mic: listen))
+                } catch {
+                    guard current == attempt else { return }
+                    Activity.record(.warning, .failed, .audio)
+                    // Muting must be certain. A new stream starts without the microphone.
+                    guard listen else { drop(); start(); return }
+                    try? stream.removeStreamOutput(output, type: .microphone)
+                    next = .unavailable
+                }
+            }
+            guard current == attempt else { return }
+            state.mic = next
+            publish()
         }
     }
 
@@ -151,6 +203,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
         stream = nil
         output = nil
         (state.held, state.bytes) = (0, 0)
+        state.mic = .off
     }
 
     private func ended(_ attempt: Int, byOwner: Bool) {

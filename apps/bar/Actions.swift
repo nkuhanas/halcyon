@@ -255,17 +255,22 @@ extension Panels {
     }
 
     func refreshClip() {
-        (details?.contentView as? ClipCard)?.refresh(feed.clip, length: clipLength.current.seconds)
+        (details?.contentView as? ClipCard)?.refresh(feed.clip, length: clipLength.current.seconds,
+                                                          mic: clipMic.current == .on)
     }
 
     // Capture owns the recorder and its permission. These are its own shortcuts.
     private func showClip(in panel: SurfacePanel, display: UInt32) {
         clipLength.refresh()
+        clipMic.refresh()
         panel.contentView = ClipCard(theme: painter.theme, display: display, request: { [weak self] action in
             guard let self else { return }
             switch action {
             case .save: closeDetails(); capture("clip")
             case .toggle: capture("clipToggle")
+            case .mic:
+                _ = clipMic.choose(clipMic.current == .on ? .off : .on)
+                refreshClip()
             case .settings: openSettings()
             }
         }, close: { [weak self, weak panel] in

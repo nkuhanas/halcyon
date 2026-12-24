@@ -10,7 +10,10 @@ package struct ClipState: Codable, Equatable, Sendable {
         package let file: String?
         package init(request: UInt8, file: String?) { (self.request, self.file) = (request, file) }
     }
+    /// What the recorder is really doing, whatever was asked for.
+    package enum Mic: String, Codable, Sendable { case off, on, unavailable }
     package var paused = false
+    package var mic = Mic.off
     package var limit: Int
     package var held = 0
     package var bytes = 0
@@ -21,7 +24,12 @@ package struct ClipState: Codable, Equatable, Sendable {
 
     package static func title(_ state: Self?) -> String {
         guard let state else { return "Clipping is off" }
-        return state.paused ? "Clipping is paused" : "Clipping is on"
+        if state.paused { return "Clipping is paused" }
+        return switch state.mic {
+        case .off: "Clipping is on"
+        case .on: "Clipping is on, with mic"
+        case .unavailable: "Clipping is on, mic unavailable"
+        }
     }
 
     package static func span(_ seconds: Int) -> String {

@@ -14,6 +14,13 @@ package enum ClipLength: String, CaseIterable, Sendable {
     package var seconds: Int { Int(rawValue)! }
 }
 
+/// Whether clips include the microphone.
+package enum ClipMic: String, Sendable {
+    case on, off
+    package static let standard: Self = .off
+}
+
+package typealias ClipMicSelection = AppearanceChoice<ClipMic>
 package typealias ClipSelection = AppearanceChoice<ClipLength>
 package typealias OutlineSelection = AppearanceChoice<OutlineMode>
 package typealias ThemeSelection = AppearanceChoice<DesktopTheme>
@@ -27,6 +34,12 @@ extension AppearanceChoice where Option == OutlineMode {
 extension AppearanceChoice where Option == ClipLength {
     package convenience init(profile: String) {
         self.init(key: "clipLength." + profile, fallback: .standard)
+    }
+}
+
+extension AppearanceChoice where Option == ClipMic {
+    package convenience init(profile: String) {
+        self.init(key: "clipMic." + profile, fallback: .standard)
     }
 }
 

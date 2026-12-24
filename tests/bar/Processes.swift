@@ -218,12 +218,12 @@ extension Checks {
         var asked: [ClipCard.Action] = []
         let clip = ClipCard(theme: theme, display: 2, request: { asked.append($0) }, close: {})
         let clipButtons = clip.subviews.compactMap { $0 as? PanelButton }
-        clip.refresh(nil, length: 30)
+        clip.refresh(nil, length: 30, mic: false)
         clipButtons.first { $0.title == "Save clip" }?.performClick(nil)
         clipButtons.first { $0.title == "Turn on" }?.performClick(nil)
-        clip.refresh(Checks.clip, length: 30)
-        for title in ["Save clip", "Turn off", "Length…"] { clipButtons.first { $0.title == title }?.performClick(nil) }
-        try expect(asked == [.toggle, .save, .toggle, .settings], "nothing to save while clipping is off")
+        clip.refresh(Checks.clip, length: 30, mic: false)
+        for title in ["Save clip", "Turn off", "Add mic", "Length…"] { clipButtons.first { $0.title == title }?.performClick(nil) }
+        try expect(asked == [.toggle, .save, .toggle, .mic, .settings], "nothing to save while clipping is off")
         clip.layoutSubtreeIfNeeded()
         guard let picture = clip.bitmapImageRepForCachingDisplay(in: clip.bounds) else { throw Failure("clip") }
         clip.cacheDisplay(in: clip.bounds, to: picture)

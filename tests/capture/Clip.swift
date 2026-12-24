@@ -23,6 +23,40 @@ extension Checks {
         return sample
     }
 
+    static func tone(at time: CMTime, seconds: Double, rate: Double, channels: UInt32) throws -> CMSampleBuffer {
+        let frames = Int(seconds * rate)
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels),
+              let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
+              let planes = pcm.floatChannelData else { throw Failure(label: "tone") }
+        pcm.frameLength = pcm.frameCapacity
+        for channel in 0..<Int(channels) {
+            for i in 0..<frames { planes[channel][i] = 0.4 * sin(Float(i) * 2 * .pi * 500 / Float(rate)) }
+        }
+        guard let sample = pcm.sample(at: time) else { throw Failure(label: "tone sample") }
+        return sample
+    }
+
+    /// The loudest sample in each tenth of a second, across the file's only sound track.
+    static func loudness(_ url: URL) async throws -> [Double] {
+        let asset = AVURLAsset(url: url), tracks = try await asset.loadTracks(withMediaType: .audio)
+        guard tracks.count == 1 else { throw Failure(label: "sound tracks") }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: tracks[0], outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVNumberOfChannelsKey: 1])
+        reader.add(output)
+        reader.startReading()
+        var pcm: [Int16] = []
+        while let sample = output.copyNextSampleBuffer() {
+            try sample.dataBuffer?.withUnsafeMutableBytes { pcm += $0.bindMemory(to: Int16.self) }
+        }
+        guard reader.status == .completed else { throw Failure(label: "sound decode") }
+        let tenth = ClipBuffer.sampleRate / 10
+        return stride(from: 0, to: pcm.count, by: tenth).map { start in
+            Double(pcm[start..<min(start + tenth, pcm.count)].map { abs(Int($0)) }.max() ?? 0) / 32768
+        }
+    }
+
     static func level(_ image: CGImage) throws -> Int {
         var pixel = [UInt8](repeating: 0, count: 4)
         guard let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
@@ -61,9 +95,16 @@ extension Checks {
         for i in 0..<(20 * fps) {
             let time = CMTime(seconds: start + Double(i) / Double(fps), preferredTimescale: 600)
             try await feed { try await buffer.append(gray(size, level: UInt8(20 + i / 3), at: time)) }
+            try await feed { try await buffer.append(tone(at: time, seconds: 1 / Double(fps), rate: 48_000, channels: 2), from: .mac) }
         }
         for second in 21...27 {
             try await feed { await buffer.fill(now: CMTime(seconds: start + Double(second), preferredTimescale: 600)) }
+            // The Mac's sound has stopped arriving. A microphone with its own rate joins for two seconds.
+            guard (22...23).contains(second) else { continue }
+            for tenth in 0..<10 {
+                let time = CMTime(seconds: start + Double(second) + Double(tenth) / 10, preferredTimescale: 44_100)
+                try await feed { try await buffer.append(tone(at: time, seconds: 0.1, rate: 44_100, channels: 1), from: .mic) }
+            }
         }
         try expect(await buffer.healthy, "encoder")
         let data = try await buffer.movie(through: start + 25)
@@ -75,14 +116,18 @@ extension Checks {
         let saved = try await SavedCapture.finish(files, kind: .video, planned: size)
         files.cleanup()
         try expect(!FileManager.default.fileExists(atPath: files.staging.path), "raw segments left behind")
-        try expect(saved.file.lastPathComponent.hasPrefix("clip-") && saved.info.pixels == size && !saved.info.audio &&
+        try expect(saved.file.lastPathComponent.hasPrefix("clip-") && saved.info.pixels == size && saved.info.audio &&
                    abs(saved.info.seconds - held.seconds) < 1.1, "clip length")
         // Both ends decode, and the first frame comes from after the dropped footage.
         let first = try await level(ImageCodec.frame(saved.file, seconds: 0, maximum: 180))
         let final = try await level(ImageCodec.frame(saved.file, seconds: saved.info.seconds - 0.2))
         try expect(first > 198 && final >= first && final > 210, "the oldest footage came back")
+        let sound = try await loudness(saved.file), opened = held.end - start - saved.info.seconds
+        func heard(_ from: Double, _ to: Double) -> ArraySlice<Double> { sound[Int((from - opened) * 10)..<Int((to - opened) * 10)] }
+        try expect(heard(opened, 19.8).allSatisfy { $0 > 0.3 } && heard(20.3, 21.8).allSatisfy { $0 < 0.01 } &&
+                   heard(22.2, 23.8).allSatisfy { $0 > 0.2 } && heard(24.3, 25).allSatisfy { $0 < 0.01 }, "sound out of place")
         await buffer.close()
-        print("PASS · rolling HEVC clip after dropped footage, still screen, exact end and private cleanup")
+        print("PASS · rolling HEVC clip after dropped footage, still screen, Mac sound, late microphone, silent gaps, exact end and private cleanup")
     }
 
     @MainActor

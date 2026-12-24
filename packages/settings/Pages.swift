@@ -100,7 +100,7 @@ struct CapturePage: View {
                 .labelsHidden().pickerStyle(.segmented).frame(width: 250)
             }
             .padding(16).engraved(ink)
-            Text("While clipping is on, Capture keeps one display in memory without sound. Only a saved clip is written, to Movies/Recordings. Locking, sleeping or turning it off clears the rest.")
+            Text("While clipping is on, Capture keeps one display and the Mac’s sound in memory. Your microphone is included only after you choose Add mic on the bar’s clip card. Only a saved clip is written, to Movies/Recordings. Locking, sleeping or turning it off clears the rest.")
                 .font(.system(size: 13)).foregroundStyle(ink.subtle).fixedSize(horizontal: false, vertical: true)
             if let note = model.clipMessage { Text(note).foregroundStyle(ink.warning) }
             Spacer(minLength: 0)

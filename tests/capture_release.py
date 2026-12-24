@@ -80,6 +80,17 @@ class CaptureRelease(unittest.TestCase):
         self.assertFalse((self.home / "Library/LaunchAgents").exists())
         self.assertFalse((self.home / ".config").exists())
 
+    def test_update_replaces_a_changed_property_list(self):
+        self.install()
+        changed = plistlib.dumps({**plistlib.loads(capture.info()), "NSCameraUsageDescription": "test"})
+        with patch.object(self.capture, "info", return_value=changed):
+            with self.assertRaises(release.Failure):
+                self.capture.verify()
+            self.capture.maintain("update", self.source)  # the same program
+            self.assertEqual((self.capture.app / "Contents/Info.plist").read_bytes(), changed)
+            self.capture.verify()
+        self.assertEqual(self.host.signatures, 2)
+
     def test_private_repair_after_missing_and_corrupt_install(self):
         self.install()
         self.image.write_bytes(b"modified")
@@ -133,7 +144,7 @@ class CaptureRelease(unittest.TestCase):
     def test_products_have_separate_identities(self):
         self.assertEqual(len(set(release.PRODUCTS.values())), 7)
         self.assertEqual(plistlib.loads(capture.info())["CFBundleIdentifier"], capture.CaptureHost.identifier)
-        self.assertNotIn("NSMicrophoneUsageDescription", plistlib.loads(capture.info()))
+        self.assertIn("NSMicrophoneUsageDescription", plistlib.loads(capture.info()))
         with patch.object(apps.Apps, "maintain") as maintain:
             apps.main(["install", "capture"])
             maintain.assert_called_once_with("install", "capture")

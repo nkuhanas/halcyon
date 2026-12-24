@@ -17,7 +17,8 @@ def info():
         "CFBundleVersion": "1", "LSMinimumSystemVersion": "26.0",
         "LSUIElement": True, "NSHighResolutionCapable": True,
         "NSScreenCaptureUsageDescription": "Save the display, window or region you choose.",
-        "NSAudioCaptureUsageDescription": "Include Mac audio only when you turn it on for a recording.",
+        "NSAudioCaptureUsageDescription": "Include Mac audio in clips, and in recordings when you turn it on.",
+        "NSMicrophoneUsageDescription": "Include your voice in clips when you choose Add mic.",
     })
 
 

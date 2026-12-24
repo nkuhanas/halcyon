@@ -32,6 +32,9 @@ assert all(check in host for check in ("event.window === panel", "card.dragTarge
                                        "NSDraggingItem(pasteboardWriter: saved.file as NSURL)"))
 source = Path("apps/capture/Source.swift").read_text()
 assert "config.captureMicrophone = false" in source
+clipping = Path("apps/capture/Clipping.swift").read_text()
+assert clipping.count("captureMicrophone") == 1 and clipping.count("requestAccess(for: .audio)") == 1
+assert "wanted ? await AVCaptureDevice.requestAccess(for: .audio) : false" in clipping
 assert "CaptureLayers.omit($0.bundleIdentifier)" in source
 assert "!CaptureLayers.omit(window.owningApplication?.bundleIdentifier)" in source
 screens = Path("apps/capture/Screens.swift").read_text()

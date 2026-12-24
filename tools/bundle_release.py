@@ -59,7 +59,7 @@ class Install:
                 "Invalid bundle release receipt")
         return record
 
-    def structure(self, app, partial=False):
+    def structure(self, app, partial=False, replacing=False):
         checked(app, directory=True)
         expected = {self.binary, SEAL, INFO}
         directories = {p for file in expected for p in file.parents if p != Path(".")}
@@ -77,18 +77,19 @@ class Install:
         if not partial:
             for file in expected:
                 checked(app / file, limit=LIMIT)
-            require((app / INFO).read_bytes() == self.info(), "Unexpected bundle identity")
+            # An update may change the property list. The signature, checked in validate, still covers the installed one.
+            require(replacing or (app / INFO).read_bytes() == self.info(), "Unexpected bundle identity")
 
-    def validate(self, app, record):
-        self.structure(app)
+    def validate(self, app, record, replacing=False):
+        self.structure(app, replacing=replacing)
         require((app / self.binary).read_bytes() == record["binary"] and (app / SEAL).read_bytes() == record["seal"],
                 "Bundle differs from its signed receipt")
         self.host.verify(app)
         self.host.check_signer(app, record["signer"])
 
-    def verify(self):
+    def verify(self, replacing=False):
         record = self.read()
-        self.validate(self.app, record)
+        self.validate(self.app, record, replacing)
         return record
 
     def maintain(self, operation, source=None):
@@ -99,7 +100,7 @@ class Install:
             if operation == "install":
                 require(not self.enrolled(), "App already exists. Use update or repair.")
             elif operation == "update":
-                prior = self.verify()
+                prior = self.verify(replacing=True)
             elif operation == "repair":
                 prior = self.read()
                 if os.path.lexists(self.app):
@@ -119,7 +120,7 @@ class Install:
                 else:
                     self.host.verify(source)
                     data = checked(source, limit=LIMIT).read_bytes()
-                    if prior and digest(data) == prior["source"]:
+                    if prior and digest(data) == prior["source"] and (self.app / INFO).read_bytes() == self.info():
                         self.host.preflight(self.app / self.binary)
                         return prior
                     put(staged / self.binary, data, 0o700)
