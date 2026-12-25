@@ -52,6 +52,7 @@ extension Executor {
             let prior = entry.handle
             func retire() {
                 frames.suspended[alias] = nil
+                retiredWindows.retire(alias)
                 if let home = tx.pendingHomes[alias], home.identifies(prior.id) { tx.forget(home) }
             }
             let life = try? Lifetime(prior.life.pid)
@@ -99,7 +100,12 @@ extension Executor {
                   let frame = try? fresh.read(ServerCut(single: alias)), frame.matches(fresh.initial),
                   sequence == intent else { continue }
             let sameHandle = CFEqual(fresh.element, prior.element)
-            guard sameHandle else { continue }
+            guard sameHandle else {
+                // Reopened with another handle. Ordinary discovery proves it, with no inherited home.
+                retire()
+                known.remove(alias)
+                continue
+            }
             try frames.authorized()
             generation += 1
             frames.suspended[alias] = nil

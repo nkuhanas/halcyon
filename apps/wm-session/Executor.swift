@@ -78,6 +78,7 @@ actor Executor {
     var generation: UInt64 = 0
     var known = Set<UInt32>()
     var freshWindows = FreshWindows()
+    var retiredWindows = RetiredWindows()
     var lastDiscovery: pid_t?
     var discovery = DiscoveryCosts()
     var admissions: AdmissionHolds

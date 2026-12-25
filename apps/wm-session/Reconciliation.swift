@@ -153,9 +153,10 @@ extension Executor {
     }
 
     /// A window the WM stops managing while the WindowServer still shows it is lost to the owner:
-    /// its number is never rematched while it lives. Trace every departure and count those.
+    /// its number is not rematched until it leaves the screen and returns. Trace every departure and count those.
     private func note(departed lost: Set<ManagedWindow>, hidden: Set<ManagedWindow>, _ server: ServerCut) {
         let at = Int64(Date().timeIntervalSince1970 * 1000)
+        for w in lost { UInt32(exactly: w.alias).map { retiredWindows.retire($0) } }
         for w in lost.union(hidden).sorted(by: { $0.alias < $1.alias }) {
             let live = UInt32(exactly: w.alias).flatMap { server.rows[$0] }.map { $0.onScreen && $0.pid == pid_t(w.process) } ?? false
             departed.append(DepartureTrace(at: at, window: w.alias, pid: w.process, hidden: hidden.contains(w), onScreen: live))
@@ -218,6 +219,12 @@ extension Executor {
         // A long-lived session prunes retired CG numbers. A live alias
         // is never rematched by geometry or transferred to a new owner.
         known = known.intersection(server.rows.keys)
+        for alias in retiredWindows.reopened(visible: { server.rows[$0]?.onScreen })
+            where frames.suspended[alias] == nil && !frames.windows.values.contains(where: { $0.number == alias }) {
+            known.remove(alias)
+            pendingCandidates[alias] = nil
+            deferredCandidates[alias] = nil
+        }
         if admissions.count > 0 {
             admissions.reconcile(now: Clock.now) { server.rows[$0].map { ($0.pid, $0.frame) } }
             requestCut(admissions.next)

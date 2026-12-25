@@ -80,6 +80,32 @@ package struct FreshWindows {
     package mutating func remove(_ alias: UInt32) { candidates[alias] = nil }
 }
 
+// Some apps hide a window when it closes and show the same one, under the same
+// number, when they reopen. Once a retired window has left the screen, its
+// return is a new arrival for ordinary discovery, with no inherited home.
+package struct RetiredWindows {
+    private var left: [UInt32: Bool] = [:]
+    package init() {}
+
+    package mutating func retire(_ alias: UInt32) { left[alias] = false }
+
+    /// `visible` is nil once the window no longer exists.
+    package mutating func reopened(visible: (UInt32) -> Bool?) -> [UInt32] {
+        var back: [UInt32] = []
+        for (alias, gone) in left {
+            switch visible(alias) {
+            case nil: left[alias] = nil
+            case false?: left[alias] = true
+            case true?:
+                guard gone else { continue }
+                left[alias] = nil
+                back.append(alias)
+            }
+        }
+        return back
+    }
+}
+
 // File-open actions and freshly started GUI apps can publish their first
 // surface just after the launch notification. The app has no AX subscription
 // yet. Only one finite burst is outstanding across the desktop.

@@ -11,6 +11,25 @@ private func incoming(_ number: UInt32, pid: pid_t = 1024, birth: UInt64 = 530) 
     return ManagedWindow(id: base.id, alias: base.alias, process: UInt64(pid), birth: birth)
 }
 
+private func checkReopenedWindow() {
+    var retired = RetiredWindows()
+    var rows: [UInt32: Bool] = [7: false, 8: true, 9: false]
+    func cut() -> [UInt32] { retired.reopened { rows[$0] } }
+    for alias in rows.keys { retired.retire(alias) }
+    // Closed but kept by its app, still showing, and about to be destroyed.
+    check(cut().isEmpty && cut().isEmpty)
+    rows[9] = nil
+    check(cut().isEmpty)
+    // The same number comes back: a hidden window returns once, a destroyed one never.
+    rows = [7: true, 8: true, 9: true]
+    check(cut() == [7] && cut().isEmpty)
+    // One that never left the screen has to leave it first.
+    rows[8] = false
+    check(cut().isEmpty)
+    rows[8] = true
+    check(cut() == [8] && cut().isEmpty)
+}
+
 private func checkArrivalEvidence() throws {
     let r = try Rig()
     var history = FreshWindows()
@@ -151,6 +170,7 @@ private func checkOutsideShortcut(anotherProcess: Bool, leave: Bool, sameFrame: 
 }
 
 func checkFreshWindows() throws {
+    checkReopenedWindow()
     try checkArrivalEvidence()
     checkCoincidentArrivals()
     for another in [true, false] {
