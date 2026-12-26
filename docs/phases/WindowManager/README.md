@@ -184,6 +184,8 @@ On re-entry the last saved selection can lag the desktop. [Visibility recovery](
 
 The empty-workspace key receiver may protect a parked application only after a matching live frame confirms it is still parked. An old hidden assignment alone cannot take keyboard focus away from a window the owner can see.
 
+macOS can ignore the WM's request to come forward, which leaves the parked app with the keyboard. The WM checks after 80 ms and asks once more through Accessibility. The `receiver` list in the trace records which request worked, and `tools/wm.sh status` says when neither did. Launch chords do not depend on it: every app chord opens on the selected workspace unless another app comes forward after the key.
+
 ### Empty backdrops
 
 An app can leave an empty, borderless window the size of the display, such as a backdrop from full screen. If it comes forward it hides every tile on that display. The WM moves it to the parking corner after two seconds. [EmptySheet](../../../apps/wm-session/WindowTrace.swift) accepts only a window with no content, controls or focus whose app has an ordinary managed window, reports content for that window, and has nothing filling a display. It gives up after three moves. `tools/wm.sh status` lists every other visible window that is on no workspace, with the reason.
@@ -194,7 +196,7 @@ A stale offscreen WindowServer row can outlive an exited Ghostty process. Requir
 
 Some apps, such as Spotify, hide a window when it closes and show the same one when they reopen. Once a retired window has left the screen, its return counts as [a new arrival](../../../apps/wm-session/FreshWindows.swift). It passes the ordinary discovery checks and opens where a new window would, not on its old workspace.
 
-Caps+Return or Caps+E may wait in the single existing request slot while a window closes or the previous launch settles. Keep the original workspace and 700 ms deadline. A chord that arrives during an active workspace switch requires that exact destination to commit. Recheck local attention and the latest intent before dispatch. Navigation replaces a waiting launch. A close or launch already sent never goes back in this slot. An exited process, failed callback or expired match frees the launch slot without claiming placement.
+An app launch chord may wait in the single existing request slot while a window closes or the previous launch settles. Keep the original workspace and 700 ms deadline. A chord that arrives during an active workspace switch requires that exact destination to commit. Recheck local attention and the latest intent before dispatch. Navigation replaces a waiting launch. A close or launch already sent never goes back in this slot. An exited process, failed callback or expired match frees the launch slot without claiming placement.
 
 Moonlight pauses departure evidence. Explicit local navigation can ask for another observation while streaming. A retirement requiring reflow waits for local control. The same unexamined loss cannot release and immediately requeue the request. Pending navigation expires at 1,200 ms.
 

@@ -34,12 +34,24 @@ package struct SheetTrace: Codable, Sendable, Equatable {
     package let moved: Bool
 }
 
+/// How an empty workspace got the keyboard, or that the app before it kept it.
+package struct ReceiverTrace: Codable, Sendable, Equatable {
+    package enum Way: String, Codable, Sendable { case request, accessibility, refused }
+    package let at: Int64
+    package let slot: Int
+    package let way: Way
+
+    package init(at: Int64, slot: Int, way: Way) { (self.at, self.slot, self.way) = (at, slot, way) }
+}
+
 /// The longer history that does not fit the worker's 4 KB status packet.
 package struct WindowTrace: Codable, Sendable, Equatable {
     package var commands: [CommandTrace] = []
     package var departed: [DepartureTrace] = []
     package var unmanaged: [UnmanagedTrace] = []
     package var sheets: [SheetTrace] = []
+    /// Optional, so an older trace still opens.
+    package var receiver: [ReceiverTrace]?
     package init() {}
 
     package static func url(beside homes: URL) -> URL {
@@ -127,6 +139,12 @@ extension NativeWindow {
 }
 
 extension Executor {
+    func received(_ slot: Int, _ way: ReceiverTrace.Way) {
+        let entry = ReceiverTrace(at: Int64(Date().timeIntervalSince1970 * 1000), slot: slot, way: way)
+        trace.receiver = ((trace.receiver ?? []) + [entry]).suffix(32)
+        traces?.submit(trace)
+    }
+
     /// Asks each app once per window and frame, only when nothing else is waiting.
     func explainUnmanaged(_ server: ServerCut, _ frames: NativeFrames, sequence: UInt64) {
         let managed = Set(frames.windows.values.map(\.number))

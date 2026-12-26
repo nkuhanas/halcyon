@@ -84,6 +84,7 @@ extension LandingState {
 @MainActor final class Landing {
     private var receiver: EmptyReceiver?
     private var state = LandingState()
+    private var claim: Task<Void, Never>?
     var presented: Bool { state.slot != nil }
 
     func check(at now: UInt64, fences: Fences) -> LandingState.Action {
@@ -99,8 +100,10 @@ extension LandingState {
         return state.check(receiving: receiving, at: now, matchedLaunch: matched)
     }
 
-    func show(_ number: Int, on screen: Screen, primaryHeight: Int) {
-        guard state.select(number) || receiver?.isKeyWindow != true else { return }
+    func show(_ number: Int, on screen: Screen, primaryHeight: Int,
+              report: @escaping @MainActor (ReceiverTrace.Way) -> Void) {
+        let moved = state.select(number)
+        guard moved || receiver?.isKeyWindow != true else { return }
         let rect = LandingState.receiverFrame(screen.bounds, primaryHeight: primaryHeight)
         let window: EmptyReceiver
         if let receiver {
@@ -120,12 +123,39 @@ extension LandingState {
             window.setAccessibilityElement(false)
             receiver = window
         }
-        if !NSApp.isActive { NSApp.activate() }
         window.makeKeyAndOrderFront(nil)
+        if moved || claim == nil { take(window, for: number, report) }
+    }
+
+    // macOS can ignore a background app that asks to come forward, and says
+    // nothing. Check, then ask through Accessibility, as for any other app.
+    private func take(_ window: NSWindow, for slot: Int, _ report: @escaping @MainActor (ReceiverTrace.Way) -> Void) {
+        claim?.cancel()
+        guard !NSApp.isActive else { claim = nil; return }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        claim = Task { [weak self] in
+            var result = ReceiverTrace.Way.refused
+            for way in [ReceiverTrace.Way.request, .accessibility] {
+                if way == .request { NSRunningApplication.current.activate(options: []) } else { NativeWindow.bringSelfForward() }
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled, let self, self.state.slot == slot else { return }
+                if NSApp.isActive {
+                    window.makeKeyAndOrderFront(nil)
+                    result = way
+                    break
+                }
+                // Another app came forward meanwhile. Leave the keyboard with it.
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front else { break }
+            }
+            self?.claim = nil
+            report(result)
+        }
     }
 
     func hide() {
         guard state.select(nil) else { return }
+        claim?.cancel()
+        claim = nil
         receiver?.orderOut(nil)
     }
 }

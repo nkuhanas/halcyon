@@ -284,6 +284,9 @@ extension WindowSession {
                         print("Cursor · \(n.cursorMatched ?? 0) matched · \(n.cursorUnconfirmed ?? 0) unconfirmed · \(n.cursorWithheld ?? 0) withheld")
                     }
                 }
+                if let last = trace?.receiver?.last, last.way == .refused {
+                    print("Empty workspace \(last.slot) · the previous app kept the keyboard")
+                }
                 for w in trace?.unmanaged ?? [] {
                     let name = NSRunningApplication(processIdentifier: w.pid)?.localizedName ?? "pid \(w.pid)"
                     print("On no workspace · \(name) · window \(w.window) · \(w.reason.rawValue)")

@@ -16,6 +16,7 @@ func checkCloseLaunch() throws {
     check(Presence.classify(conflict: false, visible: true, ownerEnded: false, invalid: false, matched: true) == nil)
     try checkWaitingLaunch()
     try checkOverlappingLaunch()
+    try checkEmptyLaunch()
     let rig = try Rig()
     var staggered = Departures()
     _ = try staggered.inspect([rig.a: .settling], now: 0)
@@ -201,4 +202,30 @@ private func checkOverlappingLaunch() throws {
     try r.key(.workspace(3))
     check(!permits(next, true, nil, 2, 499))
     print("PASS · in-flight selection, empty receiver activation, 300 pending-launch cuts, scoped dispatch and expiry")
+}
+
+// The app before an empty workspace can stay in front: parked, on the other
+// display, or with no managed window at all. Every launch chord still works.
+private func checkEmptyLaunch() throws {
+    let ms: UInt64 = 1_000_000
+    for app in Destination.allCases {
+        for fold in [false, true] {
+            var r = try Rig(fold: fold)
+            try r.finish(.acquire)
+            let slot = fold ? 10 : 18
+            try r.key(.workspace(slot))
+            check(r.desk.selection == nil)
+            let inbox = OwnerInbox()
+            check(inbox.offer(.launch(app), at: 0, pointer: nil, focus: FocusStamp(nil, activation: 4), home: slot))
+            let sample = inbox.take()!
+            func permits(_ focused: ManagedWindow?, _ activation: UInt64) -> Bool {
+                sample.mayLaunch(in: r.desk, focused: focused, activation: activation, localReceiver: false,
+                                 latest: inbox.intent, now: ms, streamReserved: false)
+            }
+            check(permits(r.a, 4) && permits(r.b, 4) && permits(nil, 4))
+            // Another app came forward after the key.
+            check(!permits(r.a, 5) && !permits(nil, 5))
+        }
+    }
+    print("PASS · every launch chord on an empty workspace with the previous app still in front")
 }

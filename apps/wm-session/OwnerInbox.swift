@@ -13,7 +13,7 @@ package struct Sample: Sendable {
 
     var localLaunch: Bool {
         switch command {
-        case .launch(.ghostty), .launch(.yazi), .launch(.halcyon): home != nil
+        case .launch: home != nil
         default: false
         }
     }
@@ -32,15 +32,10 @@ package struct Sample: Sendable {
         // The empty receiver can finish activating between the key and
         // dispatch. It is local to this WM, never another application.
         if desk.selection == nil && localReceiver && focused == nil { return true }
-        guard activation == focus.activation else { return false }
-        if let focused, desk.home(focused) == Slot.id(desk.selected), desk.exposed(focused) {
-            // The exact foreground lifetime is already on the addressed
-            // slot. A delayed focus notice need not veto a local launch.
-            return true
-        }
-        guard desk.selection == nil, focus.selected.map({ desk.home($0) == nil }) ?? true else { return false }
-        guard let focused else { return true }
-        return desk.home(focused) != nil && !desk.exposed(focused)
+        // Nothing changed app since the key, so the chord was meant for this
+        // workspace. The app in front can be parked, on another display, or
+        // the Finder. None of them owns the launch.
+        return activation == focus.activation
     }
 
     package var destination: Int? { command.navigation }
@@ -162,7 +157,7 @@ package final class OwnerInbox: Sendable {
     }
 
     // Only pre-dispatch work can wait. Reuse the same pending slot for a
-    // close-adjacent terminal launch. Never replay a submitted operation.
+    // close-adjacent launch. Never replay a submitted operation.
     package func waitForObservation(_ sample: Sample, now: UInt64) {
         guard sample.destination != nil || sample.localLaunch else { return }
         state.withLock { state in

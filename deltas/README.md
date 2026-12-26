@@ -55,5 +55,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Media becomes the viewer and player](2026-12-23T03-00-00Z-media-viewer.md) | `e297fb6` | Halcyon Media goes through a folder with the arrow keys and replaces the image viewer and the media player |
 | [Clips have sound](2026-12-24T12-02-56Z-clip-sound.md) | `24d6b20` | Clips record the Mac's sound, and the microphone while the owner's switch is on |
 | [Empty backdrops leave the display](2026-12-26T08-00-00Z-empty-backdrops.md) | `46b16e6` | The WM moves an app's leftover empty, display-sized window off screen |
+| [Every launch chord works on an empty workspace](2026-12-26T22-00-00Z-empty-workspace-launches.md) | `acf1c1b` | The app left in front no longer blocks a launch, and the WM checks that it took the keyboard |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

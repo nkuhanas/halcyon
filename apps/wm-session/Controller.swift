@@ -207,7 +207,11 @@ final class Controller {
         resetHover()
         decoration?.clear()
         if role == .stream { landing.hide() }
-        _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
+        // The WM's own receiver taking over an empty workspace is not a change
+        // of attention. A chord pressed just before it must still count.
+        if !(landing.presented && NSApp.isActive) {
+            _ = fences.generation.wrappingAdd(1, ordering: .acquiringAndReleasing)
+        }
         changed()
     }
     @objc private func changed() {
@@ -294,11 +298,11 @@ final class Controller {
         guard let role = foreground(), role.allows(command) else { return false }
         if case .launcher(let windows) = command { return openLauncher(windows ? .windows : .search) }
         let focus = chosen ?? FocusStamp(railState?.selection, activation: fences.generation.load(ordering: .acquiring))
-        // A quick terminal chord can follow an in-flight selection before
+        // A quick launch chord can follow an in-flight selection before
         // its page reaches the bar. Only the matching committed home can
         // receive that launch. No other command inherits this hint.
         let home: Int? = switch command {
-        case .launch(.ghostty), .launch(.yazi), .launch(.halcyon): navigatingTo ?? railState?.selected
+        case .launch: navigatingTo ?? railState?.selected
         default: railState?.selected
         }
         let pointer = topology.pointer()
@@ -445,7 +449,9 @@ final class Controller {
             }
             guard let shown = reply.rail.shown.first(where: { $0.value == n })?.key,
                   let screen = topology.screens.first(where: { UInt32($0.panel.number) == shown }) else { return }
-            landing.show(n, on: screen, primaryHeight: topology.screens[0].bounds.height)
+            landing.show(n, on: screen, primaryHeight: topology.screens[0].bounds.height) { [executor] way in
+                Task { await executor.received(n, way) }
+            }
         } else if reply.rail.occupied.contains(reply.rail.selected) {
             landing.hide()
         }

@@ -129,6 +129,7 @@ private func checkTilingTimings() throws {
     var history = WindowTrace()
     history.commands = trail
     history.departed = departed
+    history.receiver = [ReceiverTrace(at: 1, slot: 6, way: .accessibility)]
     history.unmanaged = [UnmanagedTrace(window: 48_001, pid: 84_190, frame: [0, 0, 2560, 1440], reason: .fullScreen)]
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

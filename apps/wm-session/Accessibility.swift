@@ -298,6 +298,11 @@ final class NativeWindow {
         AXUIElementSetAttributeValue(sheet, kAXPositionAttribute as CFString, value)
     }
 
+    /// Makes the WM itself the front app, so its empty-workspace receiver gets the keys.
+    static func bringSelfForward() {
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    }
+
     func requestClose(check: () throws -> Void) throws {
         _ = try read(ServerCut(single: number))
         guard ProfileSnapshot.installed?.profile.protects(bundle) == false, ownsFocus(), Self.ordinary(element),
