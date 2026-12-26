@@ -61,7 +61,7 @@ extension Executor {
         let response: Response
         let before = transactions?.desk.selection?.alias, dispatched = activation
         var outcome = "Not completed"
-        defer { trace(sample, outcome, before, dispatched) }
+        defer { log(sample, outcome, before, dispatched) }
         if let tx = transactions, tx.repeatsSelection(sample), departures.pending.isEmpty,
            !closes.affects(tx.desk.selected), fences.inbox.current(sample.sequence) {
             response = .unchanged
@@ -80,11 +80,15 @@ extension Executor {
         return (response, transfer)
     }
 
-    private func trace(_ sample: Sample, _ outcome: String, _ before: UInt64?, _ dispatched: UInt64) {
-        trail.append(CommandTrace(at: Int64(Date().timeIntervalSince1970 * 1000), route: sample.command.route,
+    private func log(_ sample: Sample, _ outcome: String, _ before: UInt64?, _ dispatched: UInt64) {
+        let entry = CommandTrace(at: Int64(Date().timeIntervalSince1970 * 1000), route: sample.command.route,
                                   chosen: sample.focus.chosen, outcome: outcome, stamped: sample.focus.activation,
                                   dispatched: dispatched, focusedBefore: before,
-                                  focusedAfter: transactions?.desk.selection?.alias, frontmost: foreground))
+                                  focusedAfter: transactions?.desk.selection?.alias, frontmost: foreground)
+        trail.append(entry)
+        trace.commands.append(entry)
+        if trace.commands.count > 200 { trace.commands.removeFirst(trace.commands.count - 200) }
+        traces?.submit(trace)
         if trail.count > 24 { trail.removeFirst(trail.count - 24) }
     }
 

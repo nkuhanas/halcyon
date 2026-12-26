@@ -163,6 +163,8 @@ extension Executor {
             if live && !hidden.contains(w) { releasedLive += 1 }
         }
         if departed.count > 16 { departed.removeFirst(departed.count - 16) }
+        trace.departed = departed
+        traces?.submit(trace)
     }
 
     private func detach(_ lost: Set<ManagedWindow>, pausing: Set<ManagedWindow>, since: UInt64,
@@ -286,7 +288,10 @@ extension Executor {
             }
             return true
         }
-        guard !eligible.isEmpty else { return nil }
+        guard !eligible.isEmpty else {
+            explainUnmanaged(server, frames, sequence: sequence)
+            return nil
+        }
         if let ticket = arrival, let first = eligible.first(where: {
             UInt64($0.pid) == ticket.process && !ticket.previous.contains(UInt64($0.alias))
         }), let seen = pendingCandidates[first.alias]?.first {

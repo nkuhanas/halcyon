@@ -125,6 +125,21 @@ private func checkTilingTimings() throws {
         if windows == 9 { check(read.desk == desk && read.departed == departed && read.trail?.last == trail.last) }
         else { check(read.desk == nil) }
     }
+    // The private file keeps what the packet had to drop.
+    var history = WindowTrace()
+    history.commands = trail
+    history.departed = departed
+    history.unmanaged = [UnmanagedTrace(window: 48_001, pid: 84_190, frame: [0, 0, 2560, 1440], reason: .fullScreen)]
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = WindowTrace.url(beside: folder.appendingPathComponent("homes"))
+    let writer = TraceWriter(file)
+    writer.submit(WindowTrace())
+    writer.submit(history)
+    writer.flush()
+    check(WindowTrace.read(file) == history)
+    check(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
     let small = Progress.sample(WriterReceipt(writes: 1, frames: 1, trail: Array(trail.prefix(3))))
     guard case .sample(let receipt) = small else { fatalError("not a sample") }
     check(try JSONDecoder().decode(Progress.self, from: Wire.encode(sample: receipt)) == small)

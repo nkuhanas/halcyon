@@ -28,7 +28,7 @@ final class NativeWindow {
         return answer
     }
 
-    private static func writable(_ element: AXUIElement, _ name: String) -> Bool {
+    static func writable(_ element: AXUIElement, _ name: String) -> Bool {
         var answer = DarwinBoolean(false)
         return AXUIElementIsAttributeSettable(element, name as CFString, &answer) == .success && answer.boolValue
     }

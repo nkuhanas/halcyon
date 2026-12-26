@@ -115,6 +115,8 @@ actor Executor {
     var trail: [CommandTrace] = []
     var departed: [DepartureTrace] = []
     var releasedLive = 0
+    var trace = WindowTrace()
+    var traces: TraceWriter?
     var layers = LayerReconciliation()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {
@@ -151,6 +153,10 @@ actor Executor {
         port = frames
         let cache = try Checkpoints()
         checkpoints = cache
+        let history = WindowTrace.url(beside: cache.url)
+        traces = TraceWriter(history)
+        // Keep what the last worker saw. Its unmanaged windows are asked again.
+        trace.commands = WindowTrace.read(history)?.commands ?? []
         let desk: OwnerDesk
         var gaps: [NativeLedger.Gap] = []
         let checkpoint = NativeLedger.read(cache.url, login: cache.login)
@@ -211,6 +217,7 @@ actor Executor {
         let splits = transactions?.visibleSplits ?? 0
         let writes = transactions?.writes ?? 0
         checkpoints?.flush(holding: admissions)
+        traces?.flush()
         transactions = nil
         port = nil
         grant = nil

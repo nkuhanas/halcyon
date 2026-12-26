@@ -34,7 +34,7 @@ struct SessionHealth: Codable {
 
     // One health sample, no identities, titles, coordinates or keystrokes. An
     // interrupted write leaves the previous record, whose age stays visible.
-    private static func path() throws -> URL {
+    fileprivate static func path() throws -> URL {
         let base = try RailEndpoint.path()
         return URL(fileURLWithPath: base).deletingLastPathComponent().appendingPathComponent("halcyon-wm-v1.health")
     }
@@ -230,6 +230,7 @@ extension WindowSession {
         let active: Bool
         let login: SessionHealth?
         let stack: [Stacked]
+        let trace: WindowTrace?
     }
 
     /// One on-screen normal window, front to back, as the WindowServer orders it now. Join
@@ -262,9 +263,10 @@ extension WindowSession {
         let now = Clock.now
         let age = record.flatMap { $0.checked <= now ? Double(now - $0.checked) / 1e9 : nil }
         let active = held && record?.phase == .active && state == .armed && (age ?? .infinity) < 35
+        let trace = try? WindowTrace.read(WindowTrace.url(beside: SessionHealth.path()))
         if json {
             let value = LiveStatus(state: String(describing: state),
-                                   held: held, secondsAgo: age, active: active, login: record, stack: Stacked.current())
+                                   held: held, secondsAgo: age, active: active, login: record, stack: Stacked.current(), trace: trace)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             print(String(decoding: try encoder.encode(value), as: UTF8.self))
@@ -281,6 +283,10 @@ extension WindowSession {
                     if n.cursorMatched != nil || n.cursorUnconfirmed != nil || n.cursorWithheld != nil {
                         print("Cursor · \(n.cursorMatched ?? 0) matched · \(n.cursorUnconfirmed ?? 0) unconfirmed · \(n.cursorWithheld ?? 0) withheld")
                     }
+                }
+                for w in trace?.unmanaged ?? [] {
+                    let name = NSRunningApplication(processIdentifier: w.pid)?.localizedName ?? "pid \(w.pid)"
+                    print("On no workspace · \(name) · window \(w.window) · \(w.reason.rawValue)")
                 }
                 for d in record.latest?.departed ?? [] where d.onScreen && !d.hidden {
                     let when = Date(timeIntervalSince1970: Double(d.at) / 1000).formatted(date: .omitted, time: .standard)
