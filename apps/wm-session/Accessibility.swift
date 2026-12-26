@@ -291,6 +291,13 @@ final class NativeWindow {
         guard reply == .success else { throw TrialError.writeRefused }
     }
 
+    /// The one write to a window the WM does not manage: an empty backdrop `EmptySheet` accepted. The caller reads it back.
+    static func moveSheet(_ sheet: AXUIElement, to frame: Rect) {
+        var point = CGPoint(x: frame.x, y: frame.y)
+        guard let value = AXValueCreate(.cgPoint, &point) else { return }
+        AXUIElementSetAttributeValue(sheet, kAXPositionAttribute as CFString, value)
+    }
+
     func requestClose(check: () throws -> Void) throws {
         _ = try read(ServerCut(single: number))
         guard ProfileSnapshot.installed?.profile.protects(bundle) == false, ownsFocus(), Self.ordinary(element),

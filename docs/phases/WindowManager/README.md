@@ -184,6 +184,10 @@ On re-entry the last saved selection can lag the desktop. [Visibility recovery](
 
 The empty-workspace key receiver may protect a parked application only after a matching live frame confirms it is still parked. An old hidden assignment alone cannot take keyboard focus away from a window the owner can see.
 
+### Empty backdrops
+
+An app can leave an empty, borderless window the size of the display, such as a backdrop from full screen. If it comes forward it hides every tile on that display. The WM moves it to the parking corner after two seconds. [EmptySheet](../../../apps/wm-session/WindowTrace.swift) accepts only a window with no content, controls or focus whose app has an ordinary managed window, reports content for that window, and has nothing filling a display. It gives up after three moves. `tools/wm.sh status` lists every other visible window that is on no workspace, with the reason.
+
 ### Closing and reopening a terminal
 
 A stale offscreen WindowServer row can outlive an exited Ghostty process. Require independent observations before removing a window. For each lifetime, distinguish a confirmed exit, a visible contradiction and a window that is still alive but no longer visible. An invisible window with no confirmed exit leaves the active tree after two observations at least 90 ms apart. Keep its logical home, floating state and handle in the same bounded inventory. Returning requires the original process birth and AX element, a fresh generation and matching WindowServer evidence. It cannot inherit another application's home or focus. A continuously inconsistent **visible** handle still has a 650 ms safety deadline. [CloseWatch](../../../apps/wm-session/Continuity.swift) checks each requested close for up to 680 ms. A missing reply alone cannot retire a window. After that interval count the outcome as unconfirmed and let later observations establish removal. Never send a second press automatically.

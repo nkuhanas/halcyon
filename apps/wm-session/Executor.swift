@@ -117,6 +117,9 @@ actor Executor {
     var releasedLive = 0
     var trace = WindowTrace()
     var traces: TraceWriter?
+    /// Empty backdrops, by when each was first seen, and how often each was moved.
+    var sheets: [UInt32: UInt64] = [:]
+    var sheetMoves: [UInt32: Int] = [:]
     var layers = LayerReconciliation()
 
     init(_ order: Commission, _ parent: Lifetime, _ topology: DisplayCut, _ fences: Fences) {

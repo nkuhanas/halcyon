@@ -11,6 +11,25 @@ private func incoming(_ number: UInt32, pid: pid_t = 1024, birth: UInt64 = 530) 
     return ManagedWindow(id: base.id, alias: base.alias, process: UInt64(pid), birth: birth)
 }
 
+private func checkEmptySheet() throws {
+    let screens = try Rig().screens
+    let full = screens[0].bounds, tile = screens[0].work
+    let empty = ["AXWindow", "AXUnknown", "movable", "children 0"]
+    func leftover(_ frame: Rect, _ traits: [String], _ siblings: [Rect]) -> Bool {
+        EmptySheet.leftover(frame, traits: traits, siblings: siblings, on: screens)
+    }
+    check(leftover(full, empty, [tile]))
+    // In use behind a full-screen window, alone, or not the size of a display.
+    check(!leftover(full, empty, [tile, full]) && !leftover(full, empty, []) && !leftover(tile, empty, [tile]))
+    // Anything with content, controls, focus or no answer stays where it is.
+    for traits in [["AXWindow", "AXUnknown", "movable", "children 1"], ["AXWindow", "AXUnknown", "movable", "children unreadable"],
+                   ["AXWindow", "AXStandardWindow", "movable", "children 0"], ["AXWindow", "AXDialog", "movable", "children 0"],
+                   ["AXWindow", "AXUnknown", "AXFocused", "movable", "children 0"], ["AXWindow", "AXUnknown", "children 0"],
+                   ["AXWindow", "AXUnknown", "AXCloseButton", "movable", "children 0"]] {
+        check(!leftover(full, traits, [tile]))
+    }
+}
+
 private func checkReopenedWindow() {
     var retired = RetiredWindows()
     var rows: [UInt32: Bool] = [7: false, 8: true, 9: false]
@@ -171,6 +190,7 @@ private func checkOutsideShortcut(anotherProcess: Bool, leave: Bool, sameFrame: 
 
 func checkFreshWindows() throws {
     checkReopenedWindow()
+    try checkEmptySheet()
     try checkArrivalEvidence()
     checkCoincidentArrivals()
     for another in [true, false] {

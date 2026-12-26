@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 import OwnerDesktop
@@ -25,11 +26,20 @@ package struct UnmanagedTrace: Codable, Sendable, Equatable {
     }
 }
 
+/// An empty backdrop the WM took off a display.
+package struct SheetTrace: Codable, Sendable, Equatable {
+    package let at: Int64
+    package let window: UInt32
+    package let pid: Int32
+    package let moved: Bool
+}
+
 /// The longer history that does not fit the worker's 4 KB status packet.
 package struct WindowTrace: Codable, Sendable, Equatable {
     package var commands: [CommandTrace] = []
     package var departed: [DepartureTrace] = []
     package var unmanaged: [UnmanagedTrace] = []
+    package var sheets: [SheetTrace] = []
     package init() {}
 
     package static func url(beside homes: URL) -> URL {
@@ -62,6 +72,19 @@ package final class TraceWriter: Sendable {
     package func flush() { queue.sync {} }
 }
 
+/// An app that leaves full screen can leave its empty backdrop behind. It fills the display, and once
+/// it comes forward it hides every tile there. Nothing in it can be lost by moving it off screen.
+package enum EmptySheet {
+    /// `siblings` are the frames of the app's other visible windows. One that fills a display is
+    /// full screen, and the backdrop is in use.
+    package static func leftover(_ frame: Rect, traits: [String], siblings: [Rect], on screens: [Screen]) -> Bool {
+        traits == [kAXWindowRole, kAXUnknownSubrole, "movable", "children 0"]
+            && screens.contains { $0.bounds == frame }
+            && !siblings.isEmpty
+            && !siblings.contains { other in screens.contains { $0.bounds == other } }
+    }
+}
+
 extension NativeWindow {
     /// Constants and yes-or-no facts only. No title, value or text.
     static func traits(_ row: ServerCut.Row, _ life: Lifetime) -> [String]? {
@@ -75,8 +98,18 @@ extension NativeWindow {
             where value(handle, name) != nil { found.append(name) }
         if writable(handle, kAXPositionAttribute) { found.append("movable") }
         if writable(handle, kAXSizeAttribute) { found.append("resizable") }
-        found.append("children \((value(handle, kAXChildrenAttribute) as? [AnyObject])?.count ?? 0)")
+        found.append(children(handle).map { "children \($0)" } ?? "children unreadable")
         return found
+    }
+
+    /// How many parts the app says a window has. Nil when it gives no usable answer.
+    static func children(_ window: AXUIElement) -> Int? {
+        var count: CFIndex = 0
+        switch AXUIElementGetAttributeValueCount(window, kAXChildrenAttribute as CFString, &count) {
+        case .success: return count
+        case .noValue: return 0
+        default: return nil
+        }
     }
 
     static func explain(_ row: ServerCut.Row, _ life: Lifetime) -> UnmanagedTrace.Reason {
@@ -115,8 +148,46 @@ extension Executor {
                 next.append(entry)
             }
         }
+        clearSheets(next, server, frames, sequence: sequence)
         guard next != trace.unmanaged else { return }
         trace.unmanaged = next
         traces?.submit(trace)
+    }
+
+    private func clearSheets(_ rows: [UnmanagedTrace], _ server: ServerCut, _ frames: NativeFrames, sequence: UInt64) {
+        let now = Clock.now
+        sheets = sheets.filter { entry in rows.contains { $0.window == entry.key } }
+        for entry in rows {
+            guard let row = server.rows[entry.window], let traits = entry.traits, sheetMoves[row.alias, default: 0] < 3,
+                  let screen = topology.screens.first(where: { $0.bounds == row.frame }) else { continue }
+            let siblings = server.byPID[row.pid, default: []].filter {
+                $0.alias != row.alias && $0.onScreen && $0.layer == 0 && $0.frame.width >= 120 && $0.frame.height >= 80
+            }
+            let managed = frames.windows.values.filter { $0.life.pid == row.pid }
+            guard !managed.isEmpty,
+                  EmptySheet.leftover(row.frame, traits: traits, siblings: siblings.map(\.frame), on: topology.screens)
+            else { continue }
+            // Entering or leaving full screen passes through this state.
+            let first = sheets[row.alias] ?? now
+            sheets[row.alias] = first
+            guard now >= first + 2 * Clock.second else { requestCut(first + 2 * Clock.second); continue }
+            // Ask again now. The app must still call its own windows ordinary, so none is full screen.
+            guard sequence == intent, NSEvent.pressedMouseButtons == 0, (try? frames.authorized()) != nil,
+                  let life = try? Lifetime(row.pid), NativeWindow.traits(row, life) == traits,
+                  managed.allSatisfy({ (try? $0.validateRaise()) != nil }),
+                  // Some apps report no parts for any window. Then an empty answer proves nothing.
+                  managed.allSatisfy({ (NativeWindow.children($0.element) ?? 0) > 0 }),
+                  let list = try? NativeWindow.inventory(life, checking: {}),
+                  let handle = list.handles.first(where: { $0.1 == row.frame })?.0,
+                  let away = try? screen.park(row.frame, avoiding: topology.screens) else { continue }
+            sheetMoves[row.alias, default: 0] += 1
+            sheets[row.alias] = nil
+            NativeWindow.moveSheet(handle, to: away)
+            let after = try? ServerCut(single: row.alias).rows[row.alias]?.frame
+            trace.sheets.append(SheetTrace(at: Int64(Date().timeIntervalSince1970 * 1000), window: row.alias, pid: row.pid,
+                                           moved: after.map { Screen.parked($0, on: topology.screens) } ?? false))
+            if trace.sheets.count > 16 { trace.sheets.removeFirst() }
+            traces?.submit(trace)
+        }
     }
 }
