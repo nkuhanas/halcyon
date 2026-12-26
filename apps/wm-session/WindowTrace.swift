@@ -17,6 +17,8 @@ package struct UnmanagedTrace: Codable, Sendable, Equatable {
     package let pid: Int32
     package let frame: [Int]
     package let reason: Reason
+    /// The app's own words for the window: role, subrole and which fixed controls it has.
+    package var traits: [String]?
 
     package init(window: UInt32, pid: Int32, frame: [Int], reason: Reason) {
         (self.window, self.pid, self.frame, self.reason) = (window, pid, frame, reason)
@@ -61,6 +63,22 @@ package final class TraceWriter: Sendable {
 }
 
 extension NativeWindow {
+    /// Constants and yes-or-no facts only. No title, value or text.
+    static func traits(_ row: ServerCut.Row, _ life: Lifetime) -> [String]? {
+        guard let list = try? inventory(life, checking: {}),
+              let handle = list.handles.first(where: { $0.1.matches(row.frame) })?.0 else { return nil }
+        var found = [kAXRoleAttribute, kAXSubroleAttribute].map { (value(handle, $0) as? String) ?? "none" }
+        for name in [kAXMainAttribute, kAXFocusedAttribute, kAXModalAttribute] where value(handle, name) as? Bool == true {
+            found.append(name)
+        }
+        for name in [kAXCloseButtonAttribute, kAXFullScreenButtonAttribute, kAXMinimizeButtonAttribute]
+            where value(handle, name) != nil { found.append(name) }
+        if writable(handle, kAXPositionAttribute) { found.append("movable") }
+        if writable(handle, kAXSizeAttribute) { found.append("resizable") }
+        found.append("children \((value(handle, kAXChildrenAttribute) as? [AnyObject])?.count ?? 0)")
+        return found
+    }
+
     static func explain(_ row: ServerCut.Row, _ life: Lifetime) -> UnmanagedTrace.Reason {
         guard let list = try? inventory(life, checking: {}) else { return .unreadable }
         let near = list.handles.filter { $0.1.matches(row.frame) }
@@ -92,7 +110,9 @@ extension Executor {
                 next.append(old)
             } else if !asked, sequence == intent, let life = try? Lifetime(row.pid) {
                 asked = true
-                next.append(UnmanagedTrace(window: row.alias, pid: row.pid, frame: frame, reason: NativeWindow.explain(row, life)))
+                var entry = UnmanagedTrace(window: row.alias, pid: row.pid, frame: frame, reason: NativeWindow.explain(row, life))
+                entry.traits = NativeWindow.traits(row, life)
+                next.append(entry)
             }
         }
         guard next != trace.unmanaged else { return }
