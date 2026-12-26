@@ -183,9 +183,15 @@ extension Executor {
             sheetMoves[row.alias, default: 0] += 1
             sheets[row.alias] = nil
             NativeWindow.moveSheet(handle, to: away)
-            let after = try? ServerCut(single: row.alias).rows[row.alias]?.frame
+            // The WindowServer shows the move a moment after the app accepts it.
+            var moved = false
+            for _ in 0..<10 where !moved {
+                usleep(10_000)
+                let after = try? ServerCut(single: row.alias).rows[row.alias]?.frame
+                moved = after.map { Screen.parked($0, on: topology.screens) } ?? false
+            }
             trace.sheets.append(SheetTrace(at: Int64(Date().timeIntervalSince1970 * 1000), window: row.alias, pid: row.pid,
-                                           moved: after.map { Screen.parked($0, on: topology.screens) } ?? false))
+                                           moved: moved))
             if trace.sheets.count > 16 { trace.sheets.removeFirst() }
             traces?.submit(trace)
         }
