@@ -1,5 +1,7 @@
 # HAL-DELTA-0031 · D52 · Power, Clipboard and System
 
+- **Status:** applied
+
 **Owner scope · 2026-12-17 Pacific**
 
 The owner requested the remaining replacements except for the launcher and sessions. This covers Power, Clipboard and System in the existing suite. The software stays general and the owner's policy stays in ignored profiles. The request authorizes the cutover. It does not attest to a new login, live file submission, an administrator prompt, lid behavior, or a change to network policy.

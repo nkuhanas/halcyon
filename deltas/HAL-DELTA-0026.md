@@ -1,5 +1,7 @@
 # HAL-DELTA-0026 · D47 · Halcyon Input and Settings
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 Starting point `fc299fa28c3b8dc34cb8eddb6b2a4cbe4c724164`. Move the pointer behavior from LinearMouse into the suite and make it editable in a native app. The owner authorized private APIs and enabled Accessibility for the signed Input app. [One active implementation](HAL-DELTA-0014.md), the [private profile](HAL-DELTA-0016.md) and [shared appearance](HAL-DELTA-0025.md) still apply. Keyboard normalization and shortcuts stay with their existing owners.

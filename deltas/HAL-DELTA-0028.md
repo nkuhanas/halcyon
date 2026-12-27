@@ -1,5 +1,7 @@
 # HAL-DELTA-0028 · D49 · Yazi, Files and the system viewer
 
+- **Status:** applied
+
 **Owner direction and qualification · 2026-12-16 through 2026-12-17 Pacific**
 
 Starting point `ed1edaec57fbae9d5a9e736be5ba2c780e7bdf12`. The owner authorized two disposable Yazi peers and a scratch reveal, signed Files, Settings and Capture, new Caps+E windows, shared themes, a folder default after checks and a separate trial of the system viewer. The viewer could remain active only after verified delivery. This advances D11 and D17 for local owner requests. No general agent access to live files or automatic replacement of native file dialogs follows from that approval.

@@ -1,5 +1,7 @@
 # HAL-DELTA-0025 · D46 · Rooftops with a flat rail
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 Starting point `7d2a77f26015564e4d9f06007afeeac5a29950a7`. This refines [D37](HAL-DELTA-0016.md), [D38](HAL-DELTA-0017.md) and [D40](HAL-DELTA-0019.md). The native UI engine and profile model remain in force.

@@ -1,5 +1,7 @@
 # HAL-DELTA-0013 · D34 · Workspace-local floating order
 
+- **Status:** applied
+
 **Owner decision · 2026-12-16 Pacific**
 
 Starting point `087a141a8f5f7ba6e430fe25b2a4229ad5074745`. The owner wants floating windows to stay above tiles, behave like normal macOS windows and follow their home workspace. [D32](HAL-DELTA-0011.md) continues to govern activation and rollback.

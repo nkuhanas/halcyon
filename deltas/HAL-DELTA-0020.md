@@ -1,5 +1,7 @@
 # HAL-DELTA-0020 · D41 · Themed focus outline
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 Starting point `6048bc3539a69f070361b9b6be9f1e0f6364baa2`. Draw a thin gradient just inside the focused window, check it, then enable it by default. The desktop tiles edge to edge. Preserve existing window frames, pointer targets, both workspace banks, and intentional floating order. This extends the native WM and [D40](HAL-DELTA-0019.md) presentation roles. It grants no new focus, capture or input authority.

@@ -1,5 +1,7 @@
 # HAL-DELTA-0024 · D45 · Preserve local navigation and tile Moonlight
 
+- **Status:** applied
+
 **Owner report and correction · 2026-12-16 Pacific**
 
 During the update to `89802118e294b4277871c8a2bf7b75667ab9032d`, Moonlight gained foreground between the initial check and the login probe. The retiring worker reported supervisor shutdown. The replacement failed its login check. With zero shortcuts registered, selecting local control could not deliver a workspace command to the WM. After a local app regained focus, the signed WM relaunched on the first attempt with all eight homes intact. The failure was in update sequencing. The stream toggle remains with [Karabiner](../docs/discovery/P0-01-behavior.md).

@@ -1,5 +1,7 @@
 # HAL-DELTA-0034 · D55 · File handlers
 
+- **Status:** applied
+
 **Owner request · 2026-12-18 Pacific**
 
 Starting point `11efd64449b37b44643895e1ff3cfa4ce06627e4`, after [D54](HAL-DELTA-0033.md). [D53](HAL-DELTA-0032.md) left file associations on the dotfiles runtime. The owner asked for them to move into Halcyon next, before the launcher.

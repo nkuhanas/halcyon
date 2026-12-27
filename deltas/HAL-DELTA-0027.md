@@ -1,5 +1,7 @@
 # HAL-DELTA-0027 · D48 · Keep workspace floats visible through hover
 
+- **Status:** applied
+
 **Owner report and correction · 2026-12-16 Pacific**
 
 The owner reported that Halcyon Settings opened behind a tile. Selecting it once made later raises work, but moving the pointer back to the tile briefly covered Settings again. The behavior was reproduced after [D47](HAL-DELTA-0026.md) at `fb220b11bffe78ec65856e768965c6fdc36a8ea9`. This corrects [D34](HAL-DELTA-0013.md) for cooperating Halcyon windows. The owner retains focus-follows-mouse. No new authority over external apps is implied.

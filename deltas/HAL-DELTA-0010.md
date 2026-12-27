@@ -1,5 +1,7 @@
 # HAL-DELTA-0010 · D31 · Timed native window management
 
+- **Status:** superseded by `deltas/HAL-DELTA-0011.md`
+
 **Owner decision · 2026-12-15 Pacific (2026-12-16 UTC)**
 
 Starting point `544abd2e38a28b072c6281c4d2777bc96615369f`. Build a practical replacement for AeroSpace and exercise a short supervised handoff here after safety checks. The owner accepted the brief exposure of parked windows during disable and specifically requested automatic return to AeroSpace.

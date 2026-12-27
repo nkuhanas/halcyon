@@ -1,5 +1,7 @@
 # HAL-DELTA-0012 · D33 · Stable personal signing for Halcyon WM
 
+- **Status:** applied. [HAL-DELTA-0014](HAL-DELTA-0014.md) dropped the AeroSpace return path it kept
+
 **Owner decision · 2026-12-15 Pacific (2026-12-16 UTC)**
 
 Starting point `7426ca78991afc208fa9ba9178e148e8c54d1798`. The owner approved a local Halcyon code-signing key in their login Keychain and a check that a changed executable can keep its Accessibility approval. This extends the installation procedure in [D32](HAL-DELTA-0011.md). All existing single-writer, rollback, permission and desktop boundaries remain in force.

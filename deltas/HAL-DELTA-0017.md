@@ -1,5 +1,7 @@
 # HAL-DELTA-0017 · D38 · Capture
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 Starting point `ebf62866bfdf44825211aa23c5fe9b3af1bfadc6`. For HAL-13, replace the personal still, recording and GIF route with a signed on-demand Halcyon app. The owner explicitly authorized installing the app and switching existing shortcuts, reserving the permission decision and first captures for themselves. Preserve documentation, tutorial and agent-mediated use.

@@ -1,5 +1,7 @@
 # HAL-DELTA-0001 · Discovery disposition and master direction
 
+- **Status:** applied
+
 **Recorded 2026-12-14 Pacific · Product revisions accepted · Technology proposed**
 
 The owner accepted discovery at `97f47e4eea46ea464454a1b06d1cbeb2267f2162` as a basis for work and issued the [dispositions](../docs/phases/G0.T/disposition.md). This supersedes the planning order and scope in the [original draft](../SPEC-0.1.0.md). It does not retroactively approve the historical G0.0–G0.6 contracts or a production activation.

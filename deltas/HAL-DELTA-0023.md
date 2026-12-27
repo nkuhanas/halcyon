@@ -1,5 +1,7 @@
 # HAL-DELTA-0023 · D44 · Choose focus after the windows reflow
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 At `459d41b5131af6c0f77ec5629a2ef0dcdaa0ef3e`, closing the focused window on workspace 11 could select a window on 3 even though the pointer stayed on 11. Keep the cursor's workspace and use the survivor under it **after** the layout settles. An explicit newer command has priority.

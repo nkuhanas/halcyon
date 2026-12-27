@@ -1,5 +1,7 @@
 # HAL-DELTA-0021 · D42 · Workspace selection and cursor transfer
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 Starting point `51686c59da706a2688ca087a66f4452ab9383d45`. An explicit selection on a different monitor should put the cursor in the same relative position. Pressing the selected workspace again should keep the [D41 outline](HAL-DELTA-0020.md) steady. This supersedes the centering behavior in the [original inventory](../docs/discovery/P0-01-behavior.md). The latest destination still wins.

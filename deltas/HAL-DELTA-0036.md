@@ -1,5 +1,7 @@
 # HAL-DELTA-0036 · D57 · Agent operations
 
+- **Status:** in progress. Event triggers and ACP adapters are among the parts not built
+
 **Owner decisions · 2026-12-19 Pacific**
 
 Starting point `65ce2b249992b82b347a4bca9d445d681f9554c7`.

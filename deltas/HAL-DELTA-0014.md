@@ -1,5 +1,7 @@
 # HAL-DELTA-0014 · D35 · One owner after a cutover
 
+- **Status:** applied
+
 **Owner decision · 2026-12-16 Pacific**
 
 Starting point `73132e8f29457597327f712ec0f1110864ed4487`. The owner wants in-house replacements to take over completely and be patched in place. This supersedes the automatic and manual vendor return provisions of [D31](HAL-DELTA-0010.md) and [D32](HAL-DELTA-0011.md). Preserve those historical tests, [D24](HAL-DELTA-0003.md), [D33](HAL-DELTA-0012.md), [D34](HAL-DELTA-0013.md) and the passive R1 grant.

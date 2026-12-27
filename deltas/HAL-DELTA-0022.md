@@ -1,5 +1,7 @@
 # HAL-DELTA-0022 · D43 · Resolve ambiguous windows during reattachment only
 
+- **Status:** applied
+
 **Owner authorization · 2026-12-16 Pacific**
 
 At `c2c34a0ec4e38944d83b0dd263171444b993420e`, two parked windows of one application had exactly the same frame. A refresh retained six of eight homes. Public Accessibility enumeration and position queries did not identify which handle matched each WindowServer number. The owner authorized the read-only private lookup only for this restart ambiguity. This is a narrow production exception to [D14](../docs/phases/G0.T/disposition.md). All other private API use retains its previous boundary.

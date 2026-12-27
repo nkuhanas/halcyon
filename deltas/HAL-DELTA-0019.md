@@ -1,5 +1,7 @@
 # HAL-DELTA-0019 · D40 · Shared native UI and events
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 Starting point `39d2615c7ae7827b6124f73330a6ca90acc9f23e`. Establish the reusable event bus and common UI engine early for the bar, notifications and application surfaces. Continue the profile and appearance boundary in D37 and the shared state rule in §6 of the master specification. The owner named their Eventide Runtime experience as a reference.

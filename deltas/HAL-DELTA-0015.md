@@ -1,5 +1,7 @@
 # HAL-DELTA-0015 · D36 · Personal app maintenance
 
+- **Status:** applied
+
 **Owner decision · 2026-12-16 Pacific**
 
 Starting point `d72399c86ba345ad748f6bbb25941d0f5ae549b1`. Extend [D33](HAL-DELTA-0012.md) to use the existing local signing key across approved Halcyon apps. Preserve separate app identifiers, executable verification, permission grants and release manifests. The owner authorized two test signatures and use of Apple's `codesign` with this key. This neither provisions a new key nor extends WM Accessibility to any other process.

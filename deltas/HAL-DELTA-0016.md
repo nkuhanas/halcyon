@@ -1,5 +1,7 @@
 # HAL-DELTA-0016 · D37 · Product and profile
 
+- **Status:** applied
+
 **Owner decision · 2026-12-16 Pacific**
 
 Starting point `4dfb39f9be70c8ecfd2cde2481c4cefe3b4e1240`. The durable macOS behavior extracted from `arch-hyprland-dotfiles` becomes reusable Halcyon software. This owner's desktop is one profile. Keep its source in **the Git-ignored `profiles/local/` directory in Halcyon**. Port personal choices there as each capability moves. The checkout remains unnecessary at login.

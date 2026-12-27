@@ -1,5 +1,7 @@
 # HAL-DELTA-0018 · D39 · Suite activity
 
+- **Status:** applied
+
 **Owner direction · 2026-12-16 Pacific**
 
 Starting point `2935c314f688e9407078ba2d2089224ca633cc47`. Extend the local redacted diagnostics requirement in §7 of the master specification and D04 to support triage across Halcyon applications. Include significant alerts, errors and evidence of crashes. The owner authorized refreshing the bar and WM after checks, preserving workspaces.

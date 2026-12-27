@@ -1,5 +1,7 @@
 # HAL-DELTA-0032 · D53 · Standalone suite
 
+- **Status:** applied. Merged to `main` since the record below was written
+
 **Owner direction · 2026-12-18 Pacific**
 
 Starting point `cb6d1e03dd44679ff2e79714a683862aa4419993`. Removed sources stay readable at that revision. The change is implemented on `review/standalone`. It is not merged or installed, and the owner has not reviewed it.

@@ -1,5 +1,7 @@
 # HAL-DELTA-0011 · D32 · Native WM at login and removal of the SketchyBar return path
 
+- **Status:** applied. [HAL-DELTA-0014](HAL-DELTA-0014.md) dropped its return to AeroSpace
+
 **Owner decision · 2026-12-15 Pacific (2026-12-16 UTC)**
 
 Starting point `e0dce2d8d213349ca33b22c074a00a0522c8b3aa`, following the timed [D31](HAL-DELTA-0010.md) trials. The owner selected Halcyon now and at login after checks, including changes to WM startup and dotfile hooks. The owner separately retired the SketchyBar rollback, removed the empty-workspace launcher and requested latest-destination navigation. This records authorization. It does not certify parity, a logout or every application.

@@ -1,5 +1,7 @@
 # HAL-DELTA-0035 · D56 · Launcher behavior
 
+- **Status:** applied. The owner accepted the launcher on 2026-12-26: "launcher works"
+
 **Owner decisions · 2026-12-19 Pacific**
 
 Starting point `2060affd682f4d9839321dc38f67ef71958e1f85`, after [D55](HAL-DELTA-0034.md). [D53](HAL-DELTA-0032.md) left the launcher on the dotfiles runtime. The owner asked to start drafting it, with rofi's semantics from the Hyprland desktop and their own habits. The agent drafted a design and asked four questions. The [proposal](../docs/phases/Launcher/README.md) describes the resulting design.

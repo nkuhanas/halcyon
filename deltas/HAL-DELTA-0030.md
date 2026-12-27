@@ -1,5 +1,7 @@
 # HAL-DELTA-0030 · D51 · Native keyboard ownership
 
+- **Status:** applied. [HAL-DELTA-0033](HAL-DELTA-0033.md) replaced its route declarations for the historical chord names
+
 **Owner direction and deployment evidence · 2026-12-17 Pacific**
 
 Starting point `49e9ae280fcd66b66bc49fc700a83657ffea7854`. The owner authorized replacing Karabiner, switching on this Mac after checks, keeping Halcyon active if typing and shortcuts worked, then removing Karabiner and its driver with local administrator approval. This supersedes D15's initial retention of Karabiner and its transport for this desktop and extends [D47](HAL-DELTA-0026.md). Preserve the original migration evidence. [One active implementation](HAL-DELTA-0014.md), [private profiles](HAL-DELTA-0016.md), [shared appearance](HAL-DELTA-0025.md) and the existing private API authorization still apply.

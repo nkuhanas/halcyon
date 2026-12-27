@@ -1,5 +1,7 @@
 # HAL-DELTA-0004 · D25 · Passive R1 acceptance and offline integration
 
+- **Status:** applied. Its AeroSpace writer and passive-only limits ended with [HAL-DELTA-0011](HAL-DELTA-0011.md)
+
 **Owner decision · 2026-12-15 Pacific** · [Reviewed commit](https://github.com/nkuhanas/halcyon/commit/d0fa2d0e2f52654a5ffc3cbdd0ae164bd97c3561)
 
 The owner accepts R1 at `d0fa2d0e2f52654a5ffc3cbdd0ae164bd97c3561` **only for explicit, local, passive observation**. This resolves the pending disposition in the [corrective package](../docs/phases/R1-review/README.md). [R1-D01](../docs/phases/R1/04-delta-register.md) governs every read. Membership remains incomplete. No command may fill the gap with a potentially effectful query. R1 counts cannot seed an authoritative tree.

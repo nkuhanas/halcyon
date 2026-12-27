@@ -1,5 +1,7 @@
 # HAL-DELTA-0029 · D50 · Rapid transfers and independent window discovery
 
+- **Status:** applied
+
 **Owner direction and implementation evidence · 2026-12-17 Pacific**
 
 Starting point `9a282cf291694ac815db36c579cf7b5c50728a08`. The owner reported a lost send from 12 to 4 followed immediately by selection, a stale rail, and windows overlooked when opened through application menus and Capture. Preserve the latest destination, the original target of a send, and the distinction between placement and attention. The native WM remains the sole writer. This uses the existing local private-API authorization. It grants no agent, input, screen recording or new macOS permissions.

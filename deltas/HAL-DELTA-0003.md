@@ -1,5 +1,7 @@
 # HAL-DELTA-0003 · D24 · Native Swift window management
 
+- **Status:** applied
+
 **Owner decision · 2026-12-14 Pacific (2026-12-15 UTC)**
 
 Reviewed R1 baseline `4d6c1a679602f33092754dc827a69ad20b6e5b0b`. R1 acceptance remains pending. [Corrective candidate and review](../docs/phases/R1-review/README.md).

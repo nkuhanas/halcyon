@@ -1,5 +1,7 @@
 # HAL-DELTA-0007 · D28 · Independent login bar
 
+- **Status:** applied. [HAL-DELTA-0011](HAL-DELTA-0011.md) dropped its way back to SketchyBar
+
 **Owner decision, 2026-12-15** · Keep the native bar, make it the login default, retire the hidden SketchyBar service, update the companion dotfile hooks and keep a verified way back. Permit periodic reconciliation with the existing sleep choice. Record comparative measurements for in-house replacements. This supersedes the temporary presentation limit in [D27](HAL-DELTA-0006.md) at `892b58d7be048174a436d062a445a08d80b6dad5` for the bar alone.
 
 **Operating contract** · One supervised launch agent draws both rails. Reuse a publication from the existing desktop watcher. A change to its output format must preserve the original consumer, deadline and command count. The agent may maintain the named display assertion according to the existing Mac setting, without elevated access. A new power setting still requires an explicit owner action. Keep the installer repeatable. No login change from an ordinary build. Maintain the [replacement ledger](../docs/performance/README.md).

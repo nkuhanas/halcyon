@@ -1,5 +1,7 @@
 # HAL-DELTA-0033 · D54 · Keyboard map owns WM shortcuts
 
+- **Status:** applied
+
 **Owner approval · 2026-12-18 Pacific**
 
 Starting point `141d0f292043e3ac1920252e49b0a19c513cb491`, after [D53](HAL-DELTA-0032.md). D53 left one question open: should the WM keep its F13–F20 shortcuts for a profile without a keyboard map? The agent recommended removing them along with the chord names in the profile. The owner wanted a design that is straightforward and lasts, not a workaround. The owner approved the recommendation, its deployment and the merge.
