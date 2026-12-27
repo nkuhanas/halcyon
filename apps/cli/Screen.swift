@@ -34,7 +34,7 @@ final class Screen {
             case .machine(let host):
                 if let fleet { return fleet.status(for: host) }
                 going = nil
-                (status, name) = (try Terminal.run(remote(host, [], machine, fleet: Fleet(names: names, own: names.firstIndex(of: host) ?? 0))), host)
+                (status, name) = (try connect(host, [], machine, fleet: Fleet(names: names, own: names.firstIndex(of: host) ?? 0)), host)
                 home.returned()
                 if status == Fleet.quit { return 0 }
                 if let index = Fleet.index(status), names.indices.contains(index) {

@@ -71,7 +71,7 @@ let package = Package(
                           path: "apps/cli"),
         .executableTarget(name: "Halcyond", dependencies: ["Scopes", "Operations", "ProcessLaunch", .target(name: "HalcyonActivity", condition: .when(platforms: [.macOS]))],
                           path: "apps/halcyond"),
-        .executableTarget(name: "OperationsChecks", dependencies: ["Operations", "Scopes"], path: "tests/operations"),
+        .executableTarget(name: "OperationsChecks", dependencies: ["Operations", "ProcessLaunch", "Scopes"], path: "tests/operations"),
         .executableTarget(name: "ScopeChecks", dependencies: ["Scopes"], path: "tests/scopes"),
         .executableTarget(name: "LauncherChecks", dependencies: ["LauncherCore"], path: "tests/launcher"),
         .target(name: "KeyboardLink", dependencies: ["BarSession"], path: "integrations/keyboard-link"),

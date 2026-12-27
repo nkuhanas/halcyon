@@ -237,7 +237,8 @@ The desktop environment would reuse the allocation leases and attention tickets 
 - **State:** comes from pane liveness and from hooks set for each launch. For Claude, these are `--settings` hooks that call `halcyond hook`. Halcyon never edits the owner's global agent settings. A session waiting for input while detached raises an escalation.
 - **Evidence:** the agent's transcript is archived when the session ends, as it is for an attempt.
 - **Usage:** Claude's `rate_limits` reach Halcyon through a statusline command set for each launch. It passes the line on to the owner's own statusline.
-- **Clipboard:** OSC 52 through tmux and Ghostty. Relaying pasted images is out of scope for now.
+- **Clipboard:** copied text goes through tmux and Ghostty with OSC 52.
+- **Pasted images:** `Ctrl+V` in a Claude or Codex tab on another machine attaches an image copied on the Mac. The Mac's `hal` runs its SSH connection in a [relay](../../../integrations/process/Relay.swift) that reads nothing but that key. It sends the image over a second SSH connection to `~/.cache/halcyon/pasted` there, private and emptied of files older than a day, then pastes the file's path. The other machine cannot ask for the clipboard. In any other tab, or when the clipboard offers text, the key passes as typed. Keys pressed meanwhile wait, for at most 20 seconds. A machine that needs Touch ID to connect asks for each image. `logs/paste.log` beside `machine.json` says why an image was not pasted.
 
 **Jobs.**
 - A job names its scope, machine, executor, environment, instruction and deadline, and who created it and why.

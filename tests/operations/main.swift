@@ -1,6 +1,8 @@
 import Foundation
 import Operations
+import ProcessLaunch
 import Scopes
+import Synchronization
 
 // Offline checks for agent operations (D57): the engine, admission, schedules and delegations,
 // then the real halcyond against fixture agents in a temporary home, with its own tmux socket.
@@ -929,10 +931,22 @@ func daemonChecks(_ f: Fixture) throws {
     #else
     terminal.arguments = ["-q", "/dev/null", cli, "attach", tabA["session"] as? String ?? ""]
     #endif
-    terminal.environment = ProcessInfo.processInfo.environment.filter { $0.key != "LANG" && !$0.key.hasPrefix("LC_") }.merging(["TERM": "xterm-256color"]) { $1 }
+    terminal.environment = ProcessInfo.processInfo.environment.filter { $0.key != "LANG" && !$0.key.hasPrefix("LC_") }.merging(["TERM": "xterm-256color", "HALCYON_LINK": "0123abcd"]) { $1 }
     (terminal.standardInput, terminal.standardOutput) = (typed, FileHandle.nullDevice)
     try terminal.run()
     try wait("a Unicode terminal") { try output(["tmux", "-L", f.tmux, "list-clients", "-F", "#{client_utf8}"]) == "1\n" }
+    // An image goes only to the agent's tab that the terminal with this link shows.
+    let image = Data([137, 80, 78, 71, 13, 10, 26, 10] + [UInt8](repeating: 7, count: 300_000))
+    let sent = try Platform.run([cli, "paste", "0123abcd"], input: image, detached: true)
+    let kept = sent.out.trimmingCharacters(in: .newlines)
+    try require(sent.status == 0 && FileManager.default.contents(atPath: kept) == image && Paste.typed(sent.out) != nil, "an agent's tab gets the image: \(sent.err)")
+    try require(try Platform.run([cli, "paste", "ffffffff"], input: image).status == 3, "another terminal's link gets nothing")
+    let refused = try Platform.run([cli, "paste", "0123abcd"], input: Data("text".utf8))
+    try require(refused.status != 0 && refused.out.isEmpty && refused.err.contains("not a PNG"), "only an image: \(refused)")
+    let plain = try f.call("session.open", ["scope": "lab", "agent": "shell"])
+    _ = try output(["tmux", "-L", f.tmux, "select-window", "-t", plain["window"] as? String ?? ""])
+    try require(try Platform.run([cli, "paste", "0123abcd"], input: image).status == 3, "a shell's tab gets the key instead")
+    _ = try f.call("session.close", ["session": plain["session"] as? String ?? ""])
     _ = try output(["tmux", "-L", f.tmux, "detach-client", "-s", "=lab"])
     terminal.waitUntilExit()
     try require(try environment(tabA).contains(" CLAUDE_CONFIG_DIR=") && !environment(tabB).contains(" CLAUDE_CONFIG_DIR="), "each tab has its own account's folder")
@@ -988,6 +1002,54 @@ func daemonChecks(_ f: Fixture) throws {
     try require(try f.call("job.submit", ["scope": "site", "prompt": "x"])["receipt"] as? String == "denied", "foreign history admits no work")
 }
 
+// MARK: Pasted images
+
+func pasteChecks(_ root: URL) throws {
+    let folder = root.appending(path: "pasted"), png = Data([137, 80, 78, 71, 13, 10, 26, 10, 1])
+    let old = try Paste.keep(png, in: folder, now: Date())
+    let next = try Paste.keep(png, in: folder, now: Date().addingTimeInterval(90_000))
+    func mode(_ url: URL) throws -> Int? { try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int }
+    try require(try mode(folder) == 0o700 && mode(next) == 0o600 && !FileManager.default.fileExists(atPath: old.path), "private, and kept for a day")
+    try fails("not an image") { _ = try Paste.keep(Data("x".utf8), in: folder, now: Date()) }
+    try require(Paste.typed("/home/me/a-1.png\n") == Data("\u{1B}[200~/home/me/a-1.png\u{1B}[201~".utf8), "a path is typed as a paste")
+    for bad in ["", "a.png", "/a.png\nrm", "/a b.png", "/a\u{1B}[201~.png", "/a.sh"] { try require(Paste.typed(bad) == nil, "refused: \(bad.debugDescription)") }
+    #if os(macOS)
+    // The relay: keys and output pass, Ctrl+V waits for its answer, later keys stay behind it, and the size and exit status carry over.
+    let screen = posix_openpt(O_RDWR | O_NOCTTY)
+    guard grantpt(screen) == 0, unlockpt(screen) == 0, let name = ptsname(screen) else { throw Failure(description: "no terminal") }
+    let terminal = open(name, O_RDWR | O_NOCTTY)
+    defer { close(terminal); close(screen) }
+    var size = winsize(ws_row: 33, ws_col: 111, ws_xpixel: 0, ws_ypixel: 0), before = termios(), after = termios()
+    _ = ioctl(terminal, UInt(TIOCSWINSZ), &size)
+    tcgetattr(terminal, &before)
+    let seen = Mutex(Data()), status = Mutex<Int32?>(nil), asked = Mutex(0)
+    Thread.detachNewThread {
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let count = read(screen, &buffer, buffer.count), count > 0 { let part = Data(buffer[..<count]); seen.withLock { $0 += part } }
+    }
+    func text() -> String { seen.withLock { String(decoding: $0, as: UTF8.self) } }
+    func type(_ keys: String) { _ = Data(keys.utf8).withUnsafeBytes { write(screen, $0.baseAddress, $0.count) } }
+    // Two images, then one that is never answered. "a" PATH "b" ^V "c" ^V "d" is 11 bytes.
+    try Relay.start(["/bin/sh", "-c", "stty size; stty raw -echo; echo ready; dd bs=1 count=11 2>/dev/null | od -An -c; exit 7"],
+                    input: terminal, output: terminal, limit: 1, paste: { done in
+        let turn = asked.withLock { $0 += 1; return $0 }
+        if turn == 3 { return }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { done(turn == 1 ? Data("PATH!".utf8) : nil) }
+    }) { code in status.withLock { $0 = code } }
+    try wait("the relayed program") { text().contains("ready") }
+    type("a"); usleep(50_000)
+    for (key, later) in [("\u{16}", "b"), ("\u{16}", "c"), ("\u{16}", "d")] {
+        type(key); usleep(50_000); type(later)
+        usleep(later == "d" ? 1_300_000 : 500_000)
+    }
+    try wait("the program to end") { status.withLock { $0 } != nil }
+    tcgetattr(terminal, &after)
+    let shown = text().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    try require(shown.contains("33 111") && shown.contains("a P A T H ! b 026 c 026 d"), "relayed: \(shown)")
+    try require(status.withLock { $0 } == 7 && before.c_lflag == after.c_lflag & ~tcflag_t(PENDIN), "exit status and terminal settings")
+    #endif
+}
+
 // MARK: Main
 
 switch CommandLine.arguments.dropFirst().first {
@@ -1002,6 +1064,7 @@ do {
     try pickerChecks()
     try homeChecks()
     try homeManageChecks()
+    try pasteChecks(fixture.root)
     try engineChecks(fixture.root)
     try daemonChecks(fixture)
     fixture.cleanup()

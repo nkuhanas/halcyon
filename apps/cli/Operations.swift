@@ -104,13 +104,14 @@ func prefix(_ machine: ScopeMachine) -> String? {
 @MainActor
 func show(_ group: String, _ window: String?, _ machine: ScopeMachine) throws -> Int32 {
     // Each view keeps the chord of the terminal that last opened it. Empty shows tmux's own name for the key.
-    let label = prefix(machine) ?? ""
+    let label = prefix(machine) ?? "", link = givenLink() ?? ""
+    func mark() { _ = tmux(["set-option", "-t", "=\(group):", "@prefix", label, ";", "set-option", "-t", "=\(group):", "@link", link]) }
     if insideHalcyon {
         // Keep this terminal's own view when the tab is already part of it.
         if let window, tmux(["list-windows", "-F", "#{window_id}"])?.split(separator: "\n").contains(Substring(window)) == true {
             _ = tmux(["select-window", "-t", window])
         } else {
-            _ = tmux(["set-option", "-t", "=\(group):", "@prefix", label])
+            mark()
             _ = tmux(["switch-client", "-t", "=\(group):\(window ?? "")"])
         }
         return 0
@@ -119,21 +120,27 @@ func show(_ group: String, _ window: String?, _ machine: ScopeMachine) throws ->
     let base = ["tmux", "-u", "-L", socketName]
     // A second terminal gets its own view of the same tabs, so each can show a different one. The view ends when it detaches.
     if tmux(["list-clients", "-t", "=\(group)", "-F", "x"])?.isEmpty == false {
-        return try Terminal.run(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on", ";", "set-option", "@prefix", label] + (window.map { [";", "select-window", "-t", $0] } ?? []))
+        return try Terminal.run(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on", ";", "set-option", "@prefix", label, ";", "set-option", "@link", link] + (window.map { [";", "select-window", "-t", $0] } ?? []))
     }
-    _ = tmux(["set-option", "-t", "=\(group):", "@prefix", label])
+    mark()
     return try Terminal.run(base + ["attach-session", "-t", "=\(group):\(window ?? "")"])
+}
+
+private func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
+/// A command on another machine, over the owner's ssh.
+func ssh(_ host: String, _ command: String, _ machine: ScopeMachine, terminal: Bool = false) -> [String] {
+    // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
+    [machine.ssh ?? "ssh"] + (terminal ? ["-t"] : []) + [machine.hosts[host] ?? host, "PATH=\"$HOME/.local/bin:$PATH\" \(command)"]
 }
 
 /// Another machine's own `halcyon open`, over the owner's ssh. Its tabs live there, so they outlast the connection.
 func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fleet: Fleet? = nil) -> [String] {
-    func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
     let quoted = arguments.map(quote)
     let told = fleet.map { "HALCYON_MACHINES=\(quote($0.names.joined(separator: ","))) HALCYON_MACHINE=\(quote($0.names[$0.own])) " } ?? ""
     let keys = prefix(machine).map { "HALCYON_PREFIX=\(quote($0)) " } ?? ""
-    // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
-    let command = (["PATH=\"$HOME/.local/bin:$PATH\" \(told)\(keys)halcyon open"] + quoted).joined(separator: " ")
-    return [machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [machine.hosts[host] ?? host, command]
+    let terminal = isatty(0) != 0 && isatty(1) != 0, shown = terminal ? "HALCYON_LINK=\(link) " : ""
+    return ssh(host, (["\(told)\(keys)\(shown)halcyon open"] + quoted).joined(separator: " "), machine, terminal: terminal)
 }
 
 /// Adds an account to a Context and returns the folder its sign-in lives in, nil for the vendor's default one.
@@ -437,10 +444,10 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
             return try Screen(machine, scope: nil, only: false, key: key, home: home).run(on: host)
         }
     case ("open", let host?) where machine.machines.contains(host):
-        let command = remote(host, Array(args.dropFirst(2)) + (json ? ["--json"] : []), machine)
+        let arguments = Array(args.dropFirst(2)) + (json ? ["--json"] : [])
         return try MainActor.assumeIsolated {
             defer { Terminal.end() }
-            return try Terminal.run(command)
+            return try connect(host, arguments, machine)
         }
     case ("open", _):
         let agent = try option("--agent", &args), account = try option("--account", &args), host = try option("--host", &args)
@@ -476,6 +483,8 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         let live = try send("sessions.list")["sessions"] as? [[String: Any]] ?? []
         guard let session = live.first(where: { $0["id"] as? String == args[1] }) else { throw ScopeError("no live session \(args[1])") }
         return try attach(text(session["tmux"]), session["window"] as? String, machine)
+    case ("paste", let link?) where args.count == 2:
+        return try receive(link, machine, home: home, key: key)
     case ("close", _):
         guard args.count == 2 else { throw Usage() }
         return try receipt(try send("session.close", ["session": args[1]]), "Closed \(args[1])")

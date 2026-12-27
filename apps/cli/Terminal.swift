@@ -43,7 +43,7 @@ enum Terminal {
         stop = [SIGTERM, SIGHUP].map { name in
             signal(name, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: name, queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { Screen.leave(); end(); exit(128 + name) } }
+            source.setEventHandler { MainActor.assumeIsolated { Screen.leave(); release(); end(); exit(128 + name) } }
             source.resume()
             return source
         }
@@ -65,6 +65,25 @@ enum Terminal {
         write(DesktopTheme.terminalReset)
         #endif
     }
+
+    private static func release() {
+        #if os(macOS)
+        Relay.restore()
+        #endif
+    }
+
+    #if os(macOS)
+    /// As `run`, with Ctrl+V answered here first.
+    static func relay(_ arguments: [String], paste: @escaping Relay.Paste) throws -> Int32 {
+        begin()
+        ended = nil
+        try Relay.start(arguments, paste: paste) { status in
+            DispatchQueue.main.async { MainActor.assumeIsolated { ended = status } }
+        }
+        wait { ended != nil }
+        return ended ?? 127
+    }
+    #endif
 
     private static var ended: Int32?
 
