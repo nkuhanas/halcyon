@@ -52,7 +52,7 @@ package struct Home {
     /// Nerd Font icons, all from its Material Design set. Ghostty has them built in.
     private enum Icon {
         static let here = "\u{F0379}", machine = "\u{F048B}", folder = "\u{F024B}", newFolder = "\u{F0257}", plus = "\u{F0415}",
-                   agent = "\u{F06A9}", shell = "\u{F018D}", ssh = "\u{F08C0}", context = "\u{F04F9}", branch = "\u{F062C}", key = "\u{F0237}"
+                   agent = "\u{F06A9}", shell = "\u{F018D}", ssh = "\u{F08C0}", context = "\u{F04F9}", branch = "\u{F062C}", key = "\u{F0237}", delta = "\u{F0219}"
     }
     /// Rows that make something rather than show it.
     private static let newScope = "+scope", newContext = "+context", newFolder = "+folder", scopeHere = "+here"
@@ -62,6 +62,8 @@ package struct Home {
         /// Shown after `left` when there is room for it.
         var detail = ""
         var heading: String?
+        /// Its delta's status, and more words that find it.
+        var label = "", words = ""
     }
 
     /// Every machine, in the order of the one `hal` started on, and which of them this is.
@@ -80,6 +82,8 @@ package struct Home {
     private var contexts = false, other: [Column: String] = [:]
     /// The folder shown while the owner picks where a new scope goes, and its subfolders.
     private var browse: String?, listing: [String] = []
+    /// The chosen scope's deltas, while they show instead of its tabs.
+    private var deltas: [Delta]?
     /// One line about the last thing that went wrong, until the next key.
     package var notice: String?
     /// One line about what just worked, until the next key.
@@ -89,10 +93,21 @@ package struct Home {
     /// Subfolders of a folder. Tests give their own.
     package var folders: (String) -> [String] = Home.subfolders
 
-    package init(machines: [String], own: Int = 0, directory: String, scope: String? = nil, only: Bool = false) {
+    /// A scope's deltas. Tests give their own.
+    package var inventory: (String) -> [Delta] = { ScopeDiscovery.inventory(URL(filePath: $0, directoryHint: .isDirectory)) }
+
+    /// `deltas` starts on the scope's deltas.
+    package init(machines: [String], own: Int = 0, directory: String, scope: String? = nil, only: Bool = false, deltas: Bool = false) {
         (self.machines, self.own, self.directory, self.only) = (machines, own, directory, only ? scope : nil)
         focus = scope != nil ? .items : .scopes
         chosen[.scopes] = scope
+        if deltas, let scope { list(scope) }
+    }
+
+    private mutating func list(_ scope: String) {
+        let found = inventory(scope)
+        guard !found.isEmpty else { notice = "This scope has no deltas yet"; if only != nil { deltas = [] }; return }
+        (deltas, focus, filter, chosen[.items]) = (found, .items, "", nil)
     }
 
     /// Shows that SSH is connecting to `host`.
@@ -140,10 +155,25 @@ package struct Home {
         let all: [Row] = switch column {
         case .machines: machines.enumerated().map { Row(key: $0 == own ? Picker.here : $1, left: [(($0 == 0 ? Icon.here : Icon.machine) + " ", .plain), ($1, .plain)], right: []) }
         case .scopes: !here ? [] : browse != nil ? folderRows : contexts ? contextRows : scopeRows
-        case .items: contexts ? context.map(contextItems) ?? [] : scope.map(itemRows) ?? []
+        case .items: contexts ? context.map(contextItems) ?? [] : deltas.map(deltaRows) ?? scope.map(itemRows) ?? []
         }
-        guard column == focus, !filter.isEmpty else { return all }
-        return all.filter { $0.left.map(\.text).joined().localizedCaseInsensitiveContains(filter) }
+        var shown = column != focus || filter.isEmpty ? all
+            : all.filter { ($0.left.map(\.text).joined() + " " + $0.words).localizedCaseInsensitiveContains(filter) }
+        // Counted after a find, so each heading still says what is under it.
+        let counts = Dictionary(grouping: shown, by: \.label).mapValues(\.count)
+        for index in shown.indices where !shown[index].label.isEmpty && (index == 0 || shown[index - 1].label != shown[index].label) {
+            shown[index].heading = "\(shown[index].label) · \(counts[shown[index].label] ?? 0)"
+        }
+        return shown
+    }
+
+    private func deltaRows(_ deltas: [Delta]) -> [Row] {
+        deltas.map { delta in
+            let name = URL(filePath: delta.file).lastPathComponent, label = delta.status ?? (delta.said == nil ? "no status" : "not standard")
+            let date = name.range(of: #"^\d{4}-\d\d-\d\d"#, options: .regularExpression).map { String(name[$0]) } ?? ""
+            return Row(key: Picker.delta + delta.file, left: [(Icon.delta + " ", .faint), (delta.title, .plain)], right: date.isEmpty ? [] : [(date, .faint)], detail: delta.said ?? "",
+                       label: label.prefix(1).uppercased() + label.dropFirst(), words: "\(name) \(label) \(delta.said ?? "")")
+        }
     }
 
     private var scopeRows: [Row] {
@@ -245,7 +275,7 @@ package struct Home {
 
     /// A tab's icon, from its agent or from a new tab's key.
     private static func icon(_ kind: String) -> String {
-        kind == Picker.shell ? Icon.shell : kind.hasPrefix("ssh") ? Icon.ssh : Icon.agent
+        kind == Picker.shell ? Icon.shell : kind == Picker.deltas ? Icon.delta : kind.hasPrefix("ssh") ? Icon.ssh : Icon.agent
     }
 
     /// A window's name, a bar and a number, warmer as the limit nears.
@@ -327,7 +357,9 @@ package struct Home {
             (prompt, typed) = (.find, "")
         case .text("w"): if only == nil, let session = waiting.first { return show(session) }
         case .text("n"):
-            if only == nil, let scope, let row = itemRows(scope).first(where: { !$0.key.hasPrefix("tab:") }) { enter(.items); chosen[.items] = row.key }
+            if only == nil, let scope, let row = itemRows(scope).first(where: { !$0.key.hasPrefix("tab:") }) { deltas = nil; enter(.items); chosen[.items] = row.key }
+        case .text("e"):
+            if only == nil, let scope { if deltas == nil { list(scope.path) } else { back() } }
         case .text("x"):
             if focus == .items, let id = tab(selected(.items)), let session = state?.sessions.first(where: { text($0["id"]) == id }) {
                 prompt = .close(id: id, name: Picker.name(session))
@@ -351,7 +383,7 @@ package struct Home {
         guard only == nil, here, browse == nil else { return }
         (chosen[.scopes], other[.scopes]) = (other[.scopes], chosen[.scopes])
         (chosen[.items], other[.items]) = (other[.items], chosen[.items])
-        (contexts, focus, filter) = (!contexts, .scopes, "")
+        (contexts, focus, filter, deltas) = (!contexts, .scopes, "", nil)
     }
 
     /// Shows a folder while the owner picks where a new scope goes.
@@ -382,6 +414,7 @@ package struct Home {
     }
 
     private mutating func back() {
+        if only == nil, deltas != nil { (deltas, filter, chosen[.items]) = (nil, "", nil); return }
         guard only == nil, let column = Column(rawValue: focus.rawValue - 1), column != .machines || machines.count > 1 else { return }
         (focus, filter) = (column, "")
     }
@@ -430,7 +463,7 @@ package struct Home {
     private mutating func open(_ choice: String) -> Action? {
         guard let scope else { return nil }
         // Back here, the cursor belongs on the new tab.
-        (chosen[.items], filter) = (nil, "")
+        (chosen[.items], filter, deltas) = (nil, "", nil)
         return .open(scope: scope.path, choice: choice)
     }
 
@@ -558,7 +591,7 @@ package struct Home {
     private func pane(_ column: Column, _ width: Int, _ height: Int) -> [String] {
         var above: [String]
         if column == .items {
-            above = [fit([("  " + (contexts ? context ?? "" : scope?.name ?? ""), .strong)], width)]
+            above = [fit([("  " + (contexts ? context ?? "" : (scope?.name ?? "") + (deltas == nil ? "" : " · deltas")), .strong)], width)]
             if let scope { above.append(fit([("  \(Icon.context) \(scope.context)   \(Icon.branch) \(scope.branch)", .quiet)], width)) }
         } else if let browse {
             // A long path keeps its end, where the owner is.
@@ -611,6 +644,7 @@ package struct Home {
             let room = width - 2 - size(left) - size(row.right)
             // The detail gives way first, then what is on the right.
             if !row.detail.isEmpty, room > row.detail.count + 2 { left.append(("  " + row.detail, .faint)) }
+            else if !row.detail.isEmpty, !row.label.isEmpty, room > 16 { left.append(("  " + clip(row.detail, room - 4), .faint)) }
             let gap = width - 2 - size(left) - size(row.right)
             lines.append(fit(gap >= 1 ? left + [(String(repeating: " ", count: gap), .plain)] + row.right : left, width, on: on))
         }
@@ -650,7 +684,7 @@ package struct Home {
             let enter = key.hasPrefix("signin:") ? "sign in" : key.hasPrefix("move:") ? "move to another Context" : key.hasPrefix("add:") ? "add"
                 : focus == .items ? "open" : "choose"
             hints = [("↵", enter)] + (focus == .items ? [("esc", "back")] : machines.count > 1 ? [("esc", "machines")] : []) + [("/", "find")]
-            if !contexts { hints += [("n", "new")] + (tab(focus == .items ? selected(.items) : nil) != nil ? [("x", "close")] : []) }
+            if !contexts { hints += [("n", "new"), ("e", deltas == nil ? "deltas" : "tabs")] + (tab(focus == .items ? selected(.items) : nil) != nil ? [("x", "close")] : []) }
             if !waiting.isEmpty { hints.append(("w", "waiting")) }
             hints.append(("⇥", contexts ? "scopes" : "contexts"))
             hints.append(("q", "quit"))

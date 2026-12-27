@@ -187,6 +187,21 @@ func legacy(_ machine: ScopeMachine) throws -> URL {
     return old
 }
 
+func inventory(_ machine: ScopeMachine) throws {
+    let dir = sandbox.appending(path: "listed", directoryHint: .isDirectory)
+    for (name, text) in [("HAL-DELTA-0002.md", "# Two\n"), ("HAL-DELTA-0010.md", "no title\n"), ("TEMPLATE.md", "- **Status:** applied\n"),
+                         ("2026-01-01T00-00-00Z-a.md", "# `A`\n\n- **Status:** applied\n"), ("2026-02-01T00-00-00Z-b.md", "# B\n| Status | Applied |\n"),
+                         ("2026-03-01T00-00-00Z-c.md", "# C\n**Status** — Proposed for review\n"), ("2026-04-01T00-00-00Z-d.md", "# D\nDate: x. Status: user-approved change\n"),
+                         ("2026-05-01T00-00-00Z-e.md", "# E\n- **Status:** in progress\n")] {
+        try write(text, dir.appending(path: "deltas/" + name))
+    }
+    let found = ScopeDiscovery.inventory(dir)
+    try require(found.map(\.title) == ["E", "C", "B", "A", "D", "HAL-DELTA-0010", "Two"], "deltas by status, then newest: \(found)")
+    try require(found.map(\.status) == ["in progress", "proposed", "applied", "applied", nil, nil, nil] && found[4].said == "user-approved change"
+                && found[5].said == nil && found[3].file == "deltas/2026-01-01T00-00-00Z-a.md", "only template statuses: \(found)")
+    try require(ScopeCheck.status("appliedish") == nil && ScopeCheck.status("Superseded by `deltas/x.md`") == "superseded", "whole words")
+}
+
 func discovery(_ machine: ScopeMachine, site: URL, old: URL) throws {
     try FileManager.default.createDirectory(at: machine.extraRoots[0].appending(path: "plain/.git"),
                                             withIntermediateDirectories: true)
@@ -317,6 +332,7 @@ do {
     try registry(machine)
     let site = try creation(machine)
     let old = try legacy(machine)
+    try inventory(machine)
     try discovery(machine, site: site, old: old)
     try migration(machine)
     print("PASS · scopes")

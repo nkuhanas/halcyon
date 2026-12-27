@@ -51,7 +51,7 @@ extension Daemon {
             setw -g window-status-current-style "default"
             setw -g window-status-format " #{window_index} #{window_name} #{?@waiting,#[fg=yellow]● ,}"
             setw -g window-status-current-format "#[fg=blue]#[reverse]#[bold] #{window_index} #{window_name} "
-            set -g status-right "#{?@waits,#[fg=yellow]● #{@waits}   ,}#[fg=brightblack]#{prefix}  n new  d home "
+            set -g status-right "#{?@waits,#[fg=yellow]● #{@waits}   ,}#[fg=brightblack]#{prefix}  n new  e deltas  d home "
             set -g status-right-length 80
             set -g pane-border-style "fg=brightblack"
             set -g pane-active-border-style "fg=blue"
@@ -61,6 +61,7 @@ extension Daemon {
             set -g set-titles-string "#{@label}"
             bind n display-popup -EE -w 90% -h 60% -b rounded -S "fg=blue" -T " new tab " "'\(cli)' open --tab"
             bind c display-popup -EE -w 90% -h 60% -b rounded -S "fg=blue" -T " new tab " "'\(cli)' open --tab"
+            bind e display-popup -EE -w 90% -h 80% -b rounded -S "fg=blue" -T " deltas " "'\(cli)' open --tab --deltas"
             set -g update-environment ""
             set -g set-clipboard on
             set-hook -g session-closed 'run-shell -b "\(halcyond) tmux-closed"'
@@ -83,13 +84,18 @@ extension Daemon {
             guard let match = accounts(context).first(where: { $0.id == id }) else { throw Failure("Context \(context) has no account \(id)") }
             return match.vendor
         } ?? "claude"
-        guard ["claude", "codex", "shell", "ssh"].contains(agent) else { throw Failure("agent is claude, codex, shell or ssh") }
-        var account: Account?, host: String?
+        guard ["claude", "codex", "shell", "ssh", Picker.deltas].contains(agent) else { throw Failure("agent is claude, codex, shell, ssh or deltas") }
+        var account: Account?, host: String?, file: String?
         if agent == "ssh" {
             // This is the owner's own connection, with the owner's SSH agent.
             guard principal.isOwner else { throw Failure("denied: only the owner opens SSH sessions") }
             guard let name = params["host"] as? String, Picker.host(name) else { throw Failure("give an SSH host, such as box or me@box") }
             host = name
+        } else if agent == Picker.deltas {
+            file = params["file"] as? String
+            guard ScopeDiscovery.inventory(URL(filePath: scope, directoryHint: .isDirectory)).contains(where: { $0.file == file }) else {
+                throw Failure("give one of the scope's deltas as the file")
+            }
         } else if agent != "shell" {
             let candidates = accounts(context).filter { $0.vendor == agent }
             account = candidates.first { named == nil || $0.id == named }
@@ -130,6 +136,9 @@ extension Daemon {
                     read -r _ || exit
                 done
                 """#, host ?? "", ssh]
+        case Picker.deltas:
+            guard let nvim = System.which("nvim") else { throw Failure("nvim is not installed") }
+            command = [nvim, file ?? ""]
         default:
             command = [System.base["SHELL"] ?? "/bin/sh", "-l"]
         }

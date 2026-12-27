@@ -14,6 +14,11 @@ package enum ScopeCheck {
     package static let fields = ["Status", "Owner decision", "Authority", "Base revision", "What", "Why",
                                  "Effects", "Evidence", "Rollback"]
     package static let statuses = ["proposed", "accepted", "in progress", "applied", "rejected", "superseded"]
+    /// The template status these words start with, as a whole word.
+    package static func status(_ words: String) -> String? {
+        let words = words.lowercased()
+        return statuses.first { words.hasPrefix($0) && words.dropFirst($0.count).first?.isLetter != true }
+    }
     private static let skipped: Set = ["node_modules", "build", "dist", "target", "vendor", "Pods", "DerivedData"]
 
     package static func run(_ dir: URL, context: String?, git: GitRunner) -> [ScopeFinding] {
@@ -66,7 +71,7 @@ package enum ScopeCheck {
             present[name] = rest[end.upperBound...].trimmingCharacters(in: .whitespaces)
         }
         var problems = fields.filter { present[$0] == nil }
-        if let status = present["Status"]?.lowercased(), !statuses.contains(where: { status.hasPrefix($0) }) {
+        if let status = present["Status"]?.lowercased(), self.status(status) == nil {
             problems.append("Status \"\(status)\"")
         }
         return problems

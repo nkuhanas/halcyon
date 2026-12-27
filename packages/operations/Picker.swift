@@ -22,8 +22,10 @@ package enum Picker {
         }
     }
 
-    /// Keys of what a scope can open: `account:<id>`, `shell`, `ssh:<host>`, and `ssh:` to type a host.
-    package static let shell = "shell", account = "account:", ssh = "ssh:"
+    /// Keys of what a scope can open: `account:<id>`, `shell`, `ssh:<host>`, `ssh:` to type a host, and `delta:<file>`.
+    package static let shell = "shell", account = "account:", ssh = "ssh:", delta = "delta:"
+    /// The agent of a tab that shows deltas in nvim.
+    package static let deltas = "deltas"
     /// This machine's key. The others' keys are their SSH hosts, which never start with a dot.
     package static let here = "."
 
@@ -67,7 +69,7 @@ package enum Picker {
         for host in sessions.sorted(by: { time($0) > time($1) }).compactMap({ $0["host"] as? String }) + hosts where !recent.contains(host) { recent.append(host) }
         rows += recent.map { Choice(key: ssh + $0, name: "ssh " + $0) }
         rows.append(Choice(key: ssh, name: "ssh another host…"))
-        let last = sessions.filter { text($0["scope"]) == scope }.max { time($0) < time($1) }.map { session in
+        let last = sessions.filter { text($0["scope"]) == scope && text($0["agent"]) != deltas }.max { time($0) < time($1) }.map { session in
             (session["account"] as? String).map { self.account + $0 } ?? (session["host"] as? String).map { ssh + $0 } ?? text(session["agent"])
         }
         return rows.filter { $0.key == last } + rows.filter { $0.key != last }

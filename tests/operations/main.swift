@@ -356,6 +356,19 @@ func homeChecks() throws {
     home = Home(machines: ["mac", "box"], directory: "/", scope: "/s/site", only: true)
     home.update(state)
     try require(!screen().contains("waiting") && !screen().contains("box") && type("\r") == .open(scope: "/s/site", choice: "account:codex-a") && type("\u{1b}") == .quit, "new tab popup")
+    // A scope's deltas, by status, in the same place as its tabs or in their own popup.
+    let deltas = [Delta(file: "deltas/2026-05-01T00-00-00Z-e.md", title: "Echo", status: "proposed"), Delta(file: "deltas/2026-02-01T00-00-00Z-b.md", title: "Bravo", status: "applied"),
+                  Delta(file: "deltas/a.md", title: "Alpha", status: "applied"), Delta(file: "deltas/d.md", title: "Delta", status: nil, said: "Approved by me"), Delta(file: "deltas/n.md", title: "None", status: nil)]
+    home = Home(machines: ["mac"], directory: "/", scope: "/s/site")
+    home.inventory = { $0 == "/s/site" ? deltas : [] }
+    home.update(state)
+    try require(type("e") == nil && ["site · deltas", "Proposed · 1", "Applied · 2", "Not standard · 1", "Approved by me", "No status · 1", "2026-05-01"].allSatisfy(screen(110, 30).contains), "deltas by status:\n\(screen(110, 30))")
+    try require(type("/applied") == nil && screen().contains("Applied · 2") && !screen().contains("Echo"), "find by status")
+    try require(type("\r") == .open(scope: "/s/site", choice: "delta:deltas/2026-02-01T00-00-00Z-b.md") && !screen().contains("Bravo"), "Enter opens a delta")
+    try require(type("e") == nil && type("\u{1b}") == nil && screen().contains("claude-a") && !screen().contains("Echo"), "Esc goes back to the tabs")
+    try require(type("en") == nil && !screen().contains("Echo") && type("\r") == .open(scope: "/s/site", choice: "account:codex-a"), "n leaves the deltas")
+    home.inventory = { _ in [] }
+    try require(type("e") == nil && screen().contains("no deltas yet") && screen().contains("claude-a"), "a scope without deltas")
     // On another machine the same strip leads back, or straight on to a third.
     home = Home(machines: ["mac", "box", "pi"], own: 1, directory: "/")
     home.update(state)
@@ -854,6 +867,24 @@ func daemonChecks(_ f: Fixture) throws {
     try require(try !bar().contains("●"), "the bar's mark clears too")
     _ = try f.call("session.close", ["session": session])
     try require(((try f.call("sessions.list", ["all": true])["sessions"] as? [[String: Any]]) ?? []).first { $0["id"] as? String == session }?["state"] as? String == "ended", "session ended")
+
+    // A delta opens in nvim. Only one of the scope's own can be named.
+    for file in ["../../etc/passwd", "SPEC.md", "deltas/TEMPLATE.md", "+q"] {
+        try require((try? f.call("session.open", ["scope": "site", "agent": "deltas", "file": file])) == nil, "\(file) is not a delta")
+    }
+    try require((try? f.call("session.open", ["scope": "site", "agent": "deltas"])) == nil, "deltas need a file")
+    let nvim = f.home.appending(path: ".local/bin/nvim")
+    try "#!/bin/sh\nprintf '%s' \"$PWD $*\" > \"$HOME/nvim-ran\"\nsleep 60\n".write(to: nvim, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: nvim.path)
+    let sitePath = try f.call("sessions.list", ["all": true])["sessions"] as? [[String: Any]] ?? []
+    let siteRoot = sitePath.first { $0["id"] as? String == session }?["scope"] as? String ?? ""
+    let delta = ScopeDiscovery.inventory(URL(filePath: siteRoot, directoryHint: .isDirectory)).first?.file ?? ""
+    let reading = try f.call("session.open", ["scope": "site", "agent": "deltas", "file": delta])["session"] as? String ?? ""
+    let ran = f.home.appending(path: "nvim-ran")
+    try wait("nvim to start") { (try? String(contentsOf: ran, encoding: .utf8)) == "\(siteRoot) \(delta)" }
+    let tab = try output(["tmux", "-u", "-L", f.tmux, "list-windows", "-a", "-F", "#{@halcyon} #{window_name}"])
+    try require(tab.contains("\(reading) deltas"), "a delta has its own tab: \(tab)")
+    _ = try f.call("session.close", ["session": reading])
 
     // Accounts: who is signed in, a named account or none, and a label in the terminal.
     let claude = try f.call("account.status", ["context": "alpha", "account": "claude-a"])

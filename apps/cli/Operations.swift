@@ -23,7 +23,7 @@ let operationsUsage = """
            halcyon capacity · halcyon capacity set <context> [--five-hour <70>] [--weekly <80>] [--switching on|off]
            halcyon account add <context> <id> --vendor claude|codex --kind subscription|api-key [--home <path>] [--no-background]
            halcyon account list · halcyon account status <context> <id> · halcyon account login <context> <id>
-           halcyon open [<machine>] [<scope>] [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>] [--detach]
+           halcyon open [<machine>] [<scope>] [--agent claude|codex|shell|ssh] [--account <id>] [--host <ssh host>] [--detach] [--deltas]
                        (`hal` is short for this. Alone it shows machines, scopes and tabs on one screen, and detaching from
                        a tab comes back to it. With a scope it returns to that scope's open tabs)
            halcyon sessions [--all] · halcyon attach <session> · halcyon close <session>
@@ -176,7 +176,7 @@ func sshHosts(_ file: String, home: String, depth: Int = 0) -> [String] {
 
 /// Shows a scope's open tabs as they were left, or the screen to choose from. A new tab is always chosen.
 @MainActor
-func browse(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, key: String?) throws -> Int32 {
+func browse(_ machine: ScopeMachine, _ given: String?, tab: Bool, deltas: Bool, home: String, key: String?) throws -> Int32 {
     defer { Terminal.end() }
     var path: String?
     if let given {
@@ -184,9 +184,9 @@ func browse(_ machine: ScopeMachine, _ given: String?, tab: Bool, home: String, 
         guard matches.count == 1 else { throw ScopeError(matches.isEmpty ? "no scope \(given) in a Context" : "\(given) names more than one scope; give its path") }
         path = matches[0].path
         let sessions = try call(machine, "sessions.list", [:], key: key)["sessions"] as? [[String: Any]] ?? []
-        if !tab, let group = Picker.live(sessions, in: matches[0].path).last?["tmux"] as? String { return try show(group, nil) }
+        if !tab, !deltas, let group = Picker.live(sessions, in: matches[0].path).last?["tmux"] as? String { return try show(group, nil) }
     }
-    return try Screen(machine, scope: path, only: tab, key: key, home: home).run()
+    return try Screen(machine, scope: path, only: tab, deltas: deltas, key: key, home: home).run()
 }
 
 /// Shows one tab, and gives the terminal its own colours back after it.
@@ -433,12 +433,12 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         }
     case ("open", _):
         let agent = try option("--agent", &args), account = try option("--account", &args), host = try option("--host", &args)
-        let detach = flag("--detach", &args), tab = flag("--tab", &args)
+        let detach = flag("--detach", &args), tab = flag("--tab", &args), deltas = flag("--deltas", &args)
         guard args.count <= 2 else { throw Usage() }
         if agent == nil, account == nil, host == nil, !json, !detach, isatty(0) != 0, isatty(1) != 0 {
             // A new tab belongs to the scope of the tab it is asked from.
             let given = args.count == 2 ? args[1] : tab && insideHalcyon ? tmux(["display-message", "-p", "#{@scope}"]) : nil
-            return try MainActor.assumeIsolated { try browse(machine, given, tab: tab, home: home, key: key) }
+            return try MainActor.assumeIsolated { try browse(machine, given, tab: tab, deltas: deltas, home: home, key: key) }
         }
         guard args.count == 2 else { throw Usage() }
         var params: [String: Any] = ["scope": args[1]]

@@ -56,5 +56,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Clips have sound](2026-12-24T12-02-56Z-clip-sound.md) | `24d6b20` | Clips record the Mac's sound, and the microphone while the owner's switch is on |
 | [Empty backdrops leave the display](2026-12-26T08-00-00Z-empty-backdrops.md) | `46b16e6` | The WM moves an app's leftover empty, display-sized window off screen |
 | [Every launch chord works on an empty workspace](2026-12-26T22-00-00Z-empty-workspace-launches.md) | `acf1c1b` | The app left in front no longer blocks a launch, and the WM checks that it took the keyboard |
+| [A list of a scope's deltas in `hal`](2026-12-27T00-30-00Z-delta-list.md) | `a32c86d` | `Ctrl-b e` lists deltas by status and opens one in nvim in its own tab |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

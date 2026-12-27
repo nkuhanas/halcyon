@@ -16,10 +16,10 @@ final class Screen {
     /// Set when another machine's `hal` opened this one. That one connects to machines, and this one asks it to.
     private let fleet: Fleet?
 
-    init(_ machine: ScopeMachine, scope: String?, only: Bool, key: String?, home userHome: String) {
+    init(_ machine: ScopeMachine, scope: String?, only: Bool, deltas: Bool = false, key: String?, home userHome: String) {
         (self.machine, self.key, self.userHome, fleet) = (machine, key, userHome, only ? nil : Fleet.given)
         home = Home(machines: fleet?.names ?? [machine.hostname] + machine.machines, own: fleet?.own ?? 0,
-                    directory: ScopeRegistry.canonical(folder(".")), scope: scope, only: only)
+                    directory: ScopeRegistry.canonical(folder(".")), scope: scope, only: only, deltas: deltas)
     }
 
     func run(on host: String? = nil) throws -> Int32 {
@@ -136,6 +136,7 @@ final class Screen {
                 if choice == Picker.shell { params["agent"] = "shell" }
                 if choice.hasPrefix(Picker.account) { params["account"] = String(choice.dropFirst(Picker.account.count)) }
                 if choice.hasPrefix(Picker.ssh) { (params["agent"], params["host"]) = ("ssh", String(choice.dropFirst(Picker.ssh.count))) }
+                if choice.hasPrefix(Picker.delta) { (params["agent"], params["file"]) = (Picker.deltas, String(choice.dropFirst(Picker.delta.count))) }
                 let reply = try call(machine, "session.open", params, key: key)
                 next = .show(group: text(reply["tmux"]), window: reply["window"] as? String)
             case .close(let session):
