@@ -51,7 +51,7 @@ extension Daemon {
             setw -g window-status-current-style "default"
             setw -g window-status-format " #{window_index} #{window_name} #{?@waiting,#[fg=yellow]● ,}"
             setw -g window-status-current-format "#[fg=blue]#[reverse]#[bold] #{window_index} #{window_name} "
-            set -g status-right "#{?@waits,#[fg=yellow]● #{@waits}   ,}#[fg=brightblack]#{prefix}  n new  e deltas  d home "
+            set -g status-right "#{?@waits,#[fg=yellow]● #{@waits}   ,}#[fg=brightblack]#{?@prefix,#{@prefix},#{prefix}}  n new  e deltas  d home "
             set -g status-right-length 80
             set -g pane-border-style "fg=brightblack"
             set -g pane-active-border-style "fg=blue"

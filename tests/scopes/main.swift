@@ -71,7 +71,7 @@ func machine() throws -> ScopeMachine {
     #else
     let root = home.path + "/halcyon"
     #endif
-    try require(defaults.root.path == root && defaults.extraRoots.isEmpty && defaults.ssh == nil && defaults.machines.isEmpty, "defaults")
+    try require(defaults.root.path == root && defaults.extraRoots.isEmpty && defaults.ssh == nil && defaults.machines.isEmpty && defaults.prefix == nil, "defaults")
     try require(defaults.machineScope?.lastPathComponent == "box", "machine scope from hostname")
     try require(try ScopeMachine.load(home: home, hostname: "scopes").machineScope == nil, "hostname scopes refused")
     let file = defaults.settings.appending(path: "machine.json")
@@ -83,6 +83,12 @@ func machine() throws -> ScopeMachine {
     try fails("rejects a host for an unknown machine") { _ = try ScopeMachine.load(home: home, hostname: "box") }
     try write(#"{"version": 1, "machines": ["vm"], "hosts": {"vm": "-oProxyCommand=x"}}"#, file)
     try fails("rejects a host that is an option") { _ = try ScopeMachine.load(home: home, hostname: "box") }
+    for bad in ["#(date)", "", "Cmd Q"] {
+        try write(#"{"version": 1, "prefix": "\#(bad)"}"#, file)
+        try require((try? ScopeMachine.load(home: home, hostname: "h")) == nil, "a prefix is a chord")
+    }
+    try write(#"{"version": 1, "prefix": "Cmd+Q"}"#, file)
+    try require(try ScopeMachine.load(home: home, hostname: "h").prefix == "Cmd+Q", "prefix")
     try write(#"{"version": 1, "machines": ["vm"], "hosts": {"vm": "vm-key"}}"#, file)
     try require(try ScopeMachine.load(home: home, hostname: "box").hosts == ["vm": "vm-key"], "machine host")
     // Named, so the tests never touch the real root on Linux. There the owner creates it; Halcyon does not.

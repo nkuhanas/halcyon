@@ -3,13 +3,21 @@
 #   tools/linux.sh check            build debug and run the scope and operations checks in the container
 #   tools/linux.sh install <host>   build release, copy the committed version over ssh and start its user services
 #   tools/linux.sh status <host>    what is installed and running there
-# The container has its own colima profile and never changes the default Docker context.
+# The container has its own colima profile, stopped again after the run, and never changes the default Docker context.
 # On the machine it writes only to the owner's home. It never runs sudo and never restarts the tmux server.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 profile=halcyon-linux
 image=halcyon-linux:swift-6.3.3
 docker=(docker --context "colima-$profile")
+programs='' started=''
+
+# A virtual machine this run started stops with it, unless another run still has a container in it.
+finish() {
+    [[ -z "$programs" ]] || rm -f "$programs"
+    [[ -z "$started" || -n "$("${docker[@]}" ps -q)" ]] || colima stop "$profile" || echo "colima profile $profile is still running" >&2
+}
+trap finish EXIT
 
 # The owner's own ssh command, from machine.json, or the first one on the path.
 ssh_command() {
@@ -22,8 +30,10 @@ PY
 }
 
 prepare() {
-    colima status "$profile" >/dev/null 2>&1 \
-        || colima start "$profile" --activate=false --arch aarch64 --vm-type vz --vz-rosetta --cpu 8 --memory 8 --disk 40
+    if ! colima status "$profile" >/dev/null 2>&1; then
+        started=1
+        colima start "$profile" --activate=false --arch aarch64 --vm-type vz --vz-rosetta --cpu 8 --memory 8 --disk 40
+    fi
     "${docker[@]}" image inspect "$image" >/dev/null 2>&1 || "${docker[@]}" build --platform linux/amd64 -t "$image" - <<'DOCKER'
 FROM swift:6.3.3-bookworm
 RUN apt-get update -qq && apt-get install -y -qq libsqlite3-dev tmux git procps openssh-client \
@@ -57,7 +67,6 @@ install)
     version="$(git -C "$repo" rev-parse --short=12 HEAD)"
     prepare
     programs="$(mktemp -t halcyon-linux)"
-    trap 'rm -f "$programs"' EXIT
     # Swift's libraries go into the programs. The machine needs only glibc, SQLite, git and tmux.
     contained '
         for product in halcyond halcyon; do

@@ -58,5 +58,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Every launch chord works on an empty workspace](2026-12-26T22-00-00Z-empty-workspace-launches.md) | `acf1c1b` | The app left in front no longer blocks a launch, and the WM checks that it took the keyboard |
 | [A list of a scope's deltas in `hal`](2026-12-27T00-30-00Z-delta-list.md) | `a32c86d` | `Ctrl-b e` lists deltas by status and opens one in nvim in its own tab |
 | [Record what Moonlight waits on](2026-12-27T01-45-00Z-stream-waits.md) | `c2baf9b` | The WM trace keeps each reason the stream was not picked up, with a new one for missing focus |
+| [Tabs name the chord the owner presses](2026-12-27T02-00-00Z-prefix-chord.md) | `0fcfe99` | The bar and docs say `Cmd+Q`, from `prefix` in `machine.json`. The Linux build stops its virtual machine |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

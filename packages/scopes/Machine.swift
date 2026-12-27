@@ -22,6 +22,8 @@ package struct ScopeMachine: Sendable {
     package let machines: [String]
     /// The SSH host for a machine whose name differs from it, such as a key-only alias.
     package let hosts: [String: String]
+    /// What to press for tmux's prefix, when a key map sends it for another chord.
+    package let prefix: String?
 
     private struct Document: Decodable {
         let version: Int
@@ -30,6 +32,7 @@ package struct ScopeMachine: Sendable {
         let ssh: String?
         let machines: [String]?
         let hosts: [String: String]?
+        let prefix: String?
     }
 
     /// `machine.json` is optional. Without it the root is `~/halcyon` on macOS and `/srv/halcyon` on Linux.
@@ -42,7 +45,7 @@ package struct ScopeMachine: Sendable {
         let fallback = URL(filePath: "/srv/halcyon", directoryHint: .isDirectory)
         #endif
         let file = settings.appending(path: "machine.json")
-        var root = fallback, extra: [URL] = [], ssh: String?, machines: [String] = [], hosts: [String: String] = [:]
+        var root = fallback, extra: [URL] = [], ssh: String?, machines: [String] = [], hosts: [String: String] = [:], prefix: String?
         if FileManager.default.fileExists(atPath: file.path) {
             guard let data = try? Data(contentsOf: file),
                   let document = try? JSONDecoder().decode(Document.self, from: data), document.version == 1
@@ -57,6 +60,8 @@ package struct ScopeMachine: Sendable {
             ssh = try document.ssh.map { try path($0).path }
             machines = document.machines ?? []
             hosts = document.hosts ?? [:]
+            prefix = document.prefix
+            guard prefix.map(chord) != false else { throw ScopeError("\(file.path): prefix is a chord, such as Cmd+Q") }
             // An SSH destination, never an option.
             guard (machines + hosts.values).allSatisfy({ $0.range(of: "^[A-Za-z0-9_][A-Za-z0-9_.:@%-]*$", options: .regularExpression) != nil }) else {
                 throw ScopeError("\(file.path): a machine is an SSH host, such as box or me@box")
@@ -64,7 +69,12 @@ package struct ScopeMachine: Sendable {
             guard Set(hosts.keys).isSubset(of: machines) else { throw ScopeError("\(file.path): hosts names a machine not in machines") }
         }
         let name = hostname.split(separator: ".").first.map { $0.lowercased() } ?? ""
-        return Self(settings: settings, root: root, extraRoots: extra, hostname: name, ssh: ssh, machines: machines, hosts: hosts)
+        return Self(settings: settings, root: root, extraRoots: extra, hostname: name, ssh: ssh, machines: machines, hosts: hosts, prefix: prefix)
+    }
+
+    /// A short chord name. tmux draws it, so nothing its formats could read as more.
+    package static func chord(_ text: String) -> Bool {
+        text.range(of: "^[A-Za-z0-9+-]{1,24}$", options: .regularExpression) != nil
     }
 
     /// The short host name, read without a network lookup.

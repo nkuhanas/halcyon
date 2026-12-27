@@ -47,7 +47,7 @@ final class Screen {
                 Self.identities.withLock { $0.asked.remove("\(context)/\(account)"); $0.known["\(context)/\(account)"] = nil }
                 continue
             case .show(let group, let window):
-                (status, name) = (try show(group, window), group)
+                (status, name) = (try show(group, window, machine), group)
                 if insideHalcyon { return status }
             }
             // 130: an older hal on another machine, left with Esc or Ctrl-C.

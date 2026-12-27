@@ -94,14 +94,23 @@ var insideHalcyon: Bool {
     return URL(filePath: String(path)).lastPathComponent == socketName
 }
 
+/// What the owner presses for tmux's prefix: told by the first `hal`, whose machine has the keyboard, else this machine's own setting.
+func prefix(_ machine: ScopeMachine) -> String? {
+    if insideHalcyon { return tmux(["show-options", "-qv", "@prefix"]).flatMap { $0.isEmpty ? nil : $0 } }
+    return ProcessInfo.processInfo.environment["HALCYON_PREFIX"].flatMap { ScopeMachine.chord($0) ? $0 : nil } ?? machine.prefix
+}
+
 /// Goes to a scope's tabs, and to one of them when `window` names it. Returns when this terminal leaves them.
 @MainActor
-func show(_ group: String, _ window: String?) throws -> Int32 {
+func show(_ group: String, _ window: String?, _ machine: ScopeMachine) throws -> Int32 {
+    // Each view keeps the chord of the terminal that last opened it. Empty shows tmux's own name for the key.
+    let label = prefix(machine) ?? ""
     if insideHalcyon {
         // Keep this terminal's own view when the tab is already part of it.
         if let window, tmux(["list-windows", "-F", "#{window_id}"])?.split(separator: "\n").contains(Substring(window)) == true {
             _ = tmux(["select-window", "-t", window])
         } else {
+            _ = tmux(["set-option", "-t", "=\(group):", "@prefix", label])
             _ = tmux(["switch-client", "-t", "=\(group):\(window ?? "")"])
         }
         return 0
@@ -110,8 +119,9 @@ func show(_ group: String, _ window: String?) throws -> Int32 {
     let base = ["tmux", "-u", "-L", socketName]
     // A second terminal gets its own view of the same tabs, so each can show a different one. The view ends when it detaches.
     if tmux(["list-clients", "-t", "=\(group)", "-F", "x"])?.isEmpty == false {
-        return try Terminal.run(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on"] + (window.map { [";", "select-window", "-t", $0] } ?? []))
+        return try Terminal.run(base + ["new-session", "-t", "=\(group)", ";", "set-option", "destroy-unattached", "on", ";", "set-option", "@prefix", label] + (window.map { [";", "select-window", "-t", $0] } ?? []))
     }
+    _ = tmux(["set-option", "-t", "=\(group):", "@prefix", label])
     return try Terminal.run(base + ["attach-session", "-t", "=\(group):\(window ?? "")"])
 }
 
@@ -120,8 +130,9 @@ func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine, flee
     func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
     let quoted = arguments.map(quote)
     let told = fleet.map { "HALCYON_MACHINES=\(quote($0.names.joined(separator: ","))) HALCYON_MACHINE=\(quote($0.names[$0.own])) " } ?? ""
+    let keys = prefix(machine).map { "HALCYON_PREFIX=\(quote($0)) " } ?? ""
     // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
-    let command = (["PATH=\"$HOME/.local/bin:$PATH\" \(told)halcyon open"] + quoted).joined(separator: " ")
+    let command = (["PATH=\"$HOME/.local/bin:$PATH\" \(told)\(keys)halcyon open"] + quoted).joined(separator: " ")
     return [machine.ssh ?? "ssh"] + (isatty(0) != 0 && isatty(1) != 0 ? ["-t"] : []) + [machine.hosts[host] ?? host, command]
 }
 
@@ -184,16 +195,16 @@ func browse(_ machine: ScopeMachine, _ given: String?, tab: Bool, deltas: Bool, 
         guard matches.count == 1 else { throw ScopeError(matches.isEmpty ? "no scope \(given) in a Context" : "\(given) names more than one scope; give its path") }
         path = matches[0].path
         let sessions = try call(machine, "sessions.list", [:], key: key)["sessions"] as? [[String: Any]] ?? []
-        if !tab, !deltas, let group = Picker.live(sessions, in: matches[0].path).last?["tmux"] as? String { return try show(group, nil) }
+        if !tab, !deltas, let group = Picker.live(sessions, in: matches[0].path).last?["tmux"] as? String { return try show(group, nil, machine) }
     }
     return try Screen(machine, scope: path, only: tab, deltas: deltas, key: key, home: home).run()
 }
 
 /// Shows one tab, and gives the terminal its own colours back after it.
-func attach(_ group: String, _ window: String?) throws -> Int32 {
+func attach(_ group: String, _ window: String?, _ machine: ScopeMachine) throws -> Int32 {
     try MainActor.assumeIsolated {
         defer { Terminal.end() }
-        return try show(group, window)
+        return try show(group, window, machine)
     }
 }
 
@@ -452,7 +463,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
             print("Session \(session) · attach with `halcyon attach \(session)`")
             return 0
         }
-        return try attach(text(reply["tmux"]), reply["window"] as? String)
+        return try attach(text(reply["tmux"]), reply["window"] as? String, machine)
     case ("sessions", _):
         let reply = try send("sessions.list", ["all": flag("--all", &args)])
         if json { try emit(reply); return 0 }
@@ -464,7 +475,7 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         guard args.count == 2 else { throw Usage() }
         let live = try send("sessions.list")["sessions"] as? [[String: Any]] ?? []
         guard let session = live.first(where: { $0["id"] as? String == args[1] }) else { throw ScopeError("no live session \(args[1])") }
-        return try attach(text(session["tmux"]), session["window"] as? String)
+        return try attach(text(session["tmux"]), session["window"] as? String, machine)
     case ("close", _):
         guard args.count == 2 else { throw Usage() }
         return try receipt(try send("session.close", ["session": args[1]]), "Closed \(args[1])")
