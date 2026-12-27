@@ -35,7 +35,7 @@ package class EditorView: NSView {
     private var controls: [(BarItem, PanelButton)] = []
 
     static let header: CGFloat = 32, bar: CGFloat = 42, footer: CGFloat = 28
-    package static let minimum = CGSize(width: 620, height: 380)
+    package static let minimum = CGSize(width: 640, height: 380)
 
     var stage: NSView { fatalError("Each editor has a stage") }
     var hint: String { "" }

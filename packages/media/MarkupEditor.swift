@@ -21,7 +21,11 @@ package final class MarkupEditor: EditorView {
     private static let tools: [(MarkTool, String, String, String)] = [
         (.pen, "pencil.tip", "Draw", "P"), (.arrow, "arrow.up.right", "Arrow", "A"),
         (.box, "rectangle", "Rectangle", "R"), (.oval, "oval", "Oval", "O"), (.redact, "eye.slash", "Redact", "X"),
+        (.crop, "crop", "Crop", "C"),
     ]
+
+    /// The tool uses the color and line width.
+    private var draws: Bool { ![.redact, .crop].contains(tool) }
 
     struct Picture: Sendable { let image: CGImage; let moves: Bool }
 
@@ -53,12 +57,12 @@ package final class MarkupEditor: EditorView {
         for (index, ink) in Ink.allCases.enumerated() {
             items.append(BarItem(icon: "", label: "\(ink)".capitalized, key: "\(index + 1)",
                                  swatch: NSColor(cgColor: ink.color), gap: index == 0,
-                                 selected: { [weak self] in self?.ink == ink && self?.tool != .redact },
-                                 enabled: { [weak self] in self?.tool != .redact },
+                                 selected: { [weak self] in self?.ink == ink && self?.draws == true },
+                                 enabled: { [weak self] in self?.draws == true },
                                  action: { [weak self] in self?.ink = ink }))
         }
         items.append(BarItem(icon: "lineweight", label: "Line width", key: "W", gap: true,
-                             enabled: { [weak self] in self?.tool != .redact },
+                             enabled: { [weak self] in self?.draws == true },
                              action: { [weak self] in self.map { $0.weight = $0.weight % 3 + 1 } }))
         items.append(BarItem(icon: "arrow.uturn.backward", label: "Undo", key: "⌘Z", trailing: true,
                              enabled: { [weak self] in self?.markup.canUndo == true }, action: { [weak self] in self?.undo() }))
@@ -71,10 +75,11 @@ package final class MarkupEditor: EditorView {
     required init?(coder: NSCoder) { nil }
 
     override var stage: NSView { canvas }
-    override var note: String { Pixels(markup.image.width, markup.image.height).description }
+    override var note: String { Pixels(Int(markup.frame.width), Int(markup.frame.height)).description }
     override var hint: String {
-        moves && !markup.canUndo ? "←  →  other files  ·  Drawing holds this frame"
+        moves && !markup.canUndo ? "←  →  other files  ·  Drawing or cropping holds this frame"
             : tool == .redact ? "←  →  other files  ·  Drag to black out"
+            : tool == .crop ? "←  →  other files  ·  Drag over the part to keep"
                         : "←  →  other files  ·  Drag to draw, \(["thin", "medium", "thick"][weight - 1]) line"
     }
     override package var dirty: Bool { markup.dirty }
@@ -84,6 +89,7 @@ package final class MarkupEditor: EditorView {
     package func add(_ mark: Mark) { guard !saving else { return }; markup.add(mark); changed() }
     private func changed() {
         canvas.needsDisplay = true
+        window?.invalidateCursorRects(for: canvas)
         edited()
     }
 
@@ -126,7 +132,7 @@ private final class MarkupCanvas: NSView {
 
     /// Fit the whole picture. A tiny capture grows to at most twice its pixels.
     private var area: CGRect {
-        guard let size = editor?.markup.size else { return .zero }
+        guard let size = editor?.markup.frame.size else { return .zero }
         let room = bounds.insetBy(dx: 18, dy: 18)
         guard room.width > 0, room.height > 0 else { return .zero }
         let scale = min(room.width / size.width, room.height / size.height, 2)
@@ -137,10 +143,10 @@ private final class MarkupCanvas: NSView {
 
     private func pixel(_ event: NSEvent) -> CGPoint {
         let point = convert(event.locationInWindow, from: nil), area = area
-        guard let size = editor?.markup.size, area.width > 0 else { return .zero }
+        guard let frame = editor?.markup.frame, area.width > 0 else { return .zero }
         // A drag past an edge ends on it, so a redaction can reach the last pixel.
-        return CGPoint(x: min(max(0, (point.x - area.minX) * size.width / area.width), size.width),
-                       y: min(max(0, (point.y - area.minY) * size.height / area.height), size.height))
+        return CGPoint(x: min(max(frame.minX, frame.minX + (point.x - area.minX) * frame.width / area.width), frame.maxX),
+                       y: min(max(frame.minY, frame.minY + (point.y - area.minY) * frame.height / area.height), frame.maxY))
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -163,17 +169,30 @@ private final class MarkupCanvas: NSView {
         guard let editor, let context = NSGraphicsContext.current?.cgContext else { return }
         NSColor.ink(editor.theme.colors.crust).withAlphaComponent(1).setFill()
         bounds.fill()
-        let area = area, markup = editor.markup
+        let area = area, markup = editor.markup, frame = markup.frame
         let shown = markup.canUndo || current != nil ? markup.image : editor.playing ?? markup.image
         context.interpolationQuality = .high
-        NSImage(cgImage: shown, size: .zero).draw(in: area, from: .zero, operation: .sourceOver, fraction: 1,
+        NSImage(cgImage: shown, size: .zero).draw(in: area, from: CGRect(x: frame.minX, y: markup.size.height - frame.maxY, width: frame.width, height: frame.height),
+                                                  operation: .sourceOver, fraction: 1,
                                                          respectFlipped: true, hints: nil)
         context.saveGState()
         context.clip(to: area)
         context.translateBy(x: area.minX, y: area.minY)
-        context.scaleBy(x: area.width / markup.size.width, y: area.height / markup.size.height)
+        context.scaleBy(x: area.width / frame.width, y: area.height / frame.height)
+        context.translateBy(x: -frame.minX, y: -frame.minY)
         for mark in markup.marks { mark.draw(in: context) }
-        if let current, current.visible { current.draw(in: context) }
+        if let current, current.visible {
+            current.draw(in: context)
+            if current.tool == .crop {
+                // Fades what goes. The edge shows on light and dark pictures.
+                let kept = current.frame.integral, line = frame.width / area.width
+                context.setFillColor(CGColor(gray: 0, alpha: 0.6))
+                context.addRects([frame, kept])
+                context.fillPath(using: .evenOdd)
+                context.setStrokeColor(CGColor(gray: 1, alpha: 1))
+                context.stroke(kept.insetBy(dx: line / 2, dy: line / 2), width: line)
+            }
+        }
         context.restoreGState()
         NSColor.ink(editor.theme.rooftops.line).setStroke()
         NSBezierPath(rect: area.insetBy(dx: -0.5, dy: -0.5)).stroke()

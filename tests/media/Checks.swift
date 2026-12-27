@@ -23,10 +23,12 @@ enum Checks {
                                                     attributes: [.posixPermissions: 0o700])
             defer { try? FileManager.default.removeItem(at: folder) }
             try marks()
+            try crops()
             try await copies(folder)
             try await pictures(folder)
             try ranges()
             try await trims(folder)
+            try await dragging(folder, args.isEmpty ? nil : URL(fileURLWithPath: args[1]))
             try await render(folder, args.isEmpty ? nil : URL(fileURLWithPath: args[1]))
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
@@ -100,6 +102,37 @@ enum Checks {
             try expect(try pixels(single.flattened()) != before, "\(tool) draws")
         }
         print("PASS · opaque redaction over picture and marks, exact edges, untouched surroundings, shapes, undo, redo and unsaved state")
+    }
+
+    static func crops() throws {
+        let image = try picture(), before = try pixels(image)
+        var markup = Markup(image)
+        markup.add(mark(.redact, CGPoint(x: 100, y: 50), CGPoint(x: 140, y: 90)))
+        markup.add(mark(.crop, CGPoint(x: 300.2, y: 200.9), CGPoint(x: 120.7, y: 60.4)))
+        func check(_ frame: CGRect, _ message: String) throws {
+            let result = try markup.flattened(), kept = try pixels(result)
+            try expect(markup.frame == frame && result.width == Int(frame.width) && result.height == Int(frame.height), "\(message): size")
+            for y in 0..<result.height {
+                for x in 0..<result.width {
+                    let (left, top) = (x + Int(frame.minX), y + Int(frame.minY))
+                    let black = (100..<140).contains(left) && (50..<90).contains(top)
+                    try expect(kept[y * result.width + x] == (black ? 0 : before[top * image.width + left]), "\(message): \(left),\(top)")
+                }
+            }
+        }
+        let first = CGRect(x: 120, y: 60, width: 181, height: 141)
+        try check(first, "the kept part, with the mark drawn before it")
+        markup.add(mark(.crop, CGPoint(x: 130, y: 70), CGPoint(x: 200, y: 100)))
+        try check(CGRect(x: 130, y: 70, width: 70, height: 30), "a crop of a crop")
+        markup.undo()
+        try check(first, "undo")
+        markup.undo()
+        try check(CGRect(origin: .zero, size: markup.size), "the whole picture again")
+        markup.redo()
+        try expect(markup.dirty && markup.frame == first, "redo")
+        markup.add(mark(.crop, CGPoint(x: 150, y: 80), CGPoint(x: 150.5, y: 80)))
+        try expect(markup.frame == first, "a click crops nothing")
+        print("PASS · crops in whole pixels, marks kept in place, a crop of a crop, undo and redo")
     }
 
     static func copies(_ folder: URL) async throws {
@@ -331,6 +364,65 @@ enum Checks {
         try expect(sound.footage.pixels == nil && sound.range.whole && !sound.dirty, "sound plays and is not trimmed")
         for editor in [upright, sound] { editor.close() }
         print("PASS · H.264 and HEVC cut between key frames, exact first and last frames, no hidden footage, sound kept, turned MOV, sound files, unchanged originals")
+    }
+
+    /// A crop by keyboard and mouse, in a window that is never shown.
+    static func dragging(_ folder: URL, _ output: URL?) async throws {
+        // Four quarters of different brightness, so a picture shown upside down or shifted is caught.
+        guard let context = CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { throw Failure(label: "context") }
+        for (index, level) in [0.2, 0.4, 0.6, 0.8].enumerated() {
+            context.setFillColor(gray: level, alpha: 1)
+            context.fill(CGRect(x: index % 2 * 200, y: index < 2 ? 100 : 0, width: 200, height: 100))
+        }
+        let file = folder.appendingPathComponent("quarters.png")
+        try write([context.makeImage()!], .png, file)
+        guard let editor = try await EditorView.open(file, theme: .storm) as? MarkupEditor else { throw Failure(label: "editor") }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 660), styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = editor
+        editor.layoutSubtreeIfNeeded()
+        guard let canvas = editor.subviews.first(where: { !($0 is NSButton) }),
+              let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                         characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8) else { throw Failure(label: "canvas") }
+        editor.keyDown(with: key)
+        // The picture shows at twice its size, in the middle.
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws -> NSEvent {
+            let at = canvas.convert(CGPoint(x: canvas.bounds.midX + (x - 200) * 2, y: canvas.bounds.midY + (y - 100) * 2), to: nil)
+            guard let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { throw Failure(label: "event") }
+            return event
+        }
+        func shown(_ name: String) throws -> NSBitmapImageRep {
+            guard let bitmap = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds) else { throw Failure(label: "bitmap") }
+            canvas.cacheDisplay(in: canvas.bounds, to: bitmap)
+            if let output { try bitmap.representation(using: .png, properties: [:])?.write(to: output.appendingPathComponent("\(name).png")) }
+            return bitmap
+        }
+        /// Brightness at a place given as a share of the canvas's middle.
+        func level(_ bitmap: NSBitmapImageRep, _ x: CGFloat, _ y: CGFloat) -> CGFloat {
+            let scale = CGFloat(bitmap.pixelsWide) / canvas.bounds.width
+            return bitmap.colorAt(x: Int((canvas.bounds.midX + x) * scale), y: Int((canvas.bounds.midY + y) * scale))?
+                .redComponent ?? -1
+        }
+        canvas.mouseDown(with: try mouse(.leftMouseDown, 150, 60))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, 300, 120))
+        let during = try shown("crop-drag")
+        try expect(!editor.dirty && abs(level(during, 40, -40) - 0.4) < 0.03 && level(during, 300, -40) < 0.2, "the rest fades while dragging")
+        canvas.mouseUp(with: try mouse(.leftMouseUp, 300, 120))
+        try expect(editor.markup.frame == CGRect(x: 150, y: 60, width: 150, height: 60), "dragged \(editor.markup.frame)")
+        // 150 by 60 at twice its size: the quarters meet a third across and two thirds down.
+        let after = try shown("crop-done")
+        for (x, y, expected) in [(-100.0, -40.0, 0.2), (0, -40, 0.4), (-100, 40, 0.6), (0, 40, 0.8)] {
+            try expect(abs(level(after, x, y) - expected) < 0.03, "shown at \(x),\(y): \(level(after, x, y)), not \(expected)")
+        }
+        try expect(level(after, 0, -100) < 0.2, "nothing outside the kept part")
+        // The next drag starts from what is shown now.
+        canvas.mouseDown(with: try mouse(.leftMouseDown, 125, 70))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, 175, 90))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, 175, 90))
+        try expect(editor.markup.frame == CGRect(x: 150, y: 60, width: 50, height: 20), "dragged again \(editor.markup.frame)")
+        print("PASS · crop key, drag, fade, the kept part right way up and a second crop")
     }
 
     static func render(_ folder: URL, _ output: URL?) async throws {

@@ -61,5 +61,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Tabs name the chord the owner presses](2026-12-27T02-00-00Z-prefix-chord.md) | `0fcfe99` | The bar and docs say `Cmd+Q`, from `prefix` in `machine.json`. The Linux build stops its virtual machine |
 | [Paste images into another machine's tabs](2026-12-27T03-00-00Z-paste-images.md) | `50bd907` | `Ctrl+V` sends an image copied on the Mac to the agent's tab in front |
 | [Splits without a pointer follow the tile's shape](2026-12-27T04-30-00Z-split-longer-side.md) | `caba7eb` | Windows sent to another display no longer pile up as thin columns |
+| [Crop pictures in Halcyon Media](2026-12-27T05-30-00Z-media-crop.md) | `ad1a97e` | Drag over the part to keep, with undo |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

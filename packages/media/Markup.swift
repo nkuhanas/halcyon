@@ -1,7 +1,7 @@
 import CaptureMedia
 import CoreGraphics
 
-package enum MarkTool: CaseIterable, Sendable { case pen, arrow, box, oval, redact }
+package enum MarkTool: CaseIterable, Sendable { case pen, arrow, box, oval, redact, crop }
 
 /// Fixed colors. A mark is part of the picture, so it never follows the desktop theme.
 package enum Ink: CaseIterable, Sendable {
@@ -38,7 +38,7 @@ package struct Mark: Equatable, Sendable {
         if tool == .pen || points.count == 1 { points.append(point) } else { points[1] = point }
     }
 
-    private var frame: CGRect {
+    var frame: CGRect {
         CGRect(x: points[0].x, y: points[0].y, width: points[points.count - 1].x - points[0].x,
                height: points[points.count - 1].y - points[0].y).standardized
     }
@@ -48,11 +48,13 @@ package struct Mark: Equatable, Sendable {
         switch tool {
         case .pen: true
         case .arrow: hypot(frame.width, frame.height) >= width * 2
-        case .box, .oval, .redact: frame.width >= 2 && frame.height >= 2
+        case .box, .oval, .redact, .crop: frame.width >= 2 && frame.height >= 2
         }
     }
 
     package func draw(in context: CGContext) {
+        // A crop decides what is shown and saved, not what is drawn.
+        guard tool != .crop else { return }
         context.saveGState()
         defer { context.restoreGState() }
         if tool == .redact {
@@ -93,7 +95,7 @@ package struct Mark: Equatable, Sendable {
             context.fillPath()
         case .box: context.stroke(frame)
         case .oval: context.strokeEllipse(in: frame)
-        case .redact: break
+        case .redact, .crop: break
         }
     }
 }
@@ -107,13 +109,18 @@ package struct Markup: Sendable {
     package init(_ image: CGImage) { self.image = image }
 
     package var size: CGSize { CGSize(width: image.width, height: image.height) }
+    /// The part that is shown and saved, in whole pixels of the full picture. Marks keep their places in that picture.
+    package var frame: CGRect {
+        let whole = CGRect(origin: .zero, size: size)
+        return marks.last { $0.tool == .crop }.map { $0.frame.integral.intersection(whole) } ?? whole
+    }
     package var canUndo: Bool { !marks.isEmpty }
     package var canRedo: Bool { !undone.isEmpty }
     /// There is something to save that the last saved copy does not show.
     package var dirty: Bool { !marks.isEmpty && marks != kept }
     package var redacts: Bool { marks.contains { $0.tool == .redact } }
     /// The thin line. It stays readable when a large capture is fitted to a small place.
-    package var stroke: CGFloat { min(max(max(size.width, size.height) / 400, 2), 12) }
+    package var stroke: CGFloat { min(max(max(frame.width, frame.height) / 400, 2), 12) }
 
     package mutating func add(_ mark: Mark) {
         guard mark.visible else { return }
@@ -124,16 +131,17 @@ package struct Markup: Sendable {
     package mutating func redo() { if let mark = undone.popLast() { marks.append(mark) } }
     package mutating func keep(_ saved: [Mark]) { kept = saved }
 
-    /// One flat picture. Redacted pixels are replaced, and no layer holds the old ones.
+    /// One flat picture. Redacted pixels are replaced and cropped ones left out, and no layer holds the old ones.
     package func flattened() throws -> CGImage {
+        let frame = frame
         let own = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
         guard let space = own ?? CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+              let context = CGContext(data: nil, width: Int(frame.width), height: Int(frame.height), bitsPerComponent: 8,
                                       bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw CaptureIssue.encoder }
-        context.draw(image, in: CGRect(origin: .zero, size: size))
-        context.translateBy(x: 0, y: size.height)
+        context.draw(image, in: CGRect(origin: CGPoint(x: -frame.minX, y: frame.maxY - size.height), size: size))
+        context.translateBy(x: -frame.minX, y: frame.maxY)
         context.scaleBy(x: 1, y: -1)
         for mark in marks { mark.draw(in: context) }
         guard let result = context.makeImage() else { throw CaptureIssue.encoder }
