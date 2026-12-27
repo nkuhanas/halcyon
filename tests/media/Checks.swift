@@ -29,6 +29,7 @@ enum Checks {
             try ranges()
             try await trims(folder)
             try await dragging(folder, args.isEmpty ? nil : URL(fileURLWithPath: args[1]))
+            try await slicing(folder)
             try await render(folder, args.isEmpty ? nil : URL(fileURLWithPath: args[1]))
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
@@ -228,19 +229,38 @@ enum Checks {
     }
 
     static func ranges() throws {
-        var range = TrimRange(duration: 10)
-        range.moveEnd(to: 99)
-        range.moveStart(to: -3)
-        try expect(range.whole, "bounds")
-        range.moveStart(to: 4)
-        range.moveEnd(to: 1)
-        try expect(range.start == 4 && abs(range.end - 4.1) < 1e-9, "the end stays after the start")
-        range.moveStart(to: 50)
-        try expect(range.start >= 3.99 && range.start < range.end, "the start stays before the end")
-        var short = TrimRange(duration: 0.05)
-        short.moveStart(to: 1)
-        try expect(short.whole, "a movie shorter than the shortest cut")
-        print("PASS · trim bounds")
+        func parts(_ slices: Slices) -> [[Double]] { slices.list.map { [$0.start, $0.end] } }
+        var slices = Slices(duration: 10)
+        try expect(slices.whole && slices.length == 10, "a fresh movie")
+        for (at, expected) in [(1.0, [[1.0, 10]]), (2, [[1, 2]]), (5, [[1, 2], [5, 10]]), (6, [[1, 2], [5, 6]]), (8, [[1, 2], [5, 6], [8, 10]]),
+                               (3, [[1, 2], [3, 5], [5, 6], [8, 10]]), (4, [[1, 2], [3, 4], [5, 6], [8, 10]])] {
+            slices.snip(at: at)
+            try expect(parts(slices) == expected, "S at \(at): \(parts(slices))")
+        }
+        try expect(slices.length == 5 && !slices.whole && slices.index(at: 2) == nil && slices.index(at: 5) == 2, "kept length")
+        for at in [5, 5.05, 7.95, 4.95, 10, 99] {
+            var same = slices
+            same.snip(at: at)
+            try expect(same == slices, "too short at \(at)")
+        }
+        slices.move(.end, of: 1, to: 99)
+        slices.move(.start, of: 2, to: -3)
+        try expect(parts(slices) == [[1, 2], [3, 5], [5, 6], [8, 10]] && slices.kept.count == 3, "edges stop at the neighbor, and touching slices are one")
+        slices.move(.start, of: 3, to: 50)
+        slices.move(.end, of: 0, to: 0)
+        try expect(abs(slices.list[3].length - 0.1) < 1e-9 && abs(slices.list[0].length - 0.1) < 1e-9, "the shortest slice")
+        slices.remove(1)
+        try expect(slices.list.count == 3 && slices.list[1].start == 5, "remove")
+        var all = Slices(duration: 10)
+        all.snip(at: 0)
+        try expect(all.whole && all.list.count == 1, "one slice of everything")
+        var dragged = Slices(duration: 10)
+        dragged.move(.end, of: 0, to: 4)
+        try expect(parts(dragged) == [[0, 4]], "the end of an unmarked movie")
+        var short = Slices(duration: 0.05)
+        short.move(.start, of: 0, to: 1)
+        try expect(short.whole, "a movie shorter than the shortest slice")
+        print("PASS · slices start, end, run to the next one or the end, and never overlap")
     }
 
     /// Each frame's brightness is its index, so a kept frame can be identified.
@@ -282,7 +302,7 @@ enum Checks {
             let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 144_000)!
             buffer.frameLength = 144_000
             for channel in 0..<2 {
-                for index in 0..<144_000 { buffer.floatChannelData![channel][index] = sinf(Float(index) * 0.06) * 0.3 }
+                for index in 0..<144_000 { buffer.floatChannelData![channel][index] = sinf(Float(index) * 0.06) * 0.1 * Float(index / 48_000 + 1) }
             }
             try file.write(from: buffer)
         }()
@@ -301,6 +321,21 @@ enum Checks {
         try FileManager.default.removeItem(at: tone)
     }
 
+    /// The peak in the middle of each half.
+    nonisolated static func loudness(_ movie: URL) async throws -> [Float] {
+        let asset = AVURLAsset(url: movie)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw Failure(label: "sound") }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false])
+        reader.add(output)
+        reader.startReading()
+        var data = Data()
+        while let sample = output.copyNextSampleBuffer() { if let block = sample.dataBuffer { data.append(try block.dataBytes()) } }
+        let samples = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        return [1, 3].map { quarter in samples[(samples.count * quarter / 4 - 4000)..<(samples.count * quarter / 4 + 4000)].map(abs).max() ?? 0 }
+    }
+
     static func level(_ image: CGImage) throws -> Int { Int(try pixels(image)[image.width * 90 + 160] & 0xff) }
 
     static func trims(_ folder: URL) async throws {
@@ -313,17 +348,21 @@ enum Checks {
             try expect(!editor.dirty, "nothing trimmed yet")
             var saved: SavedCapture?
             editor.onSave = { saved = $0; return "Saved" }
-            editor.moveStart(to: 1)
-            editor.moveEnd(to: 2)
+            // 0.5 and 0.6 seconds from both sides of a second that goes.
+            for at in [0.5, 1, 2, 2.6, 2.8] { editor.snip(at: at) }
+            editor.undo()
+            editor.undo()
+            editor.redo()
+            try expect(editor.slices.list.map(\.end) == [1, 2.6], "undo and redo")
             editor.save()
             try await wait { !editor.saving }
             guard let saved else { throw Failure(label: "trim") }
             try expect(saved.file.lastPathComponent == "recording-\(codec.rawValue)-trimmed.mp4" && !editor.dirty, "name")
-            try expect(saved.info.pixels == Pixels(320, 180) && abs(saved.info.seconds - 1) < 0.05, "geometry and length")
+            try expect(saved.info.pixels == Pixels(320, 180) && abs(saved.info.seconds - 1.1) < 0.05, "geometry and length")
             try expect(try Data(contentsOf: original) == bytes, "the original changed")
-            for at in [0.0, 0.9] {
+            for (at, from) in [(0.0, 0.5), (0.4, 0.9), (0.5, 2), (1, 2.5)] {
                 let kept = try await level(ImageCodec.frame(saved.file, seconds: at))
-                let source = try await level(ImageCodec.frame(original, seconds: 1 + at))
+                let source = try await level(ImageCodec.frame(original, seconds: from))
                 try expect(abs(kept - source) <= 4, "\(codec.rawValue) frame at \(at): \(kept), not \(source)")
             }
             // Removed footage must be gone, not only hidden by an edit list.
@@ -337,20 +376,21 @@ enum Checks {
             reader.startReading()
             var samples = 0
             while let sample = output.copyNextSampleBuffer() { samples += sample.numSamples }
-            try expect((29...32).contains(samples), "\(samples) frames in one second")
+            try expect((32...35).contains(samples), "\(samples) frames in 1.1 seconds")
         }
         let loud = folder.appendingPathComponent("recording-sound.mp4")
         try await addSound(to: folder.appendingPathComponent("recording-avc1.mp4"), as: loud)
-        var range = try await TrimRange(duration: MediaInfo.inspectVideo(loud).seconds)
-        range.moveStart(to: 0.5)
-        range.moveEnd(to: 1.5)
+        var range = try await Slices(duration: MediaInfo.inspectVideo(loud).seconds)
+        for at in [0.2, 0.8, 2.2, 2.8] { range.snip(at: at) }
         let saved = try await CaptureFiles(beside: loud, .trimmed).trim(loud, to: range)
-        try expect(saved.info.audio && abs(saved.info.seconds - 1) < 0.1, "the sound is kept")
+        try expect(saved.info.audio && abs(saved.info.seconds - 1.2) < 0.1, "the sound is kept")
+        let heard = try await loudness(saved.file)
+        try expect(abs(heard[0] - 0.1) < 0.03 && abs(heard[1] - 0.3) < 0.03, "each slice keeps its own sound: \(heard)")
         let phone = folder.appendingPathComponent("phone.mov")
         try await movie(phone, codec: .hevc, frames: 90, turned: true)
         guard let upright = try await EditorView.open(phone, theme: .storm) as? TrimEditor else { throw Failure(label: "MOV") }
         try expect(upright.footage.pixels == Pixels(180, 320), "a turned movie")
-        let turned = try await CaptureFiles(beside: phone, .trimmed).trim(phone, to: { var cut = $0; cut.moveStart(to: 1); return cut }(upright.range))
+        let turned = try await CaptureFiles(beside: phone, .trimmed).trim(phone, to: { var cut = $0; cut.snip(at: 1); return cut }(upright.slices))
         try expect(turned.file.lastPathComponent == "phone-trimmed.mp4" && turned.info.pixels == Pixels(180, 320), "a turned MOV becomes an upright MP4")
         let tone = folder.appendingPathComponent("tone.wav")
         try {
@@ -360,10 +400,10 @@ enum Checks {
             try AVAudioFile(forWriting: tone, settings: format.settings).write(from: buffer)
         }()
         guard let sound = try await EditorView.open(tone, theme: .storm) as? TrimEditor else { throw Failure(label: "sound") }
-        sound.moveStart(to: 0.5)
-        try expect(sound.footage.pixels == nil && sound.range.whole && !sound.dirty, "sound plays and is not trimmed")
+        sound.snip(at: 0.5)
+        try expect(sound.footage.pixels == nil && sound.slices.whole && !sound.dirty, "sound plays and is not trimmed")
         for editor in [upright, sound] { editor.close() }
-        print("PASS · H.264 and HEVC cut between key frames, exact first and last frames, no hidden footage, sound kept, turned MOV, sound files, unchanged originals")
+        print("PASS · H.264 and HEVC slices cut between key frames and joined, exact first and last frames, no hidden footage, sound kept, turned MOV, sound files, unchanged originals")
     }
 
     /// A crop by keyboard and mouse, in a window that is never shown.
@@ -425,6 +465,60 @@ enum Checks {
         print("PASS · crop key, drag, fade, the kept part right way up and a second crop")
     }
 
+    /// Slices by keyboard and mouse, in a window that is never shown.
+    static func slicing(_ folder: URL) async throws {
+        guard let editor = try await EditorView.open(folder.appendingPathComponent("recording-avc1.mp4"), theme: .storm) as? TrimEditor
+        else { throw Failure(label: "editor") }
+        defer { editor.close() }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 660), styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = editor
+        editor.layoutSubtreeIfNeeded()
+        guard let stage = editor.subviews.first(where: { !($0 is NSButton) }), let strip = stage.subviews.first else { throw Failure(label: "strip") }
+        stage.layoutSubtreeIfNeeded()
+        func press(_ text: String, _ code: UInt16, at seconds: Double) throws {
+            editor.seek(seconds)
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                               characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)
+            else { throw Failure(label: "event") }
+            editor.keyDown(with: event)
+        }
+        // The strip has a margin of 12 at each end.
+        func drag(_ from: Double, _ to: [Double], nudge: CGFloat = 0) throws {
+            for (index, seconds) in ([from] + to).enumerated() {
+                let at = strip.convert(CGPoint(x: 12 + (strip.bounds.width - 24) * seconds / 3 + (index == 0 ? nudge : 0), y: 20), to: nil)
+                guard let event = NSEvent.mouseEvent(with: index == 0 ? .leftMouseDown : .leftMouseDragged, location: at, modifierFlags: [], timestamp: 0,
+                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                else { throw Failure(label: "event") }
+                if index == 0 { strip.mouseDown(with: event) } else { strip.mouseDragged(with: event) }
+            }
+        }
+        func parts(_ expected: [[Double]], _ label: String) throws {
+            let list = editor.slices.list
+            try expect(list.count == expected.count && zip(list, expected).allSatisfy { abs($0.start - $1[0]) < 0.01 && abs($0.end - $1[1]) < 0.01 },
+                       "\(label): \(list)")
+        }
+        for at in [0.5, 1, 1.5] { try press("s", 1, at: at) }
+        try parts([[0.5, 1], [1.5, 3]], "S")
+        try press("s", 1, at: 2)
+        try drag(1, [1.1, 1.2, 1.3])
+        try parts([[0.5, 1.3], [1.5, 2]], "drag an end")
+        editor.undo()
+        try parts([[0.5, 1], [1.5, 2]], "a drag is one step")
+        try drag(1, [1.8])
+        try parts([[0.5, 1.5], [1.5, 2]], "an end stops at the next slice")
+        try drag(1.5, [1.7], nudge: 2)
+        try parts([[0.5, 1.5], [1.7, 2]], "right of a seam moves the later slice")
+        try drag(2.5, [2.6])
+        try parts([[0.5, 1.5], [1.7, 2]], "elsewhere moves only the playhead")
+        try press("\u{7f}", 51, at: 0.7)
+        try parts([[1.7, 2]], "remove")
+        try press("r", 15, at: 0)
+        try expect(!editor.dirty && editor.slices.list.isEmpty, "keep everything")
+        try drag(0, [0.4])
+        try parts([[0.4, 3]], "the start of an unmarked movie")
+        print("PASS · S, remove, keep everything, dragged ends, seams and one undo step for a drag")
+    }
+
     static func render(_ folder: URL, _ output: URL?) async throws {
         let still = folder.appendingPathComponent("screenshot-2.png"), clip = folder.appendingPathComponent("recording-avc1.mp4")
         try ImageCodec.png(picture(1600, 900)).write(to: still)
@@ -437,16 +531,15 @@ enum Checks {
             markup.add(mark(.oval, CGPoint(x: 1150, y: 500), CGPoint(x: 1450, y: 760), ink: .white))
             markup.add(mark(.redact, CGPoint(x: 120, y: 90), CGPoint(x: 520, y: 180)))
             await trim.loading?.value
-            trim.moveStart(to: 0.7)
-            trim.moveEnd(to: 2.2)
-            let marks = markup.markup.marks, range = trim.range
+            for at in [0.3, 0.8, 1.2, 1.9, 2.5] { trim.snip(at: at) }
+            let marks = markup.markup.marks, slices = trim.slices
             markup.place = "12 of 340"
             trim.place = "12 of 340"
             markup.theme = theme
             trim.theme = theme
-            try expect(markup.markup.marks == marks && trim.range == range && markup.dirty, "a palette change keeps the edit")
+            try expect(markup.markup.marks == marks && trim.slices == slices && markup.dirty, "a palette change keeps the edit")
             for (name, view, size) in [("markup", markup as EditorView, CGSize(width: 1000, height: 660)),
-                                       ("trim", trim, CGSize(width: 1000, height: 660)), ("narrow", markup, EditorView.minimum)] {
+                                       ("trim", trim, CGSize(width: 1000, height: 660)), ("narrow", markup, EditorView.minimum), ("trim-narrow", trim, EditorView.minimum)] {
                 view.setFrameSize(size)
                 view.layoutSubtreeIfNeeded()
                 let buttons = view.subviews.compactMap { $0 as? NSButton }.map(\.frame)

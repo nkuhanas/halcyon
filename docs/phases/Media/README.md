@@ -1,6 +1,6 @@
 # Halcyon Media
 
-View pictures, play movies and sound, and make small changes: draw on, redact or crop a picture, or cut the start and end of a movie. **←** and **→** go through the files in the same folder, in name order. Open several files at once and they stay among those. **Edit** or **Trim** on a saved capture opens it here too.
+View pictures, play movies and sound, and make small changes: draw on, redact or crop a picture, or keep only some slices of a movie. **←** and **→** go through the files in the same folder, in name order. Open several files at once and they stay among those. **Edit** or **Trim** on a saved capture opens it here too.
 
 <img src="markup.png" width="600" alt="A synthetic screenshot with an arrow, a rectangle, an oval and a solid black redaction">
 
@@ -9,18 +9,20 @@ Save writes a copy next to the original, such as `screenshot-…-edited.png` or 
 | Picture | | Movie or sound | |
 | --- | --- | --- | --- |
 | **P** | Draw | **Space** | Play or pause. Movies start on their own |
-| **A** | Arrow | **I** / **O** | Start or end at the playhead |
+| **A** | Arrow | **S** | Start a slice, or end the one under the playhead |
 | **R** / **O** | Rectangle or oval | **,** / **.** | One frame |
 | | | **⇧←** / **⇧→** | Five seconds |
 | **X** | Redact | **R** | Keep everything again |
-| **C** | Crop: drag over the part to keep | | |
-| **1**–**6** / **W** | Color, line width | Drag | Either end, or the playhead |
-| **⌘Z** / **⇧⌘Z** | Undo, redo | **⌘S** | Save a copy |
+| **C** | Crop: drag over the part to keep | **⌫** | Remove the slice under the playhead |
+| **1**–**6** / **W** | Color, line width | Drag | An end of a slice, or the playhead |
+| **⌘Z** / **⇧⌘Z** | Undo, redo | **⌘Z** / **⇧⌘Z** | Undo, redo |
+| **⌘S** | Save a copy | **⌘S** | Save a copy |
 
 ## What a saved copy contains
 
 - **A redaction replaces the pixels** with solid black, rounded out to whole pixels. The PNG is one flat picture with no layers. The original still shows everything, so delete it if that matters.
 - **A crop leaves the rest out.** It applies when you let go, and ⌘Z brings the whole picture back. Crop again to cut closer, or draw on what is left.
+- **Slices are joined in order** into one movie, and everything between them is cut. A slice with no end runs to the next one, or to the end of the movie. With no slices, the whole movie is kept. Playback always shows the whole movie, with the cut parts dimmed on the strip.
 - **A trimmed movie is encoded again.** Copying the stream would be faster, but it has to start at an earlier key frame and only hides the footage before the cut. The size, codec and sound stay.
 - Colors are fixed, so a copy looks the same in every desktop theme.
 

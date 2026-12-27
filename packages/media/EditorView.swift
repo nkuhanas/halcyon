@@ -168,7 +168,7 @@ package class EditorView: NSView {
             onStep?(event.keyCode == 124)
             return
         }
-        let key = event.keyCode == 49 ? "Space" : event.charactersIgnoringModifiers?.uppercased()
+        let key = event.keyCode == 49 ? "Space" : event.keyCode == 51 ? "⌫" : event.charactersIgnoringModifiers?.uppercased()
         guard plain, let (item, _) = controls.first(where: { $0.0.key == key && !$0.0.key.isEmpty }),
               item.enabled(), !saving else { super.keyDown(with: event); return }
         item.action()
