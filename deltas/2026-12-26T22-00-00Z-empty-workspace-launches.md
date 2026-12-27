@@ -2,6 +2,7 @@
 
 - **Status:** applied
 - **Owner decision:** 2026-12-26. The owner reported that browser launch chords "just often" fail on empty workspaces, and sometimes the file and terminal chords. The owner has not reviewed this remedy
+- **Authority:** the owner's report. The remedy is an agent's
 - **Base revision:** acf1c1b
 - **What:**
   - Every app launch chord follows the rule that only the terminal, file and `hal` chords had. It opens on the selected workspace unless another app comes forward after the key

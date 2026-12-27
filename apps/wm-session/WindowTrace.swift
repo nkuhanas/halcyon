@@ -44,6 +44,15 @@ package struct ReceiverTrace: Codable, Sendable, Equatable {
     package init(at: Int64, slot: Int, way: Way) { (self.at, self.slot, self.way) = (at, slot, way) }
 }
 
+/// What the stream in front waited on, each time that changed. No `wait` means it was picked up.
+package struct StreamTrace: Codable, Sendable, Equatable {
+    package let at: Int64
+    package let pid: Int32
+    package let wait: LaunchCounts.StreamWait?
+
+    package init(at: Int64, pid: Int32, wait: LaunchCounts.StreamWait?) { (self.at, self.pid, self.wait) = (at, pid, wait) }
+}
+
 /// The longer history that does not fit the worker's 4 KB status packet.
 package struct WindowTrace: Codable, Sendable, Equatable {
     package var commands: [CommandTrace] = []
@@ -52,6 +61,7 @@ package struct WindowTrace: Codable, Sendable, Equatable {
     package var sheets: [SheetTrace] = []
     /// Optional, so an older trace still opens.
     package var receiver: [ReceiverTrace]?
+    package var stream: [StreamTrace]?
     package init() {}
 
     package static func url(beside homes: URL) -> URL {
@@ -142,6 +152,14 @@ extension Executor {
     func received(_ slot: Int, _ way: ReceiverTrace.Way) {
         let entry = ReceiverTrace(at: Int64(Date().timeIntervalSince1970 * 1000), slot: slot, way: way)
         trace.receiver = ((trace.receiver ?? []) + [entry]).suffix(32)
+        traces?.submit(trace)
+    }
+
+    func waits(_ wait: LaunchCounts.StreamWait?) {
+        launches.stream = wait
+        guard let pid = foreground, trace.stream?.last.map({ $0.pid == pid && $0.wait == wait }) != true else { return }
+        let entry = StreamTrace(at: Int64(Date().timeIntervalSince1970 * 1000), pid: pid, wait: wait)
+        trace.stream = ((trace.stream ?? []) + [entry]).suffix(32)
         traces?.submit(trace)
     }
 

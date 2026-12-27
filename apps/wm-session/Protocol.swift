@@ -33,9 +33,10 @@ package struct LaunchCounts: Codable, Sendable, Equatable {
     package enum Withheld: String, Sendable, Codable {
         case previousLaunch, destination, focus, expired, superseded, stream, unavailable, closing
     }
-    /// Why the stream in front last had no workspace. Nil once it gets one.
+    /// Why the stream in front was last not picked up. Nil once it has a workspace and the focus.
+    /// `unfocused`: it has a workspace, but no window the WM placed reports the focus.
     package enum StreamWait: String, Sendable, Codable {
-        case launch, occupied, unmatched
+        case launch, occupied, unmatched, unfocused
     }
     package var stream: StreamWait?
     package var lastWithheld: Withheld?

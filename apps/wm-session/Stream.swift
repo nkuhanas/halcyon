@@ -50,7 +50,7 @@ extension Executor {
         let placed = frames.windows.values.contains { $0.life.pid == foreground }
         guard sequence == intent, departures.pending.isEmpty, launching == nil, arrival == nil,
               NSEvent.pressedMouseButtons == 0 else {
-            if !placed, launching != nil || arrival != nil { launches.stream = .launch }
+            if !placed, launching != nil || arrival != nil { waits(.launch) }
             streamFit.reset()
             return nil
         }
@@ -59,12 +59,13 @@ extension Executor {
         if !placed {
             streamFit.reset()
             let bound = bindStream(frames, tx, sequence)
-            launches.stream = bound != nil ? nil : tree?.members.isEmpty == false ? .occupied : .unmatched
+            waits(bound != nil ? .unfocused : tree?.members.isEmpty == false ? .occupied : .unmatched)
             return bound
         }
-        launches.stream = nil
+        let focused = front(frames)
+        waits(focused == nil ? .unfocused : nil)
         // Focus on a stream shown on another display selects its workspace, as for any window.
-        if Clock.now >= focusShieldUntil, let item = front(frames), item.isStream,
+        if Clock.now >= focusShieldUntil, let item = focused, item.isStream,
            tx.desk.selection != item.id, tx.desk.exposed(item.id) {
             streamFit.reset()
             guard try tx.notice(item.id, current: { sequence == self.intent }) else { return nil }
