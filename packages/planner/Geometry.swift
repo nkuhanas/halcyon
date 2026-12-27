@@ -66,8 +66,10 @@ package struct PixelRect: Equatable, Sendable, Codable {
         let dy = y * 2 + height - y2
         return dx * dx + dy * dy
     }
+    /// The new half when no pointer chooses one: across the longer side, so repeated splits stay usable.
+    var longSide: Side { width >= height ? .right : .down }
     func side(at p: PointerSample) -> Side {
-        if width >= height { return 2 * (p.x - x) < width ? .left : .right }
+        if longSide == .right { return 2 * (p.x - x) < width ? .left : .right }
         return 2 * (p.y - y) < height ? .up : .down
     }
     func split(_ axis: Axis, _ ratio: Fraction, _ gap: Int, _ a: Minimum, _ b: Minimum, pinned: Int? = nil)

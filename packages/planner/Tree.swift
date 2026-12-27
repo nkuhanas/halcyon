@@ -278,7 +278,11 @@ package struct WorkspaceTree: Equatable, Sendable {
                 return false
             }
             let anchor = history.compactMap { index[$0] }.first ?? leaves.first.flatMap { index[$0.id] }
-            let point = anchor.map { RestorePoint(sibling: $0, axis: .horizontal, share: policy.share, low: false) }
+            let point = anchor.map { key in
+                var side = Side.right
+                if case .leaf(let tile) = nodes[key], let frame = bounds[tile.id] { side = frame.longSide }
+                return RestorePoint(sibling: key, axis: side.axis, share: policy.share, low: side.low)
+            }
             try attach(w, at: point, policy: policy)
             return f.restore != nil || point != nil
         }
@@ -385,7 +389,7 @@ extension WorkspaceTree {
         let side: Side
         if let direction = p.direction { side = direction }
         else if let pointer { side = frame.side(at: pointer) }
-        else { side = .right; notes.append(.noPointer) }
+        else { side = frame.longSide; notes.append(.noPointer) }
 
         // Never borrow pixels from an unrelated branch to force an insertion.
         let needed = try tile.minimum.joined(with: w.minimum, on: side.axis, gap: policy.gap)

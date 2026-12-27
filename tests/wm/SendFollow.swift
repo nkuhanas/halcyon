@@ -33,7 +33,36 @@ private struct SendDesk {
     }
 }
 
+// The pointer stays on the source display, so it cannot choose a side. Each send still splits the longer one.
+private func checkRepeatedSends() throws {
+    let rig = try Rig(), base = try SendDesk()
+    let windows = (31...34).map { rig.window($0) }
+    let desk = try OwnerDesk(session: rig.session, screens: [base.laptop, base.panel], visible: [4, 12], selected: 4,
+                             adopting: windows.enumerated().map { Resident($1, slot: $0 == 0 ? 12 : 4, frame: $0 == 0 ? base.panel.work : base.laptop.work) },
+                             focused: windows[1])
+    let sink = Simulation()
+    for (n, w) in windows.enumerated() { sink.frames[w] = n == 0 ? base.panel.work : base.laptop.work }
+    let tx = Transactions(desk, sink)
+    try tx.apply(.acquire)
+    for w in windows.dropFirst() { try tx.apply(.owner(OwnerIntent(.send(12), target: w))) }
+    let area = base.panel.work
+    for w in windows {
+        guard let frame = sink.frames[w] else { fatalError("a sent window has no frame") }
+        check(tx.desk.home(w) == Slot.id(12) && frame.width * 5 > area.width && frame.height * 5 > area.height)
+    }
+    // A window that arrived floating has no tile to return to, and joins the same way.
+    let loose = rig.window(36)
+    sink.frames[loose] = Rect(area.x + 40, area.y + 40, 600, 400)
+    try tx.apply(.owner(OwnerIntent(.workspace(12))))
+    try tx.apply(.arrived(loose, 12, Placement(), floating: true))
+    try tx.apply(.owner(OwnerIntent(.float, target: loose)))
+    for w in windows + [loose] {
+        check(sink.frames[w].map { $0.width * 5 > area.width && $0.height * 5 > area.height } == true)
+    }
+}
+
 func checkSendFollow() throws {
+    try checkRepeatedSends()
     for phase in 0...5 {
         for last in [4, 3, 12] {
             let r = try SendDesk()

@@ -119,6 +119,8 @@ func checkInsertion() throws {
     try rejects(.refused(.staleAnchor)) { _ = try insert(win(999).id, [b.id], true) }
     let oldPointer = PointerSample(450, 200, on: screen(99).id, at: 1)
     try require(try insert(b.id, [], point: oldPointer).notes == [.noPointer], "retired pointer")
+    // b is 600 by 960. Without a pointer the longer side splits.
+    try require(try insert(b.id, [], point: oldPointer).side == .down, "a tall tile splits top and bottom")
     try require(try insert(b.id, [], direction: .left).side == .left, "explicit override")
     let distant = PointerSample(0, -100, on: panel.id, at: 1)
     let tie = try insert(nil, [], point: distant)
