@@ -54,10 +54,16 @@ install)
     plist "$daemon_label" halcyond.log "$bin/halcyond" serve > "$agents/$daemon_label.plist"
     plist "$tmux_label" tmux.log "$(command -v tmux)" -L halcyon -f "$conf" -D > "$agents/$tmux_label.plist"
     plutil -lint "$agents/$daemon_label.plist" "$agents/$tmux_label.plist" >/dev/null
-    if loaded "$daemon_label"; then launchctl kickstart -k "$domain/$daemon_label"; else launchctl bootstrap "$domain" "$agents/$daemon_label.plist"; fi
+    # launchd pins a loaded service to its program's signature and kills any other build, so the service is loaded again.
+    if loaded "$daemon_label"; then
+        launchctl bootout "$domain/$daemon_label" || true
+        for _ in $(seq 100); do loaded "$daemon_label" || break; sleep 0.1; done
+    fi
+    launchctl bootstrap "$domain" "$agents/$daemon_label.plist"
     loaded "$tmux_label" || launchctl bootstrap "$domain" "$agents/$tmux_label.plist"
     for _ in $(seq 50); do "$bin/halcyon" status >/dev/null 2>&1 && break; sleep 0.1; done
     echo "installed $version"
+    "$bin/halcyon" status >/dev/null || { echo "halcyond did not start; see launchctl print $domain/$daemon_label" >&2; exit 1; }
     "$bin/halcyon" status | head -3
     # Keep the three newest versions.
     ls -1t "$lib" | grep -v '^current$' | grep -v '^\.' | tail -n +4 | while read -r old; do rm -rf "${lib:?}/$old"; done
