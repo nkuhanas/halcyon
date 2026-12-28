@@ -63,5 +63,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Splits without a pointer follow the tile's shape](2026-12-27T04-30-00Z-split-longer-side.md) | `caba7eb` | Windows sent to another display no longer pile up as thin columns |
 | [Crop pictures in Halcyon Media](2026-12-27T05-30-00Z-media-crop.md) | `ad1a97e` | Drag over the part to keep, with undo |
 | [Keep several slices of a movie](2026-12-27T07-00-00Z-media-slices.md) | `b2dbea7` | **S** starts and ends slices, and Save joins them |
+| [Move a window into the tile it heads for](2026-12-28T15-00-00Z-directional-moves.md) | `9172792` | A move splits the next tile instead of swapping with it |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

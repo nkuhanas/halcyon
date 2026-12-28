@@ -4,7 +4,7 @@ import WindowPlanner
 func checkAdversarial() throws {
     let p = screen()
     let s = screen(2, builtIn: false, main: false, model: "S")
-    let w = win(1), x = win(2), y = win(3)
+    let w = win(1), x = win(2)
     let seed = WorkspaceTree(space: Space(nine, .owner), root: 1,
         nodes: [1: .branch(.horizontal, .half, 2, 3), 2: .leaf(w), 3: .leaf(x)], history: [x.id, w.id])
     var state = try LayoutState(session: session, epoch: 1, policy: .init(), panels: [p, s],
@@ -60,8 +60,7 @@ func checkAdversarial() throws {
     let moved = swap.next.trees[nine]!
     try require(original.selected == wide.id && moved.selected == wide.id && moved.history.isEmpty,
                 "default selection followed the vacated position")
-    try require(swap.changes.count == 2 && moved.bounds[bystander.id] == original.bounds[bystander.id]
-                && moved.bounds[y.id] == original.bounds[y.id] && moved.bounds[x.id] == original.bounds[wide.id],
+    try require(swap.changes.count == 3 && moved.bounds[bystander.id] == original.bounds[bystander.id],
                 "relaxed minimum shifted unrelated frames")
 
     var restored = swap.next

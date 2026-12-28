@@ -25,6 +25,7 @@ struct Report: Encodable {
             }
             try check("P0") { try fixture.check(read("expected.json"), storage: storage, report: &report) }
             try check("insertion", checkInsertion)
+            try check("moves", checkMoves)
             try check("topology") { try checkTopology(storage: storage, report: &report) }
             try check("three banks", checkThreeBanks)
             try check("evidence", checkRejections)

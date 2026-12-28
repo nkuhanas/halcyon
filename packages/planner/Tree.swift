@@ -438,12 +438,51 @@ extension WorkspaceTree {
         return best
     }
 
+    /// Leave the old place, which closes, then split the tile that was next to it.
+    private mutating func relocate(_ w: ManagedWindow, toward side: Side, beside other: ManagedWindow, policy: LayoutPolicy)
+        throws(PlanError)
+    {
+        guard let old = bounds[w.id] else { throw .needsEvidence(.geometry) }
+        _ = try detachTile(w, policy: policy)
+        _ = try layout(on: lastPanel, policy: policy)
+        guard let key = index[other.id], let frame = bounds[other.id] else { throw .needsEvidence(.geometry) }
+        let axis = frame.longSide.axis
+        let low: Bool
+        if axis != side.axis {
+            // Stay level with the old place.
+            low = axis == .horizontal ? 2 * old.x + old.width < 2 * frame.x + frame.width
+                                      : 2 * old.y + old.height < 2 * frame.y + frame.height
+        } else {
+            // Enter at the near edge. A tile that grew over the old place is passed instead.
+            let outside = switch side {
+            case .right: old.x + old.width <= frame.x
+            case .left: frame.x + frame.width <= old.x
+            case .down: old.y + old.height <= frame.y
+            case .up: frame.y + frame.height <= old.y
+            }
+            low = side.low != outside
+        }
+        guard frame.fits(try other.minimum.joined(with: w.minimum, on: axis, gap: policy.gap)) else { throw .refused(.infeasible) }
+        try attach(w, at: RestorePoint(sibling: key, axis: axis, share: policy.share, low: low), policy: policy)
+        _ = try layout(on: lastPanel, policy: policy)
+    }
+
+    /// The tiles that changed, or nil when the whole workspace was laid out again.
     mutating func directional(_ w: ManagedWindow, _ side: Side, move: Bool, policy: LayoutPolicy)
-        throws(PlanError) -> [ManagedWindow]
+        throws(PlanError) -> [ManagedWindow]?
     {
         guard mask == nil else { throw .refused(.masked) }
         let other = try neighbor(of: w, toward: side)
         if move {
+            // Two halves of one split trade places. So do tiles too small to split.
+            if let a = index[w.id], let b = index[other.id], parent[a] != parent[b] {
+                var next = self
+                do {
+                    try next.relocate(w, toward: side, beside: other, policy: policy)
+                    self = next
+                    return nil
+                } catch .refused(.infeasible) {}
+            }
             guard let a = index[w.id], let b = index[other.id],
                 let first = bounds[w.id], let second = bounds[other.id],
                 first.fits(other.minimum), second.fits(w.minimum),
