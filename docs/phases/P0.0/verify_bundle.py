@@ -41,7 +41,7 @@ def check_documents():
             if target.startswith("https://"):
                 continue
             name, _, anchor = target.partition("#")
-            linked = (doc.parent / name).resolve()
+            linked = (doc.parent / name).resolve() if name else doc
             require(linked.is_relative_to(ROOT) and linked.is_file(),
                     f"Broken link in {doc.name}: {target}")
             if anchor:

@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lab"))
@@ -19,10 +20,27 @@ EVIDENCE = PHASE / "evidence"
 
 REV = "97f47e4eea46ea464454a1b06d1cbeb2267f2162"
 DRAFT = "23d9a9a2892327d99f9b9fcbabb8361623c2dcafb189642cf0ff9e52d11c4806"
+# These documents moved on after the gate. The record is checked as this commit sealed it.
+SEALED = "867219a"
+LIVING = {
+    "SPEC.md",
+    "docs/deltas/HAL-DELTA-0001.md",
+    "docs/phases/G0.T/04-delta-register.md",
+    "docs/phases/G0.T/README.md",
+    "docs/phases/G0.T/disposition.md",
+    "docs/phases/G0.T/verify.py",
+}
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def sealed(name):
+    if name not in LIVING:
+        return digest(ROOT / name)
+    show = subprocess.run(["git", "show", f"{SEALED}:{name}"], cwd=ROOT, capture_output=True, check=True)
+    return hashlib.sha256(show.stdout).hexdigest()
 
 
 def manifest():
@@ -43,7 +61,7 @@ def manifest():
             "docs/deltas/HAL-DELTA-0001.md",
         )
     ]
-    return "".join(f"{digest(p)}  {p.relative_to(ROOT)}\n" for p in sorted(paths))
+    return "".join(f"{sealed(str(p.relative_to(ROOT)))}  {p.relative_to(ROOT)}\n" for p in sorted(paths))
 
 
 def rows(path, pattern):
@@ -82,7 +100,7 @@ def documents():
         PHASE / "lab/README.md",
         ROOT / "SPEC.md",
         adr,
-        ROOT / "docs/deltas/HAL-DELTA-0001.md",
+        ROOT / "deltas/HAL-DELTA-0001.md",
     ]:
         width = None
         for n, line in enumerate(path.read_text().splitlines(), 1):

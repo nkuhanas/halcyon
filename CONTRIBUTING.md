@@ -8,6 +8,8 @@ For a change to an accepted contract, document the [delta](deltas/TEMPLATE.md) a
 
 ## Verification
 
+Run `tools/verify.sh` for every offline check at once. It takes 20 to 25 minutes, goes on after a failure, and names the output of each failed check. The scripts below run one part.
+
 For an in-house replacement or a performance change, update the [replacement ledger](docs/performance/README.md). Preserve the old revision and workload, include CPU for helper processes where available, and report regressions and unavailable evidence alongside wins. Never infer whole-system energy from process counters. Keep raw activity, process identities and diagnostics local.
 
 For [Power, Clipboard and System](docs/phases/Services/README.md), run `tools/verify-services.sh`, the bar, input and WM suites, and `tools/verify-offline.sh`. The default checks use a unique pasteboard, local socket pairs and injected policy drivers. Never exercise a real file chooser, change sleep policy, restore a VPN, send a restart event or grant clipboard access in a headless check.

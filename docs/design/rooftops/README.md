@@ -41,6 +41,6 @@ These SVGs are design references. They contain original drawings with schematic 
 
 ## Verification
 
-Run `tools/verify-ui.sh`, `tools/verify-bar.sh`, `tools/verify-capture.sh` and `tools/verify-wm.sh` for the installed components. Run `tools/verify-shadow.sh` for the preview and independent historical checks. The bar verifier checks [previous images](historical.sha256) separately from [current render hashes](bar.sha256) on the reference OS. Compare pixels on OS or font changes before updating a reference. Never overwrite an earlier phase's evidence.
+Run `tools/verify-ui.sh`, `tools/verify-bar.sh`, `tools/verify-capture.sh` and `tools/verify-wm.sh` for the installed components. Run `tools/verify-shadow.sh` for the preview and independent historical checks. The bar verifier checks [previous images](historical.sha256) separately from [current render hashes](bar.sha256) on the reference OS. macOS draws four panels for the displays that are connected. Those hashes are from a Retina display, and [a second set](bar-1x.sha256) covers a Mac without one. Compare pixels on OS or font changes before updating a reference. Never overwrite an earlier phase's evidence.
 
 For a visible check, move rapidly between the four modes, reverse direction, wrap at each end and press Esc. Only one diamond should move. Check the Appearance panel and RAM review without ending a process. A keyboard or pointer selection must remain obvious with motion disabled. These owner checks are independent of offscreen render parity.

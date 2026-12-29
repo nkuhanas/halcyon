@@ -53,10 +53,10 @@ func verifyScenario(_ scenario: Scenario, trace: Bool = false) throws {
         if tick == 1 || tick == 4 || tick == 5 { witness.insert(scene.lease.widget ?? "") }
         if active, tick >= 5 {
             let share = scenario == .success && tick >= 22 ? "3/5" : "1/2"
-            try check(scene.displays[1].tree == "H 1/2 (#11, V \(share) (#12, #13))", "agent tree \(tick)")
+            try check(scene.displays[1].tree == "H 1/2 (V \(share) (#12, #13), #11)", "agent tree \(tick)")
             let qWindows = demo.readback.windows.filter { $0.space == q && $0.visibility == .visible }
             try check(qWindows.count == 3 && qWindows.first?.id.id.generation == 11
-                        && qWindows.first?.frame == SimFrame(x: -1588, y: 46, width: 782, height: 942),
+                        && qWindows.first?.frame == SimFrame(x: -794, y: 46, width: 782, height: 942),
                       "agent target geometry")
         }
         if !active {

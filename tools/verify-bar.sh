@@ -40,7 +40,14 @@ for mode in debug release; do
     test "$("$bin/halcyon-bar-check" --read-theme -theme retired)" = poimandres-storm
     "$bin/halcyon-bar-check" --render "$scratch/$mode"
     "$bin/halcyon-bar-check" --memory-images "$scratch/$mode"
-    (cd "$scratch/$mode" && shasum -a 256 -c "$references/bar.sha256")
+    # macOS draws these four panels for the displays that are connected, so each kind has its references.
+    panels='(themes|memory|confirm|activity-menu)\.png$'
+    if [[ "$(sips -g pixelWidth "$scratch/$mode/memory.png" | awk 'END { print $2 }')" == 446 ]]; then
+        { grep -vE "$panels" "$references/bar.sha256"; cat "$references/bar-1x.sha256"; } > "$scratch/references"
+    else
+        cp "$references/bar.sha256" "$scratch/references"
+    fi
+    (cd "$scratch/$mode" && shasum -a 256 -c "$scratch/references")
     for f in themes power clip memory confirm built-in external activity-menu launcher; do
         for theme in ivory catppuccin-mocha; do
             if cmp -s "$scratch/$mode/$f.png" "$scratch/$mode/$theme/$f.png"; then exit 1; fi

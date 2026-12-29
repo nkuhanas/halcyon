@@ -57,12 +57,13 @@ extension DesktopSession {
     }
 
     mutating func arrange() throws {
-        guard let tree = state.trees[Fixture.agent], let first = tree.leaves.first else {
+        guard let tree = state.trees[Fixture.agent], let last = tree.leaves.last else {
             throw DesktopFault.noGrant
         }
-        let editor = Fixture.window(11)
-        let side: Side = first == editor ? .right : .left
-        let job = try queue(.move(editor, Fixture.agent, side))
+        // The editor gets a side of its own, so a later resize of the other two can overlap its model edit.
+        let window = Fixture.window(13)
+        let side: Side = last == window ? .left : .right
+        let job = try queue(.move(window, Fixture.agent, side))
         try issue(job)
     }
 
