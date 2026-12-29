@@ -99,7 +99,8 @@ package struct Home {
     /// `deltas` starts on the scope's deltas.
     package init(machines: [String], own: Int = 0, directory: String, scope: String? = nil, only: Bool = false, deltas: Bool = false) {
         (self.machines, self.own, self.directory, self.only) = (machines, own, directory, only ? scope : nil)
-        focus = scope != nil ? .items : .scopes
+        // Another machine's screen was already chosen on this row.
+        focus = scope != nil ? .items : own == 0 && machines.count > 1 ? .machines : .scopes
         chosen[.scopes] = scope
         if deltas, let scope { list(scope) }
     }

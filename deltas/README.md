@@ -71,5 +71,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Take windows an app draws from its own helper](2026-12-29T06-45-00Z-helper-windows.md) | `94c8ebe` | Steam's windows tile |
 | [Give the relayed program its terminal](2026-12-29T07-20-00Z-relay-terminal.md) | `efcb744` | `hal` windows to other machines follow every resize |
 | [The close chord quits Steam](2026-12-29T07-25-00Z-close-quits-steam.md) | `1393476` | The WM's one exception to never quitting an app |
+| [`hal` starts on the machines](2026-12-29T08-30-00Z-hal-starts-on-machines.md) | `25ba96f` | The cursor starts on the row of machines |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

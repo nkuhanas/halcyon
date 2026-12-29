@@ -321,6 +321,11 @@ func homeChecks() throws {
         let lines = plain(home.draw(width: width, height: height))
         try require(lines.count == height && lines.allSatisfy { $0.count == width }, "every line fills \(width) by \(height)")
     }
+    // It starts on the machines, unless there is only this one.
+    try require(chosen() == ["mac"], "starts on the machines: \(chosen())")
+    var single = Home(machines: ["mac"], directory: "/")
+    single.update(state)
+    try require(chosenRows(single).first?.hasPrefix("site") == true, "one machine starts on its scopes")
     // Another machine: only Enter connects. Nothing of this machine shows beside it.
     try require(type("\u{1b}[A\u{1b}[C") == nil && chosen() == ["box"] && screen().contains("Enter opens box") && !screen().contains("site"), "another machine")
     try require(type("\r") == .machine("box"), "Enter opens another machine")
