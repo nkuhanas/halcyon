@@ -13,4 +13,5 @@
   - A new connection returns to the scope the window showed, not always to the same tab
   - An outage longer than those times now ends a connection that SSH alone might have kept
 - **Evidence:** offline checks on macOS and Linux. Over a real connection to a machine with a key-only alias: after 11 seconds of silence the warning showed, and it went away when the answers came back. After 30 seconds, and again when SSH was ended, `hal` connected by itself and showed the same scope. Not tried: a machine that needs Touch ID, a real network outage, and sleep
+- **Correction:** 2026-12-29. The owner reported connections that were dropped while they worked, also while typing. When keys or mouse movement reached the other relay in one piece with a question, it kept the rest until its tab showed something, read nothing more and did not answer. It now handles the rest at once. Silence is counted from the first question without an answer, no longer from the last output, and `logs/connections.log` records why a connection was given up. A check covers both orders of keys and question
 - **Rollback:** revert this change and reinstall `hal` on each machine

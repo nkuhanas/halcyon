@@ -29,7 +29,10 @@ package final class Relay: Sendable {
 
     /// The status when a connection that worked stopped working. No program ends with it.
     package static let lost: Int32 = -1
-    /// Seconds between questions to the other machine, without an answer until a line says so, and until this gives up.
+    /// The same, when SSH still ran but nothing answered.
+    package static let silent: Int32 = -2
+    /// Seconds between questions to the other machine, and from the first one without an answer until a line says so and
+    /// until this gives up.
     package struct Patience: Sendable {
         let ask, warn, end: Double
         package init(ask: Double = 5, warn: Double = 8, end: Double = 30) { (self.ask, self.warn, self.end) = (ask, warn, end) }
@@ -138,7 +141,7 @@ package final class Relay: Sendable {
     private func loop(_ side: Side) -> Int32 {
         let asks = if case .mac = side { true } else { false }
         // Nothing is asked before the other relay says it is there: until then SSH itself may be reading what is typed.
-        var answers = false, heard = 0.0, asked = 0.0, warned = 0, gaveUp = false, wrote = 0.0
+        var answers = false, unanswered: Double?, asked = 0.0, warned = 0, gaveUp = false, wrote = 0.0
         if !asks { put([Paste.answer]) }
         var typed = Data(), waiting = Data(), reader = Paste.Reader(), held: (key: Data, since: Double)?, turn = 0, status: Int32?, reading = true
         var buffer = [UInt8](repeating: 0, count: 65_536)
@@ -150,12 +153,14 @@ package final class Relay: Sendable {
             let left = held.map { max(0, limit - (ProcessInfo.processInfo.systemUptime - $0.since)) }
             let check = warned != 0 ? min(1, patience.ask) : max(0, patience.ask - (ProcessInfo.processInfo.systemUptime - asked))
             let wait = [left, asks && answers ? check : nil].compactMap { $0 }.min()
-            _ = poll(&polls, 3, status != nil ? 20 : wait.map { Int32($0 * 1000) + 1 } ?? -1)
+            // Nothing announces what is already read: the rest of a piece that held keys and a question.
+            let ready = held == nil && typed.isEmpty && !waiting.isEmpty
+            _ = poll(&polls, 3, ready ? 0 : status != nil ? 20 : wait.map { Int32($0 * 1000) + 1 } ?? -1)
 
             let count = read(master, &buffer, buffer.count), time = ProcessInfo.processInfo.systemUptime
             if count > 0 {
                 put(buffer[..<count])
-                (heard, wrote) = (time, time)
+                (unanswered, wrote) = (nil, time)
                 if asks, !answers, buffer[..<count].contains(Paste.answer) { answers = true }
                 if warned != 0 { warned = 0; redraw() }
             } else if let status {
@@ -164,12 +169,12 @@ package final class Relay: Sendable {
                 return answers && status == 255 ? Self.lost : status
             }
             if asks, answers, status == nil {
-                let silent = time - heard
-                if held != nil { heard = time } else if silent >= patience.end { gaveUp = true } else if silent >= patience.warn {
+                let silent = unanswered.map { time - $0 } ?? 0
+                if silent >= patience.end { gaveUp = true } else if silent >= patience.warn {
                     let left = Int((patience.end - silent).rounded(.up))
                     if left != warned { warned = left; warn(left) }
                 }
-                if typed.isEmpty, held == nil, time - asked >= patience.ask { (typed, asked) = (Paste.ping, time) }
+                if typed.isEmpty, held == nil, time - asked >= patience.ask { (typed, asked, unanswered) = (Paste.ping, time, unanswered ?? time) }
             }
             if polls[1].revents != 0 { while read(wake.read, &buffer, buffer.count) > 0 {} }
             for event in events.withLock({ queue in defer { queue = [] }; return queue }) {
@@ -192,7 +197,7 @@ package final class Relay: Sendable {
             // Closing its terminal, which comes next, hangs up on SSH.
             if gaveUp {
                 events.withLock { _ in finished.store(true, ordering: .relaxed) }
-                return Self.lost
+                return Self.silent
             }
             if held == nil, typed.isEmpty, !waiting.isEmpty {
                 turn += 1
@@ -214,7 +219,7 @@ package final class Relay: Sendable {
             if !typed.isEmpty {
                 let count = typed.withUnsafeBytes { write(master, $0.baseAddress, $0.count) }
                 // A large image can keep the answer waiting.
-                if count > 0 { typed = typed.dropFirst(count); if count > 1024 { heard = ProcessInfo.processInfo.systemUptime } }
+                if count > 0 { typed = typed.dropFirst(count); if count > 1024, unanswered != nil { unanswered = ProcessInfo.processInfo.systemUptime } }
             }
         }
     }

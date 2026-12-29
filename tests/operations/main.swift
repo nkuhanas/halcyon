@@ -1147,11 +1147,27 @@ func pasteChecks(_ root: URL) throws {
         return (status.withLock { $0 }, text())
     }
     let silent = try relayed(["/bin/sh", "-c", "stty raw -echo; printf '\\0'; sleep 30"])
-    try require(silent.status == Relay.lost && silent.text.contains("No answer. Giving up in"), "a silent connection: \(silent)")
+    try require(silent.status == Relay.silent && silent.text.contains("No answer. Giving up in"), "a silent connection: \(silent)")
     let left = try relayed(["/bin/sh", "-c", "stty raw -echo; printf '\\0'; sleep 30"], "\u{3}", 60)
-    try require(left.status == Relay.lost, "Ctrl+C leaves a silent connection: \(left)")
+    try require(left.status == Relay.silent, "Ctrl+C leaves a silent connection: \(left)")
     try require(try relayed(["/bin/sh", "-c", "printf '\\0'; exit 255"]).status == Relay.lost, "SSH gives up on a connection that worked")
     try require(try relayed(["/bin/sh", "-c", "exit 255"]).status == 255, "SSH never connected")
+    // Keys that arrive in one piece with a question leave neither waiting, though the program shows nothing.
+    for piece in [Data("k".utf8) + Paste.ping, Paste.ping + Data("k".utf8)] {
+        var keys: [Int32] = [-1, -1], out: [Int32] = [-1, -1]
+        try require(pipe(&keys) == 0 && pipe(&out) == 0, "pipes")
+        defer { for fd in keys + out { close(fd) } }
+        let ended = Mutex<Int32?>(nil)
+        try Relay.start(["/bin/sh", "-c", "stty raw -echo; sleep 1.5; head -c 1 >/dev/null; sleep 1; exit 6"], input: keys[0], output: out[1],
+                        side: .other { _, done in done(nil) }) { code in ended.withLock { $0 = code } }
+        usleep(1_200_000)
+        _ = piece.withUnsafeBytes { write(keys[1], $0.baseAddress, $0.count) }
+        usleep(700_000)
+        var answers = [UInt8](repeating: 1, count: 64)
+        let count = read(out[0], &answers, answers.count)
+        try require(count == 2 && answers.prefix(2) == [0, 0], "a greeting and an answer: \(answers.prefix(max(0, count)))")
+        try wait("the program to get its key", 8) { ended.withLock { $0 } == 6 }
+    }
     let quiet = try relayed([Bundle.main.executablePath ?? "", "fake-other"])
     try require(quiet.status == 3 && !quiet.text.contains("No answer"), "the other relay answers for a quiet program: \(quiet)")
 }

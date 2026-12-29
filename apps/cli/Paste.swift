@@ -36,8 +36,10 @@ func connect(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fle
             DispatchQueue.global().async { done(Paste.frame(key: key, image: image)) }
         }
     })
-    if status == Relay.lost || status == 255 { Terminal.write(Terminal.restored) }
-    return status
+    if [Relay.lost, Relay.silent, 255].contains(status) { Terminal.write(Terminal.restored) }
+    if status == Relay.lost { record("lost \(host): SSH ended", in: "connections.log", machine) }
+    if status == Relay.silent { record("lost \(host): SSH still ran, but nothing answered", in: "connections.log", machine) }
+    return status == Relay.silent ? Relay.lost : status
     #else
     return try Terminal.run(command)
     #endif
@@ -70,9 +72,11 @@ private func receive(_ image: Data, _ link: String, _ machine: ScopeMachine, hom
 }
 
 /// The key still reaches the agent, which says it has no image. This says why.
-private func note(_ reason: String, _ machine: ScopeMachine) {
-    let log = machine.settings.appending(path: "logs/paste.log")
-    let line = Data("\(Date().ISO8601Format()) image not pasted: \(reason)\n".utf8)
+private func note(_ reason: String, _ machine: ScopeMachine) { record("image not pasted: \(reason)", in: "paste.log", machine) }
+
+private func record(_ text: String, in name: String, _ machine: ScopeMachine) {
+    let log = machine.settings.appending(path: "logs/\(name)")
+    let line = Data("\(Date().ISO8601Format()) \(text)\n".utf8)
     if let file = try? FileHandle(forWritingTo: log) { file.seekToEndOfFile(); file.write(line); try? file.close() }
     else {
         try? FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
