@@ -313,7 +313,7 @@ extension Executor {
             guard sequence == intent, Clock.now < until else { break }
             lastDiscovery = pid
             guard let application = NSRunningApplication(processIdentifier: pid),
-                  application.activationPolicy == .regular, !application.isHidden,
+                  WindowOwner.accepts(application), !application.isHidden,
                   let life = try? Lifetime(pid) else { continue }
             guard let list = try? NativeWindow.inventory(life, checking: check) else {
                 discovery.readMisses += 1
@@ -331,6 +331,8 @@ extension Executor {
                         deferCandidate(row, epoch: epoch)
                         continue
                     }
+                    // A helper can draw its menus as windows too, and a menu must not take a tile.
+                    guard application.activationPolicy == .regular || item.isMain else { continue }
                     additions.append(item)
                 } catch WMFailure.ambiguous { discovery.ambiguousReads += 1 }
                 catch WMFailure.unsupported { continue }

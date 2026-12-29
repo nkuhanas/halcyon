@@ -68,5 +68,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Send a pasted image over the connection already open](2026-12-29T01-30-00Z-paste-same-connection.md) | `9ffcdf8` | Images need no connection or Touch ID of their own |
 | [Turn the laptop screen off with a chord](2026-12-29T03-00-00Z-laptop-screen.md) | `2756216` | The `toggleLaptopScreen` action and one private display call |
 | [Turn a stacked pair when a window moves sideways](2026-12-29T03-30-00Z-turn-a-pair.md) | `2756216` | A move with nothing on that side turns the shared split |
+| [Take windows an app draws from its own helper](2026-12-29T06-45-00Z-helper-windows.md) | `94c8ebe` | Steam's windows tile |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

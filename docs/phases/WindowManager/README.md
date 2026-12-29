@@ -163,7 +163,7 @@ After an acknowledged partial navigation, only another absolute destination can 
 
 ### Windows opened outside the shortcuts
 
-Open a new browser window, a private window or a Yazi window from Capture. Halcyon should discover an eligible new **window** even if another app keeps keyboard focus. An extra tab in the same native window stays in its existing tile. No application-specific rule is needed.
+Open a new browser window, a private window or a Yazi window from Capture. Halcyon should discover an eligible new **window** even if another app keeps keyboard focus. An extra tab in the same native window stays in its existing tile. No application-specific rule is needed. Some apps, such as Steam, draw their windows from a helper that macOS lists as an accessory. Halcyon takes such a window when the helper belongs to a running regular app and the window is its main one.
 
 [FreshWindows](../../../apps/wm-session/FreshWindows.swift) compares two earlier inventories, including hidden surfaces. A gap of two seconds or a change of generation resets the baseline. For a newly seen regular window it retains the initial selected workspace, optional anchor, process birth, identifier and topology for at most six seconds. Explicit profile routes and qualified utility placement take precedence. If the anchor disappears, the destination can still be used. A switch during discovery does not redirect the new window or request focus back. The first observation can lag the actual opening.
 

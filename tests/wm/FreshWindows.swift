@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import DesktopCore
 import OwnerDesktop
@@ -28,6 +29,19 @@ private func checkEmptySheet() throws {
                    ["AXWindow", "AXUnknown", "AXCloseButton", "movable", "children 0"]] {
         check(!leftover(full, traits, [tile]))
     }
+}
+
+private func checkWindowOwner() {
+    let running = ["com.example.game", "com.example.editor"]
+    func accepts(_ policy: NSApplication.ActivationPolicy, _ bundle: String?) -> Bool {
+        WindowOwner.accepts(policy, bundle) { running }
+    }
+    check(accepts(.regular, "com.example.other") && accepts(.regular, nil))
+    check(accepts(.accessory, "com.example.game.helper"))
+    // Menu bar apps, agents, look-alike names and background processes.
+    check(!accepts(.accessory, "com.example.menu") && !accepts(.accessory, "com.example.games.helper")
+          && !accepts(.accessory, "com.example.game") && !accepts(.accessory, nil)
+          && !accepts(.prohibited, "com.example.game.helper"))
 }
 
 private func checkReopenedWindow() {
@@ -189,6 +203,7 @@ private func checkOutsideShortcut(anotherProcess: Bool, leave: Bool, sameFrame: 
 }
 
 func checkFreshWindows() throws {
+    checkWindowOwner()
     checkReopenedWindow()
     try checkEmptySheet()
     try checkArrivalEvidence()

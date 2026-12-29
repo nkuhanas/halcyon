@@ -255,6 +255,9 @@ final class NativeWindow {
         return (window as! AXUIElement)
     }
 
+    /// A menu can take keys but is never an app's main window.
+    var isMain: Bool { Self.value(element, kAXMainAttribute) as? Bool == true }
+
     func ownsFocus() -> Bool {
         guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier == life.pid,
               life.current, let window = Self.focused(life.pid) else { return false }
@@ -351,6 +354,23 @@ final class NativeWindow {
 
     func activate() throws {
         guard life.current, application?.activate(options: []) == true else { throw WMFailure.focusChanged }
+    }
+}
+
+/// Some apps draw their windows in a helper that macOS lists as an accessory, as Steam does. It counts as its app
+/// when its bundle ID extends that of a running regular app. Menu bar apps and system agents stay out.
+package enum WindowOwner {
+    package static func accepts(_ policy: NSApplication.ActivationPolicy, _ bundle: String?,
+                                regular: () -> [String]) -> Bool {
+        if policy == .regular { return true }
+        guard policy == .accessory, let bundle else { return false }
+        return regular().contains { !$0.isEmpty && bundle.hasPrefix($0 + ".") }
+    }
+
+    static func accepts(_ app: NSRunningApplication) -> Bool {
+        accepts(app.activationPolicy, app.bundleIdentifier) {
+            NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier)
+        }
     }
 }
 
