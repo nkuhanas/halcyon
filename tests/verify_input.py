@@ -83,6 +83,9 @@ assert "snapshot.keyboardEnrolled" in keyboard
 assert "KeyFilter.preflight()" in keyboard and "lease.release(hardware)" in keyboard
 assert "IOHIDServiceClientConformsTo(handle, 1, 6)" in keyboard
 assert '["--key-guardian"]' in keyboard
+display = (root / "apps/keyboard-session/BuiltInDisplay.swift").read_text()
+assert re.findall(r'dlsym\(process, "(\w+)"\)', keyboard) == ["CGSConfigureDisplayEnabled"]
+assert display.count("dlsym(") == keyboard.count("dlsym(") == 1 and ".forAppOnly" in display
 assert not re.search(r"CGEventPost|\.post\(|[Uu]nicodeString|[Kk]eyboardGetUnicode|keyState\(|"
                      r"IOHIDDeviceOpen|IOHIDManager|NSAppleScript|shell_command|\.characters|"
                      r"CGRequest|disableSecure|DisableSecure|AXUIElement|\.mouseMoved|URLSession", keyboard)

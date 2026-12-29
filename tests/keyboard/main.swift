@@ -27,6 +27,25 @@ func inspect(describe: Bool = true) throws -> KeyPlan {
     return plan
 }
 
+func checkLaptopScreen() {
+    let second: UInt64 = 1_000_000_000
+    var screen = LaptopScreen()
+    require(screen.press(laptop: true, others: 0, at: 0) == nil && !screen.off, "never the only display")
+    require(screen.press(laptop: true, others: 2, at: 0) == .turnOff && screen.off, "chord turns it off")
+    require(screen.observe(laptop: false, others: 2, at: second) == .none, "it stays off")
+    // Opening the lid may turn it on again.
+    require(screen.observe(laptop: true, others: 2, at: 60 * second) == .turnOff, "lid opened")
+    require(screen.observe(laptop: false, others: 0, at: 70 * second) == .lookAgain, "displays may be waking")
+    require(screen.observe(laptop: false, others: 2, at: 73 * second) == .none && screen.off, "displays woke")
+    require(screen.observe(laptop: false, others: 0, at: 80 * second) == .lookAgain, "the wait starts over")
+    require(screen.observe(laptop: false, others: 0, at: 87 * second) == .turnOn && !screen.off, "last display unplugged")
+    require(screen.press(laptop: false, others: 1, at: 100 * second) == LaptopScreen.Step.none && screen.off, "chord with the lid closed")
+    for _ in 0..<3 { require(screen.observe(laptop: true, others: 1, at: 101 * second) == .turnOff, "tried again") }
+    require(screen.observe(laptop: true, others: 1, at: 102 * second) == .giveUp && !screen.off, "no loop")
+    _ = screen.press(laptop: true, others: 1, at: 200 * second)
+    require(screen.press(laptop: false, others: 1, at: 201 * second) == .turnOn && !screen.off, "chord turns it on")
+}
+
 do {
     if CommandLine.arguments.count == 1 {
         try checkEngine()
@@ -35,6 +54,7 @@ do {
         try checkWire()
         try checkPreferences()
         try checkMappings()
+        checkLaptopScreen()
         checkQuartz()
     } else if CommandLine.arguments.dropFirst() == ["benchmark"] {
         try benchmark(compiled(), target: key("7"))

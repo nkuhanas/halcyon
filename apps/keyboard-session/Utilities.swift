@@ -11,7 +11,8 @@ import PointerPolicy
 /// Dispatch never waits
 /// for an app launch, Open panel or a confirmation inside the event tap.
 @MainActor final class KeyboardUtilities {
-    var failed: (() -> Void)?
+    var failed: (() -> Void)? { didSet { screen.failed = failed } }
+    let screen = BuiltInDisplay()
     private var pending = Set<String>()
     private var generation: UInt64 = 0
 
@@ -39,6 +40,9 @@ import PointerPolicy
                 self.open(location, action, args: [mode.rawValue], background: true)
             case .utility(.launchOBS):
                 self.open(URL(fileURLWithPath: "/Applications/OBS.app"), action, args: [], background: false)
+            case .utility(.toggleLaptopScreen):
+                self.screen.toggle()
+                self.complete(action, success: true)
             case .utility(let utility):
                 DispatchQueue.global(qos: .userInitiated).async {
                     let result = Self.apply(utility, front: front, stamp: stamp)
@@ -71,7 +75,7 @@ import PointerPolicy
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
               KeyChannel.now - stamp < 300_000_000 else { return false }
         switch utility {
-        case .launchOBS, .pasteFiles: return false
+        case .launchOBS, .pasteFiles, .toggleLaptopScreen: return false
         case .toggleCaps: return HIDKeyboards.toggleLock()
         case .toggleSleep:
             guard let snapshot = ProfileSnapshot.installed,

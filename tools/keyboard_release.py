@@ -33,6 +33,8 @@ def command(app, mode, directory):
                 print(f"Requests · {report['admitted']} admitted · {report['refused']} refused · "
                       f"{report['uncertain']} uncertain · {report.get('pending', 0)} pending · "
                       f"{report['utilityFailures']} utility failures")
+                if report.get("laptopScreen"):
+                    print(f"Laptop screen · {report['laptopScreen']}")
                 times = report.get("admission")
                 if times:
                     points = " · ".join(f"{k[:-2]} {times[k]}" for k in ("p50US", "p95US", "p99US", "maxUS")

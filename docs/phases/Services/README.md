@@ -24,6 +24,15 @@ The [feed](../../../apps/bar/Feed.swift) watches the power source and coalesces 
 
 An explicit global request compares the previous reading with a fresh one. Only the two fixed `pmset -a disablesleep` values run through macOS authorization. Halcyon never reads an administrator password. It rereads the actual policy after the command. Denial, timeout and conflicting state never trigger a replay. A power poll cannot enter this path. See Apple's [IOKit assertion API](https://developer.apple.com/documentation/iokit/1557134-iopmassertioncreatewithname).
 
+### Laptop screen
+
+The `toggleLaptopScreen` key action turns the built-in screen off, and on again. While it is off, macOS has no such display and draws nothing for it, so opening the lid for Touch ID leaves the workspaces alone. The windows are laid out again once when it goes off and once when it comes back.
+
+- It needs another display. Six seconds after the last one is gone, the built-in screen comes back.
+- Pressed with the lid closed, it turns the screen off as soon as the lid opens. If macOS turns the screen on again, [Input](../../../apps/keyboard-session/BuiltInDisplay.swift) turns it off, at most three times in 30 seconds.
+- It uses one [private macOS call](../../../deltas/2026-12-29T03-00-00Z-laptop-screen.md), because no public call can do this. The change is made for the life of the Input app, so macOS should undo it when Input quits, crashes or is updated. Turning the keyboard map off undoes it as well.
+- `tools/apps.sh keyboard status` says what the last press did.
+
 ## Clipboard · ⌘8
 
 1. **History starts off.** Native Yazi copy works independently. Choose **Enable** to remember new text and local file URLs in the Input process. macOS may ask for paste access. If access is restricted, review **Privacy & Security → Paste from Other Apps** for Halcyon Input and choose **Try again**. The collector requires continuing permission.

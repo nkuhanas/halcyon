@@ -25,7 +25,7 @@ package enum Layer: String, Codable, CaseIterable, Sendable {
 package enum KeyAction: Sendable, Equatable {
     package enum Capture: String, Sendable, CaseIterable { case still, full, gif, video, stop, clip, clipToggle }
     package enum Utility: String, Sendable, CaseIterable {
-        case toggleCaps, launchOBS, toggleSleep, confirmRestart, pasteFiles
+        case toggleCaps, launchOBS, toggleSleep, confirmRestart, pasteFiles, toggleLaptopScreen
     }
     case desktop(String), capture(Capture), utility(Utility), stream(remote: Bool)
 

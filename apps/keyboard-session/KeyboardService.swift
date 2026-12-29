@@ -75,6 +75,10 @@ private struct Configuration: Sendable {
             Activity.record(.warning, .controlFailed, .unavailable)
             publish()
         }
+        utilities.screen.report = { [weak self] in
+            self?.state.laptopScreen = $0
+            self?.publish()
+        }
         picker.report = { [weak self] in self?.pickerResult?($0) }
         picker.expired = { [weak self] in self?.filter?.arm(false) }
         for topic in [EventSignal.Topic.keyPreferences, .pointerPreferences, .inputOwnership] {
@@ -250,6 +254,7 @@ private struct Configuration: Sendable {
         wm.stop()
         latencies = AdmissionWindow()
         utilities.cancel()
+        if mode == .bypass || mode == .inactive { utilities.screen.release() }
         if mode != state.mode && [.mapping, .invalid, .access, .unavailable, .interrupted, .unrecognized].contains(mode) {
             Activity.record(.warning, .requestHeld, mode == .access ? .access : .unavailable)
         }

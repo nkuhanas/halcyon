@@ -106,6 +106,8 @@ package struct KeyboardReport: Codable, Equatable, Sendable {
     package var uncertain: UInt64 = 0
     package var utilityFailures: UInt64 = 0
     package var interrupted: UInt64 = 0
+    /// What the laptop screen chord last did.
+    package var laptopScreen: String?
     package var stream = false
     // Correlate an acknowledgement to this launch, even if the previous
     // client left a "remote" receipt queued. No process address is exposed.
