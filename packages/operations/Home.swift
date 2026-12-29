@@ -90,6 +90,8 @@ package struct Home {
     private var said: String?
     /// The machine SSH is connecting to, while this screen waits for it.
     package var connecting: String?
+    /// The machine whose connection broke, and when this screen tries again by itself. Nil: only when the owner asks.
+    package private(set) var lost: (host: String, again: Date?)?
     /// Subfolders of a folder. Tests give their own.
     package var folders: (String) -> [String] = Home.subfolders
 
@@ -117,9 +119,15 @@ package struct Home {
         chosen[.machines] = host
     }
 
+    /// The connection to `host` broke. Its tabs keep running there.
+    package mutating func lose(_ host: String, again: Date?) {
+        connect(host)
+        (connecting, lost) = (nil, (host, again))
+    }
+
     /// Back from another machine, on what was chosen here before.
     package mutating func returned() {
-        (connecting, focus) = (nil, .scopes)
+        (connecting, focus, lost) = (nil, .scopes, nil)
         chosen[.machines] = nil
     }
 
@@ -334,6 +342,8 @@ package struct Home {
     package mutating func press(_ key: Key) -> Action? {
         (notice, said) = (nil, nil)
         if key == .interrupt { return .quit }
+        // Any other key means the owner took over.
+        if key != .enter { lost = nil }
         if let prompt { return answer(prompt, key) }
         switch key {
         case .down, .text("j"): if focus == .machines { if here { enter(.scopes) } } else { move(1) }
@@ -582,8 +592,15 @@ package struct Home {
     private func elsewhere(_ width: Int, _ height: Int) -> [String] {
         let host = chosen[.machines] ?? "", key = selected(.machines)?.left.first?.text ?? ""
         var lines: [Span] = [(key + host, .strong), ("", .plain)]
-        let words = connecting == host ? "\(Icon.key) Connecting to \(host)… If SSH asks, confirm with your key or Touch ID." : "Enter opens \(host)"
-        lines += wrap(words, min(width - 4, 60)).map { ($0, connecting == host ? .accent : .quiet) }
+        let words: String
+        if connecting == host {
+            words = "\(Icon.key) Connecting to \(host)\(lost == nil ? "" : " again")… If SSH asks, confirm with your key or Touch ID."
+        } else if let lost, lost.host == host {
+            words = "Lost the connection to \(host). Its tabs keep running there. " + (lost.again.map {
+                "Trying again in \(max(1, Int($0.timeIntervalSinceNow.rounded(.up)))) s."
+            } ?? "Enter connects again.")
+        } else { words = "Enter opens \(host)" }
+        lines += wrap(words, min(width - 4, 60)).map { ($0, connecting == host ? .accent : lost?.host == host ? .warn : .quiet) }
         let shown = lines.prefix(height).map { line in fit([(String(repeating: " ", count: max(0, (width - line.text.count) / 2)), .plain), line], width) }
         let above = max(0, (height - shown.count) / 2 - 1)
         return Array(repeating: fit([], width), count: above) + shown + Array(repeating: fit([], width), count: height - above - shown.count)

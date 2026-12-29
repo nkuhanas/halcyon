@@ -266,6 +266,18 @@ func homeManageChecks() throws {
     home.connect("box")
     try require(screen().contains("Connecting to box") && screen().contains("ctrl-c cancels") && !screen().contains("site"), "waiting for box:\n\(screen())")
     try require(plain(home.draw(width: 40, height: 10)).joined().contains("Connecting to box"), "waiting for box, narrow")
+    // A broken connection says what happened, and any key but Enter ends the waiting.
+    home.lose("box", again: Date(timeIntervalSinceNow: 7.5))
+    try require(chosen() == "box" && screen().contains("Lost the connection to box") && screen().contains("Trying again in 8 s"), "lost box:\n\(screen())")
+    try require(type("\r") == .machine("box") && home.lost?.host == "box", "Enter tries at once")
+    home.connect("box")
+    try require(screen().contains("Connecting to box again"), "trying again:\n\(screen())")
+    home.lose("box", again: nil)
+    try require(screen().contains("Enter connects again.") && !screen().contains("Trying"), "a machine that may want Touch ID waits:\n\(screen())")
+    try require(type("h") == nil && home.lost == nil && chosen() == "mac", "another key takes over")
+    home.lose("box", again: nil)
+    try require(type("\u{1b}") == nil && home.lost == nil && screen().contains("site"), "Esc goes back to this machine")
+    home.connect("box")
     home.returned()
     try require(chosen() == "lab" && screen().contains("site"), "back from box on the scopes: \(chosen())")
 
@@ -1042,10 +1054,20 @@ func pasteChecks(_ root: URL) throws {
                 switch step {
                 case .typed(let typed): keys += typed
                 case .image(let image, let pressed): images += 1; keys += [UInt8(ascii: "0") + UInt8(images)]; try require(image == png && pressed == key, "a whole frame")
+                case .ping: throw Failure(description: "a question nobody asked")
                 }
             }
         }
         try require(images == 2 && keys == Data("a1b\u{1B}é2".utf8) + [0xFF] + Data("c".utf8), "pieces of \(size): \(Array(keys))")
+    }
+    for size in [1, 3, 64] {
+        var reader = Paste.Reader(), pings = 0, keys = Data(), stream = Data("a".utf8) + Paste.ping + Data("b".utf8) + Paste.ping
+        while !stream.isEmpty {
+            var part = Data(stream.prefix(size))
+            stream = Data(stream.dropFirst(size))
+            while let step = reader.next(&part) { if step == .ping { pings += 1 } else if case .typed(let typed) = step { keys += typed } }
+        }
+        try require(pings == 2 && keys == Data("ab".utf8), "questions between keys, in pieces of \(size)")
     }
     #if os(macOS)
     // A copied file also offers its path as text, and is still an image. Text alone, other files and several files are not.
@@ -1115,6 +1137,23 @@ func pasteChecks(_ root: URL) throws {
     _ = ioctl(terminal, UInt(TIOCSWINSZ), &size)
     try wait("a new size to arrive") { kill(getpid(), SIGWINCH); return status.withLock { $0 } != nil }
     try require(status.withLock { $0 } == 44, "the program sees the new size")
+    // A connection that stops answering says so and ends. One whose other relay answers may stay silent.
+    func relayed(_ program: [String], _ keys: String = "", _ end: Double = 2.6) throws -> (status: Int32?, text: String) {
+        status.withLock { $0 = nil }; seen.withLock { $0 = Data() }
+        try Relay.start(program, input: terminal, output: terminal, patience: Relay.Patience(ask: 0.3, warn: 1.7, end: end),
+                        side: .mac { _, done in done(nil) }) { code in status.withLock { $0 = code } }
+        if !keys.isEmpty { try wait("the warning") { text().contains("No answer") }; type(keys) }
+        try wait("the connection to end") { status.withLock { $0 } != nil }
+        return (status.withLock { $0 }, text())
+    }
+    let silent = try relayed(["/bin/sh", "-c", "stty raw -echo; printf '\\0'; sleep 30"])
+    try require(silent.status == Relay.lost && silent.text.contains("No answer. Giving up in"), "a silent connection: \(silent)")
+    let left = try relayed(["/bin/sh", "-c", "stty raw -echo; printf '\\0'; sleep 30"], "\u{3}", 60)
+    try require(left.status == Relay.lost, "Ctrl+C leaves a silent connection: \(left)")
+    try require(try relayed(["/bin/sh", "-c", "printf '\\0'; exit 255"]).status == Relay.lost, "SSH gives up on a connection that worked")
+    try require(try relayed(["/bin/sh", "-c", "exit 255"]).status == 255, "SSH never connected")
+    let quiet = try relayed([Bundle.main.executablePath ?? "", "fake-other"])
+    try require(quiet.status == 3 && !quiet.text.contains("No answer"), "the other relay answers for a quiet program: \(quiet)")
 }
 
 // MARK: Main
@@ -1132,6 +1171,10 @@ case "fake-ssh":
     _ = write(1, "up\n", 3)
     sleep(30)
     _exit(1)
+case "fake-other":
+    // The other machine's side, around a program that is quiet for longer than the test waits.
+    try Relay.start(["/bin/sh", "-c", "sleep 5; exit 3"], side: .other { _, done in done(nil) }) { exit($0) }
+    dispatchMain()
 default: break
 }
 

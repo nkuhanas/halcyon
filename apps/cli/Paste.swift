@@ -22,7 +22,8 @@ func connect(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fle
     let command = remote(host, arguments, machine, fleet: fleet)
     #if os(macOS)
     guard isatty(0) != 0, isatty(1) != 0 else { return try Terminal.run(command) }
-    return try Terminal.relay(command, .mac { key, done in
+    // Connecting again to a machine without a key-only alias can want Touch ID, so it gets longer to come back.
+    let status = try Terminal.relay(command, patience: Relay.Patience(end: machine.hosts[host] == nil ? 120 : 30), .mac { key, done in
         DispatchQueue.main.async {
             guard let image = CopiedImage.png(.general) else {
                 note("the clipboard has no single image, or has text", machine)
@@ -35,6 +36,8 @@ func connect(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fle
             DispatchQueue.global().async { done(Paste.frame(key: key, image: image)) }
         }
     })
+    if status == Relay.lost || status == 255 { Terminal.write(Terminal.restored) }
+    return status
     #else
     return try Terminal.run(command)
     #endif

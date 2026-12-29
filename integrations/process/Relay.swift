@@ -27,10 +27,19 @@ package final class Relay: Sendable {
     private let master, slave, input, output: Int32
     private let limit: Double
 
+    /// The status when a connection that worked stopped working. No program ends with it.
+    package static let lost: Int32 = -1
+    /// Seconds between questions to the other machine, without an answer until a line says so, and until this gives up.
+    package struct Patience: Sendable {
+        let ask, warn, end: Double
+        package init(ask: Double = 5, warn: Double = 8, end: Double = 30) { (self.ask, self.warn, self.end) = (ask, warn, end) }
+    }
+    private let patience: Patience
+
     /// Returns at once. `ended` gets the exit status after the last output is written, on another thread.
     package static func start(_ arguments: [String], input: Int32 = 0, output: Int32 = 1, limit: Double = 20,
-                              side: Side, ended: @escaping @Sendable (Int32) -> Void) throws {
-        let relay = try Relay(input, output, limit)
+                              patience: Patience = Patience(), side: Side, ended: @escaping @Sendable (Int32) -> Void) throws {
+        let relay = try Relay(input, output, limit, patience)
         let pid: pid_t
         do { pid = try relay.spawn(arguments) } catch { relay.finish(); throw error }
         var state = termios()
@@ -61,8 +70,8 @@ package final class Relay: Sendable {
         }
     }
 
-    private init(_ input: Int32, _ output: Int32, _ limit: Double) throws {
-        (self.input, self.output, self.limit) = (input, output, limit)
+    private init(_ input: Int32, _ output: Int32, _ limit: Double, _ patience: Patience) throws {
+        (self.input, self.output, self.limit, self.patience) = (input, output, limit, patience)
         var pair: [Int32] = [-1, -1]
         master = posix_openpt(O_RDWR | O_NOCTTY)
         guard master >= 0, grantpt(master) == 0, unlockpt(master) == 0, let name = ptsname(master) else {
@@ -108,7 +117,29 @@ package final class Relay: Sendable {
     }
     private let finished = Atomic(false)
 
+    /// Says on the last line that nothing comes back. The next full redraw takes it away.
+    private func warn(_ left: Int) {
+        var size = winsize()
+        guard ioctl(output, UInt(TIOCGWINSZ), &size) == 0, size.ws_row > 0 else { return }
+        let text = " No answer. Giving up in \(left) s. Ctrl+C leaves now. ".prefix(Int(size.ws_col))
+        // The first byte ends an escape sequence that was cut off.
+        put(ArraySlice("\u{18}\u{1B}7\u{1B}[\(size.ws_row);1H\u{1B}[0;7m\(text)\u{1B}[0m\u{1B}[K\u{1B}8".utf8))
+    }
+
+    /// Two new sizes make the program draw everything again. Close together, they would arrive as none.
+    private func redraw() {
+        var size = winsize()
+        guard ioctl(output, UInt(TIOCGWINSZ), &size) == 0, size.ws_row > 1 else { return }
+        size.ws_row -= 1
+        _ = ioctl(master, UInt(TIOCSWINSZ), &size)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { self.post(.resized) }
+    }
+
     private func loop(_ side: Side) -> Int32 {
+        let asks = if case .mac = side { true } else { false }
+        // Nothing is asked before the other relay says it is there: until then SSH itself may be reading what is typed.
+        var answers = false, heard = 0.0, asked = 0.0, warned = 0, gaveUp = false, wrote = 0.0
+        if !asks { put([Paste.answer]) }
         var typed = Data(), waiting = Data(), reader = Paste.Reader(), held: (key: Data, since: Double)?, turn = 0, status: Int32?, reading = true
         var buffer = [UInt8](repeating: 0, count: 65_536)
         while true {
@@ -117,12 +148,28 @@ package final class Relay: Sendable {
                          // Keys typed after Ctrl+V wait for its answer, so they stay in order.
                          pollfd(fd: reading && held == nil && typed.isEmpty && waiting.isEmpty ? input : -1, events: Int16(POLLIN), revents: 0)]
             let left = held.map { max(0, limit - (ProcessInfo.processInfo.systemUptime - $0.since)) }
-            _ = poll(&polls, 3, status != nil ? 20 : left.map { Int32($0 * 1000) + 1 } ?? -1)
+            let check = warned != 0 ? min(1, patience.ask) : max(0, patience.ask - (ProcessInfo.processInfo.systemUptime - asked))
+            let wait = [left, asks && answers ? check : nil].compactMap { $0 }.min()
+            _ = poll(&polls, 3, status != nil ? 20 : wait.map { Int32($0 * 1000) + 1 } ?? -1)
 
-            let count = read(master, &buffer, buffer.count)
-            if count > 0 { put(buffer[..<count]) } else if status != nil {
+            let count = read(master, &buffer, buffer.count), time = ProcessInfo.processInfo.systemUptime
+            if count > 0 {
+                put(buffer[..<count])
+                (heard, wrote) = (time, time)
+                if asks, !answers, buffer[..<count].contains(Paste.answer) { answers = true }
+                if warned != 0 { warned = 0; redraw() }
+            } else if let status {
                 events.withLock { _ in finished.store(true, ordering: .relaxed) }
-                return status ?? 127
+                // 255 is SSH's own failure.
+                return answers && status == 255 ? Self.lost : status
+            }
+            if asks, answers, status == nil {
+                let silent = time - heard
+                if held != nil { heard = time } else if silent >= patience.end { gaveUp = true } else if silent >= patience.warn {
+                    let left = Int((patience.end - silent).rounded(.up))
+                    if left != warned { warned = left; warn(left) }
+                }
+                if typed.isEmpty, held == nil, time - asked >= patience.ask { (typed, asked) = (Paste.ping, time) }
             }
             if polls[1].revents != 0 { while read(wake.read, &buffer, buffer.count) > 0 {} }
             for event in events.withLock({ queue in defer { queue = [] }; return queue }) {
@@ -139,7 +186,13 @@ package final class Relay: Sendable {
                 let count = read(input, &buffer, buffer.count)
                 if count > 0 {
                     waiting = Data(buffer[..<count])
+                    if warned != 0, [Data([3]), Data("\u{1B}[99;5u".utf8)].contains(waiting) { gaveUp = true }
                 } else if count == 0 || (errno != EINTR && errno != EAGAIN) { reading = false }
+            }
+            // Closing its terminal, which comes next, hangs up on SSH.
+            if gaveUp {
+                events.withLock { _ in finished.store(true, ordering: .relaxed) }
+                return Self.lost
             }
             if held == nil, typed.isEmpty, !waiting.isEmpty {
                 turn += 1
@@ -152,13 +205,16 @@ package final class Relay: Sendable {
                     switch reader.next(&waiting) {
                     case .typed(let keys): typed = keys
                     case .image(let image, let key): held = (key, now); ask(image, done)
+                    // Output of the last second answers by itself, and this byte could split it.
+                    case .ping: if now - wrote > 1 { put([Paste.answer]); wrote = now }
                     case nil: break
                     }
                 }
             }
             if !typed.isEmpty {
                 let count = typed.withUnsafeBytes { write(master, $0.baseAddress, $0.count) }
-                if count > 0 { typed = typed.dropFirst(count) }
+                // A large image can keep the answer waiting.
+                if count > 0 { typed = typed.dropFirst(count); if count > 1024 { heard = ProcessInfo.processInfo.systemUptime } }
             }
         }
     }

@@ -131,13 +131,14 @@ private func quote(_ text: String) -> String { "'" + text.replacingOccurrences(o
 /// A command on another machine, over the owner's ssh.
 func ssh(_ host: String, _ command: String, _ machine: ScopeMachine, terminal: Bool = false) -> [String] {
     // A remote command gets no login shell, so its path can lack the folder where `tools/linux.sh install` puts the link.
-    [machine.ssh ?? "ssh"] + (terminal ? ["-t"] : []) + [machine.hosts[host] ?? host, "PATH=\"$HOME/.local/bin:$PATH\" \(command)"]
+    // A key-only alias is plain SSH, which otherwise waits over a minute for a machine that is not there.
+    [machine.ssh ?? "ssh"] + (terminal ? ["-t"] : []) + (terminal && machine.hosts[host] != nil ? ["-o", "ConnectTimeout=8"] : []) + [machine.hosts[host] ?? host, "PATH=\"$HOME/.local/bin:$PATH\" \(command)"]
 }
 
 /// Another machine's own `halcyon open`, over the owner's ssh. Its tabs live there, so they outlast the connection.
 func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fleet: Fleet? = nil) -> [String] {
     let quoted = arguments.map(quote)
-    let told = fleet.map { "HALCYON_MACHINES=\(quote($0.names.joined(separator: ","))) HALCYON_MACHINE=\(quote($0.names[$0.own])) " } ?? ""
+    let told = fleet.map { "HALCYON_MACHINES=\(quote($0.names.joined(separator: ","))) HALCYON_MACHINE=\(quote($0.names[$0.own])) HALCYON_VIEW=\($0.view) " } ?? ""
     let keys = prefix(machine).map { "HALCYON_PREFIX=\(quote($0)) " } ?? ""
     let terminal = isatty(0) != 0 && isatty(1) != 0
     return ssh(host, (["\(told)\(keys)halcyon \(terminal ? "relay " : "")open"] + quoted).joined(separator: " "), machine, terminal: terminal)
@@ -447,7 +448,10 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         let arguments = Array(args.dropFirst(2)) + (json ? ["--json"] : [])
         return try MainActor.assumeIsolated {
             defer { Terminal.end() }
-            return try connect(host, arguments, machine)
+            let status = try connect(host, arguments, machine)
+            guard status == Relay.lost else { return status }
+            print("\u{1b}[?1049lLost the connection to \(host). Its tabs keep running there.")
+            return 255
         }
     case ("open", _):
         let agent = try option("--agent", &args), account = try option("--account", &args), host = try option("--host", &args)

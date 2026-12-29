@@ -1,5 +1,6 @@
 import Foundation
 import Operations
+import ProcessLaunch
 import Scopes
 import Synchronization
 
@@ -26,15 +27,25 @@ final class Screen {
         Terminal.begin()
         defer { Terminal.end() }
         let names = [machine.hostname] + machine.machines
-        var going = host
+        let view = String(UUID().uuidString.lowercased().prefix(8))
+        var going = host, tries = 0
+        // The connection to this window broke while it showed a scope's tabs, so it goes back there.
+        var back = fleet.flatMap { tmux(["show-options", "-gqv", "@view-\($0.view)"]) }.flatMap { $0.isEmpty || tmux(["has-session", "-t", "=\($0)"]) == nil ? nil : $0 }
         while true {
-            let status: Int32, name: String
-            switch visit(going) {
+            let status: Int32, name: String, step = back.map { Next.show(group: $0, window: nil) } ?? visit(going)
+            back = nil
+            switch step {
             case .quit: return fleet == nil ? 0 : Fleet.quit
             case .machine(let host):
                 if let fleet { return fleet.status(for: host) }
                 going = nil
-                (status, name) = (try connect(host, [], machine, fleet: Fleet(names: names, own: names.firstIndex(of: host) ?? 0)), host)
+                (status, name) = (try connect(host, [], machine, fleet: Fleet(names: names, own: names.firstIndex(of: host) ?? 0, view: view)), host)
+                if status == Relay.lost || status == 255 && home.lost?.host == host {
+                    tries = status == Relay.lost ? 0 : tries + 1
+                    // Only a key-only alias is tried unasked. Another machine can want Touch ID.
+                    home.lose(host, again: machine.hosts[host] == nil ? nil : Date(timeIntervalSinceNow: Double(min(15, 1 << min(tries, 4)))))
+                    continue
+                }
                 home.returned()
                 if status == Fleet.quit { return 0 }
                 if let index = Fleet.index(status), names.indices.contains(index) {
@@ -47,7 +58,9 @@ final class Screen {
                 Self.identities.withLock { $0.asked.remove("\(context)/\(account)"); $0.known["\(context)/\(account)"] = nil }
                 continue
             case .show(let group, let window):
+                if let fleet { _ = tmux(["set-option", "-g", "@view-\(fleet.view)", group]) }
                 (status, name) = (try show(group, window, machine), group)
+                if let fleet, status == 0 { _ = tmux(["set-option", "-gu", "@view-\(fleet.view)"]) }
                 if insideHalcyon { return status }
             }
             // 130: an older hal on another machine, left with Esc or Ctrl-C.
@@ -71,8 +84,12 @@ final class Screen {
         resize.setEventHandler { [unowned self] in MainActor.assumeIsolated { last = ""; draw() } }
         // Tabs open, wait and end elsewhere, so what is shown is asked for again while it is shown.
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now(), repeating: 2, leeway: .milliseconds(200))
-        timer.setEventHandler { [unowned self] in MainActor.assumeIsolated { refresh() } }
+        timer.schedule(deadline: .now(), repeating: home.lost?.again == nil ? 2 : 1, leeway: .milliseconds(200))
+        timer.setEventHandler { [unowned self] in MainActor.assumeIsolated {
+            if next == nil, let lost = home.lost, let again = lost.again, again <= Date() { home.connect(lost.host); next = .machine(lost.host) }
+            draw()
+            refresh()
+        } }
         defer { input.cancel(); resize.cancel(); timer.cancel() }
         input.resume(); resize.resume(); timer.resume()
         draw()
@@ -222,14 +239,17 @@ struct Fleet {
     static let quit: Int32 = 199
     private static let first: Int32 = 200
     let names: [String], own: Int
+    /// Which window this is, so that it finds its place again after a lost connection.
+    let view: String
 
     /// What the `hal` that opened this one said, once: programs started from here must not see it.
     @MainActor static let given: Fleet? = {
         let environment = ProcessInfo.processInfo.environment
-        unsetenv("HALCYON_MACHINES"); unsetenv("HALCYON_MACHINE")
+        for name in ["HALCYON_MACHINES", "HALCYON_MACHINE", "HALCYON_VIEW"] { unsetenv(name) }
         let names = (environment["HALCYON_MACHINES"] ?? "").split(separator: ",").map(String.init)
-        guard names.count <= 50, let own = names.firstIndex(of: environment["HALCYON_MACHINE"] ?? ""), own > 0 else { return nil }
-        return Fleet(names: names, own: own)
+        guard names.count <= 50, let own = names.firstIndex(of: environment["HALCYON_MACHINE"] ?? ""), own > 0,
+              let view = environment["HALCYON_VIEW"], Paste.link(view) else { return nil }
+        return Fleet(names: names, own: own, view: view)
     }()
 
     /// 255 is SSH's own failure, so the list stays well under it.

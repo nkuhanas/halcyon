@@ -71,15 +71,20 @@ enum Terminal {
     }
 
     /// As `run`, with pasted images answered here first.
-    static func relay(_ arguments: [String], _ side: Relay.Side) throws -> Int32 {
+    static func relay(_ arguments: [String], patience: Relay.Patience = Relay.Patience(), _ side: Relay.Side) throws -> Int32 {
         begin()
         ended = nil
-        try Relay.start(arguments, side: side) { status in
+        try Relay.start(arguments, patience: patience, side: side) { status in
             DispatchQueue.main.async { MainActor.assumeIsolated { ended = status } }
         }
         wait { ended != nil }
         return ended ?? 127
     }
+
+    /// Undoes what a program on another machine had turned on and could not turn off: mouse reports, pasting, key and
+    /// cursor modes, scrolling and colours. What is on the screen stays. The first byte ends an escape sequence that was cut off.
+    static let restored = "\u{18}" + ["?2026l", "?1000l", "?1002l", "?1003l", "?1006l", "?1004l", "?2004l", "?1l", ">4;0m", "<9u", "r", "0m", "0 q", "?25h"]
+        .map { "\u{1b}[" + $0 }.joined() + "\u{1b}>\u{1b}(B"
 
     private static var ended: Int32?
 

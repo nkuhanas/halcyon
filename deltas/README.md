@@ -73,5 +73,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [The close chord quits Steam](2026-12-29T07-25-00Z-close-quits-steam.md) | `1393476` | The WM's one exception to never quitting an app |
 | [`hal` starts on the machines](2026-12-29T08-30-00Z-hal-starts-on-machines.md) | `25ba96f` | The cursor starts on the row of machines |
 | [Chords work in password fields](2026-12-29T10-30-00Z-chords-in-password-fields.md) | `acb7dcb` | Action chords are registered with macOS while it hides keys |
+| [`hal` survives a lost connection](2026-12-29T11-15-00Z-hal-lost-connection.md) | `f78baea` | A dead connection is noticed, said and made again |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

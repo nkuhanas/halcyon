@@ -16,9 +16,14 @@ package enum Paste {
         start + key.base64EncodedData() + Data(".".utf8) + image.base64EncodedData() + [stop]
     }
 
+    /// Asks the other machine's relay whether the connection still works. It answers with `answer`.
+    package static let ping = start + [stop]
+    /// Terminals show nothing for this byte, and programs do not write it.
+    package static let answer: UInt8 = 0
+
     /// Takes frames out of a terminal's input, however it is cut into pieces.
     package struct Reader: Sendable {
-        package enum Step: Equatable, Sendable { case typed(Data), image(Data, key: Data) }
+        package enum Step: Equatable, Sendable { case typed(Data), image(Data, key: Data), ping }
         private var frame: Data?
         package init() {}
 
@@ -44,6 +49,7 @@ package enum Paste {
                 }
                 guard let end else { (frame, input) = (part, Data()); return nil }
                 input = Data(input[(end + 1)...])
+                if part == Paste.start { return .ping }
                 let fields = part.dropFirst(Paste.start.count).split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
                 if fields.count == 2, let key = Data(base64Encoded: Data(fields[0])), let image = Data(base64Encoded: Data(fields[1])) {
                     return .image(image, key: key)
