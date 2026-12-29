@@ -67,5 +67,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [Paste a copied image file into another machine's tabs](2026-12-29T00-45-00Z-paste-image-files.md) | `af13434` | `Ctrl+V` also sends an image copied as a file |
 | [Send a pasted image over the connection already open](2026-12-29T01-30-00Z-paste-same-connection.md) | `9ffcdf8` | Images need no connection or Touch ID of their own |
 | [Turn the laptop screen off with a chord](2026-12-29T03-00-00Z-laptop-screen.md) | `2756216` | The `toggleLaptopScreen` action and one private display call |
+| [Turn a stacked pair when a window moves sideways](2026-12-29T03-30-00Z-turn-a-pair.md) | `2756216` | A move with nothing on that side turns the shared split |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.

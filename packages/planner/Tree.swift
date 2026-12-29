@@ -467,12 +467,29 @@ extension WorkspaceTree {
         _ = try layout(on: lastPanel, policy: policy)
     }
 
+    /// Nothing is on that side: turn the split this window shares, so it gets the half it moves toward.
+    private mutating func turn(_ w: ManagedWindow, toward side: Side, policy: LayoutPolicy) throws(PlanError) {
+        guard let key = index[w.id], let p = parent[key], case .branch(let axis, _, let a, let b) = nodes[p],
+              axis != side.axis else { throw .refused(.boundary) }
+        let other = a == key ? b : a
+        nodes[p] = .branch(side.axis, policy.share, side.low ? key : other, side.low ? other : key)
+        clamps[p] = nil
+        try repair(from: p, gap: policy.gap)
+        _ = try layout(on: lastPanel, policy: policy)
+    }
+
     /// The tiles that changed, or nil when the whole workspace was laid out again.
     mutating func directional(_ w: ManagedWindow, _ side: Side, move: Bool, policy: LayoutPolicy)
         throws(PlanError) -> [ManagedWindow]?
     {
         guard mask == nil else { throw .refused(.masked) }
-        let other = try neighbor(of: w, toward: side)
+        let other: ManagedWindow
+        do { other = try neighbor(of: w, toward: side) } catch .refused(.boundary) where move {
+            var next = self
+            try next.turn(w, toward: side, policy: policy)
+            self = next
+            return nil
+        }
         if move {
             // Two halves of one split trade places. So do tiles too small to split.
             if let a = index[w.id], let b = index[other.id], parent[a] != parent[b] {

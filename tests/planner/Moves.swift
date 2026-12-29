@@ -57,6 +57,31 @@ func checkMoves() throws {
     try advance(&state, .move(big, nine, .right))
     try frames(state, [(low, [0, 0, 640, 1400]), (big, [640, 0, 1920, 1400])], "one split")
 
+    // With nothing on that side, a pair turns: the window gets the half it moves toward.
+    state = try start(1, [1: .branch(.vertical, Fraction(1, 4), 2, 3), 2: .leaf(big), 3: .leaf(low)])
+    try advance(&state, .move(low, nine, .right))
+    try frames(state, [(big, [0, 0, 1280, 1400]), (low, [1280, 0, 1280, 1400])], "a stacked pair turns")
+    try rejects(.refused(.boundary)) { _ = try proposal(state, .move(low, nine, .right)) }
+    try advance(&state, .move(low, nine, .up))
+    try frames(state, [(low, [0, 0, 2560, 700]), (big, [0, 700, 2560, 700])], "and back")
+    // Only the pair turns, and a whole group can be the other half.
+    state = spiral
+    try advance(&state, .move(upper, nine, .left))
+    try frames(state, [(upper, [0, 0, 320, 700]), (lower, [320, 0, 320, 700]), (top, [640, 0, 640, 700]),
+                       (low, [0, 700, 1280, 700]), (big, [1280, 0, 1280, 1400])], "the rest stays")
+    state = spiral
+    try advance(&state, .move(low, nine, .left))
+    try frames(state, [(low, [0, 0, 640, 1400]), (upper, [640, 0, 320, 700]), (lower, [640, 700, 320, 700]),
+                       (top, [960, 0, 320, 1400]), (big, [1280, 0, 1280, 1400])], "beside a group")
+    // Windows too wide to stand side by side stay as they are.
+    let broad = win(7, min: .init(2000, 100))
+    state = try start(1, [1: .branch(.vertical, .half, 2, 3), 2: .leaf(broad), 3: .leaf(low)])
+    try advance(&state, .move(low, nine, .right))
+    try frames(state, [(broad, [0, 0, 2000, 1400]), (low, [2000, 0, 560, 1400])], "a wide window keeps its minimum")
+    let vast = win(8, min: .init(2560, 100))
+    state = try start(1, [1: .branch(.vertical, .half, 2, 3), 2: .leaf(vast), 3: .leaf(low)])
+    try rejects(.refused(.infeasible)) { _ = try proposal(state, .move(low, nine, .right)) }
+
     // A tile too small to split trades places.
     let wide = win(6, min: .init(100, 1400))
     state = try start(1, [1: .branch(.horizontal, .half, 2, 3), 3: .leaf(big),
