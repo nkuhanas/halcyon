@@ -76,6 +76,9 @@ assert "KeyboardService(sender:" in source and "keyboard.attachment(active:" in 
 assert "KeyboardEntry.run(arguments[0])" in source and "installedBundle" in source
 assert keyboard.count("eventsOfInterest: mask") == keyboard.count("eventsOfInterest: Self.mask") == 1
 assert "IsSecureEventInputEnabled()" in keyboard and "AXIsProcessTrusted()" in keyboard
+# Chords in password fields are registered one by one, from the owner's map, only while macOS hides keys.
+assert keyboard.count(" RegisterEventHotKey(") == 1 and keyboard.count("passwords.set(") == 1
+assert re.search(r"let current, IsSecureEventInputEnabled\(\) \{\s+view = PasswordView", keyboard)
 assert keyboard.count("IOHIDServiceClientSetProperty(") == 1 and 'try mapping(info) == previous' in keyboard
 assert "profile.keyboardEnrolled" in (root / "apps/wm-session/KeyboardServer.swift").read_text()
 assert "KeyChannel.accept" in (root / "apps/wm-session/KeyboardServer.swift").read_text()

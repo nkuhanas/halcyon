@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import DesktopProfile
 import ClipboardServices
 import SuiteModel
@@ -58,6 +59,12 @@ private struct Configuration: Sendable {
     private let picker = Picker()
     package var pickerResult: ((ServiceResult) -> Void)?
     private var changes: UInt64 = 0
+    private let passwords = PasswordChords()
+    private var passwordTimer: DispatchSourceTimer?
+    private struct PasswordView: Equatable {
+        let device: KeyDevice?, app: ApplicationMatch, revision: String, stream, remote: Bool
+    }
+    private var passwordView: PasswordView?
 
     package init(sender: ((CGEvent) -> UInt64?)?) {
         self.sender = sender
@@ -81,6 +88,17 @@ private struct Configuration: Sendable {
         }
         picker.report = { [weak self] in self?.pickerResult?($0) }
         picker.expired = { [weak self] in self?.filter?.arm(false) }
+        passwords.action = { [weak self] action in
+            self?.state.passwordUses &+= 1
+            self?.perform(action)
+            self?.publish()
+        }
+        // macOS sends no notice when a password field takes or leaves the keyboard.
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(200), leeway: .milliseconds(50))
+        timer.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.watchPasswords() } }
+        passwordTimer = timer
+        timer.resume()
         for topic in [EventSignal.Topic.keyPreferences, .pointerPreferences, .inputOwnership] {
             if let item = EventSignal(topic).observe({ [weak self] in
                 guard let self else { return }
@@ -101,6 +119,8 @@ private struct Configuration: Sendable {
     package func stop() {
         alive = false
         active = false
+        passwordTimer?.cancel()
+        passwordTimer = nil
         observations.forEach { $0.cancel() }
         observations.removeAll()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -119,6 +139,20 @@ private struct Configuration: Sendable {
         self.active = true
         retries = 0
         refresh(after: 140)
+    }
+
+    private func watchPasswords() {
+        var view: PasswordView?
+        if state.mode == .ready, let filter, let current, IsSecureEventInputEnabled() {
+            view = PasswordView(device: filter.device, app: filter.app, revision: current.revision,
+                                stream: filter.engine.streaming, remote: filter.engine.remote)
+        }
+        guard view != passwordView else { return }
+        passwordView = view
+        passwords.set(view.flatMap { filter?.engine.systemChords(device: $0.device, app: $0.app) } ?? [:])
+        state.passwordEntry = view != nil
+        state.passwordChords = passwords.count
+        publish()
     }
 
     @objc private func application(_ event: Notification) {
@@ -244,6 +278,7 @@ private struct Configuration: Sendable {
         dirty = false
         filter?.stop()
         filter = nil
+        watchPasswords()
         guardian?.stop()
         guardian = nil
         ownerExit?.cancel()

@@ -174,3 +174,21 @@ func checkEngine() throws {
     require(engine.suspended, "emergency chord")
     print("PASS · exact devices, exceptions, precedence, holds, detach, stream, clipboard, bypass")
 }
+
+/// Password fields hide keys from the filter, so these are registered with macOS for the keyboard in use.
+func checkSystemChords() throws {
+    let plan = try compiled(), external = KeyDevice(vendor: 101, product: 202)
+    var engine = Keyboard(plan)
+    let seven = key("7"), option: KeyFlags = .leftOption, command: KeyFlags = .leftCommand
+    let own = engine.systemChords(device: nil, app: .other), other = engine.systemChords(device: external, app: .other)
+    require(own[SystemChord(seven, command)] == .desktop("workspace.7") && own[SystemChord(seven, option)] == .desktop("workspace.17"), "built-in keyboard")
+    require(other[SystemChord(seven, option)] == .desktop("workspace.7") && other[SystemChord(seven, command)] == .desktop("workspace.17"), "the same chords, swapped by a device")
+    require(other[SystemChord(seven, [option, .leftShift])] == .desktop("send.7"), "with Shift")
+    require(Set(own.keys.map(\.key)) == [seven] && !own.keys.contains { $0.flags.isEmpty || $0.flags == .leftShift },
+            "ordinary typing, Caps chords, file paste and passed keys stay out")
+    let stream = plan.match(bundle: "org.test.remote")
+    engine.stream(active: true, remote: true)
+    require(engine.systemChords(device: nil, app: stream).isEmpty, "nothing is taken from a stream that owns the keys")
+    require(engine.heldCount == 0, "asking presses nothing")
+    print("PASS · chords in password fields, by keyboard")
+}

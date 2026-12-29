@@ -106,6 +106,10 @@ package struct KeyboardReport: Codable, Equatable, Sendable {
     package var uncertain: UInt64 = 0
     package var utilityFailures: UInt64 = 0
     package var interrupted: UInt64 = 0
+    /// Whether a password field hides keys now, the chords registered with macOS for it, and how many were used.
+    package var passwordEntry = false
+    package var passwordChords = 0
+    package var passwordUses: UInt64 = 0
     /// What the laptop screen chord last did.
     package var laptopScreen: String?
     package var stream = false

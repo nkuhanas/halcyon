@@ -35,6 +35,10 @@ def command(app, mode, directory):
                       f"{report['utilityFailures']} utility failures")
                 if report.get("laptopScreen"):
                     print(f"Laptop screen · {report['laptopScreen']}")
+                if report.get("passwordEntry"):
+                    print(f"Password field · active, so macOS hides keys · {report['passwordChords']} chords registered")
+                if report.get("passwordUses"):
+                    print(f"Chords used in password fields · {report['passwordUses']}")
                 times = report.get("admission")
                 if times:
                     points = " · ".join(f"{k[:-2]} {times[k]}" for k in ("p50US", "p95US", "p99US", "maxUS")

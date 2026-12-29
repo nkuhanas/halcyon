@@ -290,6 +290,13 @@ package struct KeyPlan: Sendable {
         self.routes = actions
     }
 
+    /// Ordinary keys that some rule turns into an action.
+    var actionKeys: [PhysicalKey] {
+        byKey.filter { key, rules in
+            key.ordinary && rules.contains { if case .invoke = $0.behavior { true } else { false } }
+        }.map(\.key)
+    }
+
     package func normalize(_ position: PhysicalKey, device: KeyDevice?) -> PhysicalKey {
         if let device, let key = devices[device]?[position] { return key }
         return position

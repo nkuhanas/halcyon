@@ -49,6 +49,7 @@ func checkLaptopScreen() {
 do {
     if CommandLine.arguments.count == 1 {
         try checkEngine()
+        try checkSystemChords()
         try checkClipboard()
         try checkBounds()
         try checkWire()

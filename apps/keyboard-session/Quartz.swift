@@ -68,6 +68,8 @@ package enum QuartzKeys {
     private var paused = false
     private(set) var engine: Keyboard
     var app: ApplicationMatch = .other
+    /// The keyboard used last. Two keyboards can send the same chord for different actions.
+    private(set) var device: KeyDevice?
     var action: ((KeyAction) -> Void)?
     var filePaste: (() -> Bool)?
     var disarmed: (() -> Void)?
@@ -148,6 +150,9 @@ package enum QuartzKeys {
         if protected != secure {
             secure = protected
             engine.reset()
+        }
+        if type == .keyDown || type == .flagsChanged, let id = sender(event), let keyboard = hardware[id] {
+            self.device = keyboard.device
         }
         guard !protected else { return true }
         let key: PhysicalKey

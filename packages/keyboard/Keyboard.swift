@@ -170,3 +170,37 @@ package struct Keyboard: Sendable {
         }
     }
 }
+
+/// A key with modifiers macOS itself knows, as a keyboard sends it before any rule applies.
+package struct SystemChord: Hashable, Sendable {
+    package let key: PhysicalKey, flags: KeyFlags
+    package init(_ key: PhysicalKey, _ flags: KeyFlags) { (self.key, self.flags) = (key, flags) }
+}
+
+extension Keyboard {
+    /// What each such chord does on this keyboard now, found by pressing it on a copy. Caps and Globe chords are
+    /// absent: macOS does not see those keys as modifiers.
+    package func systemChords(device: KeyDevice?, app: ApplicationMatch) -> [SystemChord: KeyAction] {
+        var result: [SystemChord: KeyAction] = [:]
+        let modifiers = [55, 58, 59, 56].map { PhysicalKey(code: $0) }
+        // Shift alone is ordinary typing.
+        for choice in 1..<16 where choice != 8 {
+            var pressed = Keyboard(plan), flags: KeyFlags = []
+            pressed.switches = switches
+            for (bit, key) in modifiers.enumerated() where choice & 1 << bit != 0 {
+                flags.formUnion(key.modifier)
+                _ = pressed.input(key, .down, source: 0, device: device, flags: flags, app: app)
+            }
+            for key in plan.actionKeys {
+                var trial = pressed
+                guard case .invoke(let action) = trial.input(key, .down, source: 0, device: device, flags: flags, app: app) else { continue }
+                switch action {
+                // These change the filter's own state, which sees no keys now.
+                case .stream, .utility(.pasteFiles): continue
+                default: result[SystemChord(key, flags)] = action
+                }
+            }
+        }
+        return result
+    }
+}
