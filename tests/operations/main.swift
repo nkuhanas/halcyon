@@ -3,6 +3,9 @@ import Operations
 import ProcessLaunch
 import Scopes
 import Synchronization
+#if os(macOS)
+import AppKit
+#endif
 
 // Offline checks for agent operations (D57): the engine, admission, schedules and delegations,
 // then the real halcyond against fixture agents in a temporary home, with its own tmux socket.
@@ -1014,6 +1017,27 @@ func pasteChecks(_ root: URL) throws {
     try require(Paste.typed("/home/me/a-1.png\n") == Data("\u{1B}[200~/home/me/a-1.png\u{1B}[201~".utf8), "a path is typed as a paste")
     for bad in ["", "a.png", "/a.png\nrm", "/a b.png", "/a\u{1B}[201~.png", "/a.sh"] { try require(Paste.typed(bad) == nil, "refused: \(bad.debugDescription)") }
     #if os(macOS)
+    // A copied file also offers its path as text, and is still an image. Text alone, other files and several files are not.
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                        isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+          let picture = bitmap.representation(using: .png, properties: [:]), let photo = bitmap.representation(using: .jpeg, properties: [:]),
+          let tiff = bitmap.tiffRepresentation else { throw ScopeError("no picture to copy") }
+    let shot = root.appending(path: "a shot.png"), jpeg = root.appending(path: "photo.jpg"), notes = root.appending(path: "notes.txt")
+    for (file, data) in [(shot, picture), (jpeg, photo), (notes, Data("x".utf8))] { try data.write(to: file) }
+    func copied(_ files: [URL], _ rest: [NSPasteboard.PasteboardType: Data] = [:]) -> Data? {
+        board.clearContents()
+        if !files.isEmpty { board.writeObjects(files as [NSURL]) }
+        for (type, data) in rest { board.setData(data, forType: type) }
+        return CopiedImage.png(board)
+    }
+    let path = [NSPasteboard.PasteboardType.string: Data(shot.path.utf8)]
+    try require(copied([shot], path) == picture, "a copied image file")
+    try require(copied([jpeg])?.starts(with: png.prefix(8)) == true && copied([], [.tiff: tiff])?.starts(with: png.prefix(8)) == true, "other formats become PNG")
+    try require(copied([], [.png: picture]) == picture, "a copied picture")
+    try require(copied([], path) == nil && copied([], [.png: picture].merging(path) { $1 }) == nil && copied([notes]) == nil && copied([shot, jpeg]) == nil,
+                "text, another file or several files paste as before")
     // The relay: keys and output pass, Ctrl+V waits for its answer, later keys stay behind it, and the size and exit status carry over.
     let screen = posix_openpt(O_RDWR | O_NOCTTY)
     guard grantpt(screen) == 0, unlockpt(screen) == 0, let name = ptsname(screen) else { throw Failure(description: "no terminal") }

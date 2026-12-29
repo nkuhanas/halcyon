@@ -3,6 +3,8 @@ import Scopes
 
 /// An image pasted into another machine's tab: a file there for a day, and its path typed as a paste.
 package enum Paste {
+    package static let limit = 32 << 20
+
     package static func link(_ text: String) -> Bool { text.range(of: "^[0-9a-f]{8}$", options: .regularExpression) != nil }
 
     package static func keep(_ image: Data, in folder: URL, now: Date) throws -> URL {

@@ -9,7 +9,6 @@ import AppKit
 // Ctrl+V with an image, in a tab on another machine. The Mac's `hal` sends the image over its own SSH connection when the
 // key is pressed, then pastes the file's path, which Claude and Codex attach. The other machine can never ask for the clipboard.
 
-private let imageLimit = 32 << 20
 /// The tab in front is not an agent's. The key goes to it as typed.
 private let notAgent: Int32 = 3
 
@@ -31,7 +30,7 @@ func connect(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fle
     let send = ssh(host, "halcyon paste \(link)", machine), log = machine.settings.appending(path: "logs/paste.log")
     return try Terminal.relay(command) { done in
         DispatchQueue.main.async {
-            guard let image = clipboardImage() else { return done(nil) }
+            guard let image = CopiedImage.png(.general) else { note("the clipboard has no single image, or has text", log); return done(nil) }
             DispatchQueue.global().async { done(upload(image, send, log)) }
         }
     }
@@ -41,19 +40,9 @@ func connect(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fle
 }
 
 #if os(macOS)
-/// The copied image as PNG. Nil when the clipboard also offers text, which pastes as before.
-@MainActor
-private func clipboardImage() -> Data? {
-    let board = NSPasteboard.general
-    guard let types = board.types, !types.contains(.string) else { return nil }
-    if types.contains(.png) { return board.data(forType: .png) }
-    guard types.contains(.tiff), let data = board.data(forType: .tiff) else { return nil }
-    return NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
-}
-
 private func upload(_ image: Data, _ command: [String], _ log: URL) -> Data? {
-    var reason = "the image is over \(imageLimit >> 20) MB"
-    if image.count <= imageLimit {
+    var reason = "the image is over \(Paste.limit >> 20) MB"
+    if image.count <= Paste.limit {
         do {
             // Without this terminal: SSH must not ask on it while keys wait here.
             let result = try Platform.run(command, input: image, detached: true)
@@ -63,10 +52,14 @@ private func upload(_ image: Data, _ command: [String], _ log: URL) -> Data? {
         } catch { reason = "\(error)" }
     }
     // The key still reaches the agent, which says it has no image. This says why.
+    note(reason, log)
+    return nil
+}
+
+private func note(_ reason: String, _ log: URL) {
     let line = Data("\(Date().ISO8601Format()) image not pasted: \(reason)\n".utf8)
     if let file = try? FileHandle(forWritingTo: log) { file.seekToEndOfFile(); file.write(line); try? file.close() }
     else { try? line.write(to: log) }
-    return nil
 }
 #endif
 
@@ -79,8 +72,8 @@ func receive(_ link: String, _ machine: ScopeMachine, home: String, key: String?
     guard let session, let agent = live.first(where: { $0["id"] as? String == String(session) })?["agent"] as? String,
           ["claude", "codex"].contains(agent) else { return notAgent }
     var image = Data()
-    while image.count <= imageLimit, let part = try FileHandle.standardInput.read(upToCount: 1 << 20), !part.isEmpty { image += part }
-    guard image.count <= imageLimit else { throw ScopeError("the image is over \(imageLimit >> 20) MB") }
+    while image.count <= Paste.limit, let part = try FileHandle.standardInput.read(upToCount: 1 << 20), !part.isEmpty { image += part }
+    guard image.count <= Paste.limit else { throw ScopeError("the image is over \(Paste.limit >> 20) MB") }
     print(try Paste.keep(image, in: URL(filePath: home).appending(path: ".cache/halcyon/pasted", directoryHint: .isDirectory), now: Date()).path)
     return 0
 }
