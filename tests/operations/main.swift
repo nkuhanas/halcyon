@@ -5,6 +5,8 @@ import Scopes
 import Synchronization
 #if os(macOS)
 import AppKit
+#else
+import CLinux
 #endif
 
 // Offline checks for agent operations (D57): the engine, admission, schedules and delegations,
@@ -930,25 +932,34 @@ func daemonChecks(_ f: Fixture) throws {
     let terminal = Process(), typed = Pipe()
     terminal.executableURL = URL(filePath: "/usr/bin/script")
     #if os(Linux)
-    terminal.arguments = ["-q", "-c", "'\(cli)' attach \(tabA["session"] as? String ?? "")", "/dev/null"]
+    terminal.arguments = ["-q", "-c", "'\(cli)' relay attach \(tabA["session"] as? String ?? "")", "/dev/null"]
     #else
-    terminal.arguments = ["-q", "/dev/null", cli, "attach", tabA["session"] as? String ?? ""]
+    terminal.arguments = ["-q", "/dev/null", cli, "relay", "attach", tabA["session"] as? String ?? ""]
     #endif
-    terminal.environment = ProcessInfo.processInfo.environment.filter { $0.key != "LANG" && !$0.key.hasPrefix("LC_") }.merging(["TERM": "xterm-256color", "HALCYON_LINK": "0123abcd"]) { $1 }
+    terminal.environment = ProcessInfo.processInfo.environment.filter { $0.key != "LANG" && !$0.key.hasPrefix("LC_") }.merging(["TERM": "xterm-256color"]) { $1 }
     (terminal.standardInput, terminal.standardOutput) = (typed, FileHandle.nullDevice)
     try terminal.run()
     try wait("a Unicode terminal") { try output(["tmux", "-L", f.tmux, "list-clients", "-F", "#{client_utf8}"]) == "1\n" }
-    // An image goes only to the agent's tab that the terminal with this link shows.
-    let image = Data([137, 80, 78, 71, 13, 10, 26, 10] + [UInt8](repeating: 7, count: 300_000))
-    let sent = try Platform.run([cli, "paste", "0123abcd"], input: image, detached: true)
-    let kept = sent.out.trimmingCharacters(in: .newlines)
-    try require(sent.status == 0 && FileManager.default.contents(atPath: kept) == image && Paste.typed(sent.out) != nil, "an agent's tab gets the image: \(sent.err)")
-    try require(try Platform.run([cli, "paste", "ffffffff"], input: image).status == 3, "another terminal's link gets nothing")
-    let refused = try Platform.run([cli, "paste", "0123abcd"], input: Data("text".utf8))
-    try require(refused.status != 0 && refused.out.isEmpty && refused.err.contains("not a PNG"), "only an image: \(refused)")
+    // An image that comes among the keys goes to the agent's tab this terminal shows, as a file and its path.
+    let image = Data([137, 80, 78, 71, 13, 10, 26, 10] + [UInt8](repeating: 7, count: 300_000)), pasted = f.home.appending(path: ".cache/halcyon/pasted")
+    func kept() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: pasted.path)) ?? [] }
+    func pane(_ window: Any?) throws -> String { try output(["tmux", "-L", f.tmux, "capture-pane", "-p", "-J", "-t", window as? String ?? ""]) }
+    typed.fileHandleForWriting.write(Paste.frame(key: Relay.pasteKeys[0], image: image))
+    try wait("an agent's tab gets the image") { try kept().first.map { try pane(tabA["window"]).contains($0) } == true }
+    try require(kept().count == 1 && FileManager.default.contents(atPath: pasted.appending(path: kept()[0]).path) == image, "the image arrives whole")
+    typed.fileHandleForWriting.write(Paste.frame(key: Relay.pasteKeys[0], image: Data("text".utf8)))
+    let log = machine.settings.appending(path: "logs/paste.log")
+    try wait("only an image") { (try? String(contentsOf: log, encoding: .utf8))?.contains("not a PNG") == true }
     let plain = try f.call("session.open", ["scope": "lab", "agent": "shell"])
     _ = try output(["tmux", "-L", f.tmux, "select-window", "-t", plain["window"] as? String ?? ""])
-    try require(try Platform.run([cli, "paste", "0123abcd"], input: image).status == 3, "a shell's tab gets the key instead")
+    _ = try output(["tmux", "-L", f.tmux, "send-keys", "-t", plain["window"] as? String ?? "", "cat -v", "Enter"])
+    try wait("a program in the shell") { try pane(plain["window"]).contains("cat -v") }
+    usleep(500_000)
+    // The terminal's own editing takes one Ctrl+V to pass the next.
+    for _ in 0..<2 { typed.fileHandleForWriting.write(Paste.frame(key: Relay.pasteKeys[0], image: image)) }
+    typed.fileHandleForWriting.write(Data("z\r".utf8))
+    try wait("a shell's tab gets the key instead") { try pane(plain["window"]).contains("^Vz") }
+    try require(kept().count == 1, "a shell's tab gets no image")
     _ = try f.call("session.close", ["session": plain["session"] as? String ?? ""])
     _ = try output(["tmux", "-L", f.tmux, "detach-client", "-s", "=lab"])
     terminal.waitUntilExit()
@@ -1016,6 +1027,21 @@ func pasteChecks(_ root: URL) throws {
     try fails("not an image") { _ = try Paste.keep(Data("x".utf8), in: folder, now: Date()) }
     try require(Paste.typed("/home/me/a-1.png\n") == Data("\u{1B}[200~/home/me/a-1.png\u{1B}[201~".utf8), "a path is typed as a paste")
     for bad in ["", "a.png", "/a.png\nrm", "/a b.png", "/a\u{1B}[201~.png", "/a.sh"] { try require(Paste.typed(bad) == nil, "refused: \(bad.debugDescription)") }
+    // Frames come out whole however the terminal cuts them, and keys around them keep their order.
+    let key = Relay.pasteKeys[1], stream = Data("a".utf8) + Paste.frame(key: key, image: png) + Data("b\u{1B}é".utf8) + Paste.frame(key: key, image: png) + [0xFF] + Data("c".utf8)
+    for size in [1, 2, 7, stream.count] {
+        var reader = Paste.Reader(), keys = Data(), images = 0
+        for start in stride(from: 0, to: stream.count, by: size) {
+            var part = Data(stream[start..<min(start + size, stream.count)])
+            while let step = reader.next(&part) {
+                switch step {
+                case .typed(let typed): keys += typed
+                case .image(let image, let pressed): images += 1; keys += [UInt8(ascii: "0") + UInt8(images)]; try require(image == png && pressed == key, "a whole frame")
+                }
+            }
+        }
+        try require(images == 2 && keys == Data("a1b\u{1B}é2".utf8) + [0xFF] + Data("c".utf8), "pieces of \(size): \(Array(keys))")
+    }
     #if os(macOS)
     // A copied file also offers its path as text, and is still an image. Text alone, other files and several files are not.
     let board = NSPasteboard.withUniqueName()
@@ -1038,6 +1064,7 @@ func pasteChecks(_ root: URL) throws {
     try require(copied([], [.png: picture]) == picture, "a copied picture")
     try require(copied([], path) == nil && copied([], [.png: picture].merging(path) { $1 }) == nil && copied([notes]) == nil && copied([shot, jpeg]) == nil,
                 "text, another file or several files paste as before")
+    #endif
     // The relay: keys and output pass, Ctrl+V waits for its answer, later keys stay behind it, and the size and exit status carry over.
     let screen = posix_openpt(O_RDWR | O_NOCTTY)
     guard grantpt(screen) == 0, unlockpt(screen) == 0, let name = ptsname(screen) else { throw Failure(description: "no terminal") }
@@ -1049,13 +1076,15 @@ func pasteChecks(_ root: URL) throws {
     let seen = Mutex(Data()), status = Mutex<Int32?>(nil), asked = Mutex(0)
     Thread.detachNewThread {
         var buffer = [UInt8](repeating: 0, count: 4096)
-        while case let count = read(screen, &buffer, buffer.count), count > 0 { let part = Data(buffer[..<count]); seen.withLock { $0 += part } }
+        while case let count = read(screen, &buffer, buffer.count), count > 0 || errno == EINTR {
+            if count > 0 { let part = Data(buffer[..<count]); seen.withLock { $0 += part } }
+        }
     }
     func text() -> String { seen.withLock { String(decoding: $0, as: UTF8.self) } }
     func type(_ keys: String) { _ = Data(keys.utf8).withUnsafeBytes { write(screen, $0.baseAddress, $0.count) } }
     // Two images, then one that is never answered. "a" PATH "b" ^V "c" ^V "d" is 11 bytes.
     try Relay.start(["/bin/sh", "-c", "stty size; stty raw -echo; echo ready; dd bs=1 count=11 2>/dev/null | od -An -c; exit 7"],
-                    input: terminal, output: terminal, limit: 1, paste: { done in
+                    input: terminal, output: terminal, limit: 1, side: .mac { _, done in
         let turn = asked.withLock { $0 += 1; return $0 }
         if turn == 3 { return }
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { done(turn == 1 ? Data("PATH!".utf8) : nil) }
@@ -1071,7 +1100,6 @@ func pasteChecks(_ root: URL) throws {
     let shown = text().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     try require(shown.contains("33 111") && shown.contains("a P A T H ! b 026 c 026 d"), "relayed: \(shown)")
     try require(status.withLock { $0 } == 7 && before.c_lflag == after.c_lflag & ~tcflag_t(PENDIN), "exit status and terminal settings")
-    #endif
 }
 
 // MARK: Main

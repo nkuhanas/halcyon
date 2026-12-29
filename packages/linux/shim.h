@@ -4,6 +4,10 @@
 
 int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *, const char *);
 int posix_spawn_file_actions_addclosefrom_np(posix_spawn_file_actions_t *, int);
+int posix_openpt(int);
+int grantpt(int);
+int unlockpt(int);
+char *ptsname(int);
 
 // <spawn.h> and <sys/socket.h> show these only to GNU C.
 enum { LINUX_SPAWN_SETSID = 0x80 };

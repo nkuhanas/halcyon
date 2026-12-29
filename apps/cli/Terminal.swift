@@ -67,23 +67,19 @@ enum Terminal {
     }
 
     private static func release() {
-        #if os(macOS)
         Relay.restore()
-        #endif
     }
 
-    #if os(macOS)
-    /// As `run`, with Ctrl+V answered here first.
-    static func relay(_ arguments: [String], paste: @escaping Relay.Paste) throws -> Int32 {
+    /// As `run`, with pasted images answered here first.
+    static func relay(_ arguments: [String], _ side: Relay.Side) throws -> Int32 {
         begin()
         ended = nil
-        try Relay.start(arguments, paste: paste) { status in
+        try Relay.start(arguments, side: side) { status in
             DispatchQueue.main.async { MainActor.assumeIsolated { ended = status } }
         }
         wait { ended != nil }
         return ended ?? 127
     }
-    #endif
 
     private static var ended: Int32?
 

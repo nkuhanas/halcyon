@@ -27,11 +27,11 @@ extension Platform {
     /// Runs a command to completion. Standard error goes through a file, so neither pipe can fill and block.
     /// Not Foundation's launcher: on Linux that also waits for whatever the command leaves running, such as a tmux server.
     package static func run(_ arguments: [String], cwd: String? = nil, env: [String: String] = ProcessInfo.processInfo.environment,
-                            input: Data? = nil, detached: Bool = false) throws -> Output {
+                            input: Data? = nil) throws -> Output {
         let output = Pipe(), feed = Pipe()
         let errors = FileManager.default.temporaryDirectory.appending(path: "halcyon-\(UUID().uuidString).err")
         defer { try? FileManager.default.removeItem(at: errors) }
-        var actions = spawnActions(), attributes = spawnAttributes(detached ? newSession : 0)
+        var actions = spawnActions(), attributes = spawnAttributes(0)
         defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
         if input == nil {
             posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)

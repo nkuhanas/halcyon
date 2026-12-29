@@ -6,16 +6,11 @@ import Scopes
 import AppKit
 #endif
 
-// Ctrl+V with an image, in a tab on another machine. The Mac's `hal` sends the image over its own SSH connection when the
-// key is pressed, then pastes the file's path, which Claude and Codex attach. The other machine can never ask for the clipboard.
+// Ctrl+V with an image, in a tab on another machine. The Mac's `hal` sends the image among the keys of the SSH connection
+// it already has, when the key is pressed. `halcyon relay` there keeps it as a file and pastes the file's path, which Claude
+// and Codex attach. The other machine can never ask for the clipboard.
 
-/// The tab in front is not an agent's. The key goes to it as typed.
-private let notAgent: Int32 = 3
-
-/// Names this terminal to the `hal` it opens on another machine, so an image goes to the tab shown here.
-let link = String(UUID().uuidString.lowercased().prefix(8))
-
-/// The link this terminal was opened with, on the other machine.
+/// The link this terminal was opened with, which names it among the terminals that show tabs here.
 func givenLink() -> String? {
     if insideHalcyon { return tmux(["show-options", "-qv", "@link"]).flatMap { Paste.link($0) ? $0 : nil } }
     return ProcessInfo.processInfo.environment["HALCYON_LINK"].flatMap { Paste.link($0) ? $0 : nil }
@@ -27,53 +22,57 @@ func connect(_ host: String, _ arguments: [String], _ machine: ScopeMachine, fle
     let command = remote(host, arguments, machine, fleet: fleet)
     #if os(macOS)
     guard isatty(0) != 0, isatty(1) != 0 else { return try Terminal.run(command) }
-    let send = ssh(host, "halcyon paste \(link)", machine), log = machine.settings.appending(path: "logs/paste.log")
-    return try Terminal.relay(command) { done in
+    return try Terminal.relay(command, .mac { key, done in
         DispatchQueue.main.async {
-            guard let image = CopiedImage.png(.general) else { note("the clipboard has no single image, or has text", log); return done(nil) }
-            DispatchQueue.global().async { done(upload(image, send, log)) }
+            guard let image = CopiedImage.png(.general) else {
+                note("the clipboard has no single image, or has text", machine)
+                return done(nil)
+            }
+            guard image.count <= Paste.limit else {
+                note("the image is over \(Paste.limit >> 20) MB", machine)
+                return done(nil)
+            }
+            DispatchQueue.global().async { done(Paste.frame(key: key, image: image)) }
         }
-    }
+    })
     #else
     return try Terminal.run(command)
     #endif
 }
 
-#if os(macOS)
-private func upload(_ image: Data, _ command: [String], _ log: URL) -> Data? {
-    var reason = "the image is over \(Paste.limit >> 20) MB"
-    if image.count <= Paste.limit {
-        do {
-            // Without this terminal: SSH must not ask on it while keys wait here.
-            let result = try Platform.run(command, input: image, detached: true)
-            if result.status == notAgent { return nil }
-            if result.status == 0, let text = Paste.typed(result.out) { return text }
-            reason = "status \(result.status) \(result.err.split(separator: "\n").last ?? "")"
-        } catch { reason = "\(error)" }
-    }
-    // The key still reaches the agent, which says it has no image. This says why.
-    note(reason, log)
-    return nil
+/// On the other machine: runs a `halcyon` command in this terminal, and answers the images that come among its keys.
+@MainActor
+func relay(_ arguments: [String], _ machine: ScopeMachine, home: String) throws -> Int32 {
+    guard isatty(0) != 0, isatty(1) != 0 else { throw Usage() }
+    let link = String(UUID().uuidString.lowercased().prefix(8))
+    setenv("HALCYON_LINK", link, 1)
+    return try Terminal.relay([Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? "halcyon"] + arguments, .other { image, done in
+        DispatchQueue.global().async {
+            do { done(try receive(image, link, machine, home: home)) }
+            catch { note("\(error)", machine); done(nil) }
+        }
+    })
 }
 
-private func note(_ reason: String, _ log: URL) {
-    let line = Data("\(Date().ISO8601Format()) image not pasted: \(reason)\n".utf8)
-    if let file = try? FileHandle(forWritingTo: log) { file.seekToEndOfFile(); file.write(line); try? file.close() }
-    else { try? line.write(to: log) }
-}
-#endif
-
-/// On the other machine: keeps the image from standard input for the agent's tab that `link` shows, and prints its path.
-func receive(_ link: String, _ machine: ScopeMachine, home: String, key: String?) throws -> Int32 {
-    guard Paste.link(link) else { throw Usage() }
+/// Keeps the image for the agent's tab that `link` shows, and returns its path to type. Nil for any other tab, which gets the key.
+private func receive(_ image: Data, _ link: String, _ machine: ScopeMachine, home: String) throws -> Data? {
     let shown = tmux(["list-clients", "-F", "#{@link} #{@halcyon}"]) ?? ""
     let session = shown.split(separator: "\n").map { $0.split(separator: " ") }.first { $0.count == 2 && $0[0] == link }?[1]
-    let live = try call(machine, "sessions.list", [:], key: key)["sessions"] as? [[String: Any]] ?? []
+    let live = try call(machine, "sessions.list", [:], key: nil)["sessions"] as? [[String: Any]] ?? []
     guard let session, let agent = live.first(where: { $0["id"] as? String == String(session) })?["agent"] as? String,
-          ["claude", "codex"].contains(agent) else { return notAgent }
-    var image = Data()
-    while image.count <= Paste.limit, let part = try FileHandle.standardInput.read(upToCount: 1 << 20), !part.isEmpty { image += part }
-    guard image.count <= Paste.limit else { throw ScopeError("the image is over \(Paste.limit >> 20) MB") }
-    print(try Paste.keep(image, in: URL(filePath: home).appending(path: ".cache/halcyon/pasted", directoryHint: .isDirectory), now: Date()).path)
-    return 0
+          ["claude", "codex"].contains(agent) else { return nil }
+    let file = try Paste.keep(image, in: URL(filePath: home).appending(path: ".cache/halcyon/pasted", directoryHint: .isDirectory), now: Date())
+    guard let typed = Paste.typed(file.path) else { throw ScopeError("cannot type the path \(file.path)") }
+    return typed
+}
+
+/// The key still reaches the agent, which says it has no image. This says why.
+private func note(_ reason: String, _ machine: ScopeMachine) {
+    let log = machine.settings.appending(path: "logs/paste.log")
+    let line = Data("\(Date().ISO8601Format()) image not pasted: \(reason)\n".utf8)
+    if let file = try? FileHandle(forWritingTo: log) { file.seekToEndOfFile(); file.write(line); try? file.close() }
+    else {
+        try? FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? line.write(to: log)
+    }
 }

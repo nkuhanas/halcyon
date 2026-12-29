@@ -139,8 +139,8 @@ func remote(_ host: String, _ arguments: [String], _ machine: ScopeMachine, flee
     let quoted = arguments.map(quote)
     let told = fleet.map { "HALCYON_MACHINES=\(quote($0.names.joined(separator: ","))) HALCYON_MACHINE=\(quote($0.names[$0.own])) " } ?? ""
     let keys = prefix(machine).map { "HALCYON_PREFIX=\(quote($0)) " } ?? ""
-    let terminal = isatty(0) != 0 && isatty(1) != 0, shown = terminal ? "HALCYON_LINK=\(link) " : ""
-    return ssh(host, (["\(told)\(keys)\(shown)halcyon open"] + quoted).joined(separator: " "), machine, terminal: terminal)
+    let terminal = isatty(0) != 0 && isatty(1) != 0
+    return ssh(host, (["\(told)\(keys)halcyon \(terminal ? "relay " : "")open"] + quoted).joined(separator: " "), machine, terminal: terminal)
 }
 
 /// Adds an account to a Context and returns the folder its sign-in lives in, nil for the vendor's default one.
@@ -483,8 +483,11 @@ func operations(_ args: inout [String], json: Bool, machine: ScopeMachine, home:
         let live = try send("sessions.list")["sessions"] as? [[String: Any]] ?? []
         guard let session = live.first(where: { $0["id"] as? String == args[1] }) else { throw ScopeError("no live session \(args[1])") }
         return try attach(text(session["tmux"]), session["window"] as? String, machine)
-    case ("paste", let link?) where args.count == 2:
-        return try receive(link, machine, home: home, key: key)
+    case ("relay", _?):
+        return try MainActor.assumeIsolated {
+            defer { Terminal.end() }
+            return try relay(Array(args.dropFirst()) + (json ? ["--json"] : []), machine, home: home)
+        }
     case ("close", _):
         guard args.count == 2 else { throw Usage() }
         return try receipt(try send("session.close", ["session": args[1]]), "Closed \(args[1])")

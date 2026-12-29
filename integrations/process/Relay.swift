@@ -1,16 +1,24 @@
-#if os(macOS)
 import Foundation
 import Operations
 import Synchronization
+#if os(Linux)
+import CLinux
+@preconcurrency import Dispatch
+#endif
 
-/// Runs a program on a terminal of its own and carries bytes both ways, so that Ctrl+V can be answered here.
-/// Everything else passes unread. Used for another machine's `hal`: its programs cannot see this Mac's clipboard.
+/// Runs a program on a terminal of its own and carries bytes both ways, so that a pasted image can be answered here.
+/// Everything else passes unread. The Mac's side watches for Ctrl+V, because another machine cannot see its clipboard.
+/// The other machine's side watches for the image that the Mac's side sends among the keys.
 package final class Relay: Sendable {
     /// Ctrl+V as a terminal sends it: plain, or with either form of extended keys.
     package static let pasteKeys = ["\u{16}", "\u{1B}[118;5u", "\u{1B}[27;5;118~"].map { Data($0.utf8) }
 
-    /// Gets the answer to one Ctrl+V: what to type instead, or nil to pass the key on.
-    package typealias Paste = @Sendable (_ done: @escaping @Sendable (Data?) -> Void) -> Void
+    /// Gets what to type instead of one Ctrl+V, or nil to pass the key on.
+    package typealias Answer = @Sendable (Data?) -> Void
+    package enum Side: Sendable {
+        case mac(@Sendable (_ key: Data, _ done: @escaping Answer) -> Void)
+        case other(@Sendable (_ image: Data, _ done: @escaping Answer) -> Void)
+    }
 
     private enum Event { case resized, ended(Int32), pasted(Int, Data?) }
     private static let original = Mutex<(fd: Int32, state: termios)?>(nil)
@@ -22,10 +30,10 @@ package final class Relay: Sendable {
 
     /// Returns at once. `ended` gets the exit status after the last output is written, on another thread.
     package static func start(_ arguments: [String], input: Int32 = 0, output: Int32 = 1, limit: Double = 20,
-                              paste: @escaping Paste, ended: @escaping @Sendable (Int32) -> Void) throws {
+                              side: Side, ended: @escaping @Sendable (Int32) -> Void) throws {
         let relay = try Relay(input, output, limit)
         let pid: pid_t
-        do { pid = try relay.spawn(arguments) } catch { relay.close(); throw error }
+        do { pid = try relay.spawn(arguments) } catch { relay.finish(); throw error }
         var state = termios()
         if tcgetattr(input, &state) == 0 {
             original.withLock { $0 = (input, state) }
@@ -37,10 +45,10 @@ package final class Relay: Sendable {
         resize.resume()
         Thread.detachNewThread { relay.post(.ended(Platform.wait(pid))) }
         Thread.detachNewThread {
-            let status = relay.loop(paste)
+            let status = relay.loop(side)
             resize.cancel()
             restore()
-            relay.close()
+            relay.finish()
             ended(status)
         }
     }
@@ -86,7 +94,7 @@ package final class Relay: Sendable {
         return try Platform.spawn("/usr/bin/env", arguments, env: env, actions: &actions, attributes: &attributes)
     }
 
-    private func close() { for fd in [master, slave, wake.read, wake.write] { Darwin.close(fd) } }
+    private func finish() { for fd in [master, slave, wake.read, wake.write] { close(fd) } }
 
     private func resize() {
         var size = winsize()
@@ -96,22 +104,22 @@ package final class Relay: Sendable {
     private func post(_ event: Event) {
         events.withLock { queue in
             queue.append(event)
-            // Under the lock, which `finish` takes before the descriptors close.
+            // Under the lock, which `loop` takes before the descriptors close.
             if !finished.load(ordering: .relaxed) { _ = write(wake.write, "!", 1) }
         }
     }
     private let finished = Atomic(false)
 
-    private func loop(_ paste: Paste) -> Int32 {
-        var typed = Data(), held: (key: Data, since: Double)?, turn = 0, status: Int32?, reading = true
+    private func loop(_ side: Side) -> Int32 {
+        var typed = Data(), waiting = Data(), reader = Paste.Reader(), held: (key: Data, since: Double)?, turn = 0, status: Int32?, reading = true
         var buffer = [UInt8](repeating: 0, count: 65_536)
         while true {
             var polls = [pollfd(fd: master, events: Int16(typed.isEmpty ? POLLIN : POLLIN | POLLOUT), revents: 0),
                          pollfd(fd: wake.read, events: Int16(POLLIN), revents: 0),
                          // Keys typed after Ctrl+V wait for its answer, so they stay in order.
-                         pollfd(fd: reading && held == nil && typed.isEmpty ? input : -1, events: Int16(POLLIN), revents: 0)]
+                         pollfd(fd: reading && held == nil && typed.isEmpty && waiting.isEmpty ? input : -1, events: Int16(POLLIN), revents: 0)]
             let left = held.map { max(0, limit - (ProcessInfo.processInfo.systemUptime - $0.since)) }
-            _ = poll(&polls, 3, status != nil ? 0 : left.map { Int32($0 * 1000) + 1 } ?? -1)
+            _ = poll(&polls, 3, status != nil ? 20 : left.map { Int32($0 * 1000) + 1 } ?? -1)
 
             let count = read(master, &buffer, buffer.count)
             if count > 0 { put(buffer[..<count]) } else if status != nil {
@@ -132,17 +140,27 @@ package final class Relay: Sendable {
             if polls[2].revents != 0 {
                 let count = read(input, &buffer, buffer.count)
                 if count > 0 {
-                    let keys = Data(buffer[..<count])
-                    if Self.pasteKeys.contains(keys) {
-                        turn += 1
-                        held = (keys, ProcessInfo.processInfo.systemUptime)
-                        paste { [turn] in self.post(.pasted(turn, $0)) }
-                    } else { typed = keys }
+                    waiting = Data(buffer[..<count])
                 } else if count == 0 || (errno != EINTR && errno != EAGAIN) { reading = false }
+            }
+            if held == nil, typed.isEmpty, !waiting.isEmpty {
+                turn += 1
+                let now = ProcessInfo.processInfo.systemUptime, done: Answer = { [turn] in self.post(.pasted(turn, $0)) }
+                switch side {
+                case .mac(let ask):
+                    if Self.pasteKeys.contains(waiting) { held = (waiting, now); ask(waiting, done) } else { typed = waiting }
+                    waiting = Data()
+                case .other(let ask):
+                    switch reader.next(&waiting) {
+                    case .typed(let keys): typed = keys
+                    case .image(let image, let key): held = (key, now); ask(image, done)
+                    case nil: break
+                    }
+                }
             }
             if !typed.isEmpty {
                 let count = typed.withUnsafeBytes { write(master, $0.baseAddress, $0.count) }
-                if count > 0 { typed = Data(typed.dropFirst(count)) }
+                if count > 0 { typed = typed.dropFirst(count) }
             }
         }
     }
@@ -158,4 +176,3 @@ package final class Relay: Sendable {
         }
     }
 }
-#endif
