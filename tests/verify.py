@@ -55,7 +55,7 @@ assert targets == {
     "WindowInventory": {"DesktopCore"},
     "BarChild": set(), "BarHardware": {"SuiteModel", "DesktopProfile", "NativeBar", "BarChild"},
     "LauncherCore": set(), "LauncherChecks": {"LauncherCore"},
-    "Scopes": set(), "HalcyonCLI": {"Scopes", "Operations", "ProcessLaunch", "HalcyonAppearance", "DesktopProfile"}, "ProcessLaunch": {"Operations", "CLinux"}, "CLinux": set(), "Operations": {"Scopes", "CLinux"}, "Halcyond": {"Scopes", "Operations", "ProcessLaunch", "HalcyonActivity"}, "OperationsChecks": {"Operations", "ProcessLaunch", "Scopes"}, "ScopeChecks": {"Scopes"},
+    "Scopes": set(), "HalcyonCLI": {"Scopes", "Operations", "ProcessLaunch", "HalcyonAppearance", "DesktopProfile"}, "ProcessLaunch": {"Operations", "CLinux"}, "CLinux": set(), "Operations": {"Scopes", "CLinux"}, "Halcyond": {"Scopes", "Operations", "ProcessLaunch", "HalcyonActivity"}, "OperationsChecks": {"Operations", "ProcessLaunch", "Scopes", "CLinux"}, "ScopeChecks": {"Scopes"},
     "StatusBar": {"MachineServices", "SuiteModel", "SuiteLink", "LauncherCore", "Scopes", "FilesLink", "HalcyonNotifications", "HalcyonEvents", "HalcyonActivity", "DesktopProfile", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},
     "BarSession": {"BarChild"}, "BarMemory": {"HalcyonUI"},
     "BarChecks": {"SuiteModel", "BarSession", "BarChild", "BarHardware", "BarMemory", "NativeBar", "HalcyonUI", "HalcyonAppearance", "SystemMeters"},

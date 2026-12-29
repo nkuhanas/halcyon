@@ -3,7 +3,6 @@ import Operations
 import Synchronization
 #if os(Linux)
 import CLinux
-@preconcurrency import Dispatch
 #endif
 
 /// Runs a program on a terminal of its own and carries bytes both ways, so that a pasted image can be answered here.
@@ -40,11 +39,11 @@ package final class Relay: Sendable {
             cfmakeraw(&state)
             tcsetattr(input, TCSADRAIN, &state)
         }
-        let resize = DispatchSource.makeSignalSource(signal: SIGWINCH, queue: .global())
-        resize.setEventHandler { relay.post(.resized) }
-        resize.resume()
         Thread.detachNewThread { relay.post(.ended(Platform.wait(pid))) }
         Thread.detachNewThread {
+            let resize = DispatchSource.makeSignalSource(signal: SIGWINCH, queue: .global())
+            resize.setEventHandler { relay.post(.resized) }
+            resize.resume()
             let status = relay.loop(side)
             resize.cancel()
             restore()
