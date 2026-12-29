@@ -204,6 +204,12 @@ for path in session.glob("*.swift"):
         assert not re.search(r"\bkill\(", source), path
     if path.name != "Accessibility.swift":
         assert not re.search(r"AXUIElement(SetAttributeValue|PerformAction)\(", source), path
+    # The owner's one exception: the close chord quits Steam, whose windows cannot be closed.
+    if path.name == "Accessibility.swift":
+        allowed = "steam.terminate()"
+        assert source.count(allowed) == 1 and source.count("WindowOwner.steam(drawing: application)") == 1
+        assert 'withBundleIdentifier: "com.valvesoftware.steam").first' in source
+        source = source.replace(allowed, "")
     assert ".terminate(" not in source
     if path.name == "Entry.swift":
         assert source.count("BarChild.capture(") == 1

@@ -139,7 +139,6 @@ extension Executor {
                     dispatched = true
                 }
             } catch WMFailure.unsupported { return Feedback(tx, "Close withheld") }
-            catch WMFailure.noTarget { return Feedback(tx, "Close is off in the app") }
             catch WMFailure.focusChanged { return Feedback(tx, "Focus changed") }
             catch WMFailure.missingWindow { throw WindowTransition() }
             catch WMFailure.noReadback {

@@ -306,37 +306,21 @@ final class NativeWindow {
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
 
-    private static func part(_ element: AXUIElement, _ name: String) -> AXUIElement? {
-        guard let value = value(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    /// A window that draws its own frame, as Steam's does, has no close button. Its app's Cmd+W menu command is the
-    /// other ordinary way to close it. `noTarget` means the app has the command and it is off.
-    private func closeCommand() throws -> AXUIElement {
-        let app = AXUIElementCreateApplication(life.pid), until = Clock.now + 300 * Clock.ms
-        func parts(_ element: AXUIElement) -> [AXUIElement] {
-            guard Clock.now < until, AXUIElementSetMessagingTimeout(element, 0.075) == .success else { return [] }
-            return Self.value(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
-        }
-        guard AXUIElementSetMessagingTimeout(app, 0.075) == .success, let bar = Self.part(app, kAXMenuBarAttribute)
-        else { throw WMFailure.unsupported }
-        // The first menu is Apple's.
-        for item in parts(bar).dropFirst().flatMap(parts).flatMap(parts) {
-            guard Clock.now < until, AXUIElementSetMessagingTimeout(item, 0.075) == .success else { break }
-            guard Self.value(item, kAXMenuItemCmdCharAttribute) as? String == "W",
-                  Self.value(item, kAXMenuItemCmdModifiersAttribute) as? Int == 0 else { continue }
-            guard Self.value(item, kAXEnabledAttribute) as? Bool == true else { throw WMFailure.noTarget }
-            return item
-        }
-        throw WMFailure.unsupported
-    }
-
     func requestClose(check: () throws -> Void) throws {
         _ = try read(ServerCut(single: number))
-        guard ProfileSnapshot.installed?.profile.protects(bundle) == false, ownsFocus(), Self.ordinary(element)
-        else { throw WMFailure.unsupported }
-        let element = try Self.part(self.element, kAXCloseButtonAttribute) ?? closeCommand()
+        guard let profile = ProfileSnapshot.installed?.profile, !profile.protects(bundle), ownsFocus(),
+              Self.ordinary(element) else { throw WMFailure.unsupported }
+        var button: CFTypeRef?
+        let answer = AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &button)
+        // Only a clear no. A reply that is late or fails must not quit anything.
+        if answer == .noValue || answer == .attributeUnsupported, let steam = WindowOwner.steam(drawing: application),
+           !profile.protects(steam.bundleIdentifier) {
+            try check()
+            guard life.current, steam.terminate() else { throw WMFailure.noReadback }
+            return
+        }
+        guard answer == .success, let button, CFGetTypeID(button) == AXUIElementGetTypeID() else { throw WMFailure.unsupported }
+        let element = button as! AXUIElement
         guard AXUIElementSetMessagingTimeout(element, 0.075) == .success else { throw WMFailure.unsupported }
         try check()
         guard life.current, AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
@@ -396,6 +380,13 @@ package enum WindowOwner {
         accepts(app.activationPolicy, app.bundleIdentifier) {
             NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier)
         }
+    }
+
+    /// Steam, when this is the helper that draws its windows. They have no close button, no Cmd+W and refuse to hide,
+    /// so the owner chose that the close chord quits Steam. No other app is ever quit.
+    static func steam(drawing helper: NSRunningApplication?) -> NSRunningApplication? {
+        guard helper?.bundleIdentifier == "com.valvesoftware.steam.helper" else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam").first
     }
 }
 
