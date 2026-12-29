@@ -6,8 +6,8 @@ func checkClipboard() throws {
     let browser = plan.match(bundle: "org.test.browser")
     let terminal = plan.match(bundle: "org.test.console")
     let board = KeyDevice(vendor: 101, product: 202)
-    for (role, hardware, raw) in [("f18", nil, KeyFlags()), ("fn", nil, .fn), ("leftControl", board, .leftControl),
-                                  ("rightControl", board, .rightControl)] {
+    for (role, hardware, raw) in [("f18", nil, KeyFlags()), ("fn", nil, .fn), ("leftCommand", board, .leftCommand),
+                                  ("rightCommand", board, .rightCommand)] {
         var engine = Keyboard(plan)
         engine.stream(active: true, remote: false)
         func event(_ name: String, _ phase: KeyPhase, _ flags: KeyFlags, _ want: KeyDelivery,

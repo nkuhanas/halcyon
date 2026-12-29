@@ -179,12 +179,12 @@ package struct SystemChord: Hashable, Sendable {
 
 extension Keyboard {
     /// What each such chord does on this keyboard now, found by pressing it on a copy. Caps and Globe chords are
-    /// absent: macOS does not see those keys as modifiers.
+    /// absent: macOS does not see those keys as modifiers. So are chords of Option and Shift alone, which it holds back
+    /// in a password field because they type characters.
     package func systemChords(device: KeyDevice?, app: ApplicationMatch) -> [SystemChord: KeyAction] {
         var result: [SystemChord: KeyAction] = [:]
         let modifiers = [55, 58, 59, 56].map { PhysicalKey(code: $0) }
-        // Shift alone is ordinary typing.
-        for choice in 1..<16 where choice != 8 {
+        for choice in 1..<16 where choice & 0b0101 != 0 {
             var pressed = Keyboard(plan), flags: KeyFlags = []
             pressed.switches = switches
             for (bit, key) in modifiers.enumerated() where choice & 1 << bit != 0 {

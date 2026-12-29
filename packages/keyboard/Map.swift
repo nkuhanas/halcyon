@@ -67,6 +67,25 @@ package struct KeyboardMap: Codable, Equatable, Sendable {
     package struct Device: Codable, Equatable, Sendable {
         package let id: KeyDevice
         package let normalize: [String: PhysicalKey]
+
+        /// What this keyboard's modifier keys send, below every app. In a password field macOS shows Halcyon no keys and
+        /// holds back chords of Option and Shift alone, so there the Control layer must be Command already, and the Alt
+        /// layer Control. A side stays as it is when two of its keys would then send the same.
+        package var sent: [PhysicalKey: PhysicalKey] {
+            let left = [59, 58, 55].map { PhysicalKey(code: $0) }, right = [62, 61, 54].map { PhysicalKey(code: $0) }
+            var result: [PhysicalKey: PhysicalKey] = [:]
+            for side in [left, right] {
+                var moved: [PhysicalKey: PhysicalKey] = [:]
+                for key in side {
+                    let role = normalize[key.name] ?? key
+                    if role == .f18 { moved[key] = side[2] }
+                    else if !role.modifier.isDisjoint(with: [.leftCommand, .rightCommand]) { moved[key] = side[0] }
+                    else if !role.modifier.isDisjoint(with: .options) { moved[key] = side[1] }
+                }
+                if Set(moved.values).count == 3 { result.merge(moved) { first, _ in first } }
+            }
+            return result.filter { $0.key != $0.value }
+        }
     }
     package let version: Int
     package let devices: [Device]
@@ -252,8 +271,9 @@ package struct KeyPlan: Sendable {
             for (name, value) in device.normalize {
                 guard let physical = PhysicalKey(name), !physical.modifier.isEmpty,
                       !value.modifier.isEmpty || value == .f18 else { throw KeyIssue.device }
-                changes[physical] = value
+                changes[device.sent[physical] ?? physical] = value
             }
+            for (physical, sent) in device.sent where device.normalize[physical.name] == nil { changes[sent] = physical }
             remaps[device.id] = changes
         }
         devices = remaps
@@ -297,6 +317,7 @@ package struct KeyPlan: Sendable {
         }.map(\.key)
     }
 
+    /// The key that `position` stands for, where `position` is what the keyboard sends.
     package func normalize(_ position: PhysicalKey, device: KeyDevice?) -> PhysicalKey {
         if let device, let key = devices[device]?[position] { return key }
         return position

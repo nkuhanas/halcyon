@@ -67,8 +67,8 @@ import PointerPolicy
                 throw KeyIssue.action
             }
         case "--keyboard-inspect":
-            let ids = try store.keyboard(profile.id, routes: routes)?.defaults.devices.map(\.id) ?? []
-            let board = try HIDKeyboards(allowed: Set(ids))
+            let devices = try store.keyboard(profile.id, routes: routes)?.defaults.devices ?? []
+            let board = try HIDKeyboards(allowed: Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0.sent) }))
             let occupied = board.list.filter { (try? board.mapping($0).isEmpty) != true }
             // Any map other than Halcyon's exact pair belongs to another app and blocks arming.
             let foreign = occupied.filter { (try? board.mapping($0)) != $0.mapping }

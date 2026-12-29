@@ -6,17 +6,20 @@ import KeyboardPolicy
 import PointerPolicy
 
 /// The transport changes only keys that would otherwise be converted into
-/// a latching lock or a system gesture before an app sees a down/up pair.
+/// a latching lock or a system gesture before an app sees a down/up pair,
+/// and the modifiers of an external keyboard whose map moves them.
 /// No letter, number, shortcut, app condition or action runs at this level.
 package struct KeyService: Codable, Equatable, Sendable {
     package let sender: UInt64
     package let device: KeyDevice
     package let integrated: Bool
+    package let modifiers: [PhysicalKey: PhysicalKey]
 
-    package init(sender: UInt64, device: KeyDevice, integrated: Bool) {
+    package init(sender: UInt64, device: KeyDevice, integrated: Bool, modifiers: [PhysicalKey: PhysicalKey] = [:]) {
         self.sender = sender
         self.device = device
         self.integrated = integrated
+        self.modifiers = integrated ? [:] : modifiers
     }
 
     package var mapping: [[String: UInt64]] {
@@ -26,6 +29,11 @@ package struct KeyService: Codable, Equatable, Sendable {
         var pairs = [pair(0x700000039, 0x70000006e)] // Caps → F19
         if integrated { pairs.append(pair(0xff00000003, 0x70000006d)) } // Globe → F18
         else { pairs.append(pair(0x700000046, 0x70000006b)) } // Print → F16
+        let usages: [UInt16: UInt64] = [59: 0x7000000e0, 58: 0x7000000e2, 55: 0x7000000e3,
+                                        62: 0x7000000e4, 61: 0x7000000e6, 54: 0x7000000e7]
+        for (key, sent) in modifiers.sorted(by: { $0.key.code < $1.key.code }) {
+            if let source = usages[key.code], let destination = usages[sent.code] { pairs.append(pair(source, destination)) }
+        }
         return pairs
     }
 
@@ -47,12 +55,13 @@ struct HIDKeyboards {
     private var handles: [UInt64: IOHIDServiceClient] = [:]
     private(set) var list: [KeyService] = []
 
-    init(allowed: Set<KeyDevice>) throws {
+    init(allowed: [KeyDevice: [PhysicalKey: PhysicalKey]]) throws {
         client = IOHIDEventSystemClientCreateSimpleClient(nil)
         guard let all = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient], all.count <= 2048
         else { throw KeyIssue.device }
         for service in all {
-            guard let info = Self.describe(service), info.integrated || allowed.contains(info.device) else { continue }
+            guard let found = Self.describe(service, modifiers: [:]), found.integrated || allowed[found.device] != nil,
+                  let info = Self.describe(service, modifiers: allowed[found.device] ?? [:]) else { continue }
             guard handles[info.sender] == nil, list.count < 16 else { throw KeyIssue.device }
             list.append(info)
             handles[info.sender] = service
@@ -60,7 +69,7 @@ struct HIDKeyboards {
         list.sort { $0.sender < $1.sender }
     }
 
-    static func describe(_ handle: IOHIDServiceClient) -> KeyService? {
+    static func describe(_ handle: IOHIDServiceClient, modifiers: [PhysicalKey: PhysicalKey]) -> KeyService? {
         func read(_ key: String) -> CFTypeRef? { IOHIDServiceClientCopyProperty(handle, key as CFString) }
         guard IOHIDServiceClientConformsTo(handle, 1, 6) != 0,
               let id = IOHIDServiceClientGetRegistryID(handle) as? NSNumber, id.uint64Value != 0,
@@ -68,11 +77,12 @@ struct HIDKeyboards {
         let builtIn = (read("Built-In") as? NSNumber)?.boolValue == true
         let physical = read("Transport") as? String ?? ""
         guard builtIn || ["USB", "Bluetooth", "Bluetooth Low Energy"].contains(physical) else { return nil }
-        return KeyService(sender: id.uint64Value, device: KeyDevice(vendor: vendor, product: product), integrated: builtIn)
+        return KeyService(sender: id.uint64Value, device: KeyDevice(vendor: vendor, product: product), integrated: builtIn,
+                          modifiers: modifiers)
     }
 
     func mapping(_ info: KeyService) throws -> ServiceMapping {
-        guard let handle = handles[info.sender], Self.describe(handle) == info else { throw KeyIssue.device }
+        guard let handle = handles[info.sender], Self.describe(handle, modifiers: info.modifiers) == info else { throw KeyIssue.device }
         guard let actual = IOHIDServiceClientCopyProperty(handle, "UserKeyMapping" as CFString) else { return [] }
         guard let pairs = actual as? ServiceMapping else { throw KeyIssue.device }
         return pairs

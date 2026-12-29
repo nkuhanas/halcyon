@@ -74,7 +74,7 @@ enum Guardian {
         let claim = try store.guardKeys()
         defer { close(claim) }
         var lease = KeyLease()
-        var devices = Set<KeyDevice>()
+        var devices: [KeyDevice: [PhysicalKey: PhysicalKey]] = [:]
         func release() -> Bool {
             for _ in 0..<3 {
                 if lease.owned.isEmpty { return true }
@@ -95,7 +95,7 @@ enum Guardian {
                 let p = snapshot.profile
                 guard snapshot.keyboardEnrolled,
                       let prefs = try store.keyboard(p.id, routes: p.routes) else { return }
-                let allowed = Set(prefs.defaults.devices.map(\.id))
+                let allowed = Dictionary(uniqueKeysWithValues: prefs.defaults.devices.map { ($0.id, $0.sent) })
                 if allowed != devices {
                     guard release() else { return }
                     devices = allowed
@@ -148,7 +148,7 @@ enum Guardian {
             guard !last.isEmpty, let claim = try? PointerStore.installed.guardKeys() else { return }
             defer { close(claim) }
             var recovery = KeyLease(acknowledged: last)
-            let allowed = Set(last.map(\.device))
+            let allowed = Dictionary(last.map { ($0.device, $0.modifiers) }, uniquingKeysWith: { first, _ in first })
             for _ in 0..<3 {
                 if let port = try? HIDKeyboards(allowed: allowed), recovery.release(port) { return }
                 usleep(25_000)

@@ -7,12 +7,17 @@
 - **What:** while macOS hides key presses, Input registers the active map's action chords with macOS as system shortcuts
 - **Why:** macOS hides keys from every filter while a password field is active. Input stepped aside there, so chords went to the field
 - **Effects:**
-  - Chords that use Command, Option or Control, as the keyboard sends them, do their action in a password field
+  - Chords that use Command or Control, as the keyboard sends them, do their action in a password field
   - The chords come from running the active map for the keyboard used last, because two keyboards can send one chord for different actions
   - Input learns only that one of these chords was pressed. It still sees nothing that is typed
   - Caps and Globe chords still type their plain key there, because macOS does not treat those keys as modifiers. Rules that pass on or translate a key, such as Ctrl+V as paste, do not apply there
   - Input checks five times a second whether keys are hidden, because macOS sends no notice
   - `tools/apps.sh keyboard status` says when keys are hidden, how many chords are registered and how many were used
+- **Correction:** 2026-12-29. The owner reported that the chord still typed into a password manager's field, and that Ctrl+A moved to the start of the line. A watch of real presses showed the field was noticed and 75 chords were registered, but none arrived. A test with a real password field showed why: macOS holds back shortcuts of Option and Shift alone there. The owner's external keyboard sends its Alt key as Option. Input swapped it only in the filter, which sees no keys then
+  - An external keyboard whose map moves its modifiers now sends them moved, by the same temporary driver mapping that Caps already uses: Control as Command, Alt as Control, Windows as Option. The map is unchanged
+  - Alt chords then arrive in a password field, and Ctrl+A, C, V, X and Z are the field's own Command shortcuts
+  - The mapping is taken back when Input stops, like the one for Caps
+  - Super chords and, on the built-in keyboard, Globe chords still do not work there. Control with an arrow may open Mission Control there
 - **Limits:** the owner named every text box. Ordinary text boxes do not hide keys, and no failure in one was seen in four minutes of watching. If chords still fail there, this is not the cause
-- **Evidence:** offline checks. A press in a real password field is pending the owner's trial
+- **Evidence:** offline checks, one of which compares 20,000 random steps of a moved keyboard with one that has those keys. The active map gave the same result for 145,000 random steps before and after, except the modifiers reported by some releases, which now match what is held at that moment. A press in a real password field is pending the owner's trial
 - **Rollback:** revert this change and update Input

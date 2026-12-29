@@ -99,21 +99,22 @@ func checkEngine() throws {
     send("7", .up, [], .consume)
     send("7", .repeated, [], .forward([]))
     for side in ["left", "right"] {
-        let win = side + "Command", alt = side + "Option"
-        let mod = key(win).modifier, option = key(alt).modifier
-        send(win, .down, mod, .replace(key(alt), option), device: id)
-        send("7", .down, mod, .invoke(.desktop("workspace.17")), device: id)
-        send(win, .up, [], .replace(key(alt), []), device: id)
+        // As this keyboard sends them: Windows as Option, Alt as Control.
+        let win = side + "Option", alt = side + "Control"
+        let option = key(win).modifier, control = key(alt).modifier
+        send(win, .down, option, .forward(option), device: id)
+        send("7", .down, option, .invoke(.desktop("workspace.17")), device: id)
+        send(win, .up, [], .forward([]), device: id)
         send("7", .up, [], .consume, device: id)
-        send(alt, .down, option, .consume, device: id)
-        send("7", .down, option, .invoke(.desktop("workspace.7")), device: id)
-        send("7", .up, option, .consume, device: id)
+        send(alt, .down, control, .consume, device: id)
+        send("7", .down, control, .invoke(.desktop("workspace.7")), device: id)
+        send("7", .up, control, .consume, device: id)
         send(alt, .up, [], .consume, device: id)
         require(engine.heldCount == 0 && engine.visible([]).isEmpty, "external modifiers released")
     }
-    send("leftOption", .down, .leftOption, .consume, device: id)
-    send("7", .down, [.leftOption,.rightShift], .invoke(.desktop("send.7")), device: id)
-    send("leftOption", .up, [], .consume)
+    send("leftControl", .down, .leftControl, .consume, device: id)
+    send("7", .down, [.leftControl,.rightShift], .invoke(.desktop("send.7")), device: id)
+    send("leftControl", .up, [], .consume)
     send("7", .up, [], .consume)
     send("7", .down, .rightOption, .invoke(.desktop("workspace.17")))
     send("7", .up, [], .consume)
@@ -131,19 +132,19 @@ func checkEngine() throws {
     send("button1", .up, [], .forward([.leftCommand, .leftControl]), source: 22)
     require(engine.heldCount == 0, "detach releases only the matching sender")
     send("fn", .down, .fn, .consume)
-    send("leftControl", .down, .leftControl, .consume, device: id, source: 9)
+    send("leftCommand", .down, .leftCommand, .consume, device: id, source: 9)
     send("fn", .up, [], .consume)
-    send("v", .down, [.leftControl, .leftShift], .forward([.leftControl, .leftShift]), app: console)
+    send("v", .down, [.leftCommand, .leftShift], .forward([.leftControl, .leftShift]), app: console)
     send("v", .up, [], .forward([.leftControl, .leftShift]))
-    send("left", .down, [.leftControl,.rightShift], .forward([.leftOption,.rightShift]))
-    send("left", .repeated, .leftControl, .forward([.leftOption,.rightShift]))
+    send("left", .down, [.leftCommand,.rightShift], .forward([.leftOption,.rightShift]))
+    send("left", .repeated, .leftCommand, .forward([.leftOption,.rightShift]))
     send("left", .up, [], .forward([.leftOption,.rightShift]), app: console)
     engine.files(armed: true)
-    send("v", .down, .leftControl, .invoke(.utility(.pasteFiles)), app: web)
-    send("v", .repeated, .leftControl, .consume, app: web)
-    send("v", .up, .leftControl, .consume)
-    send("v", .down, .leftControl, .forward(.leftCommand), app: web)
-    send("v", .up, .leftControl, .forward(.leftCommand), app: web)
+    send("v", .down, .leftCommand, .invoke(.utility(.pasteFiles)), app: web)
+    send("v", .repeated, .leftCommand, .consume, app: web)
+    send("v", .up, .leftCommand, .consume)
+    send("v", .down, .leftCommand, .forward(.leftCommand), app: web)
+    send("v", .up, .leftCommand, .forward(.leftCommand), app: web)
     engine.detach(9)
     require(!engine.armed && engine.heldCount == 0, "file paste consumes armed selection")
     send("home", .down, [], .replace(key("left"), .leftCommand))
@@ -179,16 +180,63 @@ func checkEngine() throws {
 func checkSystemChords() throws {
     let plan = try compiled(), external = KeyDevice(vendor: 101, product: 202)
     var engine = Keyboard(plan)
-    let seven = key("7"), option: KeyFlags = .leftOption, command: KeyFlags = .leftCommand
+    let seven = key("7"), command: KeyFlags = .leftCommand
     let own = engine.systemChords(device: nil, app: .other), other = engine.systemChords(device: external, app: .other)
-    require(own[SystemChord(seven, command)] == .desktop("workspace.7") && own[SystemChord(seven, option)] == .desktop("workspace.17"), "built-in keyboard")
-    require(other[SystemChord(seven, option)] == .desktop("workspace.7") && other[SystemChord(seven, command)] == .desktop("workspace.17"), "the same chords, swapped by a device")
-    require(other[SystemChord(seven, [option, .leftShift])] == .desktop("send.7"), "with Shift")
-    require(Set(own.keys.map(\.key)) == [seven] && !own.keys.contains { $0.flags.isEmpty || $0.flags == .leftShift },
-            "ordinary typing, Caps chords, file paste and passed keys stay out")
+    require(own[SystemChord(seven, command)] == .desktop("workspace.7"), "built-in keyboard")
+    require(other[SystemChord(seven, .leftControl)] == .desktop("workspace.7") && other[SystemChord(seven, command)] == nil,
+            "a keyboard that sends Alt as Control, and Control as Command, which stays with the field")
+    require(other[SystemChord(seven, [.leftControl, .leftShift])] == .desktop("send.7"), "with Shift")
+    require(!own.merging(other) { first, _ in first }.keys.contains { $0.flags.isDisjoint(with: [.leftCommand, .leftControl]) }, "macOS holds back Option and Shift alone")
+    require(Set(own.keys.map(\.key)) == [seven], "ordinary typing, Caps chords, file paste and passed keys stay out")
     let stream = plan.match(bundle: "org.test.remote")
     engine.stream(active: true, remote: true)
     require(engine.systemChords(device: nil, app: stream).isEmpty, "nothing is taken from a stream that owns the keys")
     require(engine.heldCount == 0, "asking presses nothing")
     print("PASS · chords in password fields, by keyboard")
+}
+
+/// A keyboard whose modifiers are moved below every app must act as one that has those keys.
+func checkSentModifiers() throws {
+    func sent(_ rules: String) throws -> [String: String] {
+        let text = fixture.replacing(/"normalize":\{[^}]*\}/, with: "\"normalize\":{\(rules)}")
+        let map = try KeyboardMap.decode(Data(text.utf8)).devices[0].sent
+        return Dictionary(uniqueKeysWithValues: map.map { ($0.key.name, $0.value.name) })
+    }
+    let one = try sent(#""leftControl":"f18""#), clash = try sent(#""leftOption":"leftCommand""#)
+    require(one == ["leftControl": "leftCommand", "leftCommand": "leftControl"], "the key in the way moves too")
+    require(clash.isEmpty, "two keys for one role stay as they are")
+    let plan = try compiled(), id = KeyDevice(vendor: 101, product: 202), map = try KeyboardMap.decode(Data(fixture.utf8)).devices[0]
+    require(map.sent.count == 6 && Set(map.sent.keys) == Set(map.sent.values), "each key sends one of the same six")
+    let modifiers = ["leftControl", "leftOption", "leftCommand", "rightControl", "rightOption", "rightCommand", "leftShift", "caps"].map(key)
+    let ordinary = ["7", "x", "v", "c", "a", "b", "s", "left", "home", "t"].map(key)
+    let apps = [ApplicationMatch.other] + ["org.test.remote", "org.test.console", "org.test.browser.beta"].map { plan.match(bundle: $0) }
+    var moved = Keyboard(plan), plain = Keyboard(plan), down: [PhysicalKey] = [], app = apps[0], source = SystemRandomNumberGenerator()
+    func role(_ key: PhysicalKey) -> PhysicalKey { map.normalize[key.name] ?? key }
+    func outcome(_ key: PhysicalKey, _ delivery: KeyDelivery, _ phase: KeyPhase) -> (PhysicalKey?, KeyFlags, KeyAction?) {
+        switch delivery {
+        // A release without a latch reports what is held then, on any keyboard.
+        case .forward(let flags): (key, phase == .up ? [] : flags, nil)
+        case .replace(let other, let flags): (other, phase == .up ? [] : flags, nil)
+        case .invoke(let action): (nil, [], action)
+        case .consume, .bypass: (nil, [], nil)
+        }
+    }
+    for _ in 0..<20_000 {
+        if Int.random(in: 0..<50, using: &source) == 0 {
+            app = apps.randomElement(using: &source) ?? .other
+            let on = Bool.random(using: &source), remote = Bool.random(using: &source)
+            moved.stream(active: on, remote: remote); plain.stream(active: on, remote: remote)
+        }
+        var phase = KeyPhase.down, press = (Bool.random(using: &source) ? modifiers : ordinary).randomElement(using: &source) ?? .caps
+        if down.count > 3 || down.contains(press) { phase = .up; press = down.randomElement(using: &source) ?? press }
+        if phase == .down { down.append(press) } else { down.removeAll { $0 == press } }
+        let raw = down.reduce(into: KeyFlags()) { $0.formUnion((map.sent[$1] ?? $1).modifier) }
+        let ideal = down.reduce(into: KeyFlags()) { $0.formUnion(role($1).modifier) }
+        // Both Control keys stand for one F18, so the sides are kept apart as two keyboards.
+        let arrives = map.sent[press] ?? press, side: UInt64 = press.name.hasPrefix("right") ? 2 : 1
+        let got = outcome(arrives, moved.input(arrives, phase, source: side, device: id, flags: raw, app: app), phase)
+        let want = outcome(role(press), plain.input(role(press), phase, source: side, flags: ideal, app: app), phase)
+        require(got == want, "\(press.name) \(phase) with \(down.map(\.name)): \(got), not \(want)")
+    }
+    print("PASS · 20,000 random steps with moved modifiers")
 }

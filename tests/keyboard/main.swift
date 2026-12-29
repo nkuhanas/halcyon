@@ -50,6 +50,7 @@ do {
     if CommandLine.arguments.count == 1 {
         try checkEngine()
         try checkSystemChords()
+        try checkSentModifiers()
         try checkClipboard()
         try checkBounds()
         try checkWire()

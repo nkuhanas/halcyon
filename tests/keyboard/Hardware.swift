@@ -24,6 +24,10 @@ func checkMappings() throws {
     let builtIn = KeyService(sender: 9, device: KeyDevice(vendor: 0, product: 0), integrated: true)
     require(external.key(code: 106) == .printScreen && builtIn.key(code: 106) == key("f16"), "print scope")
     require(builtIn.key(code: PhysicalKey.f19.code) == .caps, "caps physical role")
+    let moved = KeyService(sender: 21, device: external.device, integrated: false, modifiers: [key("leftControl"): key("leftCommand")])
+    require(moved.mapping == external.mapping + [["HIDKeyboardModifierMappingSrc": 0x7000000e0, "HIDKeyboardModifierMappingDst": 0x7000000e3]]
+            && KeyService(sender: 9, device: builtIn.device, integrated: true, modifiers: moved.modifiers).mapping == builtIn.mapping,
+            "moved modifiers, never on the built-in keyboard")
     let hardware = FakeBoard()
     hardware.list = [builtIn, external]
     var lease = KeyLease()
