@@ -84,13 +84,12 @@ package final class Relay: Sendable {
         guard let name = ptsname(master) else { throw PlatformError(description: "the terminal has no name") }
         var actions = Platform.spawnActions(), attributes = Platform.spawnAttributes(Platform.newSession)
         defer { posix_spawn_file_actions_destroy(&actions); posix_spawnattr_destroy(&attributes) }
-        // The first terminal a new session opens becomes its own, so passphrase prompts and Ctrl+C work.
-        posix_spawn_file_actions_addopen(&actions, 0, name, O_RDWR, 0)
-        posix_spawn_file_actions_adddup2(&actions, 0, 1)
-        posix_spawn_file_actions_adddup2(&actions, 0, 2)
+        // The program must open the terminal itself, after its session starts, or macOS gives it none:
+        // no word of a new size, no Ctrl+C and nowhere to ask for a passphrase.
+        let own = ["/bin/sh", "-c", #"exec <>"$0" >&0 2>&0; exec "$@""#, String(cString: name)]
         var env = ProcessInfo.processInfo.environment
         env["TMUX"] = nil
-        return try Platform.spawn("/usr/bin/env", arguments, env: env, actions: &actions, attributes: &attributes)
+        return try Platform.spawn("/usr/bin/env", own + arguments, env: env, actions: &actions, attributes: &attributes)
     }
 
     private func finish() { for fd in [master, slave, wake.read, wake.write] { close(fd) } }

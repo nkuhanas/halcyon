@@ -1100,6 +1100,16 @@ func pasteChecks(_ root: URL) throws {
     let shown = text().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     try require(shown.contains("33 111") && shown.contains("a P A T H ! b 026 c 026 d"), "relayed: \(shown)")
     try require(status.withLock { $0 } == 7 && before.c_lflag == after.c_lflag & ~tcflag_t(PENDIN), "exit status and terminal settings")
+
+    // A new size reaches the program. Not a shell: those take the terminal themselves, and SSH does not.
+    status.withLock { $0 = nil }
+    try Relay.start([Bundle.main.executablePath ?? "", "fake-ssh"], input: terminal, output: terminal,
+                    side: .mac { _, done in done(nil) }) { code in status.withLock { $0 = code } }
+    try wait("the resized program") { text().contains("up") }
+    size = winsize(ws_row: 44, ws_col: 122, ws_xpixel: 0, ws_ypixel: 0)
+    _ = ioctl(terminal, UInt(TIOCSWINSZ), &size)
+    try wait("a new size to arrive") { kill(getpid(), SIGWINCH); return status.withLock { $0 } != nil }
+    try require(status.withLock { $0 } == 44, "the program sees the new size")
 }
 
 // MARK: Main
@@ -1107,6 +1117,16 @@ func pasteChecks(_ root: URL) throws {
 switch CommandLine.arguments.dropFirst().first {
 case "fake-claude": fakeClaude()
 case "fake-codex": fakeCodex()
+case "fake-ssh":
+    // Ends with the number of rows once the terminal says it has a new size.
+    signal(SIGWINCH) { _ in
+        var size = winsize()
+        _ = ioctl(0, UInt(TIOCGWINSZ), &size)
+        _exit(Int32(size.ws_row))
+    }
+    _ = write(1, "up\n", 3)
+    sleep(30)
+    _exit(1)
 default: break
 }
 
