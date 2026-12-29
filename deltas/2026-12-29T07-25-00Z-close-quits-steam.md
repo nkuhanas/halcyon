@@ -1,6 +1,6 @@
 # The close chord quits Steam
 
-- **Status:** in progress
+- **Status:** applied
 - **Owner decision:** 2026-12-28. The close chord did not close Steam. Asked whether it should quit Steam completely or only minimize the window, the owner answered: "it should destroy steam"
 - **Authority:** the owner's answer
 - **Base revision:** 1393476
@@ -11,5 +11,5 @@
   - It is an ordinary quit, so Steam can still ask first. Nothing is forced
   - It needs a clear answer that the window has no close button. A late or failed reply quits nothing
   - `preserveOnClose` can exclude Steam. The WM still quits no other app
-- **Evidence:** an ordinary quit ended Steam and its helpers in 3.5 seconds. The chord itself is pending the owner's trial
+- **Evidence:** an ordinary quit ended Steam and its helpers in 3.5 seconds. 2026-12-29: the owner tried the chord and answered "yes it closes steam"
 - **Rollback:** revert this change and redeploy the WM
