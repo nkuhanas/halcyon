@@ -1,6 +1,6 @@
 # Chords work in password fields
 
-- **Status:** in progress
+- **Status:** applied
 - **Owner decision:** 2026-12-29. "Regarding any textbox, it messes up all my chords. This goes for firefox, keepass, strongbox, literally anything with a textbox, chords like alt+1 just type 1 into the textbox instead of nav'ing me"
 - **Authority:** the owner's request. The route is an agent's choice
 - **Base revision:** acb7dcb
@@ -19,5 +19,5 @@
   - The mapping is taken back when Input stops, like the one for Caps
   - Super chords and, on the built-in keyboard, Globe chords still do not work there. Control with an arrow may open Mission Control there
 - **Limits:** the owner named every text box. Ordinary text boxes do not hide keys, and no failure in one was seen in four minutes of watching. If chords still fail there, this is not the cause
-- **Evidence:** offline checks, one of which compares 20,000 random steps of a moved keyboard with one that has those keys. The active map gave the same result for 145,000 random steps before and after, except the modifiers reported by some releases, which now match what is held at that moment. A press in a real password field is pending the owner's trial
+- **Evidence:** offline checks, one of which compares 20,000 random steps of a moved keyboard with one that has those keys. The active map gave the same result for 145,000 random steps before and after, except the modifiers reported by some releases, which now match what is held at that moment. 2026-12-29: the owner tried it in a password manager's field and answered "works". Input counted 12 chords used in password fields during that trial
 - **Rollback:** revert this change and update Input
