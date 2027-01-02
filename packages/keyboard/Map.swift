@@ -147,7 +147,7 @@ private enum Selector: Sendable {
 }
 
 enum Behavior: Equatable, Sendable {
-    case forward, suppress, hold(Layer), translate(PhysicalKey), invoke(KeyAction)
+    case forward, suppress, hold(Layer, sends: PhysicalKey?), translate(PhysicalKey), invoke(KeyAction)
 }
 
 struct CompiledBinding: Sendable {
@@ -225,7 +225,9 @@ struct CompiledBinding: Sendable {
         else if emit == "block" { behavior = .suppress }
         else if emit.hasPrefix("hold."), let layer = Layer(rawValue: String(emit.dropFirst(5))), layer.physical {
             guard rule.keys.allSatisfy({ !$0.modifier.isEmpty || $0 == .caps || $0 == .f18 }) else { throw KeyIssue.binding }
-            behavior = .hold(layer)
+            guard added.rawValue.nonzeroBitCount <= 1 else { throw KeyIssue.output }
+            let sides = (54...63).map { PhysicalKey(code: $0) }
+            behavior = .hold(layer, sends: added.isEmpty ? nil : sides.first { $0.modifier == added })
         } else if emit.hasPrefix("key."), let key = PhysicalKey(String(emit.dropFirst(4))),
                   key.code < 128, key != .caps {
             guard rule.keys.allSatisfy({ !$0.isButton && $0 != .media && $0 != .any }) else { throw KeyIssue.output }
@@ -244,7 +246,7 @@ struct CompiledBinding: Sendable {
         } else { throw KeyIssue.action }
         if !added.isEmpty {
             switch behavior {
-            case .forward, .translate: break
+            case .forward, .translate, .hold: break
             default: throw KeyIssue.output
             }
         }

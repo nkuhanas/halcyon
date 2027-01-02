@@ -240,3 +240,51 @@ func checkSentModifiers() throws {
     }
     print("PASS · 20,000 random steps with moved modifiers")
 }
+
+/// A game can need the key that holds a chord layer. It then does both there, and nothing changes elsewhere.
+func checkSharedLayer() throws {
+    func source(_ add: String) -> String {
+        fixture.replacingOccurrences(of: #""game":["#, with: #""shooter":["org.test.shooter"], "game":["#)
+            .replacingOccurrences(of: #"{"keys":["leftCommand","rightCommand"], "allow":["any"], "emit":"hold.alt"}"#, with: #"""
+            {"keys":["leftCommand","rightCommand"], "allow":["any"], "only":["shooter"], "emit":"hold.alt", "add":[\#(add)]},
+            {"keys":["w"], "allow":["any"], "active":["alt"], "only":["shooter"], "emit":"pass"},
+            {"keys":["leftCommand","rightCommand"], "allow":["any"], "emit":"hold.alt"}
+            """#)
+    }
+    let plan = try compiled(source(#""leftOption""#)), external = KeyDevice(vendor: 101, product: 202)
+    let game = plan.match(bundle: "org.test.shooter"), option = key("leftOption"), held: KeyFlags = .leftOption
+    for (device, alt) in [(nil, key("leftCommand")), (external, key("leftControl"))] as [(KeyDevice?, PhysicalKey)] {
+        var engine = Keyboard(plan)
+        func send(_ key: PhysicalKey, _ phase: KeyPhase, _ flags: KeyFlags, _ app: ApplicationMatch) -> KeyDelivery {
+            engine.input(key, phase, source: 1, device: device, flags: flags, app: app)
+        }
+        let raw = alt.modifier, shift = key("leftShift"), seven = key("7"), w = key("w")
+        require(send(alt, .down, raw, game) == .replace(option, held), "the game gets the key")
+        require(send(w, .down, raw, game) == .forward(held) && send(w, .repeated, raw, game) == .forward(held)
+            && send(w, .up, raw, game) == .forward(held), "and ordinary keys with it")
+        require(send(shift, .down, raw.union(.leftShift), game) == .forward([.leftShift, .leftOption])
+            && send(shift, .up, raw, game) == .forward(held), "and other modifiers with it")
+        require(send(seven, .down, raw, game) == .invoke(.desktop("workspace.7")), "chords see the layer, not the sent key")
+        require(send(seven, .up, raw, .other) == .consume, "the chord ends elsewhere")
+        require(send(seven, .down, raw, .other) == .invoke(.desktop("workspace.7")) && send(seven, .up, raw, .other) == .consume,
+                "the next chord works before the key is released")
+        require(send(key("a"), .down, raw, .other) == .forward(held) && send(key("a"), .up, raw, .other) == .forward(held),
+                "another app's own rules still add what they add")
+        require(send(shift, .down, raw.union(.leftShift), .other) == .forward(.leftShift), "another app does not get the key")
+        require(send(shift, .up, raw, .other) == .forward([]) && send(alt, .up, [], .other) == .replace(option, []), "release")
+        require(send(alt, .down, raw, .other) == .consume && send(w, .down, raw, game) == .forward([])
+            && send(w, .up, raw, game) == .forward([]) && send(alt, .up, [], game) == .consume, "held since before the game")
+        require(engine.heldCount == 0 && engine.visible([]).isEmpty, "nothing is left held")
+    }
+    var both = Keyboard(plan)
+    let left = key("leftCommand"), right = key("rightCommand")
+    _ = both.input(left, .down, source: 1, flags: left.modifier, app: game)
+    _ = both.input(right, .down, source: 1, flags: [.leftCommand, .rightCommand], app: game)
+    require(both.input(left, .up, source: 1, flags: right.modifier, app: game) == .replace(option, held), "the other side still holds it")
+    require(both.input(right, .up, source: 1, flags: [], app: game) == .replace(option, []), "both released")
+    do {
+        _ = try compiled(source(#""leftOption","leftShift""#))
+        require(false, "a layer sends one key")
+    } catch is KeyIssue {}
+    print("PASS · a layer key that an app also receives")
+}

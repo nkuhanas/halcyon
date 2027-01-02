@@ -39,6 +39,9 @@ package struct Keyboard: Sendable {
     private var held: [Press: Held] = [:]
     private var physical: KeyFlags = []
     private var outgoing: KeyFlags = []
+    /// Modifiers that held layers also send to the app they were pressed in. Rules never see these.
+    private var companion: KeyFlags = []
+    private var companionApp = ApplicationMatch.other
     private var layers: UInt8 = 0
     private var switches: UInt8 = 0
     package private(set) var suspended = false
@@ -89,16 +92,21 @@ package struct Keyboard: Sendable {
     private mutating func reconcile() {
         physical = []
         outgoing = []
+        companion = []
         layers = 0
         for (press, value) in held {
             physical.formUnion(press.key.modifier)
-            outgoing.formUnion(value.modifier)
+            if value.layer == 0 { outgoing.formUnion(value.modifier) } else { companion.formUnion(value.modifier) }
             layers |= value.layer
         }
     }
 
     package func visible(_ flags: KeyFlags) -> KeyFlags {
         flags.subtracting(physical).union(outgoing)
+    }
+
+    private func sent(_ flags: KeyFlags, to app: ApplicationMatch) -> KeyFlags {
+        app == companionApp ? flags.union(companion) : flags
     }
 
     package mutating func input(_ key: PhysicalKey, _ phase: KeyPhase, source: UInt64, device: KeyDevice? = nil,
@@ -123,14 +131,15 @@ package struct Keyboard: Sendable {
             }
             switch prior.behavior {
             case .forward:
-                return .forward(key.modifier.isEmpty ? prior.flags : visible(raw))
+                return .forward(key.modifier.isEmpty ? prior.flags : sent(visible(raw), to: app))
             case .translate(let replacement):
-                return .replace(replacement, prior.modifier.isEmpty ? prior.flags : visible(raw))
+                return .replace(replacement, prior.modifier.isEmpty ? prior.flags : sent(visible(raw), to: app))
+            case .hold(_, let companion?): return .replace(companion, sent(visible(raw), to: app))
             case .suppress, .hold, .invoke: return .consume
             }
         }
         // Never manufacture an action from a repeat, unmatched up or drag.
-        guard phase == .down else { return .forward(visible(raw)) }
+        guard phase == .down else { return .forward(sent(visible(raw), to: app)) }
         if previous != nil { held.removeValue(forKey: press) }
         guard held.count < 64 else {
             reset()
@@ -143,12 +152,14 @@ package struct Keyboard: Sendable {
         var behavior = rule?.behavior ?? .forward
         if behavior == .forward, normalized != key { behavior = .translate(normalized) }
         if rule?.disarm == true { files(armed: false) }
-        let extras = rule?.extras(flags) ?? flags
+        let extras = sent(rule?.extras(flags) ?? flags, to: app)
         var modifier: KeyFlags = [], layer: UInt8 = 0
         switch behavior {
         case .forward: modifier = key.modifier
         case .translate(let result): modifier = result.modifier
-        case .hold(let role): layer = role.bit
+        case .hold(let role, let companion):
+            layer = role.bit
+            modifier = companion?.modifier ?? []
         case .invoke(.stream(let remote)): stream(active: true, remote: remote)
         case .suppress, .invoke: break
         }
@@ -158,13 +169,15 @@ package struct Keyboard: Sendable {
         if behavior != .forward || !key.modifier.isEmpty || extras != raw || key.isButton || rule?.add.isEmpty == false {
             held[press] = Held(behavior: behavior, flags: extras, modifier: modifier, layer: layer)
             physical.formUnion(key.modifier)
-            outgoing.formUnion(modifier)
+            if layer == 0 { outgoing.formUnion(modifier) }
+            else if !modifier.isEmpty { (companion, companionApp) = (companion.union(modifier), app) }
             layers |= layer
         }
 
         switch behavior {
         case .forward: return .forward(extras.union(modifier))
         case .translate(let result): return .replace(result, extras.union(modifier))
+        case .hold(_, let companion?): return .replace(companion, sent(flags, to: app))
         case .suppress, .hold: return .consume
         case .invoke(let action): return .invoke(action)
         }

@@ -51,6 +51,7 @@ do {
         try checkEngine()
         try checkSystemChords()
         try checkSentModifiers()
+        try checkSharedLayer()
         try checkClipboard()
         try checkBounds()
         try checkWire()

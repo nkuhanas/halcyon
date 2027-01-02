@@ -76,5 +76,6 @@ The numbered deltas are history. New deltas are named by their UTC creation time
 | [`hal` survives a lost connection](2026-12-29T11-15-00Z-hal-lost-connection.md) | `f78baea` | A dead connection is noticed, said and made again |
 | [One command for every check](2026-12-29T23-30-00Z-one-check-command.md) | `5b999f3` | `tools/verify.sh`, and the offline and bar checks pass again |
 | [Take a window that opens in the parking corner](2027-01-02T00-45-00Z-window-opened-in-corner.md) | `be04c8a` | Apps that saved the parked position, such as Roblox Studio, tile again |
+| [Let a game have the key that holds a chord layer](2027-01-02T03-20-00Z-layer-key-for-games.md) | `21f8ca8` | A `hold` rule can also send one modifier to the app |
 
 Use the [template](TEMPLATE.md) to identify exact provisions, affected consumers, compatibility impact, evidence, rollback and owner disposition. Preserve the prior technical record.
