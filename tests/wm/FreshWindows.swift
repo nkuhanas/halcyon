@@ -156,11 +156,13 @@ private func checkCoincidentArrivals() {
 // The old admission required either focus at the second cut, an explicit
 // route, or a foreground sibling covering the selected app's exact frame.
 // Exercise the new rule through the actual transaction and checkpoint.
-private func checkOutsideShortcut(anotherProcess: Bool, leave: Bool, sameFrame: Bool) throws {
+private func checkOutsideShortcut(anotherProcess: Bool, leave: Bool, sameFrame: Bool, parked: Bool) throws {
     let r = try Rig()
     let host = r.a
     let box = r.screens[0].work
-    let incomingBox = sameFrame ? box : Rect(25, 58, 900, 640)
+    let open = sameFrame ? box : Rect(25, 58, 900, 640)
+    // Some apps reopen a window where it was parked when they quit.
+    let incomingBox = parked ? try r.screens[0].park(open, avoiding: r.screens) : open
     let surface = incoming(7, pid: anotherProcess ? 1125 : 1024, birth: anotherProcess ? 605 : 530)
     let pid = pid_t(surface.process)
     let state = try OwnerDesk(session: r.session, screens: r.screens, visible: [1, 11], selected: 1,
@@ -211,10 +213,12 @@ func checkFreshWindows() throws {
     for another in [true, false] {
         for leave in [true, false] {
             for sameFrame in [true, false] {
-                try checkOutsideShortcut(anotherProcess: another, leave: leave, sameFrame: sameFrame)
+                for parked in [true, false] {
+                    try checkOutsideShortcut(anotherProcess: another, leave: leave, sameFrame: sameFrame, parked: parked)
+                }
             }
         }
     }
-    print("PASS · eight outside-shortcut placements, same and different process, focus elsewhere, leave and return, close")
+    print("PASS · sixteen outside-shortcut placements, opened in view and in the parking corner, same and different process, focus elsewhere, leave and return, close")
     print("PASS · cold and hidden baseline, inventory gaps, expiry, number ties, rotated AX work and bounded timing")
 }

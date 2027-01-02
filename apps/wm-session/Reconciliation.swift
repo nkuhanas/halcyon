@@ -240,11 +240,12 @@ extension Executor {
             $0.value.remains(owner: server.rows[$0.key]?.pid, active: active, activation: epoch,
                              focus: frames.activation)
         }
+        // An app can reopen a window where it was parked when the app quit. Saved homes are
+        // kept apart by mayDiscover, so the corner alone is no reason to skip a window.
         let appeared = server.order.filter { row in
             row.pid != getpid() && row.manageable && !known.contains(row.alias)
                 && tx.mayDiscover(row.alias) && deferredCandidates[row.alias] == nil && !admissions.resting(row.alias)
                 && row.frame.width >= 120 && row.frame.height >= 80
-                && !Screen.parked(row.frame, on: topology.screens)
         }
         let now = Clock.now
         pendingCandidates = pendingCandidates.filter { server.rows[$0.key]?.pid == $0.value.pid }

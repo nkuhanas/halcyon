@@ -168,7 +168,9 @@ extension Executor {
         let managed = Set(frames.windows.values.map(\.number))
         let rows = server.order.filter {
             $0.onScreen && $0.layer == 0 && $0.pid != getpid() && !managed.contains($0.alias)
-                && $0.frame.width >= 120 && $0.frame.height >= 80 && !Screen.parked($0.frame, on: topology.screens)
+                && $0.frame.width >= 120 && $0.frame.height >= 80
+                // A backdrop that was cleared away belongs in the corner.
+                && (sheetMoves[$0.alias] == nil || !Screen.parked($0.frame, on: topology.screens))
         }
         var next: [UnmanagedTrace] = []
         var asked = false
