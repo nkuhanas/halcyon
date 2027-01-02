@@ -17,6 +17,9 @@ package final class TrimEditor: EditorView {
     private(set) var now = 0.0
     private let player: AVPlayer
     private let screen = TrimStage()
+    private let speaker = NSImageView(), level: PanelSlider
+    /// The host remembers the owner's last choice.
+    package var onVolume: ((Double) -> Void)?
     private var observer: Any?
     private var status: NSKeyValueObservation?
 
@@ -24,9 +27,14 @@ package final class TrimEditor: EditorView {
         self.footage = footage
         slices = Slices(duration: footage.seconds)
         player = AVPlayer(playerItem: AVPlayerItem(asset: Footage.asset(file)))
+        level = PanelSlider("Volume", PanelPalette(theme), to: 1)
         super.init(file, theme: theme)
         player.actionAtItemEnd = .pause
         screen.attach(self, player)
+        (speaker.frame.size.width, level.frame.size.width) = (20, 92)
+        level.toolTip = "Volume  ↑ ↓"
+        level.isEnabled = footage.audio
+        level.onChange = { [weak self] in self?.adjust($0) }
         install([
             BarItem(icon: "play.fill", label: "Play or pause", key: "Space",
                     icons: { [weak self] in self?.playing == true ? "pause.fill" : "play.fill" },
@@ -75,6 +83,7 @@ package final class TrimEditor: EditorView {
     }
 
     override var stage: NSView { screen }
+    override var extras: [NSView] { [speaker, level] }
     override var hint: String {
         trims ? "S  starts or ends a slice  ·  ,  .  one frame  ·  ←  →  other files" : "←  →  other files  ·  Space plays and pauses"
     }
@@ -150,6 +159,25 @@ package final class TrimEditor: EditorView {
         screen.needsLayout = true
     }
 
+    /// From 0 to 1, for playback only. Saved copies keep the movie's own sound.
+    package var volume: Double {
+        get { Double(player.volume) }
+        set { player.volume = Float(min(max(0, newValue), 1)); refresh() }
+    }
+    private func adjust(_ next: Double) {
+        guard footage.audio else { return }
+        volume = next
+        onVolume?(volume)
+    }
+    override func refresh() {
+        super.refresh()
+        let palette = PanelPalette(theme)
+        level.apply(palette)
+        level.doubleValue = volume
+        speaker.image = PanelPalette.symbol(volume > 0 && footage.audio ? "speaker.wave.2.fill" : "speaker.slash.fill", size: 12)
+        speaker.contentTintColor = palette.muted
+    }
+
     private func toggle() {
         guard !playing else { player.pause(); return }
         if now >= slices.duration - 0.05 { seek(0) }
@@ -173,6 +201,8 @@ package final class TrimEditor: EditorView {
         case (124, _) where shift: skip(5)
         case (_, ","): seek(now - 1 / 30)
         case (_, "."): seek(now + 1 / 30)
+        case (125, _): adjust(volume - 0.05)
+        case (126, _): adjust(volume + 0.05)
         default: super.keyDown(with: event)
         }
     }

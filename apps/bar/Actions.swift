@@ -1,5 +1,6 @@
 import AppKit
 import FilesLink
+import HalcyonAppearance
 import HalcyonUI
 import HalcyonNotifications
 import BarChild
@@ -256,13 +257,14 @@ extension Panels {
 
     func refreshClip() {
         (details?.contentView as? ClipCard)?.refresh(feed.clip, length: clipLength.current.seconds,
-                                                          mic: clipMic.current == .on)
+                                                          mic: clipMic.current == .on, level: clipMicLevel.current.percent)
     }
 
     // Capture owns the recorder and its permission. These are its own shortcuts.
     private func showClip(in panel: SurfacePanel, display: UInt32) {
         clipLength.refresh()
         clipMic.refresh()
+        clipMicLevel.refresh()
         panel.contentView = ClipCard(theme: painter.theme, display: display, request: { [weak self] action in
             guard let self else { return }
             switch action {
@@ -270,6 +272,9 @@ extension Panels {
             case .toggle: capture("clipToggle")
             case .mic:
                 _ = clipMic.choose(clipMic.current == .on ? .off : .on)
+                refreshClip()
+            case let .level(percent):
+                if let next = ClipMicLevel(rawValue: String(percent)) { _ = clipMicLevel.choose(next) }
                 refreshClip()
             case .settings: openSettings()
             }

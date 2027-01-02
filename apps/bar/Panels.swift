@@ -25,6 +25,7 @@ final class Panels: NSObject, NSApplicationDelegate {
     let outlines: OutlineSelection
     let clipLength: ClipSelection
     let clipMic: ClipMicSelection
+    let clipMicLevel: ClipMicLevelSelection
     private var clipping: EventToken?
     private let profileRevision: String
     var surfaces: [Surface] = []
@@ -61,6 +62,7 @@ final class Panels: NSObject, NSApplicationDelegate {
         outlines = OutlineSelection(profile: profile.id)
         clipLength = ClipSelection(profile: profile.id)
         clipMic = ClipMicSelection(profile: profile.id)
+        clipMicLevel = ClipMicLevelSelection(profile: profile.id)
         painter = Painter(theme: themes.current, left: left, right: right)
         feed = Feed(modules: Set(left + right))
         launcher = Launcher(snapshot)

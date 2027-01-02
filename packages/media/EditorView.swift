@@ -38,6 +38,8 @@ package class EditorView: NSView {
     package static let minimum = CGSize(width: 640, height: 380)
 
     var stage: NSView { fatalError("Each editor has a stage") }
+    /// Shown after the tools on the left, each at its own width.
+    var extras: [NSView] { [] }
     var hint: String { "" }
     var note: String { "" }
     package var dirty: Bool { false }
@@ -78,6 +80,7 @@ package class EditorView: NSView {
             addSubview(button)
             controls.append((item, button))
         }
+        extras.forEach(addSubview)
         refresh()
     }
 
@@ -134,6 +137,11 @@ package class EditorView: NSView {
             if item.gap { left += 12 }
             button.frame = CGRect(x: left, y: Self.header + 7, width: 30, height: 28)
             left += 33
+        }
+        left += 12
+        for view in extras {
+            view.frame = CGRect(x: left, y: Self.header + 7, width: view.frame.width, height: 28)
+            left = view.frame.maxX + 4
         }
         for (item, button) in controls.reversed() where item.trailing {
             let width: CGFloat = item.titled ? 72 : 30

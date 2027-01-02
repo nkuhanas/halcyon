@@ -70,7 +70,7 @@ private struct SoundMix {
 
     mutating func start(_ time: CMTime) { base = Self.position(time) }
 
-    mutating func add(_ sample: CMSampleBuffer, from sound: ClipSound) -> Bool {
+    mutating func add(_ sample: CMSampleBuffer, from sound: ClipSound, gain: Float) -> Bool {
         guard let pcm = converted(sample, from: sound), let planes = pcm.floatChannelData else { return false }
         let count = Int(pcm.frameLength), rate = Int64(ClipBuffer.sampleRate)
         var at = Self.position(sample.presentationTimeStamp)
@@ -83,7 +83,7 @@ private struct SoundMix {
         for (channel, plane) in [planes[0], planes[1]].enumerated() {
             let short = offset + count - skip - pending[channel].count
             if short > 0 { pending[channel].append(contentsOf: repeatElement(0, count: short)) }
-            for i in skip..<count { pending[channel][offset + i - skip] += plane[i] }
+            for i in skip..<count { pending[channel][offset + i - skip] += plane[i] * gain }
         }
         return true
     }
@@ -158,6 +158,7 @@ package actor ClipBuffer {
     private let input, sound: AVAssetWriterInput
     private var mix = SoundMix()
     private nonisolated let sink: SegmentSink
+    private nonisolated let micPercent = Atomic(100)
     private var last: CMSampleBuffer?
     private var lastAt = CMTime.invalid
 
@@ -187,6 +188,8 @@ package actor ClipBuffer {
 
     package nonisolated var held: (seconds: Double, end: Double, bytes: Int) { sink.ring.withLock { ($0.held, $0.end, $0.bytes) } }
     package nonisolated func keep(_ seconds: Int) { sink.ring.withLock { $0.limit = Double(seconds) } }
+    /// Applies to sound that arrives from now on. What is held is already mixed.
+    package nonisolated func micLevel(_ percent: Int) { micPercent.store(percent, ordering: .relaxed) }
 
     /// False once the encoder has failed. The caller starts a fresh buffer.
     package var healthy: Bool { writer.status == .unknown || writer.status == .writing }
@@ -212,7 +215,8 @@ package actor ClipBuffer {
     /// On the same clock as the frames. Sound from before the first frame is dropped.
     @discardableResult
     package func append(_ sample: CMSampleBuffer, from sound: ClipSound) -> Bool {
-        writer.status == .writing && mix.add(sample, from: sound)
+        let gain = sound == .mic ? Float(micPercent.load(ordering: .relaxed)) / 100 : 1
+        return writer.status == .writing && mix.add(sample, from: sound, gain: gain)
     }
 
     /// A still screen sends no frames. Repeat its last one so segments keep closing.

@@ -30,6 +30,7 @@ enum Checks {
             try await trims(folder)
             try await dragging(folder, args.isEmpty ? nil : URL(fileURLWithPath: args[1]))
             try await slicing(folder)
+            try await volume(folder)
             try await render(folder, args.isEmpty ? nil : URL(fileURLWithPath: args[1]))
         } catch {
             FileHandle.standardError.write(Data("FAIL · \(error)\n".utf8))
@@ -519,8 +520,47 @@ enum Checks {
         print("PASS · S, remove, keep everything, dragged ends, seams and one undo step for a drag")
     }
 
+    /// Nothing plays, so the checks stay silent.
+    static func volume(_ folder: URL) async throws {
+        func open(_ name: String) async throws -> (TrimEditor, NSSlider) {
+            guard let editor = try await EditorView.open(folder.appendingPathComponent(name), theme: .storm) as? TrimEditor,
+                  let slider = editor.subviews.compactMap({ $0 as? NSSlider }).first else { throw Failure(label: "volume") }
+            return (editor, slider)
+        }
+        let (editor, slider) = try await open("recording-sound.mp4"), (silent, still) = try await open("recording-avc1.mp4")
+        defer { editor.close(); silent.close() }
+        var chosen: [Double] = []
+        for view in [editor, silent] { view.onVolume = { chosen.append($0) } }
+        func press(_ code: UInt16, _ view: TrimEditor) throws {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                               characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)
+            else { throw Failure(label: "event") }
+            view.keyDown(with: event)
+        }
+        try expect(editor.volume == 1 && slider.doubleValue == 1 && slider.isEnabled && !still.isEnabled, "only a movie with sound has a volume")
+        editor.volume = 0.1
+        try expect(chosen.isEmpty && abs(slider.doubleValue - 0.1) < 0.001, "the remembered volume is not a new choice")
+        for _ in 0..<3 { try press(125, editor) }
+        try expect(editor.volume == 0 && slider.doubleValue == 0 && chosen.count == 3, "down stops at silence")
+        slider.doubleValue = 0.98
+        slider.sendAction(slider.action, to: slider.target)
+        try press(126, editor)
+        try expect(editor.volume == 1 && chosen.last == 1 && !editor.dirty, "the slider, up to full, and nothing to save")
+        // Straight to the cell. The slider's own event loop would end this program early, and successfully.
+        slider.frame = CGRect(x: 0, y: 0, width: 92, height: 28)
+        func at(_ share: CGFloat) -> CGPoint { CGPoint(x: 92 * share, y: 14) }
+        guard let cell = slider.cell, cell.startTracking(at: at(0.25), in: slider), cell.continueTracking(last: at(0.25), current: at(0.75), in: slider)
+        else { throw Failure(label: "tracking") }
+        cell.stopTracking(last: at(0.25), current: at(0.75), in: slider, mouseIsUp: true)
+        try expect(abs(slider.doubleValue - 0.75) < 0.1 && slider.refusesFirstResponder, "dragged to \(slider.doubleValue)")
+        chosen = []
+        try press(125, silent)
+        try expect(silent.volume == 1 && chosen.isEmpty, "no volume without sound")
+        print("PASS · volume by slider and arrow keys, its ends, and movies without sound")
+    }
+
     static func render(_ folder: URL, _ output: URL?) async throws {
-        let still = folder.appendingPathComponent("screenshot-2.png"), clip = folder.appendingPathComponent("recording-avc1.mp4")
+        let still = folder.appendingPathComponent("screenshot-2.png"), clip = folder.appendingPathComponent("recording-sound.mp4")
         try ImageCodec.png(picture(1600, 900)).write(to: still)
         var seen: Set<Data> = []
         for theme in DesktopTheme.allCases {
@@ -542,7 +582,8 @@ enum Checks {
                                        ("trim", trim, CGSize(width: 1000, height: 660)), ("narrow", markup, EditorView.minimum), ("trim-narrow", trim, EditorView.minimum)] {
                 view.setFrameSize(size)
                 view.layoutSubtreeIfNeeded()
-                let buttons = view.subviews.compactMap { $0 as? NSButton }.map(\.frame)
+                let buttons = view.subviews.filter { $0 is NSControl }.map(\.frame)
+                try expect(buttons.allSatisfy { $0.width >= 20 && $0.midY == buttons[0].midY }, "\(name) controls in one line")
                 for (index, box) in buttons.enumerated() {
                     try expect(view.bounds.contains(box) && !buttons.prefix(index).contains { $0.intersects(box) },
                                "\(name) controls overlap")

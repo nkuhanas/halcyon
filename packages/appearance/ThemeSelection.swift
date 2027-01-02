@@ -20,7 +20,21 @@ package enum ClipMic: String, Sendable {
     package static let standard: Self = .off
 }
 
+/// How loud the microphone is in clips, in percent. Above 100 makes a quiet one louder.
+package struct ClipMicLevel: RawRepresentable, Equatable, Sendable {
+    package static let maximum = 200
+    package static let standard = Self(rawValue: "100")!
+    package let percent: Int
+    package var rawValue: String { String(percent) }
+
+    package init?(rawValue: String) {
+        guard let percent = Int(rawValue), (0...Self.maximum).contains(percent) else { return nil }
+        self.percent = percent
+    }
+}
+
 package typealias ClipMicSelection = AppearanceChoice<ClipMic>
+package typealias ClipMicLevelSelection = AppearanceChoice<ClipMicLevel>
 package typealias ClipSelection = AppearanceChoice<ClipLength>
 package typealias OutlineSelection = AppearanceChoice<OutlineMode>
 package typealias ThemeSelection = AppearanceChoice<DesktopTheme>
@@ -40,6 +54,12 @@ extension AppearanceChoice where Option == ClipLength {
 extension AppearanceChoice where Option == ClipMic {
     package convenience init(profile: String) {
         self.init(key: "clipMic." + profile, fallback: .standard)
+    }
+}
+
+extension AppearanceChoice where Option == ClipMicLevel {
+    package convenience init(profile: String) {
+        self.init(key: "clipMicLevel." + profile, fallback: .standard)
     }
 }
 

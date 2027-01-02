@@ -218,12 +218,21 @@ extension Checks {
         var asked: [ClipCard.Action] = []
         let clip = ClipCard(theme: theme, display: 2, request: { asked.append($0) }, close: {})
         let clipButtons = clip.subviews.compactMap { $0 as? PanelButton }
-        clip.refresh(nil, length: 30, mic: false)
+        clip.refresh(nil, length: 30, mic: false, level: 100)
         clipButtons.first { $0.title == "Save clip" }?.performClick(nil)
         clipButtons.first { $0.title == "Turn on" }?.performClick(nil)
-        clip.refresh(Checks.clip, length: 30, mic: false)
+        clip.refresh(Checks.clip, length: 30, mic: false, level: 100)
         for title in ["Save clip", "Turn off", "Add mic", "Length…"] { clipButtons.first { $0.title == title }?.performClick(nil) }
         try expect(asked == [.toggle, .save, .toggle, .mic, .settings], "nothing to save while clipping is off")
+        guard let level = clip.subviews.compactMap({ $0 as? PanelSlider }).first else { throw Failure("mic level") }
+        try expect(!level.isEnabled, "a level with no microphone")
+        clip.refresh(Checks.clip, length: 30, mic: true, level: 100)
+        level.doubleValue = 148
+        level.sendAction(level.action, to: level.target)
+        try expect(level.isEnabled && asked.last == .level(150), "the level moves in steps of five")
+        clip.refresh(Checks.clip, length: 30, mic: true, level: 150)
+        try expect(level.integerValue == 150 && ["0", "200"].allSatisfy { ClipMicLevel(rawValue: $0) != nil } &&
+                   ["-5", "205", "loud"].allSatisfy { ClipMicLevel(rawValue: $0) == nil }, "level bounds")
         clip.layoutSubtreeIfNeeded()
         guard let picture = clip.bitmapImageRepForCachingDisplay(in: clip.bounds) else { throw Failure("clip") }
         clip.cacheDisplay(in: clip.bounds, to: picture)

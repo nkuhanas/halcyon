@@ -12,6 +12,7 @@ Save writes a copy next to the original, such as `screenshot-…-edited.png` or 
 | **A** | Arrow | **S** | Start a slice, or end the one under the playhead |
 | **R** / **O** | Rectangle or oval | **,** / **.** | One frame |
 | | | **⇧←** / **⇧→** | Five seconds |
+| | | **↑** / **↓** | Volume, also with the slider |
 | **X** | Redact | **R** | Keep everything again |
 | **C** | Crop: drag over the part to keep | **⌫** | Remove the slice under the playhead |
 | **1**–**6** / **W** | Color, line width | Drag | An end of a slice, or the playhead |
@@ -24,6 +25,7 @@ Save writes a copy next to the original, such as `screenshot-…-edited.png` or 
 - **A crop leaves the rest out.** It applies when you let go, and ⌘Z brings the whole picture back. Crop again to cut closer, or draw on what is left.
 - **Slices are joined in order** into one movie, and everything between them is cut. A slice with no end runs to the next one, or to the end of the movie. With no slices, the whole movie is kept. Playback always shows the whole movie, with the cut parts dimmed on the strip.
 - **A trimmed movie is encoded again.** Copying the stream would be faster, but it has to start at an earlier key frame and only hides the footage before the cut. The size, codec and sound stay.
+- **The volume is for listening only** and is remembered for the next file. A saved copy is as loud as the original.
 - Colors are fixed, so a copy looks the same in every desktop theme.
 
 ## Formats

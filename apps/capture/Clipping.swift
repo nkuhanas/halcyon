@@ -47,6 +47,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
     private let store: ClipStore
     private let length: ClipSelection
     private let mic: ClipMicSelection
+    private let micLevel: ClipMicLevelSelection
     private let status = EventSignal(.clipStatus)
     private let surfaceChanged = EventSignal(.captureSurface)
     private var surfaces: EventToken?
@@ -67,6 +68,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
         store = ClipStore(folder)
         length = ClipSelection(profile: profile)
         mic = ClipMicSelection(profile: profile)
+        micLevel = ClipMicLevelSelection(profile: profile)
         state = ClipState(limit: length.current.seconds)
         super.init()
     }
@@ -80,6 +82,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
             publish()
         }
         mic.observe { [weak self] _ in self?.updateMic() }
+        micLevel.observe { [weak self] next in self?.output?.buffer.micLevel(next.percent) }
         surfaces = surfaceChanged.observe { [weak self] in self?.hideOverlays() }
         observe()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
@@ -139,6 +142,7 @@ final class ClipController: NSObject, NSApplicationDelegate {
                     return
                 }
                 (stream, output, display) = (video, next, surface)
+                buffer.micLevel(micLevel.current.percent)
                 (state.width, state.height) = (size.width, size.height)
                 publish()
                 // Joins a running stream, so a missing microphone never costs the picture.

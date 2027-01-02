@@ -104,6 +104,8 @@ extension Checks {
             for tenth in 0..<10 {
                 let time = CMTime(seconds: start + Double(second) + Double(tenth) / 10, preferredTimescale: 44_100)
                 try await feed { try await buffer.append(tone(at: time, seconds: 0.1, rate: 44_100, channels: 1), from: .mic) }
+                // Turned down to a quarter for the last half second.
+                if second == 23, tenth == 4 { buffer.micLevel(25) }
             }
         }
         try expect(await buffer.healthy, "encoder")
@@ -125,9 +127,10 @@ extension Checks {
         let sound = try await loudness(saved.file), opened = held.end - start - saved.info.seconds
         func heard(_ from: Double, _ to: Double) -> ArraySlice<Double> { sound[Int((from - opened) * 10)..<Int((to - opened) * 10)] }
         try expect(heard(opened, 19.8).allSatisfy { $0 > 0.3 } && heard(20.3, 21.8).allSatisfy { $0 < 0.01 } &&
-                   heard(22.2, 23.8).allSatisfy { $0 > 0.2 } && heard(24.3, 25).allSatisfy { $0 < 0.01 }, "sound out of place")
+                   heard(22.2, 23.3).allSatisfy { $0 > 0.2 } && heard(23.65, 23.85).allSatisfy { (0.05...0.15).contains($0) } &&
+                   heard(24.3, 25).allSatisfy { $0 < 0.01 }, "sound out of place")
         await buffer.close()
-        print("PASS · rolling HEVC clip after dropped footage, still screen, Mac sound, late microphone, silent gaps, exact end and private cleanup")
+        print("PASS · rolling HEVC clip after dropped footage, still screen, Mac sound, late microphone and its level, silent gaps, exact end and private cleanup")
     }
 
     @MainActor

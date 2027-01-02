@@ -178,3 +178,46 @@ package final class PanelSwitch: PanelButton {
                    13, style.text, weight: .medium)
     }
 }
+
+/// A native slider in the suite's colors. Every change calls `onChange`, also during a drag.
+@MainActor
+package final class PanelSlider: NSSlider {
+    private final class Cell: NSSliderCell {
+        var palette = PanelPalette()
+        override func drawBar(inside rect: NSRect, flipped: Bool) {
+            // The native knob is wider than the one drawn here. End the line where this one stops.
+            let knob = knobRect(flipped: flipped), spare = max(0, knob.width / 2 - 4)
+            let line = CGRect(x: rect.minX + spare, y: rect.midY - 2, width: rect.width - 2 * spare, height: 4)
+            Paint.fill(line, palette.track, radius: 2)
+            let filled = CGRect(x: line.minX, y: line.minY, width: max(0, knob.midX - line.minX), height: 4)
+            Paint.fill(filled, isEnabled ? palette.accent : palette.muted, radius: 2)
+        }
+        override func drawKnob(_ knobRect: NSRect) {
+            Paint.fill(CGRect(x: knobRect.midX - 4, y: knobRect.midY - 7, width: 8, height: 14),
+                       isEnabled ? palette.text : palette.muted, radius: 2)
+        }
+    }
+    package var onChange: ((Double) -> Void)?
+
+    package init(_ name: String, _ palette: PanelPalette, to maximum: Double) {
+        super.init(frame: .zero)
+        let cell = Cell()
+        cell.isContinuous = true
+        self.cell = cell
+        maxValue = maximum
+        // Keys stay with the view that owns the shortcuts.
+        refusesFirstResponder = true
+        target = self
+        action = #selector(moved)
+        setAccessibilityLabel(name)
+        apply(palette)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    package func apply(_ palette: PanelPalette) {
+        (cell as? Cell)?.palette = palette
+        needsDisplay = true
+    }
+    override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    @objc private func moved() { onChange?(doubleValue) }
+}

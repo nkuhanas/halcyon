@@ -138,6 +138,10 @@ private final class MediaController: NSObject, NSApplicationDelegate, NSWindowDe
                 + (redacted ? ". The original is not redacted." : "")
         }
         view.onFailure = { Activity.record(.error, .exportFailed) }
+        if let movie = view as? TrimEditor {
+            movie.volume = UserDefaults.standard.object(forKey: "volume") as? Double ?? 1
+            movie.onVolume = { UserDefaults.standard.set($0, forKey: "volume") }
+        }
         view.onStep = { [weak self, weak view] forward in view.map { self?.step($0, forward: forward) } }
         Task {
             let list = await files(around: view)
